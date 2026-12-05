@@ -1,0 +1,128 @@
+{
+  "title": "Goals and task breakdown",
+  "kind": "Planning",
+  "width": 1000,
+  "height": 680,
+  "parts": [
+    { "id": "goal", "label": "Goal", "sub": "what you asked for", "icon": "flag", "color": "violet", "x": 110, "y": 330 },
+    { "id": "planner", "label": "Planner", "sub": "an LLM call", "icon": "psychology", "color": "lime", "x": 330, "y": 300 },
+    { "id": "check", "label": "validate_plan", "kind": "tool", "icon": "fact_check", "color": "sky", "x": 530, "y": 330 },
+    { "id": "rev", "label": "fetch revenue", "kind": "tool", "icon": "trending_up", "color": "peach", "x": 700, "y": 220 },
+    { "id": "exp", "label": "fetch expenses", "kind": "tool", "icon": "trending_down", "color": "peach", "x": 700, "y": 470 },
+    { "id": "profit", "label": "calculate profit", "kind": "tool", "icon": "calculate", "color": "teal", "x": 880, "y": 340 },
+    { "id": "report", "label": "write report", "kind": "tool", "icon": "description", "color": "slate", "x": 880, "y": 580 }
+  ],
+  "links": [["goal", "planner"], ["planner", "check", "plan"], ["check", "rev"], ["check", "exp"], ["rev", "profit"], ["exp", "profit"], ["profit", "report"]],
+  "counters": [
+    { "id": "tasks", "label": "Subtasks" },
+    { "id": "calls", "label": "LLM calls" },
+    { "id": "retries", "label": "Retries" },
+    { "id": "parallel", "label": "Running" }
+  ],
+  "scenes": [
+    {
+      "name": "Vague goal", "icon": "help",
+      "title": "1 · A goal is not a plan",
+      "active": ["goal"], "warn": ["planner"], "dim": ["check", "rev", "exp", "profit", "report"],
+      "think": "planner", "tags": [{ "on": "planner", "text": "no clear first step", "kind": "err" }],
+      "flows": [{ "from": "goal", "to": "planner", "label": "improve our onboarding" }],
+      "counters": { "tasks": "0", "calls": "1", "retries": "0", "parallel": "0" },
+      "caption": "Freeze, or invent a plan that ignores real constraints.",
+      "explain": [
+        "Give an agent a vague goal like *improve our onboarding flow* and it will either freeze, or invent a plan that ignores real constraints.",
+        "Neither looks like an error. You just get a **quietly wrong result**. Something has to turn the goal into a plan."
+      ]
+    },
+    {
+      "name": "Single-pass", "icon": "format_list_numbered",
+      "title": "2 · Single-pass: write the whole plan first",
+      "active": ["goal", "planner", "check"], "dim": ["rev", "exp", "profit", "report"],
+      "flows": [{ "from": "goal", "to": "planner", "label": "summarise open issues" }, { "from": "planner", "to": "check", "label": "4-step plan", "delay": 1 }],
+      "callouts": [{ "on": "planner", "title": "Plan", "code": "1. List all open issues\n2. Classify each by severity\n3. Group and count by severity\n4. Write summary", "dx": -230, "width": 310, "dy": -24 }],
+      "counters": { "tasks": "4", "calls": "1", "retries": "0", "parallel": "0" },
+      "caption": "Cheap and easy to review, but it can't change course.",
+      "explain": [
+        "**Single-pass:** split the goal into small, checkable subtasks *before* doing anything, then run them in order.",
+        "Cheap and easy to review. The weak spot: if step 3 finds something unexpected, the plan doesn't change."
+      ]
+    },
+    {
+      "name": "Interleaved", "icon": "sync_alt",
+      "title": "3 · Interleaved: plan, act, re-plan",
+      "active": ["planner", "check", "rev"], "dim": ["exp", "profit", "report"],
+      "think": "planner", "tags": [{ "on": "rev", "text": "unexpected result" }],
+      "flows": [
+        { "from": "check", "to": "rev", "label": "step 1" },
+        { "from": "rev", "to": "check", "label": "odd data", "kind": "obs", "delay": 0.9 },
+        { "from": "check", "to": "planner", "label": "re-plan next bit", "delay": 1.8 }
+      ],
+      "counters": { "tasks": "2", "calls": "3", "retries": "0", "parallel": "1" },
+      "caption": "Plan a step or two, look at the result, plan the next bit.",
+      "explain": [
+        "**Interleaved:** plan one or two steps, run them, look at the result, then plan the next bit. Nothing goes stale.",
+        "It costs more (a planning call at almost every step), but pays off when a tool returns something odd. Ask: **how predictable are the steps?** Known in advance → single-pass. Depends on what you find → interleaved."
+      ]
+    },
+    {
+      "name": "Validate", "icon": "fact_check",
+      "title": "4 · Check the plan before trusting it",
+      "active": ["planner"], "warn": ["check"], "dim": ["rev", "exp", "profit", "report"],
+      "tags": [{ "on": "check", "text": "0 steps → retry", "kind": "err" }],
+      "flows": [{ "from": "planner", "to": "check", "label": "plan = []" }, { "from": "check", "to": "planner", "label": "retry (1 of 2)", "kind": "err", "delay": 1 }],
+      "callouts": [{ "on": "planner", "title": "Rejected plans", "code": "[]                  zero steps\n[...40 steps...]    too many\n[\"fetch\", 42]       a step isn't text\nretries used up  →  [goal]", "dx": -230, "width": 330, "dy": -24 }],
+      "counters": { "tasks": "0", "calls": "3", "retries": "2", "parallel": "0" },
+      "badCounters": ["retries"],
+      "caption": "Validate, retry a couple of times, then fall back.",
+      "explain": [
+        "A plan comes from an LLM call, so it can come back broken: zero steps, 40 steps, or a \"step\" that isn't text.",
+        "Same rule as tool calls: **validate, retry a couple of times, then fall back** to something safe, like treating the whole goal as one step. Never loop forever."
+      ]
+    },
+    {
+      "name": "Graph", "icon": "account_tree",
+      "title": "5 · Plans as a graph, not a list",
+      "active": ["check", "rev", "exp"], "dim": ["goal", "report"],
+      "tags": [{ "on": "profit", "text": "waits for both" }],
+      "flows": [
+        { "from": "check", "to": "rev", "label": "run" },
+        { "from": "check", "to": "exp", "label": "run" },
+        { "from": "rev", "to": "profit", "label": "revenue", "kind": "obs", "delay": 1.2 },
+        { "from": "exp", "to": "profit", "label": "expenses", "kind": "obs", "delay": 1.2 }
+      ],
+      "counters": { "tasks": "4", "calls": "1", "retries": "0", "parallel": "2" },
+      "caption": "Independent tasks run at the same time.",
+      "explain": [
+        "A list assumes every step waits for the one before it. But *fetch revenue* and *fetch expenses* don't depend on each other, so they run **at the same time**.",
+        "Only *calculate profit* needs both. Model the plan as a **DAG**: each task has an `id` and a `depends_on` list."
+      ]
+    },
+    {
+      "name": "Cycle", "icon": "cycle",
+      "title": "6 · Two checks a list never needed",
+      "active": ["check"], "warn": ["profit", "report"], "dim": ["goal", "rev", "exp"],
+      "tags": [{ "on": "profit", "text": "depends on report", "kind": "err" }, { "on": "report", "text": "depends on profit", "kind": "err" }],
+      "flows": [{ "from": "profit", "to": "report", "label": "waits", "kind": "err" }, { "from": "report", "to": "profit", "label": "waits", "kind": "err", "delay": 0.6 }],
+      "callouts": [{ "on": "check", "title": "validate_plan(tasks)", "code": "dangling reference → unknown id\ncycle detected among:\n  ['calculate profit', 'write report']", "dx": -170, "width": 330, "dy": -24 }],
+      "counters": { "tasks": "4", "calls": "1", "retries": "0", "parallel": "0" },
+      "badCounters": ["parallel"],
+      "caption": "A depends on B, B depends on A: nothing can ever run.",
+      "explain": [
+        "A graph plan needs two checks: a **dangling reference** (a task depends on an id that doesn't exist) and a **cycle** (A depends on B and B depends on A).",
+        "Keep running whatever has all its dependencies done. If you get stuck with tasks left over, there's a cycle."
+      ]
+    },
+    {
+      "name": "Goal drift", "icon": "push_pin",
+      "title": "7 · Keep the goal in every prompt",
+      "active": ["goal", "planner"], "dim": ["check", "rev", "exp", "profit", "report"],
+      "tags": [{ "on": "goal", "text": "pinned", "kind": "ok" }],
+      "flows": [{ "from": "goal", "to": "planner", "label": "exact goal text, every call" }],
+      "counters": { "tasks": "4", "calls": "12", "retries": "0", "parallel": "0" },
+      "caption": "Long runs bury the goal under tool results.",
+      "explain": [
+        "The longer an agent runs, the more tool results pile up, and the original goal (said once, long ago) gets buried. It starts following the recent history instead of the real goal: **goal drift**.",
+        "The fix: put the **exact goal text in every prompt**, not just the first one."
+      ]
+    }
+  ]
+}

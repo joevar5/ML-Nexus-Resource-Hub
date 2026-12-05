@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8" />
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
-    <title>InferenceStack - A hands-on path from zero to production for AI infrastructure</title>
+    <title>InfraDojo - A hands-on path from zero to production for AI infrastructure</title>
     <link rel="icon" href="assets/icons/favicon.ico" sizes="48x48" />
     <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
@@ -16,12 +16,12 @@
 
     <!-- Open Graph / Social Sharing -->
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="InferenceStack - A hands-on path from zero to production for AI infrastructure" />
+    <meta property="og:title" content="InfraDojo - A hands-on path from zero to production for AI infrastructure" />
     <meta property="og:description"
         content="A structured, hands-on path from zero to production — covering Docker, Kubernetes, GPU systems, model serving, and GenAI pipelines. Free, no paywalls." />
     <meta property="og:image" content="https://raw.githubusercontent.com/joevar5/ML-Nexus-Resource-Hub/main/logo.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="InferenceStack - A hands-on path from zero to production for AI infrastructure" />
+    <meta name="twitter:title" content="InfraDojo - A hands-on path from zero to production for AI infrastructure" />
     <meta name="twitter:description"
         content="A structured, hands-on path from zero to production — covering Docker, Kubernetes, GPU systems, model serving, and GenAI pipelines. Free, no paywalls." />
     <meta name="twitter:image" content="https://raw.githubusercontent.com/joevar5/ML-Nexus-Resource-Hub/main/logo.png" />
@@ -33,7 +33,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400;1,9..144,500&family=Space+Grotesk:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
         rel="stylesheet" />
     <link
         href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
@@ -118,10 +118,10 @@
                         "xl": "2.5rem"
                     },
                     "fontFamily": {
-                        "headline": ["Fraunces", "serif"],
-                        "display": ["Fraunces", "serif"],
+                        "headline": ["Inter", "sans-serif"],
+                        "display": ["Inter", "sans-serif"],
                         "body": ["Inter", "sans-serif"],
-                        "label": ["Space Grotesk", "sans-serif"]
+                        "label": ["JetBrains Mono", "monospace"]
                     }
                 },
             },
@@ -129,8 +129,8 @@
     </script>
 
     <!-- Custom CSS variables & Premium Styles -->
-    <link rel="stylesheet" href="styles.css">
-    <link rel="stylesheet" href="assets/logo.css">
+    <!-- Bump ?v= whenever styles.css / lesson-ui.js / app.js change, so browsers drop their cached copy -->
+    <link rel="stylesheet" href="styles.css?v=20261205h">
 </head>
 
 <body class="bg-background text-on-surface overflow-x-hidden min-h-screen flex flex-col pt-16 animate-fade-in">
@@ -148,8 +148,6 @@
     </script>
 
     <!-- Custom Cursor Elements -->
-    <div id="cursor-dot"></div>
-    <div id="cursor-ring"></div>
 
     <!-- Ask ChatGPT Tooltip -->
     <!-- ChatGPT logo, defined once and reused via <use href="#icon-chatgpt"> -->
@@ -174,43 +172,46 @@
                 class="md:hidden text-on-surface-variant hover:text-primary transition-colors material-symbols-outlined">menu</button>
             <span onclick="goHome()"
                 class="logo-home flex items-center gap-2 font-display text-xl md:text-2xl font-bold whitespace-nowrap text-primary tracking-tight cursor-pointer">
-                <svg class="logo-mark w-7 h-7 md:w-8 md:h-8 shrink-0" viewBox="0 0 256 256" fill="currentColor" role="img"
-                    aria-label="InferenceStack logo" xmlns="http://www.w3.org/2000/svg">
-                    <g class="lm-row" style="--i:0"><path class="lm-l" d="M40 44H82L134 96H40Z" /><path class="lm-r" d="M102 44H216V96H154Z" /></g>
-                    <g class="lm-row" style="--i:1"><path class="lm-l" d="M40 102H140L166 128 140 154H40Z" /><path class="lm-r" d="M160 102H216V154H160L186 128Z" /></g>
-                    <g class="lm-row" style="--i:2"><path class="lm-l" d="M40 160H134L82 212H40Z" /><path class="lm-r" d="M154 160H216V212H102Z" /></g>
-                </svg>
-                InferenceStack</span>
+                <span class="logo-mark" aria-hidden="true">id_</span>
+                InfraDojo</span>
         </div>
 
-        <!-- Live Search Bar -->
-        <div class="hidden md:flex items-center flex-1 max-w-xl px-xl">
-            <div class="relative w-full">
-                <span
-                    class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-sm">search</span>
-                <input id="search-input"
-                    class="w-full bg-surface-container-low border border-outline-variant rounded-lg pl-10 pr-4 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary text-on-surface placeholder-on-surface-variant/60"
-                    placeholder="Search resources..." type="text" autocomplete="off" />
+        <!-- Primary nav: dropdown menus in the reference's style -->
+        <nav class="top-nav hidden lg:flex items-center gap-1" aria-label="Primary">
+            <div class="nav-menu">
+                <button type="button" class="nav-link" aria-haspopup="true">Learn <span class="material-symbols-outlined">expand_more</span></button>
+                <div class="nav-dropdown" role="menu">
+                    <button role="menuitem" onclick="navigateToCategory('AI Infrastructure Engineer')"><strong>AI Infrastructure Engineer</strong><span>The core path: Docker and Kubernetes to multi-GPU serving</span></button>
+                    <button role="menuitem" onclick="navigateToCategory('ML & GenAI System Design')"><strong>ML &amp; GenAI System Design</strong><span>Design real ML and LLM systems, end to end</span></button>
+                    <button role="menuitem" onclick="navigateToCategory('GenAI Atlas')"><strong>GenAI Atlas</strong><span>Agents, RAG and LLM engineering lessons</span></button>
+                    <button role="menuitem" onclick="navigateToCategory('The Build Lab')"><strong>The Build Lab</strong><span>Hands-on projects you build and ship</span></button>
+                    <div class="nav-dropdown-foot">
+                        <a href="#projects">Projects</a><a href="#coding">Coding</a><a href="#about">About</a>
+                    </div>
+                </div>
             </div>
-        </div>
+            <a class="nav-link" href="#coding">Coding</a>
+            <a class="nav-link" href="#projects">Projects</a>
+            <button type="button" class="nav-link nav-link-muted" onclick="navigateToCategory('Engineering Blog Dissections')">Blog Dissections <span class="nav-lock material-symbols-outlined">lock</span></button>
+        </nav>
 
-        <!-- Navigation Right Panel -->
-        <nav class="flex items-center gap-3 md:gap-lg shrink-0">
-            <a class="font-label text-sm text-on-surface hover:text-primary font-semibold py-1 flex items-center gap-1.5 transition-colors"
-                href="https://github.com/joevar5/ML-Nexus-Resource-Hub" target="_blank" rel="noopener noreferrer"
-                aria-label="Star on GitHub">
-                <svg class="w-5 h-5 md:w-4 md:h-4 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+        <!-- Right side: search, theme, GitHub -->
+        <div class="flex items-center gap-2 md:gap-3 shrink-0">
+            <label class="search-box hidden md:flex" for="search-input">
+                <span class="material-symbols-outlined">search</span>
+                <input id="search-input" placeholder="Search" type="text" autocomplete="off" />
+                <kbd>⌘K</kbd>
+            </label>
+            <button id="theme-toggle-btn" aria-label="Toggle theme"
+                class="text-on-surface-variant hover:text-primary transition-colors material-symbols-outlined">dark_mode</button>
+            <a class="header-cta" href="https://github.com/joevar5/ML-Nexus-Resource-Hub" target="_blank" rel="noopener noreferrer" aria-label="Star on GitHub">
+                <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
                     <path fill-rule="evenodd" clip-rule="evenodd"
                         d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
                 </svg>
                 <span class="hidden sm:inline whitespace-nowrap">Star on GitHub</span>
             </a>
-            <div class="flex items-center gap-md md:ml-md">
-                <!-- Theme toggle button -->
-                <button id="theme-toggle-btn" aria-label="Toggle theme"
-                    class="text-on-surface-variant hover:text-primary transition-colors material-symbols-outlined">dark_mode</button>
-            </div>
-        </nav>
+        </div>
     </header>
 
     <!-- Mobile Navigation Overlay -->
@@ -325,95 +326,106 @@
         <div id="home-view">
             <!-- Hero Section -->
             <section id="hero-main" class="px-gutter">
-                <!-- Ambient Glow -->
-                <div class="hero-orb hero-orb-1"></div>
-                <div class="hero-orb hero-orb-2"></div>
-                <div class="hero-orb hero-orb-3"></div>
-
-                <div class="relative z-10 max-w-4xl mx-auto py-24 md:py-32">
-
-                    <!-- Status line -->
-                    <div class="hero-status-line">
-                        <span class="dot"></span>
-                        Open Curriculum
-                        <span class="sep">·</span>
-                        100% Free, No Paywalls
+                <!-- Floating paper + question cards (decorative; drift + pointer parallax) -->
+                <div class="hero-deck" aria-hidden="true">
+                    <div class="hcard paper" style="--x:-2%;--y:6%;--r:-12deg;--d:.9;--t:0s">
+                        <div><span class="org">Google</span><b>Attention Is All You Need</b><i>Vaswani, Shazeer, Parmar et al.</i><em>Abstract</em><s></s><s></s><s></s><s></s></div>
                     </div>
+                    <div class="hcard q" style="--x:5%;--y:24%;--r:-4deg;--d:1.6;--t:-2s">
+                        <div><span class="dom">Phase 1 · Containers</span><b>Why does it run on <mark>my laptop</mark> but not in prod?</b><span class="ill boxes"><u></u><u></u><u></u><u></u><u></u><u></u><u></u><u></u><u></u><u></u></span></div>
+                    </div>
+                    <div class="hcard paper" style="--x:0%;--y:56%;--r:-8deg;--d:1;--t:-4s">
+                        <div><span class="org">Microsoft</span><b>ZeRO: Memory Optimizations Toward Training Trillion Parameter Models</b><i>Rajbhandari, Rasley et al.</i><em>Abstract</em><s></s><s></s><s></s><s></s></div>
+                    </div>
+                    <div class="hcard q" style="--x:6%;--y:74%;--r:5deg;--d:1.8;--t:-1s">
+                        <div><span class="dom">Phase 3 · GPU fundamentals</span><b>Why does a 70B model need <mark>140&nbsp;GB</mark> just to load?</b><span class="ill bars"><u style="--h:35%"></u><u style="--h:60%"></u><u style="--h:90%"></u><u style="--h:50%"></u></span></div>
+                    </div>
+                    <div class="hcard paper right" style="--x:-1%;--y:4%;--r:11deg;--d:.9;--t:-3s">
+                        <div><span class="org">UC Berkeley</span><b>Efficient Memory Management for LLM Serving with PagedAttention</b><i>Kwon, Li, Zhuang et al.</i><em>Abstract</em><s></s><s></s><s></s><s></s></div>
+                    </div>
+                    <div class="hcard q right" style="--x:5%;--y:22%;--r:-5deg;--d:1.6;--t:-5s">
+                        <div><span class="dom">Phase 3 · Inference</span><b>Where does the <mark>KV cache</mark> actually live?</b><span class="ill boxes"><u></u><u></u><u></u><u></u><u></u><u></u><u></u><u></u><u></u><u></u></span></div>
+                    </div>
+                    <div class="hcard paper right" style="--x:0%;--y:54%;--r:9deg;--d:1;--t:-2.5s">
+                        <div><span class="org">Stanford</span><b>FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness</b><i>Dao, Fu, Ermon et al.</i><em>Abstract</em><s></s><s></s><s></s><s></s></div>
+                    </div>
+                    <div class="hcard q right" style="--x:6%;--y:72%;--r:-3deg;--d:1.8;--t:-.5s">
+                        <div><span class="dom">System design</span><b>How do you serve <mark>10k req/s</mark> on 8 GPUs?</b><span class="ill bars"><u style="--h:80%"></u><u style="--h:45%"></u><u style="--h:65%"></u><u style="--h:30%"></u></span></div>
+                    </div>
+                </div>
 
-                    <!-- Main heading -->
+                <div class="hero-inner">
+                    <button type="button" class="hero-live" onclick="navigateToCategory('AI Infrastructure Engineer')">
+                        <span class="live-tag"><span class="dot"></span>LIVE</span>
+                        Phase 3: LLM Inference &amp; GPU Performance
+                        <span class="material-symbols-outlined">arrow_forward</span>
+                    </button>
+
                     <h1 class="hero-title">
-                        Become an<br>
-                        <span class="accent">AI Infrastructure Engineer</span>
+                        Become an AI<br>
+                        Infrastructure Engineer<br>
+                        <span class="hero-mark"><span>for free.</span></span>
                     </h1>
 
-                    <!-- Subtitle -->
                     <p class="hero-subtitle">
                         A structured, hands-on path from zero to production &mdash; covering Docker, Kubernetes, GPU
                         systems, model serving, and GenAI pipelines. Built carefully, shared completely free.
                     </p>
 
-                    <!-- CTA -->
                     <div class="hero-cta-row">
                         <button onclick="navigateToCategory('AI Infrastructure Engineer')" class="hero-cta-primary">
-                            <span class="material-symbols-outlined" style="font-size:18px">architecture</span>
-                            Start the Path
+                            Start the path
+                            <span class="material-symbols-outlined">arrow_forward</span>
                         </button>
                         <button onclick="document.getElementById('inside').scrollIntoView({ behavior: 'smooth' })"
-                            class="hero-cta-secondary">
-                            Explore all modules
-                            <span class="material-symbols-outlined" style="font-size:18px">arrow_forward</span>
-                        </button>
+                            class="hero-cta-secondary">Explore all modules</button>
                     </div>
 
-                    <!-- Trust line -->
-                    <p
-                        style="margin-top:1.2rem;font-family:'Inter',sans-serif;font-size:0.78rem;color:var(--color-on-surface-variant);display:flex;align-items:center;gap:6px;">
-                        <span class="material-symbols-outlined"
-                            style="font-size:15px;color:var(--color-primary);">auto_awesome</span>
-                        No subscription. No course fees. Just open knowledge, structured for real engineers.
-                    </p>
 
+                    <!-- Terminal: types an infra -> scale -> train -> serve session on a loop -->
+                    <div class="term" aria-hidden="true">
+                        <div class="term-bar"><i></i><i></i><i></i>
+                            <span class="term-tabs"><b data-stage="infra">infra</b><b data-stage="scale">scale</b><b data-stage="train">train</b><b data-stage="serve">serve</b></span>
+                        </div>
+                        <pre id="term-body"></pre>
+                    </div>
+
+                    <div class="hero-popular">
+                        <span>Popular:</span>
+                        <button type="button" onclick="heroSearch(this.textContent)">Docker</button>
+                        <button type="button" onclick="heroSearch(this.textContent)">Kubernetes</button>
+                        <button type="button" onclick="heroSearch(this.textContent)">KV cache</button>
+                        <button type="button" onclick="heroSearch(this.textContent)">vLLM</button>
+                        <button type="button" onclick="heroSearch(this.textContent)">RAG</button>
+                        <button type="button" onclick="heroSearch(this.textContent)">Agents</button>
+                    </div>
+
+                    <p class="hero-stats">
+                        <span data-stat="modules">19</span> modules · <span data-stat="projects">8</span> projects ·
+                        <span data-stat="agents">30</span> agent lessons · free, no paywalls
+                    </p>
                 </div>
             </section>
 
-            <!-- Mission Statement -->
-            <section class="px-gutter py-xl bg-surface-container-lowest border-b border-outline-variant" id="mission">
-                <div class="max-w-4xl mx-auto px-gutter md:px-lg">
-                    <span
-                        class="font-label text-primary uppercase text-xs font-bold tracking-widest mb-sm block">The
-                        Objective</span>
-                    <h2 class="font-display text-3xl mb-md">Why AI Infrastructure?</h2>
-                    <p
-                        class="font-display text-xl text-on-surface italic leading-relaxed border-l-4 border-primary/20 pl-6 max-w-2xl">
-                        "The engineers who own the infrastructure own the future. This is your structured, no-fluff
-                        path from foundations to production-grade AI systems."
-                    </p>
-                </div>
-
-                <!-- Credibility Bar -->
-                <div class="max-w-4xl mx-auto mt-xl px-gutter md:px-lg">
-                    <div class="rounded-2xl border border-outline-variant bg-surface overflow-hidden">
-                        <div class="grid grid-cols-3 divide-x divide-outline-variant text-center">
-                            <div class="px-2 py-lg">
-                                <div class="font-display text-2xl md:text-3xl font-bold text-primary tabular-nums">4</div>
-                                <div class="font-label text-[11px] md:text-xs text-on-surface-variant mt-1">Learning
-                                    tracks</div>
-                            </div>
-                            <div class="px-2 py-lg">
-                                <div class="font-display text-2xl md:text-3xl font-bold text-primary tabular-nums">100%</div>
-                                <div class="font-label text-[11px] md:text-xs text-on-surface-variant mt-1">
-                                    Production-ready</div>
-                            </div>
-                            <div class="px-2 py-lg">
-                                <div class="font-display text-2xl md:text-3xl font-bold text-primary tabular-nums">Free</div>
-                                <div class="font-label text-[11px] md:text-xs text-on-surface-variant mt-1">Forever,
-                                    no paywalls</div>
-                            </div>
-                        </div>
-                        <div
-                            class="border-t border-outline-variant px-lg py-4 flex flex-wrap items-center justify-center gap-2.5 text-sm">
-                            <span class="font-label text-on-surface-variant">Built by engineers from</span>
-                            <svg class="brand-logo" viewBox="0 0 1075 401.15" role="img" aria-label="IBM" xmlns="http://www.w3.org/2000/svg">
+            <!-- What is InfraDojo: pitch + three pillars, then the credibility strip -->
+            <section id="mission" class="dojo px-gutter">
+                <div class="dojo-wrap">
+                    <div class="dojo-intro">
+                        <p class="eyebrow">What is InfraDojo?</p>
+                        <h2 class="section-title">A free dojo for <span class="dojo-u">AI infrastructure.</span></h2>
+                        <p class="dojo-lead">InfraDojo is an open place to learn how AI actually runs, from your first
+                            container to GPU clusters. Every lesson, exercise and project is free, so anyone willing to
+                            put in the practice gets the same shot at an AI infrastructure career.</p>
+                    </div>
+                    <ul class="dojo-pillars">
+                        <li><span class="material-symbols-outlined">lock_open</span>
+                            <div><b>Free, forever</b><p>No paywalls, trials or sign-up. Everything is open on GitHub.</p></div></li>
+                        <li><span class="material-symbols-outlined">fitness_center</span>
+                            <div><b>Practice, not theory</b><p>Every module has exercises and a quiz, and every track ends in projects you ship.</p></div></li>
+                        <li><span class="material-symbols-outlined">rocket_launch</span>
+                            <div><b>Production-grade</b><p>The tools real teams run: Docker, Kubernetes, CUDA, vLLM and more.</p></div></li>
+                        <li class="dojo-logos"><span class="material-symbols-outlined">verified</span>
+                            <div><b>Built by engineers from</b><div class="dojo-logo-row"><svg class="brand-logo" viewBox="0 0 1075 401.15" role="img" aria-label="IBM" xmlns="http://www.w3.org/2000/svg">
                                 <title>Logo International Business Machines Corporation</title>
                                 <g id="IBM_logo" fill="#1f70c1">
                                     <g id="I">
@@ -498,219 +510,69 @@
                                     m164.09-43.97h-26.98v-24h26.98v-39.69h28.28v39.69h40.99v24h-40.99v60.83c0,20.77 6.64,28.15 22.96,28.15 7.45,0 11.72-.64 18.03-1.69v23.74c-7.86,2.22-15.36,3.24-23.48,3.24-30.53,0-45.79-16.68-45.79-50.07z
                                     m188.35,23.34c-5.68-14.34-18.35-24.9-36.97-24.9-24.2,0-39.69,17.17-39.69,45.14 0,27.27 14.26,45.27 38.53,45.27 19.08,0 32.7-11.1 38.13-24.91z
                                     m28.28,87.95h-27.76v-18.94c-7.76,11.15-21.88,22.18-44.75,22.18-36.78,0-61.36-30.79-61.36-70.95 0-40.54 25.17-70.83 62.92-70.83 18.66,0 33.3,7.46 43.19,20.63v-17.38h27.76z" />
-                            </svg>
-                        </div>
-                    </div>
+                            </svg></div></div></li>
+                    </ul>
                 </div>
             </section>
 
-            <!-- Learning Roadmap Section -->
-            <section class="px-gutter py-xl bg-surface-container-lowest/30" id="inside">
-                <div class="max-w-4xl mx-auto px-gutter md:px-lg">
-                    <!-- Section Header -->
-                    <div class="text-center mb-16">
-                        <h2 class="font-display text-4xl text-on-surface">Your Path to AI Infrastructure</h2>
-                        <p class="font-body text-md text-on-surface-variant mt-3 max-w-xl mx-auto">
-                            Five focused tracks — from infrastructure foundations to real-world engineering practice —
-                            building the skills that define a world-class AI engineer.
-                        </p>
-                    </div>
-
-                    <!-- Timeline Container -->
-                    <div class="relative">
-                        <!-- Central Timeline Line -->
-                        <div
-                            class="absolute left-6 md:left-1/2 top-4 bottom-4 w-0.5 bg-outline-variant -translate-x-1/2">
-                        </div>
-
-                        <!-- Roadmap Nodes -->
-                        <div class="space-y-8 relative">
-
-                            <!-- Node 01: AI Infrastructure Engineer (RIGHT — primary focus) -->
-                            <div onclick="navigateToCategory('AI Infrastructure Engineer')"
-                                class="flex flex-row items-center justify-between cursor-pointer group roadmap-row p-4 md:p-6">
-                                <!-- Running Border Line -->
-                                <svg class="absolute inset-0 w-full h-full pointer-events-none"
-                                    xmlns="http://www.w3.org/2000/svg">
-                                    <rect class="timeline-border-rect" x="0" y="0" width="100%" height="100%"
-                                        fill="none" stroke-width="2" rx="8" />
-                                </svg>
-
-                                <!-- Left side spacer (Desktop) -->
-                                <div class="hidden md:block w-[42%] pr-6"></div>
-
-                                <!-- Center badge — larger + brighter for primary node -->
-                                <div class="flex-shrink-0 w-14 h-14 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-xl shadow-primary/40 z-10 ml-0 mr-auto md:mx-auto group-hover:scale-110 transition-transform"
-                                    style="box-shadow:0 0 0 4px rgba(9,76,178,.15), 0 8px 24px rgba(9,76,178,.35);">
-                                    <span class="material-symbols-outlined text-2xl">architecture</span>
-                                </div>
-
-                                <!-- Right side text -->
-                                <div class="w-full md:w-[42%] pl-6 group-hover:scale-[1.01] transition-transform">
-                                    <h3 class="font-display text-xl text-on-surface font-bold flex items-center gap-2">
-                                        01. AI Infrastructure Engineer
-                                    </h3>
-                                    <p class="text-on-surface-variant text-sm mt-2 leading-relaxed">
-                                        You start by getting models running reliably in production — Docker, Kubernetes,
-                                        APIs, pipelines. Then you go deeper into multi-GPU setups and distributed
-                                        training for large-scale AI.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <!-- Node 02: ML &amp; GenAI System Design (LEFT) -->
-                            <div onclick="navigateToCategory('ML & GenAI System Design')"
-                                class="flex flex-row items-center justify-between cursor-pointer group roadmap-row p-4 md:p-6">
-                                <!-- Running Border Line -->
-                                <svg class="absolute inset-0 w-full h-full pointer-events-none"
-                                    xmlns="http://www.w3.org/2000/svg">
-                                    <rect class="timeline-border-rect" x="0" y="0" width="100%" height="100%"
-                                        fill="none" stroke-width="1.5" rx="8" />
-                                </svg>
-
-                                <!-- Left side text (Desktop only, right-aligned) -->
-                                <div
-                                    class="hidden md:block w-[42%] text-right pr-6 group-hover:scale-[1.01] transition-transform">
-                                    <h3
-                                        class="font-display text-xl text-on-surface font-bold flex items-center justify-end gap-2">
-                                        02. ML &amp; GenAI System Design
-                                    </h3>
-                                    <p class="text-on-surface-variant text-sm mt-2 leading-relaxed">
-                                        Scalable ML architectures, recommendation engines, vector search, and end-to-end
-                                        system design interviews.
-                                    </p>
-                                </div>
-
-                                <!-- Center badge -->
-                                <div
-                                    class="flex-shrink-0 w-12 h-12 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-lg shadow-primary/20 z-10 ml-0 mr-auto md:mx-auto group-hover:scale-110 transition-transform">
-                                    <span class="material-symbols-outlined text-xl">hub</span>
-                                </div>
-
-                                <!-- Right side (Mobile only) -->
-                                <div class="w-full md:w-[42%] pl-6 group-hover:scale-[1.01] transition-transform">
-                                    <h3
-                                        class="font-display text-xl text-on-surface font-bold md:hidden flex items-center gap-2">
-                                        02. ML &amp; GenAI System Design
-                                    </h3>
-                                    <p class="text-on-surface-variant text-sm mt-2 leading-relaxed md:hidden">
-                                        Scalable ML architectures, recommendation engines, vector search, and end-to-end
-                                        system design interviews.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <!-- Node 03: GenAI Atlas (RIGHT) -->
-                            <div onclick="navigateToCategory('GenAI Atlas')"
-                                class="flex flex-row items-center justify-between cursor-pointer group roadmap-row p-4 md:p-6">
-                                <!-- Running Border Line -->
-                                <svg class="absolute inset-0 w-full h-full pointer-events-none"
-                                    xmlns="http://www.w3.org/2000/svg">
-                                    <rect class="timeline-border-rect" x="0" y="0" width="100%" height="100%"
-                                        fill="none" stroke-width="1.5" rx="8" />
-                                </svg>
-
-                                <!-- Left side spacer (Desktop) -->
-                                <div class="hidden md:block w-[42%] pr-6"></div>
-
-                                <!-- Center badge -->
-                                <div
-                                    class="flex-shrink-0 w-12 h-12 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-lg shadow-primary/20 z-10 ml-0 mr-auto md:mx-auto group-hover:scale-110 transition-transform">
-                                    <span class="material-symbols-outlined text-xl">auto_awesome</span>
-                                </div>
-
-                                <!-- Right side text -->
-                                <div class="w-full md:w-[42%] pl-6 group-hover:scale-[1.01] transition-transform">
-                                    <h3 class="font-display text-xl text-on-surface font-bold flex items-center gap-2">
-                                        03. GenAI Atlas
-                                    </h3>
-                                    <p class="text-on-surface-variant text-sm mt-2 leading-relaxed">
-                                        LLMs, fine-tuning, agents, and RAG — the concepts underneath every modern
-                                        GenAI system. The Agents track is live first: a 30-day Agentic AI interview
-                                        prep path.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <!-- Node 04: The Build Lab (LEFT) -->
-                            <div onclick="navigateToCategory('The Build Lab')"
-                                class="flex flex-row items-center justify-between cursor-pointer group roadmap-row p-4 md:p-6">
-                                <!-- Running Border Line -->
-                                <svg class="absolute inset-0 w-full h-full pointer-events-none"
-                                    xmlns="http://www.w3.org/2000/svg">
-                                    <rect class="timeline-border-rect" x="0" y="0" width="100%" height="100%"
-                                        fill="none" stroke-width="1.5" rx="8" />
-                                </svg>
-
-                                <!-- Left side text (Desktop only, right-aligned) -->
-                                <div
-                                    class="hidden md:block w-[42%] text-right pr-6 group-hover:scale-[1.01] transition-transform">
-                                    <h3
-                                        class="font-display text-xl text-on-surface font-bold flex items-center justify-end gap-2">
-                                        04. The Build Lab
-                                    </h3>
-                                    <p class="text-on-surface-variant text-sm mt-2 leading-relaxed">
-                                        Where ideas turn into working systems — full model-to-production
-                                        pipelines built end-to-end, alongside smaller experiments and tools
-                                        shipped along the way.
-                                    </p>
-                                </div>
-
-                                <!-- Center badge -->
-                                <div
-                                    class="flex-shrink-0 w-12 h-12 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-lg shadow-primary/20 z-10 ml-0 mr-auto md:mx-auto group-hover:scale-110 transition-transform">
-                                    <span class="material-symbols-outlined text-xl">terminal</span>
-                                </div>
-
-                                <!-- Right side (Mobile only) -->
-                                <div class="w-full md:w-[42%] pl-6 group-hover:scale-[1.01] transition-transform">
-                                    <h3
-                                        class="font-display text-xl text-on-surface font-bold md:hidden flex items-center gap-2">
-                                        04. The Build Lab
-                                    </h3>
-                                    <p class="text-on-surface-variant text-sm mt-2 leading-relaxed md:hidden">
-                                        Where ideas turn into working systems — full model-to-production
-                                        pipelines built end-to-end, alongside smaller experiments and tools
-                                        shipped along the way.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <!-- Node 05: Engineering Blog Dissections (RIGHT, LOCKED) -->
-                            <div onclick="navigateToCategory('Engineering Blog Dissections')"
-                                class="flex flex-row items-center justify-between cursor-not-allowed group roadmap-row p-4 md:p-6 opacity-60">
-                                <!-- Running Border Line -->
-                                <svg class="absolute inset-0 w-full h-full pointer-events-none"
-                                    xmlns="http://www.w3.org/2000/svg">
-                                    <rect class="timeline-border-rect" x="0" y="0" width="100%" height="100%"
-                                        fill="none" stroke-width="1.5" rx="8" />
-                                </svg>
-
-                                <!-- Left side spacer (Desktop) -->
-                                <div class="hidden md:block w-[42%] pr-6"></div>
-
-                                <!-- Center badge -->
-                                <div
-                                    class="flex-shrink-0 w-12 h-12 rounded-full bg-surface-container-highest text-on-surface-variant/80 border border-outline-variant flex items-center justify-center shadow z-10 ml-0 mr-auto md:mx-auto group-hover:scale-110 transition-transform">
-                                    <span class="material-symbols-outlined text-xl">lock</span>
-                                </div>
-
-                                <!-- Right side text -->
-                                <div class="w-full md:w-[42%] pl-6 group-hover:scale-[1.01] transition-transform">
-                                    <h3 class="font-display text-xl text-on-surface font-bold flex items-center gap-2">
-                                        05. Engineering Blog Dissections
-                                        <span
-                                            class="font-label text-[10px] px-2 py-0.5 rounded-full bg-red-500/10 text-red-500 border border-red-500/30 uppercase font-bold tracking-wider whitespace-nowrap flex-shrink-0">Locked</span>
-                                    </h3>
-                                    <p class="text-on-surface-variant text-sm mt-2 leading-relaxed">
-                                        Breaking down how real engineering teams actually solved hard problems —
-                                        Netflix, Uber, Stripe, OpenAI — instead of academic papers.
-                                    </p>
-                                </div>
-                            </div>
-
-                        </div>
-                    </div>
+            <!-- Learning path: numbered steps on a line (reference "learn" page style) -->
+            <section class="px-gutter py-xl" id="inside">
+                <div class="path-wrap">
+                    <p class="eyebrow">The path · five tracks</p>
+                    <h2 class="section-title">Your path to AI Infrastructure</h2>
+                    <p class="section-sub">Five focused tracks, from infrastructure foundations to real-world engineering practice.</p>
+                    <ol class="path-list">
+                    <li class="path-step is-featured">
+                        <span class="path-num">1</span>
+                        <h3>AI Infrastructure Engineer</h3>
+                        <p class="path-tag">Get models running reliably in production, then go deeper.</p>
+                        <button type="button" class="path-card" onclick="navigateToCategory('AI Infrastructure Engineer')">
+                            <span class="material-symbols-outlined path-card-icon">memory</span>
+                            <span class="path-card-body"><span class="path-meta">Start here · core path</span>You start by getting models running reliably in production — Docker, Kubernetes, APIs, pipelines. Then you go deeper into multi-GPU setups and distributed training for large-scale AI.</span>
+                            <span class="material-symbols-outlined">arrow_forward</span>
+                        </button>
+                    </li>
+                    <li class="path-step">
+                        <span class="path-num">2</span>
+                        <h3>ML &amp; GenAI System Design</h3>
+                        <p class="path-tag">Design the systems behind real ML products.</p>
+                        <button type="button" class="path-card" onclick="navigateToCategory('ML & GenAI System Design')">
+                            <span class="material-symbols-outlined path-card-icon">schema</span>
+                            <span class="path-card-body"><span class="path-meta">Design it · interviews</span>Scalable ML architectures, recommendation engines, vector search, and end-to-end system design interviews.</span>
+                            <span class="material-symbols-outlined">arrow_forward</span>
+                        </button>
+                    </li>
+                    <li class="path-step">
+                        <span class="path-num">3</span>
+                        <h3>GenAI Atlas</h3>
+                        <p class="path-tag">The concepts underneath every modern GenAI system.</p>
+                        <button type="button" class="path-card" onclick="navigateToCategory('GenAI Atlas')">
+                            <span class="material-symbols-outlined path-card-icon">auto_awesome</span>
+                            <span class="path-card-body"><span class="path-meta">Learn it · agents live</span>LLMs, fine-tuning, agents, and RAG. The Agents track is live first: a 30-day Agentic AI interview prep path.</span>
+                            <span class="material-symbols-outlined">arrow_forward</span>
+                        </button>
+                    </li>
+                    <li class="path-step">
+                        <span class="path-num">4</span>
+                        <h3>The Build Lab</h3>
+                        <p class="path-tag">Where ideas turn into working systems.</p>
+                        <button type="button" class="path-card" onclick="navigateToCategory('The Build Lab')">
+                            <span class="material-symbols-outlined path-card-icon">terminal</span>
+                            <span class="path-card-body"><span class="path-meta">Build it · projects</span>Full model-to-production pipelines built end-to-end, alongside smaller experiments and tools shipped along the way.</span>
+                            <span class="material-symbols-outlined">arrow_forward</span>
+                        </button>
+                    </li>
+                    <li class="path-step is-locked">
+                        <span class="path-num">5</span>
+                        <h3>Engineering Blog Dissections</h3>
+                        <p class="path-tag">How real engineering teams solved hard problems.</p>
+                        <button type="button" class="path-card" onclick="navigateToCategory('Engineering Blog Dissections')">
+                            <span class="material-symbols-outlined path-card-icon">lock</span>
+                            <span class="path-card-body"><span class="path-meta">Coming soon · locked</span>Breaking down how Netflix, Uber, Stripe and OpenAI actually solved hard problems, instead of academic papers.</span>
+                            <span class="material-symbols-outlined">arrow_forward</span>
+                        </button>
+                    </li>
+                    </ol>
                 </div>
             </section>
         </div>
@@ -735,7 +597,7 @@
                 <div class="mt-12 pt-6 border-t border-outline-variant/60 flex items-center justify-between flex-wrap gap-4"
                     id="reader-done-actions">
                     <button id="mark-done-page-btn"
-                        class="flex items-center gap-2 px-6 py-3 bg-surface-container-high hover:bg-primary hover:text-white text-on-surface font-bold rounded-lg transition-all font-label text-sm uppercase tracking-wide border border-outline-variant">
+                        class="flex items-center gap-2 px-6 py-3 bg-surface-container-high hover:bg-primary hover:text-on-primary text-on-surface font-bold rounded-lg transition-all font-label text-sm uppercase tracking-wide border border-outline-variant">
                         <span class="material-symbols-outlined text-md"
                             id="mark-done-page-icon">check_box_outline_blank</span>
                         <span id="mark-done-page-text">Mark as Done</span>
@@ -802,7 +664,7 @@
                             </p>
                             <div class="flex flex-wrap gap-4">
                                 <a href="https://linkedin.com/in/joel-eapen" target="_blank" rel="noopener noreferrer"
-                                    class="px-8 py-4 bg-primary text-white rounded-full font-bold hover:bg-primary/90 transition-colors">Get
+                                    class="px-8 py-4 bg-primary text-on-primary rounded-full font-bold hover:bg-primary/90 transition-colors">Get
                                     in touch</a>
                                 <button
                                     onclick="document.getElementById('narrative-section').scrollIntoView({ behavior: 'smooth' })"
@@ -848,7 +710,7 @@
                                     <div class="flip-card-front p-8 border border-outline-variant bg-surface-container-low hover:border-primary transition-all duration-300 flex flex-col justify-between items-center text-center">
                                         <div class="flex flex-col items-center justify-center flex-1">
                                             <div
-                                                class="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center text-primary mb-6 group-hover:scale-110 group-hover:bg-primary group-hover:text-white transition-all duration-300 shadow-md">
+                                                class="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center text-primary mb-6 group-hover:scale-110 group-hover:bg-primary group-hover:text-on-primary transition-all duration-300 shadow-md">
                                                 <span class="material-symbols-outlined text-4xl">neurology</span>
                                             </div>
                                             <h3
@@ -917,7 +779,7 @@
                                     <div class="flip-card-front p-8 border border-outline-variant bg-surface-container-low hover:border-primary transition-all duration-300 flex flex-col justify-between items-center text-center">
                                         <div class="flex flex-col items-center justify-center flex-1">
                                             <div
-                                                class="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center text-primary mb-6 group-hover:scale-110 group-hover:bg-primary group-hover:text-white transition-all duration-300 shadow-md">
+                                                class="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center text-primary mb-6 group-hover:scale-110 group-hover:bg-primary group-hover:text-on-primary transition-all duration-300 shadow-md">
                                                 <span class="material-symbols-outlined text-4xl">shield</span>
                                             </div>
                                             <h3
@@ -990,7 +852,7 @@
                     <div class="text-center mb-12">
                         <h2 class="text-4xl font-headline font-bold mb-4">Learn With Me</h2>
                         <p class="font-body text-on-surface-variant text-lg max-w-2xl mx-auto leading-relaxed text-balance">
-                            InferenceStack is what I wish I'd had while learning AI infrastructure — free, <span class="whitespace-nowrap">hands-on</span>, and
+                            InfraDojo is what I wish I'd had while learning AI infrastructure — free, <span class="whitespace-nowrap">hands-on</span>, and
                             written for people who want to build, not just read.
                         </p>
                     </div>
@@ -1021,7 +883,7 @@
 
                     <div class="flex flex-wrap justify-center gap-4">
                         <button type="button" onclick="navigateToCategory('AI Infrastructure Engineer')"
-                            class="px-8 py-4 bg-primary text-white rounded-full font-bold hover:bg-primary/90 transition-colors inline-flex items-center gap-2">
+                            class="px-8 py-4 bg-primary text-on-primary rounded-full font-bold hover:bg-primary/90 transition-colors inline-flex items-center gap-2">
                             <span>Start learning</span>
                             <span class="material-symbols-outlined text-xl">arrow_forward</span>
                         </button>
@@ -1093,7 +955,7 @@
                                 </p>
                             </div>
                             <button onclick="navigateToCategory('The Build Lab')"
-                                class="self-start px-6 py-3 bg-primary/10 text-primary font-bold rounded-lg hover:bg-primary hover:text-white transition-all text-sm font-label">
+                                class="self-start px-6 py-3 bg-primary/10 text-primary font-bold rounded-lg hover:bg-primary hover:text-on-primary transition-all text-sm font-label">
                                 Go to The Build Lab
                             </button>
                         </div>
@@ -1277,7 +1139,8 @@
     </div>
 
     <!-- UI Logic and Rendering Script -->
-    <script src="app.js" defer></script>
+    <script src="lesson-ui.js?v=20261205h" defer></script>
+    <script src="app.js?v=20261205h" defer></script>
 
     <!-- Magnifying Glass Lens -->
     <div id="mag-lens" class="mag-lens"></div>

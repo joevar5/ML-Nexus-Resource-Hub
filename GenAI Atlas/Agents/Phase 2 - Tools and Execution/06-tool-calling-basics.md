@@ -1,3 +1,11 @@
+---
+level: Beginner
+knows:
+  - the agent loop (Day 2)
+  - what JSON and a function signature are
+scenes: agents/06-tool-calling-basics.scenes.json
+---
+
 # Day 6: Tool Calling Basics
 
 ## Concept

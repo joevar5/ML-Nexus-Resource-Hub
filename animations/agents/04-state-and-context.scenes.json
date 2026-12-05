@@ -1,0 +1,138 @@
+{
+  "title": "State and context",
+  "kind": "Memory",
+  "note": "token numbers are illustrative",
+  "width": 1000,
+  "height": 680,
+  "parts": [
+    { "id": "user", "label": "User", "kind": "person", "color": "slate", "x": 100, "y": 390 },
+    { "id": "window", "label": "Context window", "sub": "the prompt, rebuilt each call", "icon": "view_agenda", "color": "violet", "x": 420, "y": 300 },
+    { "id": "llm", "label": "LLM", "sub": "stateless", "icon": "psychology", "color": "lime", "x": 800, "y": 300 },
+    { "id": "system", "label": "System + goal", "kind": "tool", "icon": "push_pin", "color": "slate", "x": 200, "y": 570 },
+    { "id": "recent", "label": "Recent turns", "kind": "tool", "icon": "history", "color": "sky", "x": 390, "y": 570 },
+    { "id": "summary", "label": "Summary", "kind": "tool", "icon": "summarize", "color": "peach", "x": 580, "y": 570 },
+    { "id": "store", "label": "Long-term memory", "kind": "db", "icon": "database", "color": "teal", "x": 790, "y": 555 }
+  ],
+  "links": [["user", "window"], ["window", "llm", "everything, every call"], ["system", "window"], ["recent", "window"], ["summary", "window"], ["store", "window"]],
+  "counters": [
+    { "id": "tokens", "label": "Prompt tokens" },
+    { "id": "used", "label": "Window used" },
+    { "id": "cost", "label": "Cost / call" },
+    { "id": "recall", "label": "Goal visible" }
+  ],
+  "scenes": [
+    {
+      "name": "Stateless", "icon": "restart_alt",
+      "title": "1 · The model remembers nothing",
+      "active": ["window", "llm"], "dim": ["system", "recent", "summary", "store"],
+      "tags": [{ "on": "llm", "text": "blank slate each call" }],
+      "flows": [{ "from": "window", "to": "llm", "label": "state, re-written" }],
+      "callouts": [{ "on": "window", "title": "State = everything it knows", "code": "the original goal\nthe tool-call history\nresults so far\nexternal state (a file, a ticket)", "dx": -350, "width": 320, "dy": -24 }],
+      "counters": { "tokens": "1.2k", "used": "1%", "cost": "$0.001", "recall": "yes" },
+      "caption": "If it isn't in the prompt, the model can't know it.",
+      "explain": [
+        "An agent's **state** is everything it knows at a given step. The model itself is **stateless**: each call starts from a blank slate.",
+        "So the agent re-writes all of its state into the prompt, every single time. The downside: every step adds more, so the prompt only ever grows."
+      ]
+    },
+    {
+      "name": "Growing", "icon": "trending_up",
+      "title": "2 · The window has a ceiling",
+      "warn": ["window"], "active": ["llm"], "dim": ["system", "recent", "summary", "store"],
+      "tags": [{ "on": "window", "text": "full transcript", "kind": "err" }],
+      "flows": [{ "from": "window", "to": "llm", "label": "118k tokens", "kind": "err" }],
+      "counters": { "tokens": "118k", "used": "92%", "cost": "$0.35", "recall": "buried" },
+      "badCounters": ["tokens", "used", "cost", "recall"],
+      "caption": "Slow and expensive long before it stops fitting.",
+      "explain": [
+        "A bigger window isn't the fix. It means **attention dilution** (more noise to sift), **higher latency** and **higher cost**, because you pay per token.",
+        "A smart 4K context usually beats a noisy 128K one. Aim for the **minimal sufficient context**: the least text that still lets the agent decide correctly."
+      ]
+    },
+    {
+      "name": "Sliding window", "icon": "view_week",
+      "title": "3 · Sliding window: keep the newest, drop the oldest",
+      "active": ["window", "system", "recent", "llm"], "dim": ["summary", "store"],
+      "tags": [{ "on": "system", "text": "pinned", "kind": "ok" }, { "on": "window", "text": "oldest dropped" }],
+      "flows": [{ "from": "system", "to": "window", "label": "system prompt" }, { "from": "recent", "to": "window", "label": "last N turns", "delay": 0.7 }],
+      "counters": { "tokens": "4k", "used": "3%", "cost": "$0.004", "recall": "yes" },
+      "caption": "A hard, predictable cutoff. Cheap, no extra calls.",
+      "explain": [
+        "**Sliding window:** pin the system prompt so it's never evicted, then keep only as many recent messages as fit the budget, dropping the oldest once it's full.",
+        "Good for chat-style tasks where only the last few turns matter."
+      ]
+    },
+    {
+      "name": "Lost goal", "icon": "visibility_off",
+      "title": "4 · …until something important is old",
+      "warn": ["recent"], "active": ["window", "system"], "dim": ["summary", "store", "llm"],
+      "tags": [{ "on": "recent", "text": "goal scrolled off", "kind": "err" }, { "on": "system", "text": "pin the goal here", "kind": "ok" }],
+      "flows": [{ "from": "recent", "to": "window", "label": "turn 80 … 71", "kind": "err" }],
+      "counters": { "tokens": "4k", "used": "3%", "cost": "$0.004", "recall": "no" },
+      "badCounters": ["recall"],
+      "caption": "An early constraint scrolls off and the agent forgets it.",
+      "explain": [
+        "The sliding window breaks when something important is **old**: the original goal or an early constraint scrolls off.",
+        "Fix it by **pinning the goal** alongside the system prompt."
+      ]
+    },
+    {
+      "name": "Summary", "icon": "summarize",
+      "title": "5 · Rolling summary + recent window",
+      "active": ["window", "recent", "summary", "llm"], "dim": ["store"],
+      "flows": [{ "from": "summary", "to": "window", "label": "older steps, 1 paragraph" }, { "from": "recent", "to": "window", "label": "last K, verbatim", "delay": 0.7 }],
+      "counters": { "tokens": "5.5k", "used": "4%", "cost": "$0.006", "recall": "yes" },
+      "caption": "Compressed instead of dropped.",
+      "explain": [
+        "Summarise everything older than the last K steps into one short paragraph, and keep the last K steps word for word. Nothing is silently lost; it's **compressed**.",
+        "Good for long, open-ended tasks. It breaks when the summary drops or distorts a detail, and each re-summary costs an extra model call."
+      ]
+    },
+    {
+      "name": "Long-term", "icon": "database",
+      "title": "6 · Move durable facts outside the window",
+      "active": ["user", "window", "store"], "dim": ["system", "recent", "summary"],
+      "tags": [{ "on": "store", "text": "prefers aisle seats", "kind": "ok" }],
+      "flows": [{ "from": "window", "to": "store", "label": "query: seat preference" }, { "from": "store", "to": "window", "label": "+ aisle seat", "kind": "obs", "delay": 1 }],
+      "counters": { "tokens": "5.6k", "used": "4%", "cost": "$0.006", "recall": "yes" },
+      "caption": "Relevance beats recency.",
+      "explain": [
+        "**Short-term memory** lives in the window and vanishes when the conversation ends. **Long-term memory** lives in an external store and survives across sessions.",
+        "Ask: *would I be annoyed if the agent forgot this tomorrow?* If yes, it's long-term. It only shows up in the prompt when the agent **retrieves it by query**."
+      ]
+    },
+    {
+      "name": "Budget", "icon": "pie_chart",
+      "title": "7 · Give each source its own budget",
+      "active": ["window", "system", "recent", "summary", "store", "llm"],
+      "flows": [
+        { "from": "system", "to": "window", "label": "20%" },
+        { "from": "recent", "to": "window", "label": "50%", "delay": 0.4 },
+        { "from": "summary", "to": "window", "label": "15%", "delay": 0.8 },
+        { "from": "store", "to": "window", "label": "10%", "delay": 1.2 }
+      ],
+      "callouts": [{ "on": "window", "title": "Tiered token budget", "code": "system     20%   never evicted\npinned      5%   must survive\nrecent     50%   last turns, verbatim\nsummary    15%   older, compressed\nretrieved  10%   only when relevant", "dx": -380, "width": 350, "dy": -24 }],
+      "counters": { "tokens": "8k", "used": "6%", "cost": "$0.009", "recall": "yes" },
+      "caption": "Nothing important gets crowded out.",
+      "explain": [
+        "One shared budget lets a burst of retrieved facts or a long history crowd out something that should never be dropped.",
+        "Split the budget into **tiers**, each with a fixed share: system, pinned, recent, summary and retrieved."
+      ]
+    },
+    {
+      "name": "Pollution", "icon": "cleaning_services",
+      "title": "8 · Keep long-term memory clean",
+      "warn": ["store"], "active": ["window"], "dim": ["system", "recent", "summary", "llm", "user"],
+      "tags": [{ "on": "store", "text": "stale · duplicate · guessed", "kind": "err" }],
+      "flows": [{ "from": "window", "to": "store", "label": "write: \"maybe likes window\"", "kind": "err" }],
+      "callouts": [{ "on": "window", "title": "Write policy + TTL", "code": "accept:  user_confirmed, tool_verified\nreject:  guesses, task-only facts\ndedupe:  refresh, don't copy\nTTL:     every fact expires, swept", "dx": -380, "width": 350, "dy": -24 }],
+      "counters": { "tokens": "8k", "used": "6%", "cost": "$0.009", "recall": "wrong" },
+      "badCounters": ["recall"],
+      "caption": "A polluted store quietly degrades every future retrieval.",
+      "explain": [
+        "**Memory pollution:** the store fills with facts that are wrong, stale or duplicated. A one-off remark gets saved as a confirmed preference.",
+        "Two guards: a **write policy** (trusted sources only, refresh near-duplicates) and **TTL eviction** (every fact expires and gets swept)."
+      ]
+    }
+  ]
+}

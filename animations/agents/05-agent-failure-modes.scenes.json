@@ -1,0 +1,111 @@
+{
+  "title": "Agent failure modes",
+  "kind": "Failure",
+  "note": "numbers are illustrative",
+  "width": 1000,
+  "height": 680,
+  "parts": [
+    { "id": "runtime", "label": "Agent runtime", "sub": "the loop", "icon": "autorenew", "color": "violet", "x": 420, "y": 300 },
+    { "id": "llm", "label": "LLM", "sub": "proposes actions", "icon": "psychology", "color": "lime", "x": 800, "y": 300 },
+    { "id": "registry", "label": "Tool registry", "kind": "tool", "icon": "inventory_2", "color": "sky", "x": 130, "y": 330 },
+    { "id": "search", "label": "db_search", "kind": "tool", "icon": "travel_explore", "color": "peach", "x": 240, "y": 570 },
+    { "id": "files", "label": "file system", "kind": "db", "icon": "folder", "color": "teal", "x": 480, "y": 555 },
+    { "id": "guard", "label": "Step / cost ceiling", "kind": "tool", "icon": "shield", "color": "slate", "x": 740, "y": 570 }
+  ],
+  "links": [["registry", "runtime", "check name"], ["runtime", "llm"], ["runtime", "search"], ["runtime", "files"], ["runtime", "guard"]],
+  "counters": [
+    { "id": "steps", "label": "Steps" },
+    { "id": "repeats", "label": "Repeated calls" },
+    { "id": "wrong", "label": "Bad state" },
+    { "id": "cost", "label": "Spend" }
+  ],
+  "scenes": [
+    {
+      "name": "Looping", "icon": "repeat",
+      "title": "1 · Looping",
+      "warn": ["runtime", "search"], "dim": ["registry", "files", "guard"],
+      "tags": [{ "on": "runtime", "text": "same call × 3", "kind": "err" }],
+      "flows": [{ "from": "runtime", "to": "search", "label": "db_search('Q3 report')", "kind": "err", "dur": 1.3 }, { "from": "search", "to": "runtime", "label": "not found", "kind": "err", "dur": 1.3, "delay": 0.65 }],
+      "counters": { "steps": "9", "repeats": "3", "wrong": "0", "cost": "$0.04" },
+      "badCounters": ["repeats"],
+      "caption": "Searching, not finding, searching the same query again.",
+      "explain": [
+        "**Looping:** the agent repeats the same tool call (or a cycle of calls) without making progress.",
+        "Detect it with a repeated-action check; fix it by forcing a **different strategy** after N identical attempts."
+      ]
+    },
+    {
+      "name": "Hallucinated", "icon": "question_mark",
+      "title": "2 · Hallucinated tool calls",
+      "active": ["llm", "runtime"], "warn": ["registry"], "dim": ["search", "files", "guard"],
+      "tags": [{ "on": "registry", "text": "unknown tool", "kind": "err" }],
+      "flows": [{ "from": "llm", "to": "runtime", "label": "search_database(...)" }, { "from": "runtime", "to": "registry", "label": "lookup", "delay": 0.9 }, { "from": "runtime", "to": "llm", "label": "rejected: retry", "kind": "err", "delay": 1.8 }],
+      "callouts": [{ "on": "runtime", "title": "Registered tools", "code": "db_search      ✓\nread_file      ✓\nsend_email     ✓\nsearch_database  ✗ never registered", "dx": -160, "width": 320, "dy": -24 }],
+      "counters": { "steps": "4", "repeats": "0", "wrong": "0", "cost": "$0.01" },
+      "caption": "Validate every call against the real tool list first.",
+      "explain": [
+        "The model calls a tool that doesn't exist, or a real tool with arguments that don't match its schema.",
+        "Always **validate tool calls against the actual tool list and schema** before executing, and feed a rejection back so the model can retry. Never execute blind, and never silently \"fix\" the name."
+      ]
+    },
+    {
+      "name": "Silent failure", "icon": "do_not_disturb_on",
+      "title": "3 · Silent partial failure",
+      "active": ["search"], "warn": ["runtime"], "dim": ["registry", "files", "guard"],
+      "tags": [{ "on": "runtime", "text": "assumes it has the data", "kind": "err" }, { "on": "search", "text": "no error raised" }],
+      "flows": [{ "from": "runtime", "to": "search", "label": "db_search('churn 2025')" }, { "from": "search", "to": "runtime", "label": "[]", "kind": "obs", "delay": 1 }],
+      "counters": { "steps": "5", "repeats": "0", "wrong": "1", "cost": "$0.02" },
+      "badCounters": ["wrong"],
+      "caption": "\"Ran successfully\" is not \"produced a useful result\".",
+      "explain": [
+        "A tool call succeeds (no exception) but returns data that doesn't satisfy the request: an empty result, a truncated response. The agent proceeds as if it got what it needed.",
+        "The tool layer must signal **no useful result** distinctly from **call succeeded**, so the agent can retry or ask instead of building on nothing."
+      ]
+    },
+    {
+      "name": "Compounding", "icon": "stacked_line_chart",
+      "title": "4 · Compounding errors",
+      "active": ["runtime"], "warn": ["files"], "dim": ["registry", "search", "guard", "llm"],
+      "tags": [{ "on": "files", "text": "/data/reprot.csv", "kind": "err" }, { "on": "runtime", "text": "step 2 misread the path" }],
+      "flows": [
+        { "from": "runtime", "to": "files", "label": "step 3: read", "kind": "err" },
+        { "from": "runtime", "to": "files", "label": "step 4: edit", "kind": "err", "delay": 0.7 },
+        { "from": "runtime", "to": "files", "label": "step 5: save", "kind": "err", "delay": 1.4 }
+      ],
+      "counters": { "steps": "6", "repeats": "0", "wrong": "4", "cost": "$0.03" },
+      "badCounters": ["wrong"],
+      "caption": "One early wrong assumption, carried through every later step.",
+      "explain": [
+        "The agent misreads a file path on step 2, and every later file operation targets the wrong path, because nothing re-validates it.",
+        "Mitigate with **periodic self-checks against ground truth**, not just forward momentum."
+      ]
+    },
+    {
+      "name": "Runaway", "icon": "local_fire_department",
+      "title": "5 · Runaway cost and steps",
+      "warn": ["runtime", "guard"], "active": ["llm"], "dim": ["registry", "search", "files"],
+      "tags": [{ "on": "guard", "text": "no ceiling set", "kind": "err" }, { "on": "runtime", "text": "step 50+", "kind": "err" }],
+      "flows": [{ "from": "runtime", "to": "llm", "label": "keep going", "kind": "err", "dur": 1.2 }, { "from": "llm", "to": "runtime", "label": "send_email(...)", "kind": "err", "dur": 1.2, "delay": 0.6 }],
+      "counters": { "steps": "54", "repeats": "12", "wrong": "3", "cost": "$27" },
+      "badCounters": ["steps", "cost"],
+      "caption": "Real side effects, no stopping point.",
+      "explain": [
+        "No termination condition triggers, and the agent burns its step budget, or worse, real-world side effects like paid API calls and sent emails.",
+        "A model stuck in a bad loop has no internal signal that it's stuck. Enforce **hard step and cost ceilings outside the model's control**."
+      ]
+    },
+    {
+      "name": "The fix", "icon": "verified_user",
+      "title": "6 · The common thread: validation",
+      "active": ["runtime", "registry", "search", "files", "guard"], "dim": ["llm"],
+      "tags": [{ "on": "registry", "text": "check the call's shape", "kind": "ok" }, { "on": "search", "text": "check the result is useful", "kind": "ok" }, { "on": "files", "text": "check against reality", "kind": "ok" }, { "on": "guard", "text": "hard ceiling", "kind": "ok" }],
+      "flows": [{ "from": "runtime", "to": "registry", "label": "validate" }, { "from": "runtime", "to": "guard", "label": "step 6 / 15", "delay": 0.8 }],
+      "counters": { "steps": "6", "repeats": "0", "wrong": "0", "cost": "$0.03" },
+      "caption": "Insert checks where the model has no reason to look back.",
+      "explain": [
+        "Agents fail when a **wrong intermediate state gets treated as ground truth** and nothing catches it.",
+        "Every mitigation is a form of validation: check a call's shape, check a result's usefulness, check an assumption against reality, and cap steps and cost from outside."
+      ]
+    }
+  ]
+}

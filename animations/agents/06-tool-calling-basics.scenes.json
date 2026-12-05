@@ -1,0 +1,115 @@
+{
+  "title": "Tool calling basics",
+  "kind": "Round trip",
+  "width": 1000,
+  "height": 680,
+  "parts": [
+    { "id": "user", "label": "User", "kind": "person", "color": "slate", "x": 100, "y": 390 },
+    { "id": "app", "label": "Your app", "sub": "runs the code", "icon": "code", "color": "violet", "x": 400, "y": 300 },
+    { "id": "llm", "label": "LLM API", "sub": "returns requests", "icon": "psychology", "color": "lime", "x": 800, "y": 300 },
+    { "id": "guard", "label": "validate args", "kind": "tool", "icon": "gpp_good", "color": "sky", "x": 300, "y": 570 },
+    { "id": "tool", "label": "get_weather()", "kind": "tool", "icon": "partly_cloudy_day", "color": "peach", "x": 560, "y": 570 },
+    { "id": "registry", "label": "registry", "kind": "db", "icon": "inventory_2", "color": "teal", "x": 800, "y": 555 }
+  ],
+  "links": [["user", "app"], ["app", "llm", "messages + tools"], ["app", "guard"], ["app", "tool"], ["app", "registry"]],
+  "counters": [
+    { "id": "calls", "label": "API calls" },
+    { "id": "runs", "label": "Tool runs" },
+    { "id": "checked", "label": "Args checked" },
+    { "id": "trips", "label": "Round trips" }
+  ],
+  "scenes": [
+    {
+      "name": "Describe", "icon": "description",
+      "title": "1 · Send the tools with the prompt",
+      "active": ["user", "app", "llm"], "dim": ["guard", "tool", "registry"],
+      "flows": [{ "from": "user", "to": "app", "label": "weather in Boston?" }, { "from": "app", "to": "llm", "label": "prompt + tool schemas", "delay": 1 }],
+      "callouts": [{ "on": "app", "title": "Tool definition", "code": "{ \"name\": \"get_weather\",\n  \"description\": \"Get current weather\",\n  \"parameters\": { \"city\": \"string\" } }", "dx": -150, "width": 330, "dy": -24 }],
+      "counters": { "calls": "1", "runs": "0", "checked": "0", "trips": "0" },
+      "caption": "Name, description and a JSON schema for the arguments.",
+      "explain": [
+        "Modern LLM APIs support native **tool calling** (also called function calling). You send a list of tool definitions alongside the prompt: **name, description, and a JSON schema** for the arguments."
+      ]
+    },
+    {
+      "name": "Decide", "icon": "alt_route",
+      "title": "2 · The model decides: text or a tool call",
+      "active": ["app", "llm"], "dim": ["guard", "tool", "registry", "user"],
+      "think": "llm",
+      "flows": [{ "from": "llm", "to": "app", "label": "tool call", "kind": "obs" }],
+      "callouts": [{ "on": "llm", "title": "Response", "code": "{ \"name\": \"get_weather\",\n  \"arguments\": { \"city\": \"Boston\" } }", "dx": -170, "width": 300 }],
+      "counters": { "calls": "1", "runs": "0", "checked": "0", "trips": "0" },
+      "caption": "Instead of text, a structured request.",
+      "explain": [
+        "Based on the prompt and the tool descriptions, the model decides whether to answer with **text** or with a **structured tool call**: a tool name plus arguments."
+      ]
+    },
+    {
+      "name": "Who runs it", "icon": "person_pin",
+      "title": "3 · The model doesn't call the tool: it asks you to",
+      "active": ["app"], "dim": ["guard", "tool", "registry", "user"],
+      "tags": [{ "on": "llm", "text": "never runs code", "kind": "err" }, { "on": "app", "text": "you execute it", "kind": "ok" }],
+      "counters": { "calls": "1", "runs": "0", "checked": "0", "trips": "0" },
+      "caption": "Your code validates it, runs it and feeds the result back.",
+      "explain": [
+        "This is the point people miss: **the model doesn't call the tool, it asks you to.** The API returns a structured request and nothing runs on the provider's side.",
+        "Your application code is responsible for validating the request, executing it safely and feeding the result back."
+      ]
+    },
+    {
+      "name": "Validate", "icon": "gpp_good",
+      "title": "4 · Tool execution is a security boundary",
+      "active": ["app", "guard", "registry"], "dim": ["tool", "user"],
+      "tags": [{ "on": "guard", "text": "rejected", "kind": "err" }],
+      "flows": [{ "from": "app", "to": "registry", "label": "name registered?" }, { "from": "app", "to": "guard", "label": "check args", "delay": 0.9 }],
+      "callouts": [{ "on": "app", "title": "Untrusted arguments", "code": "city = \"Boston; rm -rf /\"\n→ never pass straight into a shell\n→ never interpolate into SQL", "dx": -150, "width": 330, "dy": -24 }],
+      "counters": { "calls": "1", "runs": "0", "checked": "1", "trips": "0" },
+      "caption": "Arguments are model-generated text, not verified input.",
+      "explain": [
+        "The model can request **arbitrary arguments**. Executing them unchecked (passing a \"city\" straight into a shell command or SQL query) opens the same injection risks as any untrusted user input.",
+        "Check the tool name against your registry and the arguments against the schema first."
+      ]
+    },
+    {
+      "name": "Execute", "icon": "play_circle",
+      "title": "5 · Your code runs the function",
+      "active": ["app", "tool"], "dim": ["guard", "registry", "user"],
+      "flows": [{ "from": "app", "to": "tool", "label": "get_weather(city='Boston')" }, { "from": "tool", "to": "app", "label": "72°F, sunny", "kind": "obs", "delay": 1 }],
+      "counters": { "calls": "1", "runs": "1", "checked": "1", "trips": "0" },
+      "caption": "A real function, run by you, with checked arguments.",
+      "explain": [
+        "With the call validated, **your code** runs the actual function and gets a real return value."
+      ]
+    },
+    {
+      "name": "Call again", "icon": "replay",
+      "title": "6 · Append the result and call the model again",
+      "active": ["user", "app", "llm"], "dim": ["guard", "tool", "registry"],
+      "flows": [
+        { "from": "app", "to": "llm", "label": "role: tool → 72°F" },
+        { "from": "llm", "to": "app", "label": "It's 72°F in Boston.", "kind": "obs", "delay": 1 },
+        { "from": "app", "to": "user", "label": "answer", "kind": "obs", "delay": 2 }
+      ],
+      "counters": { "calls": "2", "runs": "1", "checked": "1", "trips": "1" },
+      "caption": "One full round trip: request, run, result, answer.",
+      "explain": [
+        "Append the function's return value to the conversation and **call the model again**, so it can use the result to decide the next step or write the final answer.",
+        "That's the full round trip."
+      ]
+    },
+    {
+      "name": "Errors", "icon": "error",
+      "title": "7 · Feed failures back; don't crash",
+      "active": ["app", "llm"], "warn": ["tool"], "dim": ["guard", "user"],
+      "tags": [{ "on": "tool", "text": "TypeError: missing 'city'", "kind": "err" }],
+      "flows": [{ "from": "tool", "to": "app", "label": "exception", "kind": "err" }, { "from": "app", "to": "llm", "label": "{ok: false, error}", "kind": "obs", "delay": 1 }],
+      "callouts": [{ "on": "app", "title": "execute_tool_call()", "code": "unknown name  → {\"ok\": false, \"error\": ...}\nwrong args    → {\"ok\": false, \"error\": ...}\nsuccess       → {\"ok\": true,  \"result\": ...}", "dx": -150, "width": 350, "dy": -24 }],
+      "counters": { "calls": "2", "runs": "1", "checked": "1", "trips": "1" },
+      "caption": "The loop feeds the failure back so the model can retry.",
+      "explain": [
+        "If the name isn't in the registry, or the call raises a `TypeError` for wrong or missing arguments, return `{\"ok\": false, \"error\": ...}` instead of letting the exception propagate.",
+        "The agent loop can then feed the failure back to the model rather than crashing."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,453 @@
+{
+  "title": "Design it: harmful content, from a pilot to 500M posts a day",
+  "intro": "Grow a moderation system from a 1,000-post pilot to the whole platform. Each stage brings more traffic and a new way for harm to slip through; pick the part that fixes it.",
+  "outro": "Early fusion, one multi-task model, a fast encoder, re-scoring, per-class thresholds, human review and a label loop: the design this lesson walks through.",
+  "start": [
+    "posts"
+  ],
+  "metrics": [
+    {
+      "id": "volume",
+      "label": "Posts / day"
+    },
+    {
+      "id": "rate",
+      "label": "Posts / s"
+    },
+    {
+      "id": "caught",
+      "label": "Harm caught"
+    },
+    {
+      "id": "wrong",
+      "label": "Wrong removals"
+    },
+    {
+      "id": "labels",
+      "label": "Human labels / day"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "posts",
+      "label": "Posts uploaded",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "detect",
+      "label": "Detection service",
+      "x": 1,
+      "y": 0
+    },
+    {
+      "id": "enforce",
+      "label": "Enforcement",
+      "x": 2,
+      "y": 0
+    },
+    {
+      "id": "features",
+      "label": "Feature prep",
+      "x": 0,
+      "y": 1
+    },
+    {
+      "id": "model",
+      "label": "Multi-task model",
+      "x": 1,
+      "y": 1
+    },
+    {
+      "id": "demote",
+      "label": "Demote + queue",
+      "x": 2,
+      "y": 1
+    },
+    {
+      "id": "retrain",
+      "label": "Retraining",
+      "x": 1,
+      "y": 2
+    },
+    {
+      "id": "humans",
+      "label": "Human reviewers",
+      "x": 2,
+      "y": 2
+    }
+  ],
+  "edges": [
+    [
+      "posts",
+      "detect"
+    ],
+    [
+      "features",
+      "detect"
+    ],
+    [
+      "model",
+      "detect"
+    ],
+    [
+      "detect",
+      "enforce"
+    ],
+    [
+      "detect",
+      "demote"
+    ],
+    [
+      "demote",
+      "humans"
+    ],
+    [
+      "humans",
+      "retrain"
+    ],
+    [
+      "retrain",
+      "model"
+    ]
+  ],
+  "steps": [
+    {
+      "title": "Fusing modalities",
+      "fails": "features",
+      "alert": {
+        "name": "Hateful memes slip through"
+      },
+      "metrics": {
+        "volume": "1K",
+        "rate": "<1",
+        "caught": "41%",
+        "wrong": "3%",
+        "labels": "1K"
+      },
+      "bad": [
+        "caught"
+      ],
+      "after": {
+        "caught": "78%"
+      },
+      "question": "Pilot: 1,000 posts a day. A meme's text is harmless and its image is harmless, but together they are hateful, and the system lets it through. How do you combine text and image?",
+      "choices": [
+        {
+          "label": "Late fusion",
+          "sub": "Score text and image separately, combine the scores",
+          "why": "Each model sees half the post and calls it fine, so the combined score is fine too. This is exactly the hateful-meme failure."
+        },
+        {
+          "label": "Early fusion",
+          "sub": "Combine the features, then one model reads the whole post",
+          "correct": true,
+          "why": "The model sees text and image together, so it can learn that the combination is harmful."
+        },
+        {
+          "label": "Text only",
+          "sub": "Most posts have text; skip images",
+          "why": "Hate embedded in images and memes becomes invisible."
+        }
+      ],
+      "adds": [
+        "features"
+      ],
+      "scale": "1K posts/day"
+    },
+    {
+      "title": "Choosing the ML category",
+      "fails": "model",
+      "alert": {
+        "name": "Users can't tell why posts were removed"
+      },
+      "metrics": {
+        "volume": "10K",
+        "rate": "<1",
+        "caught": "78%",
+        "wrong": "3%",
+        "labels": "10K"
+      },
+      "bad": [
+        "wrong"
+      ],
+      "after": {
+        "caught": "84%",
+        "wrong": "2%"
+      },
+      "question": "There are five harm classes (violence, nudity, self-harm, hate, other), and users must be told which rule they broke. What do you train?",
+      "choices": [
+        {
+          "label": "One binary classifier",
+          "sub": "Harmful vs. not harmful",
+          "why": "It can't say which class fired, so you can't tell the user why."
+        },
+        {
+          "label": "One model per class",
+          "sub": "Five separate binary classifiers",
+          "why": "Five models to train, serve and keep in sync: expensive at this scale, and they share no learning."
+        },
+        {
+          "label": "Multi-task classifier",
+          "sub": "Shared layers, one head per harm class",
+          "correct": true,
+          "why": "One forward pass, shared representation, and the head that fires tells the user why."
+        }
+      ],
+      "adds": [
+        "model"
+      ],
+      "scale": "10K posts/day"
+    },
+    {
+      "title": "Scale math",
+      "fails": "detect",
+      "alert": {
+        "name": "Queue backs up at peak"
+      },
+      "metrics": {
+        "volume": "500M",
+        "rate": "5,800",
+        "caught": "84%",
+        "wrong": "2%",
+        "labels": "10K"
+      },
+      "bad": [
+        "rate"
+      ],
+      "after": {
+        "caught": "83%"
+      },
+      "question": "500M posts a day is about 5,800 posts a second on average, with peaks several times higher. Full BERT can't keep up. What do you change?",
+      "choices": [
+        {
+          "label": "Add GPUs, keep BERT",
+          "sub": "Scale the fleet with traffic",
+          "why": "It works, at a cost that grows with every post. The lesson picks a cheaper model per post instead."
+        },
+        {
+          "label": "Use DistilmBERT",
+          "sub": "Smaller multilingual encoder, one model",
+          "correct": true,
+          "why": "Far cheaper per post with a small accuracy cost, and still multilingual."
+        },
+        {
+          "label": "Only score reported posts",
+          "sub": "Let users find the harm",
+          "why": "Harm spreads before anyone reports it. The system must be proactive."
+        }
+      ],
+      "adds": [
+        "detect"
+      ],
+      "scale": "500M posts/day"
+    },
+    {
+      "title": "Features that arrive late",
+      "fails": "features",
+      "alert": {
+        "name": "Self-harm post scored too early"
+      },
+      "metrics": {
+        "volume": "500M",
+        "rate": "5,800",
+        "caught": "83%",
+        "wrong": "2%",
+        "labels": "10K"
+      },
+      "bad": [
+        "caught"
+      ],
+      "after": {
+        "caught": "88%"
+      },
+      "question": "Comments and reports only arrive after a post is published, but the post must be judged at upload. How do you use them?",
+      "choices": [
+        {
+          "label": "Wait 24 hours, then score",
+          "sub": "Score once every signal is in",
+          "why": "A day of unchecked spread for violent posts. Not acceptable."
+        },
+        {
+          "label": "Score now, re-score as reactions arrive",
+          "sub": "Content, author and context first, then comments and reports",
+          "correct": true,
+          "why": "Fast first decision, and confidence rises as supportive comments or reports come in. Train on the same feature availability you serve with."
+        },
+        {
+          "label": "Train with reactions, serve without",
+          "sub": "Use every feature in training",
+          "why": "Train/serve skew: the model leans on signals it won't have at prediction time."
+        }
+      ],
+      "scale": "500M posts/day"
+    },
+    {
+      "title": "Measuring it",
+      "fails": "model",
+      "alert": {
+        "name": "99% accurate, catches nothing"
+      },
+      "metrics": {
+        "volume": "500M",
+        "rate": "5,800",
+        "caught": "88%",
+        "wrong": "2%",
+        "labels": "10K"
+      },
+      "bad": [
+        "caught"
+      ],
+      "question": "Harmful posts are a tiny fraction of traffic. A model that always predicts 'benign' scores 99%+ accuracy. What do you measure?",
+      "choices": [
+        {
+          "label": "Accuracy",
+          "sub": "The share of posts classified correctly",
+          "why": "Dominated by the benign majority. It hides a model that catches nothing."
+        },
+        {
+          "label": "PR-AUC, per class",
+          "sub": "Precision and recall on the rare positive class",
+          "correct": true,
+          "why": "Sensitive to the rare harmful class, and per-class numbers show where the system fails."
+        },
+        {
+          "label": "Training loss",
+          "sub": "Lower loss, better model",
+          "why": "Loss doesn't tell you how many harmful posts you catch or how many good ones you remove."
+        }
+      ],
+      "scale": "500M posts/day"
+    },
+    {
+      "title": "Acting on the score",
+      "fails": "enforce",
+      "alert": {
+        "name": "Appeals flood in"
+      },
+      "metrics": {
+        "volume": "500M",
+        "rate": "5,800",
+        "caught": "88%",
+        "wrong": "6%",
+        "labels": "10K"
+      },
+      "bad": [
+        "wrong"
+      ],
+      "after": {
+        "wrong": "1.5%"
+      },
+      "question": "One global cut-off at 0.5 removes too many good posts in borderline speech, but is too slow on violence. How do you set thresholds?",
+      "choices": [
+        {
+          "label": "Raise the global threshold",
+          "sub": "0.9 for everything",
+          "why": "Fewer wrong removals, but violence and self-harm now slip through."
+        },
+        {
+          "label": "Per-class thresholds",
+          "sub": "High confidence auto-removes and tells the user why",
+          "correct": true,
+          "why": "Violence and self-harm favour recall and speed; borderline speech favours precision. Tune each class from its PR curve."
+        },
+        {
+          "label": "Remove anything above 0.5",
+          "sub": "Act on every positive",
+          "why": "Over-removal hurts trust. Valid appeals climb."
+        }
+      ],
+      "adds": [
+        "enforce"
+      ],
+      "scale": "500M posts/day"
+    },
+    {
+      "title": "The uncertain middle",
+      "fails": "demote",
+      "alert": {
+        "name": "Borderline posts go viral"
+      },
+      "metrics": {
+        "volume": "500M",
+        "rate": "5,800",
+        "caught": "88%",
+        "wrong": "1.5%",
+        "labels": "10K"
+      },
+      "bad": [
+        "caught"
+      ],
+      "after": {
+        "caught": "92%"
+      },
+      "question": "Posts in the low-confidence band aren't removed, and some spread widely before anyone looks. What happens to them?",
+      "choices": [
+        {
+          "label": "Auto-remove them too",
+          "sub": "Better safe than sorry",
+          "why": "Many are fine. Over-removal and appeals come back."
+        },
+        {
+          "label": "Demote and queue for review",
+          "sub": "Slow the spread, let a human decide",
+          "correct": true,
+          "why": "Limits reach without a final judgement, and the human decision becomes a high-quality label."
+        },
+        {
+          "label": "Leave them alone",
+          "sub": "Only act on high confidence",
+          "why": "Harm in the uncertain band spreads unchecked."
+        }
+      ],
+      "adds": [
+        "demote",
+        "humans"
+      ],
+      "scale": "500M posts/day"
+    },
+    {
+      "title": "Closing the loop",
+      "fails": "retrain",
+      "alert": {
+        "name": "New harm trend, stale model"
+      },
+      "metrics": {
+        "volume": "500M",
+        "rate": "5,800",
+        "caught": "92%",
+        "wrong": "1.5%",
+        "labels": "10K"
+      },
+      "bad": [
+        "labels"
+      ],
+      "after": {
+        "caught": "94%"
+      },
+      "question": "Only 10,000 human labels a day: 0.002% of traffic. User reports are plentiful but noisy. How do you get training data?",
+      "choices": [
+        {
+          "label": "Train only on human labels",
+          "sub": "Highest quality",
+          "why": "Far too few to train on. Use them for evaluation and the hardest cases."
+        },
+        {
+          "label": "Trust user reports fully",
+          "sub": "Plenty of volume",
+          "why": "False reports and coordinated brigading poison the model."
+        },
+        {
+          "label": "Train on reports, evaluate on hand labels",
+          "sub": "Weight reporters by reliability, keep a random review sample",
+          "correct": true,
+          "why": "Volume from natural labels, truth from human ones, and the random sample measures what the model already removes (feedback bias)."
+        }
+      ],
+      "adds": [
+        "retrain"
+      ],
+      "scale": "500M posts/day"
+    }
+  ]
+}

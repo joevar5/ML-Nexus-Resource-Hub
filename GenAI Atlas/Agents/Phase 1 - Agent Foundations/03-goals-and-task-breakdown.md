@@ -1,3 +1,11 @@
+---
+level: Beginner
+knows:
+  - the agent loop and ReAct (Day 2)
+  - Plan-and-Execute vs. ReAct
+scenes: agents/03-goals-and-task-breakdown.scenes.json
+---
+
 # Day 3: Goals and Task Breakdown
 
 ## Concept

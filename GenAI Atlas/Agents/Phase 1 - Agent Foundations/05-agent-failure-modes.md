@@ -1,3 +1,11 @@
+---
+level: Intermediate
+knows:
+  - stop conditions and repeated-action checks (Day 2)
+  - tool calls and their results
+scenes: agents/05-agent-failure-modes.scenes.json
+---
+
 # Day 5: Agent Failure Modes
 
 ## Concept

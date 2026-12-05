@@ -1,3 +1,10 @@
+---
+level: Beginner
+knows:
+  - what an LLM call is: prompt in, text out
+scenes: agents/01-what-is-an-ai-agent.scenes.json
+---
+
 # Day 1: What is an AI Agent?
 
 ## Concept

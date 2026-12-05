@@ -345,11 +345,11 @@ function updateReaderDoneBtn() {
     if (isCompleted) {
         icon.innerText = 'check_box';
         text.innerText = 'Done';
-        btn.className = "flex items-center gap-2 px-6 py-3 bg-primary text-white font-bold rounded-lg transition-all font-label text-sm uppercase tracking-wide border border-primary";
+        btn.className = "flex items-center gap-2 px-6 py-3 bg-primary text-on-primary font-bold rounded-lg transition-all font-label text-sm uppercase tracking-wide border border-primary";
     } else {
         icon.innerText = 'check_box_outline_blank';
         text.innerText = 'Mark as Done';
-        btn.className = "flex items-center gap-2 px-6 py-3 bg-surface-container-high hover:bg-primary hover:text-white text-on-surface font-bold rounded-lg transition-all font-label text-sm uppercase tracking-wide border border-outline-variant";
+        btn.className = "flex items-center gap-2 px-6 py-3 bg-surface-container-high hover:bg-primary hover:text-on-primary text-on-surface font-bold rounded-lg transition-all font-label text-sm uppercase tracking-wide border border-outline-variant";
     }
 }
 
@@ -524,7 +524,7 @@ function codingToolCardHtml(t, delay = 0) {
                 <h3 class="text-lg font-headline font-bold mb-2">${escapeHtml(t.title)}</h3>
                 <p class="text-on-surface-variant text-sm leading-relaxed mb-4">${escapeHtml(t.description || '')}</p>
             </div>
-            <a href="${t.link}" target="_blank" rel="noopener noreferrer" class="self-start px-4 py-2 bg-primary/10 text-primary font-bold rounded-lg hover:bg-primary hover:text-white transition-all text-xs font-label flex items-center gap-1.5">
+            <a href="${t.link}" target="_blank" rel="noopener noreferrer" class="self-start px-4 py-2 bg-primary/10 text-primary font-bold rounded-lg hover:bg-primary hover:text-on-primary transition-all text-xs font-label flex items-center gap-1.5">
                 <span>Visit</span>
                 <span class="material-symbols-outlined text-sm">open_in_new</span>
             </a>
@@ -649,6 +649,10 @@ function setupEventListeners() {
     const searchInput = document.getElementById('search-input');
     searchInput.addEventListener('input', (e) => {
         handleSearch(e.target.value);
+    });
+    // ⌘K / Ctrl+K focuses search, as the header hint promises
+    document.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchInput.focus(); }
     });
 
     // Close mobile menu when links are clicked inside sidebar
@@ -988,6 +992,7 @@ async function loadStructure() {
 
         flattenTree(filesTree);
         calculateStats();
+        populateLearnStats();
 
         // Select first category by default
         selectCategory('AI Infrastructure Engineer');
@@ -1393,7 +1398,80 @@ function populateLearnStats() {
     set('stat-modules', modules);
     set('stat-projects', projects);
     set('stat-agent-lessons', agentLessons);
+    const designs = (filesTree.find(n => n.name === 'ML and GenAI System Design') || {}).children || [];
+    let designCount = 0;
+    (function walk(nodes) {
+        for (const n of nodes) {
+            if (n.type === 'directory') { if (n.name !== 'miscellaneous') walk(n.children || []); }
+            else if (n.name.endsWith('.md') && n.name !== 'README.md') designCount++;
+        }
+    })(designs);
+    const counts = { modules, projects, agents: agentLessons, designs: designCount };
+    document.querySelectorAll('[data-stat]').forEach(el => {
+        if (counts[el.dataset.stat] !== undefined) el.textContent = counts[el.dataset.stat];
+    });
 }
+
+// Hero search box and "Popular" chips reuse the header search.
+function heroSearch(query) {
+    const input = document.getElementById('search-input');
+    input.value = query.trim();
+    handleSearch(input.value);
+}
+
+const reduceHomeMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Hero cards drift toward the pointer; --mx/--my run -0.5..0.5 and each card scales them by its depth.
+(function heroParallax() {
+    const hero = document.getElementById('hero-main');
+    if (!hero || reduceHomeMotion) return;
+    hero.addEventListener('pointermove', (e) => {
+        const r = hero.getBoundingClientRect();
+        hero.style.setProperty('--mx', ((e.clientX - r.left) / r.width - 0.5).toFixed(3));
+        hero.style.setProperty('--my', ((e.clientY - r.top) / r.height - 0.5).toFixed(3));
+    });
+    hero.addEventListener('pointerleave', () => { hero.style.setProperty('--mx', 0); hero.style.setProperty('--my', 0); });
+})();
+
+// Hero terminal: types an infra -> scale -> train -> serve session on a loop; the tab bar tracks the stage.
+(function heroTerminal() {
+    const body = document.getElementById('term-body');
+    if (!body) return;
+    const steps = [
+        ['infra', 'terraform apply -auto-approve', 'Apply complete! Resources: 12 added, 0 changed, 0 destroyed.'],
+        ['infra', 'docker build -t llm-api:v1 .', 'Successfully tagged llm-api:v1'],
+        ['scale', 'kubectl apply -f deploy.yaml', 'deployment.apps/llm-api created'],
+        ['scale', 'kubectl autoscale deployment llm-api --min=2 --max=16 --cpu-percent=70', 'horizontalpodautoscaler.autoscaling/llm-api autoscaled'],
+        ['train', 'torchrun --nproc_per_node=8 train.py --fsdp', 'step 1200 · loss 1.42 · 4,812 tok/s/GPU'],
+        ['train', 'nvidia-smi --query-gpu=name,utilization.gpu --format=csv,noheader', 'NVIDIA H100 80GB HBM3, 97 %'],
+        ['serve', 'vllm serve meta-llama/Llama-3.1-8B-Instruct --tensor-parallel-size 2', 'INFO: Uvicorn running on http://0.0.0.0:8000'],
+        ['serve', 'curl -s localhost:8000/v1/chat/completions -d @ask.json', '200 OK · first token in 84 ms · 112 tok/s']
+    ];
+    const tabs = document.querySelectorAll('.term-tabs b');
+    const stage = (name) => tabs.forEach(t => t.classList.toggle('is-on', t.dataset.stage === name));
+    const line = (cls, text) => { const el = document.createElement('span'); el.className = cls; el.textContent = text; body.appendChild(el); return el; };
+    if (reduceHomeMotion) {
+        steps.forEach(([, cmd, out]) => { line('cmd', cmd); line('out', out); });
+        stage('serve');
+        return;
+    }
+    const wait = (ms) => new Promise(r => setTimeout(r, ms));
+    (async function loop() {
+        for (;;) {
+            body.textContent = '';
+            for (const [name, cmd, out] of steps) {
+                stage(name);
+                const el = line('cmd typing', '');
+                for (const ch of cmd) { el.textContent += ch; await wait(26); }
+                el.classList.remove('typing');
+                await wait(380);
+                line('out', out);
+                await wait(1000);
+            }
+            await wait(3000);
+        }
+    })();
+})();
 
 // Navigate from a hand-built view (e.g. Projects cards) into a real content file
 function openDoc(path) {
@@ -1410,19 +1488,19 @@ function projectCardHtml(p, delay = 0, isSideProject = false) {
     const statusIcon = isLive ? 'bolt' : 'hourglass_top';
     const badgeTitle = isSideProject ? `${p.status} Experiment` : p.status;
     const iconWrapClasses = p.featured
-        ? 'bg-gradient-to-br from-primary to-indigo-500 text-white shadow-lg shadow-primary/30'
+        ? 'bg-primary text-on-primary'
         : (isLive ? 'bg-primary-container/10 text-primary' : 'bg-amber-500/10 text-amber-500');
 
     const ctaLabel = p.ctaLabel || 'Learn More';
     let ctaHtml = '';
     if (p.external && p.link) {
-        ctaHtml = `<a href="${p.link}" target="_blank" rel="noopener noreferrer" class="self-start px-4 py-2 bg-primary/10 text-primary font-bold rounded-lg hover:bg-primary hover:text-white transition-all text-xs font-label flex items-center gap-1.5">
+        ctaHtml = `<a href="${p.link}" target="_blank" rel="noopener noreferrer" class="self-start px-4 py-2 bg-primary/10 text-primary font-bold rounded-lg hover:bg-primary hover:text-on-primary transition-all text-xs font-label flex items-center gap-1.5">
                 <span>${escapeHtml(ctaLabel)}</span>
                 <span class="material-symbols-outlined text-sm">open_in_new</span>
             </a>`;
     } else if (p.link) {
         const escapedLink = p.link.replace(/'/g, "\\'");
-        ctaHtml = `<button onclick="openDoc('${escapedLink}')" class="self-start px-4 py-2 bg-primary/10 text-primary font-bold rounded-lg hover:bg-primary hover:text-white transition-all text-xs font-label flex items-center gap-1.5">
+        ctaHtml = `<button onclick="openDoc('${escapedLink}')" class="self-start px-4 py-2 bg-primary/10 text-primary font-bold rounded-lg hover:bg-primary hover:text-on-primary transition-all text-xs font-label flex items-center gap-1.5">
                 <span>${escapeHtml(ctaLabel)}</span>
                 <span class="material-symbols-outlined text-sm">arrow_forward</span>
             </button>`;
@@ -2571,7 +2649,8 @@ async function loadFile(filePath) {
         const markdownContentDiv = document.getElementById('markdown-content');
 
         if (isMarkdown) {
-            let markdown = fileContent;
+            const { meta: lessonMeta, body: lessonBody } = LessonUI.split(fileContent);
+            let markdown = lessonBody;
             markdown = parseAlertBlocks(markdown);
 
             // Protect LaTeX math blocks from being mangled by the markdown parser.
@@ -2645,6 +2724,7 @@ async function loadFile(filePath) {
                 throwOnError: false
             });
 
+            LessonUI.render(lessonMeta, filePath, lessonBody);
             buildTOC();
             makeQuizInteractive();
             makeInterviewInteractive();
@@ -2678,7 +2758,7 @@ async function loadFile(filePath) {
                         </div>
                         <div class="flex items-center gap-3">
                             <span class="px-2 py-0.5 text-[10px] font-bold font-label uppercase tracking-wider rounded bg-primary/10 text-primary border border-primary/20">${lang}</span>
-                            <button class="sandbox-copy-btn flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold font-label bg-surface-container hover:bg-primary hover:text-white border border-outline-variant text-on-surface-variant rounded-md transition-all">
+                            <button class="sandbox-copy-btn flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold font-label bg-surface-container hover:bg-primary hover:text-on-primary border border-outline-variant text-on-surface-variant rounded-md transition-all">
                                 <span class="material-symbols-outlined text-xs">content_copy</span>
                                 <span>Copy</span>
                             </button>
@@ -2740,7 +2820,7 @@ function buildTOC() {
     tocNav.innerHTML = '';
 
     const headings = Array.from(container.querySelectorAll('h2, h3'))
-        .filter(h => !h.closest('.readme-hero'));
+        .filter(h => !h.closest('.readme-hero, .dz, .sp'));
 
     const asideElement = document.querySelector('aside.hidden.xl\\:block');
     if (headings.length === 0) {
@@ -2898,101 +2978,6 @@ function handleSearch(query) {
         resultsList.appendChild(item);
     });
 }
-// ────────────────────────────────────────
-// Custom Cursor — home page only
-// ────────────────────────────────────────
-(function () {
-    const dot = document.getElementById('cursor-dot');
-    const ring = document.getElementById('cursor-ring');
-    if (!dot || !ring) return;
-
-    // Hidden until mouse moves (also covered by CSS for pointer:coarse devices).
-    dot.style.opacity = '0';
-    ring.style.opacity = '0';
-
-    // Skip attaching listeners on touch devices — mobile browsers fire a synthetic
-    // mousemove on tap, which would otherwise strand the cursor dot/ring
-    // at the tap location with no further movement to clear it.
-    const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
-    if (isTouchDevice) return;
-
-    let mouseX = 0, mouseY = 0;
-    let ringX = 0, ringY = 0;
-    let raf, last = 0;
-
-    function tick(now) {
-        // Frame-rate independent follow: same feel at 60Hz and 120Hz, ~35% of the gap per 60fps frame
-        const dt = last ? Math.min(now - last, 64) : 16.7;
-        last = now;
-        const t = 1 - Math.pow(0.65, dt / 16.7);
-        ringX += (mouseX - ringX) * t;
-        ringY += (mouseY - ringY) * t;
-        dot.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0) translate(-50%, -50%)`;
-        ring.style.transform = `translate3d(${ringX}px, ${ringY}px, 0) translate(-50%, -50%)`;
-        raf = requestAnimationFrame(tick);
-    }
-
-    function isCursorViewActive() {
-        const hv = document.getElementById('home-view');
-        const av = document.getElementById('author-view');
-        const pv = document.getElementById('projects-view');
-        const cv = document.getElementById('coding-view');
-        const isHome = hv && hv.style.display !== 'none';
-        const isAuthor = av && av.style.display !== 'none';
-        const isProjects = pv && pv.style.display !== 'none';
-        const isCoding = cv && cv.style.display !== 'none';
-        return isHome || isAuthor || isProjects || isCoding;
-    }
-
-    let active = false;
-
-    // Only touch <body> on state changes: re-adding the class every mousemove
-    // forced a style recalc of the whole page (the `* { cursor: none }` rule).
-    function enableCursor() {
-        if (active) return;
-        active = true;
-        document.body.classList.add('home-cursor-active');
-        dot.style.opacity = '1';
-        ring.style.opacity = '1';
-        if (!raf) { ringX = mouseX; ringY = mouseY; raf = requestAnimationFrame(tick); }
-    }
-
-    function disableCursor() {
-        if (!active) return;
-        active = false;
-        document.body.classList.remove('home-cursor-active');
-        dot.style.opacity = '0';
-        ring.style.opacity = '0';
-        if (raf) { cancelAnimationFrame(raf); raf = null; last = 0; }
-    }
-
-    // Track mouse
-    document.addEventListener('mousemove', e => {
-        mouseX = e.clientX;
-        mouseY = e.clientY;
-        if (isCursorViewActive()) enableCursor();
-        else disableCursor();
-    });
-
-    // Expand ring on interactive elements
-    const hoverTargets = 'button, a, [onclick], .roadmap-row, .hero-cta-primary, .project-card, .filter-tag';
-    document.addEventListener('mouseover', e => {
-        if (e.target.closest(hoverTargets) && isCursorViewActive()) {
-            ring.classList.add('expanded');
-        }
-    });
-    document.addEventListener('mouseout', e => {
-        if (e.target.closest(hoverTargets)) {
-            ring.classList.remove('expanded');
-        }
-    });
-
-    // Watch for view changes (hash navigation)
-    window.addEventListener('hashchange', () => {
-        if (!isCursorViewActive()) disableCursor();
-    });
-
-})();
 
 // Premium Toast Notification helper
 function showToast(message, type = 'info', duration = 3500) {

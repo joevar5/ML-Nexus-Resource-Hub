@@ -1,3 +1,11 @@
+---
+level: Beginner
+knows:
+  - what an LLM call is: prompt in, text out
+  - what a tool or API call is
+scenes: agents/02-the-agent-loop.scenes.json
+---
+
 # Day 2: The Agent Loop
 
 ## Concept

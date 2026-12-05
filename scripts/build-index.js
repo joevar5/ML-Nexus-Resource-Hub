@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const IGNORED_DIRS = ['.git', '.github', 'node_modules', 'scripts', 'venv', '.pytest_cache', '__pycache__'];
+const IGNORED_DIRS = ['.git', '.github', '.impeccable', 'animations', 'node_modules', 'scripts', 'venv', '.pytest_cache', '__pycache__'];
 
 // Marker file name used to mark a folder as a "draft" (in-progress / not ready to publish).
 // Any directory that contains a file with this name will be skipped entirely by the indexer,
@@ -152,7 +152,7 @@ function llmsSection(nodes, depth) {
         return `- [${node.name}](${url})\n`;
     }).join('');
 }
-const llms = `# InferenceStack (ML-Nexus-Resource-Hub)
+const llms = `# InfraDojo (ML-Nexus-Resource-Hub)
 
 > Hands-on curriculum for AI Infrastructure, MLOps, ML/GenAI system design and GenAI engineering. Every link below is the raw markdown of one lesson.
 

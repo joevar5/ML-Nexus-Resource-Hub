@@ -1,3 +1,16 @@
+---
+eyebrow: Case study · Trust & safety
+hook: How do you catch harm in 500M posts a day?
+highlight: 500M posts a day
+art: scatter
+level: Advanced
+knows:
+  - text embeddings from the BERT family
+  - binary, multi-label and multi-task classification
+  - precision, recall and PR curves
+game: system-design/harmful-content-detection.game.json
+---
+
 # Harmful Content Detection System Design
 
 A proactive moderation system for a large social platform (similar to Facebook, LinkedIn, Twitter) that monitors new posts, predicts whether they contain harmful content (violence, nudity, self-harm, hate speech, etc.), and removes or demotes violating posts while telling the author why.

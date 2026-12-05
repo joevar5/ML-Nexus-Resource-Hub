@@ -1,0 +1,574 @@
+{
+  "title": "The agent loop",
+  "kind": "Flow",
+  "note": "numbers are illustrative",
+  "width": 1000,
+  "height": 680,
+  "parts": [
+    {
+      "id": "user",
+      "label": "User",
+      "kind": "person",
+      "x": 110,
+      "y": 390,
+      "color": "slate"
+    },
+    {
+      "id": "runtime",
+      "label": "Agent runtime",
+      "sub": "the loop",
+      "icon": "autorenew",
+      "x": 420,
+      "y": 310,
+      "color": "violet"
+    },
+    {
+      "id": "llm",
+      "label": "LLM",
+      "sub": "the reasoning",
+      "icon": "psychology",
+      "x": 800,
+      "y": 310,
+      "color": "lime"
+    },
+    {
+      "id": "search",
+      "label": "web_search",
+      "kind": "tool",
+      "icon": "travel_explore",
+      "x": 220,
+      "y": 555,
+      "color": "peach"
+    },
+    {
+      "id": "python",
+      "label": "run_python",
+      "kind": "tool",
+      "icon": "terminal",
+      "x": 420,
+      "y": 555,
+      "color": "sky"
+    },
+    {
+      "id": "db",
+      "label": "sql_query",
+      "kind": "db",
+      "icon": "database",
+      "x": 615,
+      "y": 540,
+      "color": "teal"
+    },
+    {
+      "id": "scratch",
+      "label": "Scratchpad",
+      "sub": "working memory",
+      "kind": "tool",
+      "icon": "edit_note",
+      "x": 815,
+      "y": 555,
+      "color": "slate"
+    }
+  ],
+  "links": [
+    [
+      "user",
+      "runtime"
+    ],
+    [
+      "runtime",
+      "llm",
+      "prompt / response"
+    ],
+    [
+      "runtime",
+      "search"
+    ],
+    [
+      "runtime",
+      "python"
+    ],
+    [
+      "runtime",
+      "db"
+    ],
+    [
+      "runtime",
+      "scratch"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "iteration",
+      "label": "Iteration"
+    },
+    {
+      "id": "tokens",
+      "label": "Tokens used"
+    },
+    {
+      "id": "elapsed",
+      "label": "Elapsed"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Chatbot",
+      "icon": "chat",
+      "title": "1 · One call, one answer",
+      "active": [
+        "user",
+        "llm"
+      ],
+      "dim": [
+        "runtime",
+        "search",
+        "python",
+        "db",
+        "scratch"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "llm",
+          "label": "Why did signups drop?"
+        },
+        {
+          "from": "llm",
+          "to": "user",
+          "label": "a guess",
+          "kind": "obs",
+          "delay": 1.1
+        }
+      ],
+      "counters": {
+        "iteration": "0",
+        "tokens": "0.4k",
+        "elapsed": "0.9 s",
+        "cost": "$0.001"
+      },
+      "caption": "A plain LLM answers once, from memory only.",
+      "explain": [
+        "You ask an LLM a question and it answers: **one call**, done.",
+        "It can't look anything up, run code or touch a live API. Asked *why did signups drop last week?*, it can only guess from what it memorised in training."
+      ]
+    },
+    {
+      "name": "Agent",
+      "icon": "smart_toy",
+      "title": "2 · Put a loop around the model",
+      "active": [
+        "user",
+        "runtime"
+      ],
+      "dim": [
+        "search",
+        "python",
+        "db",
+        "scratch"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "runtime",
+          "label": "goal"
+        }
+      ],
+      "counters": {
+        "iteration": "0",
+        "tokens": "0.4k",
+        "elapsed": "0.9 s",
+        "cost": "$0.001"
+      },
+      "caption": "An agent wraps the model in a loop that can use tools.",
+      "explain": [
+        "An **agent** puts a loop around the model. The runtime keeps calling it, and running tools for it, until the task is done.",
+        "LangGraph, function-calling loops, a custom while-loop: every framework is a variation of this one pattern. Learn it once and you'll recognise it everywhere."
+      ]
+    },
+    {
+      "name": "Think",
+      "icon": "psychology",
+      "title": "3 · Thought",
+      "active": [
+        "runtime",
+        "llm",
+        "scratch"
+      ],
+      "dim": [
+        "search",
+        "python",
+        "db"
+      ],
+      "think": "llm",
+      "tags": [
+        {
+          "on": "runtime",
+          "text": "step 1"
+        }
+      ],
+      "flows": [
+        {
+          "from": "runtime",
+          "to": "llm",
+          "label": "prompt: goal + history"
+        }
+      ],
+      "counters": {
+        "iteration": "1",
+        "tokens": "1.2k",
+        "elapsed": "1.8 s",
+        "cost": "$0.004"
+      },
+      "caption": "Thought: I need last week's signup numbers.",
+      "explain": [
+        "The runtime builds a prompt from the **system instructions + goal + history** and calls the LLM.",
+        "**Thought:** the model reasons about the current state: what it knows, what it still needs, and what to do next."
+      ],
+      "callouts": [
+        {
+          "on": "runtime",
+          "title": "Prompt",
+          "code": "system: You are a growth analyst.\ngoal:   Why did signups drop last week?\nhistory: (empty)",
+          "dx": -330,
+          "width": 330,
+          "dy": -24
+        }
+      ]
+    },
+    {
+      "name": "Act",
+      "icon": "bolt",
+      "title": "4 · Action",
+      "active": [
+        "runtime",
+        "llm",
+        "db"
+      ],
+      "dim": [
+        "search",
+        "python"
+      ],
+      "tags": [
+        {
+          "on": "runtime",
+          "text": "step 1"
+        }
+      ],
+      "flows": [
+        {
+          "from": "llm",
+          "to": "runtime",
+          "label": "tool call"
+        },
+        {
+          "from": "runtime",
+          "to": "db",
+          "label": "sql_query(signups, 7d)",
+          "delay": 1
+        }
+      ],
+      "counters": {
+        "iteration": "1",
+        "tokens": "1.6k",
+        "elapsed": "2.5 s",
+        "cost": "$0.006"
+      },
+      "caption": "Action: a tool name plus arguments.",
+      "explain": [
+        "**Action:** instead of an answer, the model produces a structured command: a **tool name plus arguments**.",
+        "The runtime parses it, checks the tool is in its registry, and runs it."
+      ],
+      "callouts": [
+        {
+          "on": "llm",
+          "title": "Tool call",
+          "code": "{ \"tool\": \"sql_query\",\n  \"args\": { \"table\": \"signups\",\n            \"days\": 7 } }",
+          "dx": -150,
+          "width": 300,
+          "dy": -24
+        }
+      ]
+    },
+    {
+      "name": "Observe",
+      "icon": "visibility",
+      "title": "5 · Observation",
+      "active": [
+        "runtime",
+        "db",
+        "scratch"
+      ],
+      "dim": [
+        "search",
+        "python"
+      ],
+      "tags": [
+        {
+          "on": "runtime",
+          "text": "step 1"
+        }
+      ],
+      "flows": [
+        {
+          "from": "db",
+          "to": "runtime",
+          "label": "+ observation",
+          "kind": "obs"
+        },
+        {
+          "from": "runtime",
+          "to": "scratch",
+          "label": "append",
+          "kind": "obs",
+          "delay": 1
+        }
+      ],
+      "counters": {
+        "iteration": "1",
+        "tokens": "2.3k",
+        "elapsed": "3.1 s",
+        "cost": "$0.009"
+      },
+      "caption": "Signups fell 31%, but it doesn't know why yet.",
+      "explain": [
+        "**Observation:** the tool runs and its result is appended to the conversation, the **scratchpad**.",
+        "Now the agent knows signups fell 31%, but not *why*. So the loop goes round again."
+      ]
+    },
+    {
+      "name": "Loop",
+      "icon": "autorenew",
+      "title": "6 · Observe, then loop again",
+      "active": [
+        "runtime",
+        "llm",
+        "search",
+        "scratch"
+      ],
+      "dim": [
+        "python",
+        "db"
+      ],
+      "think": "llm",
+      "tags": [
+        {
+          "on": "runtime",
+          "text": "step 2"
+        }
+      ],
+      "flows": [
+        {
+          "from": "runtime",
+          "to": "llm",
+          "label": "prompt + observation"
+        },
+        {
+          "from": "runtime",
+          "to": "search",
+          "label": "web_search(outage)",
+          "delay": 0.9
+        },
+        {
+          "from": "search",
+          "to": "runtime",
+          "label": "+ obs",
+          "kind": "obs",
+          "delay": 1.8
+        }
+      ],
+      "counters": {
+        "iteration": "2",
+        "tokens": "4.9k",
+        "elapsed": "5.6 s",
+        "cost": "$0.017"
+      },
+      "caption": "Each pass through the loop is one iteration.",
+      "explain": [
+        "The model reads the new observation and picks another action: a web search for outages last week.",
+        "Each pass of **Thought → Action → Observation** is one **iteration**. This cycle is called **ReAct** (Reason + Act): simple to build, and easy to debug because you can read the trace turn by turn."
+      ]
+    },
+    {
+      "name": "Finish",
+      "icon": "flag",
+      "title": "7 · Final answer, loop stops",
+      "active": [
+        "user",
+        "runtime",
+        "llm"
+      ],
+      "dim": [
+        "search",
+        "python",
+        "db"
+      ],
+      "tags": [
+        {
+          "on": "runtime",
+          "text": "step 3"
+        }
+      ],
+      "flows": [
+        {
+          "from": "llm",
+          "to": "runtime",
+          "label": "Final Answer: …",
+          "kind": "obs"
+        },
+        {
+          "from": "runtime",
+          "to": "user",
+          "label": "answer",
+          "kind": "obs",
+          "delay": 1
+        }
+      ],
+      "counters": {
+        "iteration": "3",
+        "tokens": "6.8k",
+        "elapsed": "7.4 s",
+        "cost": "$0.023"
+      },
+      "caption": "A login outage on Tuesday explains the drop.",
+      "explain": [
+        "With enough information, the model emits a clearly reserved format: `Final Answer: <result>`.",
+        "The runtime checks for it after **every** turn. The format must be strict enough that a normal sentence can never be mistaken for it."
+      ],
+      "callouts": [
+        {
+          "on": "llm",
+          "title": "Final answer",
+          "code": "Final Answer: a login outage on\nTuesday cut signups by 31%.",
+          "dx": -150,
+          "width": 300,
+          "dy": -24
+        }
+      ]
+    },
+    {
+      "name": "Runaway",
+      "icon": "warning",
+      "title": "8 · No stop condition",
+      "active": [
+        "llm"
+      ],
+      "warn": [
+        "runtime",
+        "search"
+      ],
+      "dim": [
+        "user",
+        "python",
+        "db",
+        "scratch"
+      ],
+      "tags": [
+        {
+          "on": "runtime",
+          "text": "step 200",
+          "kind": "err"
+        }
+      ],
+      "flows": [
+        {
+          "from": "runtime",
+          "to": "search",
+          "label": "web_search(outage)",
+          "kind": "err",
+          "dur": 1.2
+        },
+        {
+          "from": "search",
+          "to": "runtime",
+          "label": "same result",
+          "kind": "err",
+          "dur": 1.2,
+          "delay": 0.6
+        }
+      ],
+      "counters": {
+        "iteration": "200",
+        "tokens": "1,240k",
+        "elapsed": "40 min",
+        "cost": "$38"
+      },
+      "badCounters": [
+        "iteration",
+        "tokens",
+        "elapsed",
+        "cost"
+      ],
+      "caption": "40 minutes, 200 identical searches, costs still climbing.",
+      "explain": [
+        "A team ships a research agent and steps away. Forty minutes later it has called the same search tool **over 200 times**, with API costs climbing the whole time.",
+        "Nothing was wrong with the model. **A loop with no exit condition is just an infinite loop with extra steps.**"
+      ]
+    },
+    {
+      "name": "Guards",
+      "icon": "verified_user",
+      "title": "9 · Four stop conditions",
+      "active": [
+        "runtime",
+        "llm",
+        "scratch"
+      ],
+      "dim": [
+        "user",
+        "search",
+        "python",
+        "db"
+      ],
+      "tags": [
+        {
+          "on": "runtime",
+          "text": "max_iterations = 15",
+          "kind": "ok"
+        },
+        {
+          "on": "llm",
+          "text": "Final Answer?",
+          "kind": "ok"
+        },
+        {
+          "on": "scratch",
+          "text": "trim at 75%",
+          "kind": "ok"
+        }
+      ],
+      "flows": [
+        {
+          "from": "runtime",
+          "to": "llm",
+          "label": "check every turn"
+        }
+      ],
+      "counters": {
+        "iteration": "3",
+        "tokens": "6.8k",
+        "elapsed": "7.4 s",
+        "cost": "$0.023"
+      },
+      "caption": "Checked on every turn, all four of them.",
+      "explain": [
+        "**Final-answer detection:** a strict, reserved format. **Step budget:** `max_iterations`, 10–15 to start, no exceptions.",
+        "**Repeated-action detection:** the same tool and arguments more than 2–3 times is a stall, not persistence. **Graceful fallback:** *\"I could not find an answer after N steps.\"*",
+        "Keep the **scratchpad** in check too: past 70–80% of the context window, summarise the oldest turns instead of dropping them silently."
+      ],
+      "callouts": [
+        {
+          "on": "runtime",
+          "title": "Stop conditions",
+          "code": "max_iterations = 15\nrepeat_limit   = 2   # same tool + args\nfinal_answer   = \"^Final Answer:\"\nfallback       = \"could not find it\"",
+          "dx": -360,
+          "width": 360,
+          "dy": -24
+        }
+      ]
+    }
+  ]
+}

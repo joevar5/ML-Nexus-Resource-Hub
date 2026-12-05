@@ -1,3 +1,11 @@
+---
+level: Intermediate
+knows:
+  - the agent loop and the scratchpad (Day 2)
+  - what a context window and tokens are
+scenes: agents/04-state-and-context.scenes.json
+---
+
 # Day 4: State and Context
 
 > **The model only knows what's in the prompt right now. Nothing else.**

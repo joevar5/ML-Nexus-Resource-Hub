@@ -1,0 +1,144 @@
+{
+  "title": "What is an AI agent?",
+  "kind": "Concept",
+  "width": 1000,
+  "height": 680,
+  "parts": [
+    { "id": "user", "label": "User", "kind": "person", "color": "slate", "x": 110, "y": 390 },
+    { "id": "loop", "label": "Agent loop", "sub": "act, look, decide", "icon": "autorenew", "color": "violet", "x": 430, "y": 310 },
+    { "id": "llm", "label": "LLM", "sub": "same model as before", "icon": "psychology", "color": "lime", "x": 800, "y": 310 },
+    { "id": "weather", "label": "weather_api", "kind": "tool", "icon": "partly_cloudy_day", "color": "peach", "x": 260, "y": 560 },
+    { "id": "search", "label": "web_search", "kind": "tool", "icon": "travel_explore", "color": "sky", "x": 470, "y": 560 },
+    { "id": "files", "label": "save_file", "kind": "db", "icon": "save", "color": "teal", "x": 680, "y": 545 }
+  ],
+  "links": [["user", "loop"], ["loop", "llm", "think / decide"], ["loop", "weather"], ["loop", "search"], ["loop", "files"]],
+  "counters": [
+    { "id": "autonomy", "label": "Autonomy" },
+    { "id": "tools", "label": "Tool use" },
+    { "id": "multi", "label": "Multi-step" },
+    { "id": "calls", "label": "LLM calls" }
+  ],
+  "scenes": [
+    {
+      "name": "Vending machine", "icon": "local_drink",
+      "title": "1 · A plain LLM call is a vending machine",
+      "active": ["user", "llm"], "dim": ["loop", "weather", "search", "files"],
+      "flows": [{ "from": "user", "to": "llm", "label": "text in" }, { "from": "llm", "to": "user", "label": "text out", "kind": "obs", "delay": 1.1 }],
+      "counters": { "autonomy": "no", "tools": "no", "multi": "no", "calls": "1" },
+      "badCounters": ["autonomy", "tools", "multi"],
+      "caption": "Text in, text out, transaction over.",
+      "explain": [
+        "A normal LLM call is a **vending machine**: you put text in, it drops text out.",
+        "It doesn't remember, it doesn't check its work, and it doesn't go do anything in the world. One shot, done."
+      ]
+    },
+    {
+      "name": "Chatbot", "icon": "chat",
+      "title": "2 · Answering from memory is still a chatbot",
+      "active": ["user", "llm"], "dim": ["loop", "weather", "search", "files"],
+      "flows": [{ "from": "user", "to": "llm", "label": "weather in Boston?" }, { "from": "llm", "to": "user", "label": "72°F (memorised)", "kind": "obs", "delay": 1.1 }],
+      "counters": { "autonomy": "no", "tools": "no", "multi": "no", "calls": "1" },
+      "badCounters": ["tools"],
+      "caption": "Regurgitating training data is chatbot behaviour.",
+      "explain": [
+        "If a system says *the weather in Boston is 72°F* purely from something it memorised during training, that's a chatbot doing chatbot things.",
+        "It might even be right. But it never looked."
+      ]
+    },
+    {
+      "name": "Agent", "icon": "smart_toy",
+      "title": "3 · Goal + tools + a loop",
+      "active": ["user", "loop", "llm"],
+      "flows": [{ "from": "user", "to": "loop", "label": "goal: cheapest flight to Austin" }],
+      "callouts": [{ "on": "loop", "title": "An agent =", "code": "the same LLM\n+ a goal\n+ tools it's allowed to touch\n+ a loop that feeds results back", "dx": -340, "width": 330, "dy": -24 }],
+      "counters": { "autonomy": "…", "tools": "…", "multi": "…", "calls": "0" },
+      "caption": "No secret sauce, no special model: just a loop.",
+      "explain": [
+        "An **agent** is the LLM treated like an intern with a to-do list and a phone, not a vending machine.",
+        "It gets three things: a **goal**, **tools** it's allowed to touch, and a **loop** that keeps feeding results back in instead of stopping after one reply."
+      ]
+    },
+    {
+      "name": "Act", "icon": "bolt",
+      "title": "4 · It actually calls the API",
+      "active": ["loop", "llm", "weather"], "dim": ["search", "files"],
+      "think": "llm", "tags": [{ "on": "loop", "text": "step 1" }],
+      "flows": [
+        { "from": "llm", "to": "loop", "label": "tool call" },
+        { "from": "loop", "to": "weather", "label": "get_weather(Boston)", "delay": 0.9 },
+        { "from": "weather", "to": "loop", "label": "72°F, rain at 6pm", "kind": "obs", "delay": 1.8 }
+      ],
+      "counters": { "autonomy": "…", "tools": "yes", "multi": "…", "calls": "1" },
+      "caption": "It reads the real response, not a memory.",
+      "explain": [
+        "Same question, but now the model **calls** a weather API and reads the real response.",
+        "**Tool use:** it goes outside its own head and does a real thing in the world."
+      ]
+    },
+    {
+      "name": "Decide", "icon": "alt_route",
+      "title": "5 · …and decides what to do next",
+      "active": ["loop", "llm", "weather"], "dim": ["search", "files"],
+      "think": "llm", "tags": [{ "on": "loop", "text": "step 2" }],
+      "flows": [
+        { "from": "loop", "to": "llm", "label": "+ observation" },
+        { "from": "llm", "to": "loop", "label": "check tomorrow too?", "delay": 0.9 },
+        { "from": "loop", "to": "weather", "label": "get_forecast(tomorrow)", "delay": 1.8 }
+      ],
+      "counters": { "autonomy": "yes", "tools": "yes", "multi": "yes", "calls": "2" },
+      "caption": "Act, look, then decide the next step itself.",
+      "explain": [
+        "Having seen *rain at 6pm*, it thinks *should I check tomorrow's forecast too?* and does. Nobody wrote that step in advance.",
+        "The model is identical to scene 2. What changed is that it's now **acting and reacting** instead of just talking."
+      ]
+    },
+    {
+      "name": "Checklist", "icon": "checklist",
+      "title": "6 · The 3-point checklist",
+      "active": ["loop", "llm", "weather", "search", "files"],
+      "tags": [{ "on": "loop", "text": "autonomy", "kind": "ok" }, { "on": "search", "text": "tool use", "kind": "ok" }, { "on": "llm", "text": "multi-step", "kind": "ok" }],
+      "callouts": [{ "on": "loop", "title": "A real agent needs all three", "code": "✓ Autonomy    decides what to do next\n✓ Tool use    does real things outside\n✓ Multi-step  keeps going with what it learned", "dx": -360, "width": 360, "dy": -24 }],
+      "counters": { "autonomy": "yes", "tools": "yes", "multi": "yes", "calls": "2" },
+      "caption": "Miss one, and it's a script pretending to be an agent.",
+      "explain": [
+        "**Autonomy:** it decides what to do next by itself. **Tool use:** it can act outside its own head. **Multi-step:** it doesn't stop after one try.",
+        "If even one is missing, it's not an agent, just a script pretending to be one."
+      ]
+    },
+    {
+      "name": "Basic RAG", "icon": "manage_search",
+      "title": "7 · Search once, answer once: not an agent",
+      "active": ["user", "loop", "search"], "dim": ["weather", "files"], "warn": [],
+      "tags": [{ "on": "loop", "text": "never checks its work", "kind": "err" }],
+      "flows": [
+        { "from": "loop", "to": "search", "label": "search once" },
+        { "from": "search", "to": "loop", "label": "results", "kind": "obs", "delay": 0.9 },
+        { "from": "loop", "to": "user", "label": "answer once", "kind": "obs", "delay": 1.8 }
+      ],
+      "counters": { "autonomy": "no", "tools": "yes", "multi": "no", "calls": "1" },
+      "badCounters": ["autonomy", "multi"],
+      "caption": "It never asks: was that good enough?",
+      "explain": [
+        "A basic RAG setup searches once, answers once, and stops.",
+        "It's **not** an agent, because it never checks its own work. It never asks *was that good enough, or should I search again?*"
+      ]
+    },
+    {
+      "name": "Try again", "icon": "replay",
+      "title": "8 · Add one question and it becomes an agent",
+      "active": ["loop", "llm", "search"], "dim": ["weather", "files"],
+      "think": "llm", "tags": [{ "on": "loop", "text": "should I try again?", "kind": "ok" }],
+      "flows": [
+        { "from": "loop", "to": "llm", "label": "good enough?" },
+        { "from": "llm", "to": "loop", "label": "no: refine query", "delay": 0.9 },
+        { "from": "loop", "to": "search", "label": "search again", "delay": 1.8 }
+      ],
+      "counters": { "autonomy": "yes", "tools": "yes", "multi": "yes", "calls": "3" },
+      "caption": "Same tools, same search: now it checks and decides.",
+      "explain": [
+        "The moment you add *should I try again?*, it becomes an agent. Same tools, same search step.",
+        "**In one line:** an agent isn't a smarter model. It's the same model, given a loop, so it can act, look and try again instead of guessing once and stopping."
+      ]
+    }
+  ]
+}
