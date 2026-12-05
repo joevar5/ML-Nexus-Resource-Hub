@@ -19,7 +19,14 @@ function walk(dir, out = []) {
 }
 
 function checkScenes(file, d) {
-    const ids = new Set(d.parts.map(p => p.id));
+    const grids = d.grids || [], meters = d.meters || [];
+    const ids = new Set([...d.parts, ...grids].map(p => p.id));
+    const all = [...d.parts, ...grids, ...meters];
+    for (const m of meters) {
+        if (m.on && !d.parts.some(p => p.id === m.on)) say(file, `meter ${m.id}: unknown part "${m.on}"`);
+        if (!m.on && (m.x == null || m.y == null)) say(file, `meter ${m.id}: needs "on" or x and y`);
+    }
+    for (const g of grids) if (!(g.rows > 0 && g.cols > 0)) say(file, `grid ${g.id}: needs rows and cols`);
     const links = new Set();
     for (const [a, b] of d.links) {
         if (!ids.has(a) || !ids.has(b)) say(file, `link ${a}-${b} names an unknown part`);
@@ -32,6 +39,21 @@ function checkScenes(file, d) {
         for (const r of refs) if (!ids.has(r)) say(file, `${at}: unknown part "${r}"`);
         for (const f of sc.flows || []) {
             if (!ids.has(f.from) || !ids.has(f.to)) say(file, `${at}: flow ${f.from}->${f.to} names an unknown part`);
+        }
+        for (const r of [...(sc.show || []), ...(sc.hide || [])]) if (!all.some(p => p.id === r)) say(file, `${at}: show/hide names unknown "${r}"`);
+        const shown = new Set(all.filter(p => !(sc.hide || []).includes(p.id) && (!p.hidden || (sc.show || []).includes(p.id))).map(p => p.id));
+        for (const r of [...refs, ...(sc.flows || []).flatMap(f => [f.from, f.to])]) if (ids.has(r) && !shown.has(r)) say(file, `${at}: "${r}" is hidden in this scene but used`);
+        for (const [id, v] of Object.entries(sc.grids || {})) {
+            const g = grids.find(g => g.id === id);
+            if (!g) { say(file, `${at}: unknown grid "${id}"`); continue; }
+            if (typeof v === 'number') continue;
+            const pat = String(v).replace(/\s+/g, '');
+            if (/[^.a-f!]/.test(pat)) say(file, `${at}: grid ${id} pattern may only use . a-f !`);
+            if (pat.length > g.rows * g.cols) say(file, `${at}: grid ${id} pattern has ${pat.length} cells, grid has ${g.rows * g.cols}`);
+        }
+        for (const [id, v] of Object.entries(sc.meters || {})) {
+            if (!meters.some(m => m.id === id)) say(file, `${at}: unknown meter "${id}"`);
+            else if (typeof v !== 'number') say(file, `${at}: meter ${id} value must be a number`);
         }
         const missing = d.counters.filter(c => !(sc.counters && c.id in sc.counters)).map(c => c.id);
         if (missing.length) say(file, `${at}: no value for counter(s) ${missing.join(', ')}`);

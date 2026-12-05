@@ -1,0 +1,153 @@
+{
+  "title": "docker run, end to end",
+  "kind": "Flow",
+  "note": "counts are illustrative",
+  "width": 1000,
+  "height": 680,
+  "parts": [
+    { "id": "dev", "label": "You", "kind": "person", "x": 80, "y": 420, "color": "slate" },
+    { "id": "host", "label": "Server + OS", "sub": "one shared set of libraries", "icon": "dns", "x": 430, "y": 330, "color": "slate", "hidden": true },
+    { "id": "appA", "label": "App A + deps", "kind": "tool", "icon": "apps", "x": 860, "y": 230, "color": "sky", "hidden": true },
+    { "id": "appB", "label": "App B + deps", "kind": "tool", "icon": "apps", "x": 860, "y": 380, "color": "sky", "hidden": true },
+    { "id": "appC", "label": "App C + deps", "kind": "tool", "icon": "apps", "x": 860, "y": 530, "color": "sky", "hidden": true },
+    { "id": "cli", "label": "docker CLI", "sub": "the client", "kind": "tool", "icon": "terminal", "x": 230, "y": 400, "color": "sky", "hidden": true },
+    { "id": "dockerd", "label": "dockerd", "sub": "Docker daemon", "icon": "settings", "x": 430, "y": 330, "color": "violet", "hidden": true },
+    { "id": "hub", "label": "Docker Hub", "sub": "registry", "kind": "db", "icon": "cloud", "x": 430, "y": 540, "color": "teal", "hidden": true },
+    { "id": "l1", "label": "Image", "sub": "read-only layers", "kind": "chip", "x": 640, "y": 580, "color": "slate", "hidden": true },
+    { "id": "l2", "label": "", "kind": "chip", "x": 640, "y": 561, "color": "teal", "hidden": true },
+    { "id": "l3", "label": "", "kind": "chip", "x": 640, "y": 542, "color": "violet", "hidden": true },
+    { "id": "l4", "label": "", "kind": "chip", "icon": "layers", "x": 640, "y": 523, "color": "sky", "hidden": true },
+    { "id": "containerd", "label": "containerd", "sub": "unpacks layers", "icon": "inventory_2", "x": 640, "y": 300, "color": "peach", "hidden": true },
+    { "id": "runc", "label": "runc", "sub": "creates containers", "kind": "chip", "icon": "memory", "x": 780, "y": 380, "color": "lime", "hidden": true },
+    { "id": "c1", "label": "Container 1", "sub": "web-server-1", "kind": "tool", "icon": "deployed_code", "x": 910, "y": 230, "color": "sky", "hidden": true },
+    { "id": "c2", "label": "Container 2", "sub": "web-server-2", "kind": "tool", "icon": "deployed_code", "x": 910, "y": 380, "color": "sky", "hidden": true },
+    { "id": "c3", "label": "Container 3", "sub": "web-server-3", "kind": "tool", "icon": "deployed_code", "x": 910, "y": 530, "color": "sky", "hidden": true }
+  ],
+  "links": [
+    ["host", "appA"], ["host", "appB"], ["host", "appC"],
+    ["dev", "cli"], ["cli", "dockerd", "REST API"], ["dockerd", "hub"], ["dockerd", "containerd"],
+    ["containerd", "l4"], ["containerd", "runc"], ["runc", "c1"], ["runc", "c2"], ["runc", "c3"]
+  ],
+  "counters": [
+    { "id": "conflicts", "label": "Conflicts" },
+    { "id": "layers", "label": "Image layers" },
+    { "id": "containers", "label": "Containers" },
+    { "id": "startup", "label": "Startup" }
+  ],
+  "scenes": [
+    {
+      "name": "Conflict", "icon": "warning", "title": "1 · Works on my machine",
+      "show": ["host", "appA", "appB", "appC"],
+      "warn": ["appA", "appB", "appC"],
+      "tags": [{ "on": "host", "text": "dependency conflict", "kind": "err" }],
+      "flows": [
+        { "from": "host", "to": "appA", "label": "shared deps", "kind": "err" },
+        { "from": "host", "to": "appB", "label": "shared deps", "kind": "err", "delay": 0.5 },
+        { "from": "host", "to": "appC", "label": "shared deps", "kind": "err", "delay": 1 }
+      ],
+      "counters": { "conflicts": "3", "layers": "0", "containers": "0", "startup": "—" },
+      "badCounters": ["conflicts"],
+      "caption": "Three apps install their dependencies on one OS: a dependency conflict, hard to manage.",
+      "explain": [
+        "In a **traditional deployment**, App A, B and C all install their dependencies straight onto the same operating system. Sooner or later two of them need different versions of the same library.",
+        "Containers fix this: each app ships with its own dependencies. **\"Works on my machine\" → \"works everywhere\".**"
+      ]
+    },
+    {
+      "name": "Run", "icon": "terminal", "title": "2 · docker run nginx",
+      "show": ["cli", "dockerd"],
+      "active": ["dev", "cli", "dockerd"],
+      "flows": [
+        { "from": "dev", "to": "cli", "label": "docker run nginx" },
+        { "from": "cli", "to": "dockerd", "label": "run nginx", "delay": 1 }
+      ],
+      "callouts": [{ "on": "cli", "title": "Terminal", "code": "$ docker run nginx", "width": 220, "dx": -110 }],
+      "counters": { "conflicts": "0", "layers": "0", "containers": "0", "startup": "—" },
+      "caption": "Client: sends 'run nginx' to the daemon.",
+      "explain": [
+        "Docker uses a **client-server architecture**. The `docker` CLI is the client: it sends your command to the **Docker daemon** (`dockerd`) over a REST API.",
+        "The daemon is the background service that manages images, containers, networks and volumes."
+      ]
+    },
+    {
+      "name": "Pull", "icon": "cloud_download", "title": "3 · Pull the image",
+      "show": ["cli", "dockerd", "hub", "l1", "l2", "l3", "l4"],
+      "active": ["dockerd", "hub"],
+      "tags": [{ "on": "dockerd", "text": "nginx not found locally" }],
+      "flows": [
+        { "from": "dockerd", "to": "hub", "label": "pull nginx" },
+        { "from": "hub", "to": "l1", "label": "layers", "kind": "obs", "delay": 1 }
+      ],
+      "callouts": [{ "on": "l4", "title": "Image layers · example stack", "code": "4  App code\n3  pip install deps\n2  Python 3.11\n1  Ubuntu base", "width": 240, "dx": 70, "dy": 160 }],
+      "counters": { "conflicts": "0", "layers": "4", "containers": "0", "startup": "—" },
+      "caption": "Daemon: nginx isn't here, so it pulls the image from the registry.",
+      "explain": [
+        "The daemon checks whether the image exists locally. If not, it **pulls it from a registry** such as Docker Hub.",
+        "An **image** is a read-only template made of **layers**. Each layer is a filesystem change, and layers are cached and reusable."
+      ]
+    },
+    {
+      "name": "Unpack", "icon": "layers", "title": "4 · containerd unpacks the layers",
+      "show": ["cli", "dockerd", "hub", "l1", "l2", "l3", "l4", "containerd"],
+      "active": ["containerd", "l1", "l2", "l3", "l4"],
+      "dim": ["cli", "hub"],
+      "flows": [
+        { "from": "dockerd", "to": "containerd", "label": "run nginx" },
+        { "from": "l4", "to": "containerd", "label": "unpack layers", "kind": "obs", "delay": 1 }
+      ],
+      "counters": { "conflicts": "0", "layers": "4", "containers": "0", "startup": "—" },
+      "caption": "containerd: unpacks the image layers.",
+      "explain": [
+        "**containerd** is the industry-standard container runtime the daemon hands work to. It manages the container lifecycle, image transfer and storage.",
+        "Images are **immutable**: the layers never change, so the same image always unpacks to the same filesystem."
+      ]
+    },
+    {
+      "name": "Start", "icon": "play_circle", "title": "5 · runc starts the container",
+      "show": ["cli", "dockerd", "hub", "l1", "l2", "l3", "l4", "containerd", "runc", "c1"],
+      "active": ["runc", "c1"],
+      "dim": ["cli", "hub", "dockerd"],
+      "tags": [{ "on": "c1", "text": "+ writable layer", "kind": "ok" }],
+      "flows": [
+        { "from": "containerd", "to": "runc", "label": "create" },
+        { "from": "runc", "to": "c1", "label": "start nginx", "delay": 1 }
+      ],
+      "callouts": [{ "on": "l4", "title": "Container", "code": "Container = Image\n          + Writable Layer\n          + Runtime Config", "width": 260, "dx": 70, "dy": 165 }],
+      "counters": { "conflicts": "0", "layers": "4", "containers": "1", "startup": "seconds" },
+      "caption": "runc creates the container from the image. nginx starts running.",
+      "explain": [
+        "**runc** is the low-level, OCI-compliant runtime that actually creates and runs the container.",
+        "A container is the image plus a **writable layer** on top for its own changes. It shares the host's kernel, so it starts in **seconds** and weighs **MBs**. A virtual machine boots a full guest OS: minutes and GBs."
+      ]
+    },
+    {
+      "name": "Scale", "icon": "content_copy", "title": "6 · One image, many containers",
+      "show": ["cli", "dockerd", "hub", "l1", "l2", "l3", "l4", "containerd", "runc", "c1", "c2", "c3"],
+      "active": ["c1", "c2", "c3", "runc"],
+      "dim": ["cli", "hub", "dockerd", "containerd"],
+      "flows": [
+        { "from": "runc", "to": "c2", "label": "start" },
+        { "from": "runc", "to": "c3", "label": "start", "delay": 0.6 }
+      ],
+      "counters": { "conflicts": "0", "layers": "4", "containers": "3", "startup": "seconds" },
+      "caption": "One image, multiple containers.",
+      "explain": [
+        "**Image = blueprint** (a class in OOP). **Container = running instance** (an object).",
+        "Every container gets its own writable layer, so web-server-1, 2 and 3 run side by side without touching each other's files: they are **isolated**."
+      ]
+    },
+    {
+      "name": "Everywhere", "icon": "public", "title": "7 · Works everywhere",
+      "show": ["cli", "dockerd", "hub", "l1", "l2", "l3", "l4", "containerd", "runc", "c1", "c2", "c3"],
+      "active": ["l1", "l2", "l3", "l4", "c1", "c2", "c3"],
+      "dim": ["cli", "hub", "dockerd", "containerd", "runc"],
+      "callouts": [{ "on": "dev", "title": "You ship the same image to", "code": "dev  →  test  →  production", "width": 260, "dx": -40, "dy": -20 }],
+      "counters": { "conflicts": "0", "layers": "4", "containers": "3", "startup": "seconds" },
+      "caption": "\"Works on my machine\" → \"works everywhere\".",
+      "explain": [
+        "**Consistency:** the image carries its exact dependencies. **Portability:** move it between dev, test and production unchanged.",
+        "For AI/ML that means packaging a model with its exact dependencies, consistent training environments and reproducible research."
+      ]
+    }
+  ]
+}

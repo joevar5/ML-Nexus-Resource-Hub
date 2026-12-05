@@ -300,7 +300,48 @@
             ${vents}${leds}
             ${p.icon ? `<text class="sp-glyph" transform="translate(${x},${y}) matrix(.86,.43,-.86,.43,0,0)" dominant-baseline="central" style="font-size:${s * .62}px">${esc(p.icon)}</text>` : ''}`;
     }
-    const anchor = p => ({ x: p.x, y: p.kind === 'person' ? p.y : p.y + dims(p)[1] * .55 + dims(p)[0] * .25 });
+    const anchor = p => ({ x: p.x, y: p.kind === 'person' || p.kind === 'grid' ? p.y : p.y + dims(p)[1] * .55 + dims(p)[0] * .25 });
+    const labelY = p => p.kind === 'person' ? p.y + 56 : p.kind === 'db' ? p.y + D + 48 : p.y + dims(p)[1] + dims(p)[0] * .5 + 26;
+
+    // Grid of small isometric cells (GPU SMs, batch slots, KV-cache blocks).
+    // pattern: one char per cell, row by row: "." off, "a".."f" lit in palette colour 1..6, "!" failing.
+    const PALETTE = ['lime', 'violet', 'sky', 'peach', 'teal', 'slate'];
+    function gridPattern(g, v) {
+        const n = g.rows * g.cols;
+        const s = typeof v === 'number' ? 'a'.repeat(Math.min(n, v)) : String(v ?? '').replace(/\s+/g, '');
+        return s.padEnd(n, '.').slice(0, n);
+    }
+    function drawGrid(g, pat, before) {
+        const c = g.cell || 14, h = c * .55, s = c * .86, pal = g.palette || [g.color || 'lime', ...PALETTE];
+        const y0 = g.y - (g.rows + g.cols - 2) * c / 4;
+        let cells = '', pops = 0;
+        for (let r = 0; r < g.rows; r++) for (let k = 0; k < g.cols; k++) {
+            const i = r * g.cols + k, ch = pat[i], x = g.x + (k - r) * c, y = y0 + (k + r) * c / 2;
+            const lit = ch !== '.', col = ch === '!' ? 'warn' : lit ? 'c-' + (pal['abcdef'.indexOf(ch)] || 'slate') : 'g-off';
+            const pop = lit && before && before[i] !== ch;
+            cells += `<g class="sp-cell ${col}${lit ? ' g-lit' : ''}${pop ? ' g-pop' : ''}"${pop ? ` style="animation-delay:${Math.min(pops++, 24) * 30}ms"` : ''}>
+                <polygon points="${x - s},${y} ${x},${y + s / 2} ${x},${y + s / 2 + h} ${x - s},${y + h}" class="f-left"/>
+                <polygon points="${x},${y + s / 2} ${x + s},${y} ${x + s},${y + h} ${x},${y + s / 2 + h}" class="f-right"/>
+                <polygon points="${x},${y - s / 2} ${x + s},${y} ${x},${y + s / 2} ${x - s},${y}" class="f-top"/></g>`;
+        }
+        const bottom = y0 + (g.rows + g.cols - 2) * c / 2 + c / 2 + h, ly = bottom + 24;
+        return `<g class="sp-grid" data-id="${g.id}"><ellipse cx="${g.x}" cy="${g.y + h * 2}" rx="${(g.rows + g.cols) * c * .5}" ry="${(g.rows + g.cols) * c * .24}" class="sp-shadow"/>${cells}
+            ${g.label ? `<text x="${g.x}" y="${ly}" class="sp-label">${esc(g.label)}</text>` : ''}
+            ${g.sub ? `<text x="${g.x}" y="${ly + 17}" class="sp-sub">${esc(g.sub)}</text>` : ''}</g>`;
+    }
+
+    // Meter: a bar under a part (or at x,y) that fills between scenes; turns red at warnAt
+    function drawMeter(m, p, v, before) {
+        const w = m.width || 140, max = m.max || 100, unit = m.unit ?? '%';
+        const x = p.x - w / 2 + (m.dx || 0), y = (m.on ? labelY(p) + (p.sub ? 40 : 22) : p.y) + (m.dy || 0);
+        const k = v => Math.max(0, Math.min(1, v / max)), bad = v >= (m.warnAt ?? max * .9);
+        return `<g class="sp-meter c-${m.color || p.color || 'slate'}${bad ? ' m-bad' : ''}" transform="translate(${x},${y})">
+            <text y="-6" class="sp-meter-l">${esc(m.label)}</text>
+            <text x="${w}" y="-6" class="sp-meter-v" data-m="${m.id}" data-from="${before ?? v}" data-to="${v}${unit}">${v}${unit}</text>
+            <clipPath id="spm-${m.id}"><rect width="${w}" height="10" rx="5"/></clipPath>
+            <rect width="${w}" height="10" rx="5" class="sp-meter-track"/>
+            <rect width="${w}" height="10" clip-path="url(#spm-${m.id})" class="sp-meter-fill" data-k="${k(v)}" style="transform:scaleX(${k(before ?? v)})"/></g>`;
+    }
 
     // "7.8k" → tween the number, keep prefix/suffix
     function tween(el, to, ms) {
@@ -322,8 +363,10 @@
         let d;
         try { const r = await fetch(url); if (!r.ok) throw new Error(r.status); d = await r.json(); }
         catch (e) { slot.remove(); console.warn('Watch it: could not load', url, e); return; }
-        const parts = Object.fromEntries(d.parts.map(p => [p.id, p]));
-        const st = { i: 0, playing: false, speed: 1, cc: true, timer: null };
+        d.grids ||= []; d.meters ||= [];
+        // grids join the lookup so flows, tags and callouts can point at them
+        const parts = Object.fromEntries([...d.parts, ...d.grids.map(g => ({ ...g, kind: 'grid' }))].map(p => [p.id, p]));
+        const st = { i: 0, playing: false, speed: 1, cc: true, timer: null, prev: null };
 
         slot.innerHTML = `<section class="sp" tabindex="-1" aria-label="Watch it: ${esc(d.title)}">
             <div class="sp-main">
@@ -357,8 +400,10 @@
 
         function draw(sc) {
             const on = new Set(sc.active || []), warn = new Set(sc.warn || []), dim = new Set(sc.dim || []);
-            const flowPairs = new Set((sc.flows || []).map(f => [f.from, f.to].sort().join('|')));
-            const links = d.links.map(([a, b, label]) => {
+            // Parts/grids/meters with "hidden": true appear only in scenes that list them in "show"; "hide" removes any.
+            const shownIds = new Set([...d.parts, ...d.grids, ...d.meters].filter(p => !(sc.hide || []).includes(p.id) && (!p.hidden || (sc.show || []).includes(p.id))).map(p => p.id));
+            const pv = st.prev, isNew = id => pv && !pv.vis.has(id), wasThere = id => !pv || pv.vis.has(id);
+            const links = d.links.filter(([a, b]) => shownIds.has(a) && shownIds.has(b)).map(([a, b, label]) => {
                 const p = anchor(parts[a]), q = anchor(parts[b]), k = [a, b].sort().join('|');
                 const f = (sc.flows || []).find(f => [f.from, f.to].sort().join('|') === k);
                 const cls = f ? (f.kind === 'err' ? 'l-err' : 'l-on') : (dim.has(a) || dim.has(b) ? 'l-dim' : '');
@@ -370,11 +415,13 @@
             const temp = (sc.flows || []).filter(f => !linked.has([f.from, f.to].sort().join('|')))
                 .filter((f, i, arr) => arr.findIndex(g => [g.from, g.to].sort().join('|') === [f.from, f.to].sort().join('|')) === i)
                 .map(f => { const p = anchor(parts[f.from]), q = anchor(parts[f.to]); return `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" class="sp-link ${f.kind === 'err' ? 'l-err' : 'l-on'}"/>`; }).join('');
-            const nodes = d.parts.map(p => {
-                const cls = warn.has(p.id) ? 'p-warn' : on.has(p.id) ? 'p-on' : dim.has(p.id) ? 'p-dim' : '';
-                const [, dd] = dims(p);
-                const ly = p.kind === 'person' ? p.y + 56 : p.kind === 'db' ? p.y + D + 48 : p.y + dd + dims(p)[0] * .5 + 26;
-                return `<g class="sp-part c-${p.color || 'slate'} ${cls}" data-id="${p.id}"><g class="sp-body">${shape(p)}</g>
+            let pops = 0;
+            const nodes = d.parts.filter(p => shownIds.has(p.id) || wasThere(p.id) && pv).map(p => {
+                // appearing parts pop in (staggered when several arrive at once); leaving parts shrink away
+                const life = !shownIds.has(p.id) ? ' p-out' : isNew(p.id) ? ' p-pop' : '';
+                const cls = (warn.has(p.id) ? 'p-warn' : on.has(p.id) ? 'p-on' : dim.has(p.id) ? 'p-dim' : '') + life;
+                const ly = labelY(p);
+                return `<g class="sp-part c-${p.color || 'slate'} ${cls}" data-id="${p.id}"${life === ' p-pop' ? ` style="animation-delay:${pops++ * 120}ms"` : ''}><g class="sp-body">${shape(p)}</g>
                     <text x="${p.x}" y="${ly}" class="sp-label">${esc(p.label)}</text>
                     ${p.sub ? `<text x="${p.x}" y="${ly + 17}" class="sp-sub">${esc(p.sub)}</text>` : ''}</g>`;
             }).join('');
@@ -383,7 +430,8 @@
                 const dur = (f.dur || 2.2) / st.speed;
                 if (matchMedia('(prefers-reduced-motion: reduce)').matches) // hold the token still, mid-way
                     return `<g class="sp-token t-${f.kind || 'call'}" transform="translate(${(p.x + q.x) / 2},${(p.y + q.y) / 2})"><rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="12"/><text y="4">${esc(f.label)}</text></g>`;
-                return `<g class="sp-token t-${f.kind || 'call'}"><rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="12"/><text y="4">${esc(f.label)}</text>
+                // hidden until its motion begins, else a delayed token waits at the SVG origin
+                return `<g class="sp-token t-${f.kind || 'call'}"${(f.delay || i * 0.35) ? ` visibility="hidden"><set attributeName="visibility" to="visible" begin="${(f.delay || i * 0.35) / st.speed}s"/>` : '>'}<rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="12"/><text y="4">${esc(f.label)}</text>
                     <animateMotion dur="${dur}s" begin="${(f.delay || i * 0.35) / st.speed}s" repeatCount="indefinite" path="M${p.x},${p.y} L${q.x},${q.y}" keyPoints="0;1;1" keyTimes="0;0.75;1" calcMode="linear"/></g>`;
             }).join('');
             const extras = [];
@@ -395,8 +443,19 @@
             });
             if (sc.think) { const p = parts[sc.think]; extras.push(`<g class="sp-think" transform="translate(${p.x},${p.y - S - 20})"><rect x="-26" y="-14" width="52" height="28" rx="14"/><circle cx="-11" r="3.5"/><circle r="3.5"/><circle cx="11" r="3.5"/></g>`); }
             (sc.tags || []).forEach(t => { const p = parts[t.on]; const w = t.text.length * 7.6 + 18; extras.push(`<g class="sp-tag ${t.kind ? 'g-' + t.kind : ''}" transform="translate(${p.x},${p.y - S - (sc.think === t.on ? 52 : 22)})"><rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="5"/><text y="4">${esc(t.text)}</text></g>`); });
+            const pats = Object.fromEntries(d.grids.map(g => [g.id, gridPattern(g, sc.grids?.[g.id])]));
+            const grids = d.grids.filter(g => shownIds.has(g.id)).map(g => drawGrid(g, pats[g.id], pv?.grids[g.id])).join('');
+            const mv = { ...sc.meters };
+            const meters = d.meters.filter(m => shownIds.has(m.id) && mv[m.id] != null && (!m.on || shownIds.has(m.on)))
+                .map(m => drawMeter(m, m.on ? parts[m.on] : m, mv[m.id], pv?.meters[m.id])).join('');
+            st.prev = { vis: shownIds, grids: pats, meters: mv };
             const svg = $('.sp-svg');
-            svg.innerHTML = `<defs><filter id="sp-blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter></defs><g class="sp-links">${links}${temp}</g>${nodes}${flows}${extras.join('')}`;
+            svg.innerHTML = `<defs><filter id="sp-blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter></defs><g class="sp-links">${links}${temp}</g>${grids}${nodes}${meters}${flows}${extras.join('')}`;
+            // meters start at last scene's value, then fill to this scene's
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                svg.querySelectorAll('.sp-meter-fill').forEach(r => r.style.transform = `scaleX(${r.dataset.k})`);
+                svg.querySelectorAll('.sp-meter-v').forEach(t => { t.dataset.v = t.dataset.from; tween(t, t.dataset.to, 800); });
+            }));
             if (!st.playing && root.classList.contains('is-paused')) svg.pauseAnimations?.();
         }
 

@@ -1,0 +1,175 @@
+{
+  "title": "kubectl create deployment, end to end",
+  "kind": "Flow",
+  "note": "CPU numbers are illustrative · timings from the lesson's timeline",
+  "width": 1040,
+  "height": 700,
+  "parts": [
+    { "id": "dev", "label": "You", "sub": "kubectl", "kind": "person", "x": 70, "y": 380, "color": "slate" },
+    { "id": "api", "label": "API Server", "sub": "kube-apiserver", "icon": "hub", "x": 330, "y": 300, "color": "violet" },
+    { "id": "etcd", "label": "etcd", "sub": "cluster state", "kind": "db", "icon": "database", "x": 330, "y": 545, "color": "teal" },
+    { "id": "ctrl", "label": "Controller Manager", "sub": "desired → actual", "kind": "tool", "icon": "sync", "x": 120, "y": 575, "color": "peach" },
+    { "id": "sched", "label": "Scheduler", "sub": "kube-scheduler", "kind": "tool", "icon": "alt_route", "x": 540, "y": 575, "color": "lime" },
+    { "id": "n1", "label": "node-1", "sub": "kubelet", "kind": "tool", "icon": "dns", "x": 740, "y": 190, "color": "sky" },
+    { "id": "n2", "label": "node-2", "sub": "kubelet", "kind": "tool", "icon": "dns", "x": 740, "y": 380, "color": "sky" },
+    { "id": "n3", "label": "node-3", "sub": "kubelet", "kind": "tool", "icon": "dns", "x": 740, "y": 550, "color": "sky" },
+    { "id": "p1", "label": "nginx", "sub": "pod", "kind": "chip", "icon": "deployed_code", "x": 880, "y": 190, "color": "lime", "hidden": true },
+    { "id": "p2", "label": "nginx", "sub": "pod", "kind": "chip", "icon": "deployed_code", "x": 880, "y": 380, "color": "lime", "hidden": true },
+    { "id": "p3", "label": "nginx", "sub": "pod", "kind": "chip", "icon": "deployed_code", "x": 880, "y": 550, "color": "lime", "hidden": true },
+    { "id": "p4", "label": "nginx", "sub": "new pod", "kind": "chip", "icon": "deployed_code", "x": 980, "y": 550, "color": "lime", "hidden": true }
+  ],
+  "links": [
+    ["dev", "api"], ["api", "etcd"], ["api", "ctrl"], ["api", "sched"],
+    ["api", "n1"], ["api", "n2"], ["api", "n3"],
+    ["n1", "p1"], ["n2", "p2"], ["n3", "p3"], ["n3", "p4"]
+  ],
+  "meters": [
+    { "id": "cpu1", "label": "CPU requested", "on": "n1", "width": 120 },
+    { "id": "cpu2", "label": "CPU requested", "on": "n2", "width": 120 },
+    { "id": "cpu3", "label": "CPU requested", "on": "n3", "width": 120 }
+  ],
+  "counters": [
+    { "id": "desired", "label": "Desired" },
+    { "id": "running", "label": "Running" },
+    { "id": "nodes", "label": "Nodes ready" },
+    { "id": "t", "label": "Elapsed" }
+  ],
+  "scenes": [
+    {
+      "name": "Declare", "icon": "description", "title": "1 · Declare the desired state",
+      "active": ["dev", "api"],
+      "flows": [{ "from": "dev", "to": "api", "label": "POST deployment" }],
+      "callouts": [{ "on": "api", "title": "kubectl → API Server", "code": "$ kubectl create deployment nginx \\\n    --image=nginx --replicas=3\n\nPOST /apis/apps/v1/namespaces/\n     default/deployments\n{ \"spec\": { \"replicas\": 3 } }", "width": 330, "dx": -235, "dy": 0 }],
+      "meters": { "cpu1": 30, "cpu2": 45, "cpu3": 20 },
+      "counters": { "desired": "3", "running": "0", "nodes": "3", "t": "0s" },
+      "caption": "You describe the desired state: 3 replicas of nginx.",
+      "explain": [
+        "Kubernetes is **declarative**: you tell it the desired state of your application, and it continuously works to maintain that state.",
+        "`kubectl` turns your command into a REST request to the **API Server**. Every component talks through the API Server; nodes never talk to each other directly."
+      ]
+    },
+    {
+      "name": "Validate", "icon": "verified_user", "title": "2 · API Server checks and stores it",
+      "active": ["api", "etcd"],
+      "tags": [{ "on": "api", "text": "authn · authz · validate · admit" }],
+      "flows": [
+        { "from": "api", "to": "etcd", "label": "store Deployment" },
+        { "from": "api", "to": "dev", "label": "created", "kind": "obs", "delay": 1.2 }
+      ],
+      "meters": { "cpu1": 30, "cpu2": 45, "cpu3": 20 },
+      "counters": { "desired": "3", "running": "0", "nodes": "3", "t": "0s" },
+      "caption": "API Server: authenticate, authorize, validate, admit, then store in etcd.",
+      "explain": [
+        "The API Server **authenticates** you, **authorizes** the request (RBAC), **validates** the Deployment spec and runs **admission controllers**.",
+        "Then it stores the Deployment in **etcd**, the consistent key-value store that holds the entire cluster state, and returns success to kubectl."
+      ]
+    },
+    {
+      "name": "Controllers", "icon": "sync", "title": "3 · Controllers create the Pods",
+      "active": ["ctrl", "api", "etcd"],
+      "tags": [{ "on": "ctrl", "text": "current 0 · desired 3" }],
+      "flows": [
+        { "from": "api", "to": "ctrl", "label": "new Deployment", "kind": "obs" },
+        { "from": "ctrl", "to": "api", "label": "ReplicaSet + 3 Pods", "delay": 1.1 },
+        { "from": "api", "to": "etcd", "label": "store Pods", "delay": 2 }
+      ],
+      "meters": { "cpu1": 30, "cpu2": 45, "cpu3": 20 },
+      "counters": { "desired": "3", "running": "0", "nodes": "3", "t": "2s" },
+      "caption": "The Deployment controller makes a ReplicaSet; the ReplicaSet controller makes 3 Pods.",
+      "explain": [
+        "Controllers **watch the API Server** and move the current state toward the desired state.",
+        "The Deployment controller creates a **ReplicaSet** with 3 replicas. The ReplicaSet controller sees 0 current vs 3 desired and creates **3 Pod objects**, with no node assigned yet (`spec.nodeName` empty)."
+      ]
+    },
+    {
+      "name": "Schedule", "icon": "alt_route", "title": "4 · Scheduler picks a node for each Pod",
+      "active": ["sched", "api", "n1", "n2", "n3"],
+      "flows": [
+        { "from": "api", "to": "sched", "label": "3 unscheduled Pods", "kind": "obs" },
+        { "from": "sched", "to": "api", "label": "nodeName = node-1/2/3", "delay": 1.2 }
+      ],
+      "callouts": [{ "on": "api", "title": "Scheduling", "code": "1 Filter  drop unsuitable nodes\n2 Score   rank the rest\n3 Bind    highest-scoring node", "width": 280, "dx": 50, "dy": 40 }],
+      "meters": { "cpu1": 30, "cpu2": 45, "cpu3": 20 },
+      "counters": { "desired": "3", "running": "0", "nodes": "3", "t": "3s" },
+      "caption": "Filter out unsuitable nodes, score the rest, bind each Pod to the best one.",
+      "explain": [
+        "The Scheduler watches for Pods with no node. **Filter:** drop nodes with insufficient CPU, memory or GPU, or a selector/taint mismatch. **Score:** rank the rest by resource balance, affinity and image locality.",
+        "**Bind:** it writes `spec.nodeName` back through the API Server. The Scheduler never tells a node what to run directly."
+      ]
+    },
+    {
+      "name": "Start", "icon": "play_circle", "title": "5 · kubelets start the containers",
+      "show": ["p1", "p2", "p3"],
+      "active": ["n1", "n2", "n3", "p1", "p2", "p3"],
+      "dim": ["ctrl", "sched", "etcd"],
+      "flows": [
+        { "from": "api", "to": "n1", "label": "Pod for node-1" },
+        { "from": "api", "to": "n2", "label": "Pod for node-2", "delay": 0.4 },
+        { "from": "api", "to": "n3", "label": "Pod for node-3", "delay": 0.8 }
+      ],
+      "meters": { "cpu1": 50, "cpu2": 65, "cpu3": 40 },
+      "counters": { "desired": "3", "running": "0", "nodes": "3", "t": "4s" },
+      "caption": "Each kubelet sees a Pod for its node: pull nginx, create the sandbox, start the container.",
+      "explain": [
+        "The **kubelet** is the agent on every worker node. It watches the API Server for Pods assigned to its node.",
+        "For each one it pulls the image (if not cached), creates the Pod sandbox (network namespace) and starts the container through the container runtime."
+      ]
+    },
+    {
+      "name": "Running", "icon": "check_circle", "title": "6 · Desired state reached",
+      "show": ["p1", "p2", "p3"],
+      "active": ["p1", "p2", "p3", "api"],
+      "dim": ["ctrl", "sched", "etcd"],
+      "flows": [
+        { "from": "n1", "to": "api", "label": "Running", "kind": "obs" },
+        { "from": "n2", "to": "api", "label": "Running", "kind": "obs", "delay": 0.4 },
+        { "from": "n3", "to": "api", "label": "Running", "kind": "obs", "delay": 0.8 }
+      ],
+      "meters": { "cpu1": 50, "cpu2": 65, "cpu3": 40 },
+      "counters": { "desired": "3", "running": "3", "nodes": "3", "t": "11s" },
+      "caption": "11 seconds in: 3 Pods running and serving traffic.",
+      "explain": [
+        "kubelets report Pod status back to the API Server: **Running**.",
+        "The Endpoints controller adds the Pod IPs to the Service, and **kube-proxy** updates network rules so traffic is load-balanced to the new Pods."
+      ]
+    },
+    {
+      "name": "Node dies", "icon": "heart_broken", "title": "7 · node-2 stops responding",
+      "show": ["p1", "p2", "p3"],
+      "warn": ["n2", "p2"],
+      "active": ["ctrl"],
+      "dim": ["sched", "etcd"],
+      "tags": [{ "on": "ctrl", "text": "node-2 → Unknown", "kind": "err" }],
+      "flows": [
+        { "from": "n2", "to": "api", "label": "no heartbeat", "kind": "err" },
+        { "from": "ctrl", "to": "api", "label": "mark node-2 Unknown", "kind": "err", "delay": 1.2 }
+      ],
+      "meters": { "cpu1": 50, "cpu2": 65, "cpu3": 40 },
+      "counters": { "desired": "3", "running": "2", "nodes": "2", "t": "+40s" },
+      "badCounters": ["running", "nodes"],
+      "caption": "The kubelet on node-2 stops sending heartbeats. After 40s it is marked Unknown.",
+      "explain": [
+        "The **node controller** checks heartbeats every 10s. After **40s** without one, it marks the node **Unknown**, and the Scheduler stops placing new Pods there.",
+        "Actual state (2 running) no longer matches desired state (3)."
+      ]
+    },
+    {
+      "name": "Self-heal", "icon": "autorenew", "title": "8 · The Pod is rescheduled",
+      "show": ["p1", "p3", "p4"],
+      "hide": ["n2"],
+      "active": ["sched", "n3", "p4"],
+      "flows": [
+        { "from": "ctrl", "to": "api", "label": "recreate Pod" },
+        { "from": "sched", "to": "api", "label": "nodeName = node-3", "delay": 0.8 },
+        { "from": "api", "to": "n3", "label": "start nginx", "delay": 1.6 }
+      ],
+      "meters": { "cpu1": 50, "cpu3": 60 },
+      "counters": { "desired": "3", "running": "3", "nodes": "2", "t": "+5 min" },
+      "caption": "After 5 minutes the Pod is evicted and the ReplicaSet recreates it on a healthy node.",
+      "explain": [
+        "After **5 minutes** Unknown, the Pods on node-2 are evicted. The **ReplicaSet** sees 2 running vs 3 desired and creates a replacement; the Scheduler places it on a healthy node.",
+        "Nobody ran a command. **Self-healing** is just controllers comparing desired and actual state, over and over."
+      ]
+    }
+  ]
+}

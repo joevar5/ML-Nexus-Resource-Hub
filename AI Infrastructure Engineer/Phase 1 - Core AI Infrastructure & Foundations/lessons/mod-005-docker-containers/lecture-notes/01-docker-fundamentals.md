@@ -1,3 +1,11 @@
+---
+level: Beginner
+knows:
+  - how to run a command in a terminal
+  - that apps depend on libraries installed on the OS
+scenes: infra/01-docker-fundamentals.scenes.json
+---
+
 # Lecture 01: Docker Fundamentals
 
 ## Learning Objectives

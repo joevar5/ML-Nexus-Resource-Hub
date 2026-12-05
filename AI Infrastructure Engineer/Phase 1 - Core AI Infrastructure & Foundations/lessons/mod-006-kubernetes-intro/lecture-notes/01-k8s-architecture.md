@@ -1,3 +1,11 @@
+---
+level: Beginner
+knows:
+  - what a container and an image are
+  - what a REST API request is
+scenes: infra/01-k8s-architecture.scenes.json
+---
+
 # Lecture 01: Kubernetes Architecture
 
 ## Table of Contents

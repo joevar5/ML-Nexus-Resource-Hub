@@ -2222,12 +2222,12 @@ html.dark .sp-counter.bad { background: rgba(220,38,38,.12); }
 html.dark .sp-caption { background: #1a1a1a; border: 1px solid #404040; }
 
 /* parts: soft pastel isometric blocks. Each part has a colour; state changes lift/glow, not colour */
-.sp-part { --t: #ffffff; --l: #e2e8f0; --r: #cbd5e1; --ink: #334155; }
-.sp-part.c-violet { --t: #ede9fe; --l: #c4b5fd; --r: #a78bfa; --ink: #5b21b6; }
-.sp-part.c-peach  { --t: #ffedd5; --l: #fdba74; --r: #fb923c; --ink: #9a3412; }
-.sp-part.c-lime   { --t: #ecfccb; --l: #bef264; --r: #84cc16; --ink: #3f6212; }
-.sp-part.c-sky    { --t: #e0f2fe; --l: #7dd3fc; --r: #38bdf8; --ink: #075985; }
-.sp-part.c-teal   { --t: #ccfbf1; --l: #5eead4; --r: #2dd4bf; --ink: #115e59; }
+.sp-part, .sp-cell, .sp-meter { --t: #ffffff; --l: #e2e8f0; --r: #cbd5e1; --ink: #334155; }
+.sp-part.c-violet, .sp-cell.c-violet, .sp-meter.c-violet { --t: #ede9fe; --l: #c4b5fd; --r: #a78bfa; --ink: #5b21b6; }
+.sp-part.c-peach, .sp-cell.c-peach, .sp-meter.c-peach { --t: #ffedd5; --l: #fdba74; --r: #fb923c; --ink: #9a3412; }
+.sp-part.c-lime, .sp-cell.c-lime, .sp-meter.c-lime { --t: #ecfccb; --l: #bef264; --r: #84cc16; --ink: #3f6212; }
+.sp-part.c-sky, .sp-cell.c-sky, .sp-meter.c-sky { --t: #e0f2fe; --l: #7dd3fc; --r: #38bdf8; --ink: #075985; }
+.sp-part.c-teal, .sp-cell.c-teal, .sp-meter.c-teal { --t: #ccfbf1; --l: #5eead4; --r: #2dd4bf; --ink: #115e59; }
 .sp-part polygon, .sp-part path, .sp-part circle:not(.f-led), .sp-part ellipse:not(.sp-shadow) { stroke: #1e293b; stroke-width: 1.3; stroke-linejoin: round; transition: fill .35s; }
 .sp-part .f-top { fill: var(--t); } .sp-part .f-left { fill: var(--l); } .sp-part .f-right { fill: var(--r); }
 .sp-part .f-band { fill: none; stroke-opacity: .35; }
@@ -2392,3 +2392,28 @@ html.dark .path-step.is-featured .path-card { background: #1a1a1a; border-color:
 /* Subtitle sits under the diagram, never on top of labels */
 .sp-stage { padding-bottom: 0; }
 .sp-caption { position: static; transform: none; display: block; width: fit-content; max-width: calc(100% - 24px); margin: 0 auto 12px; }
+
+/* Infra upgrades: parts that pop in / leave, cell grids, fill meters */
+.sp-part.p-pop { animation: sp-pop .55s cubic-bezier(.3,1.5,.5,1) both; transform-box: fill-box; transform-origin: center bottom; }
+.sp-part.p-out { animation: sp-out .5s ease-in both; transform-box: fill-box; transform-origin: center bottom; pointer-events: none; }
+@keyframes sp-pop { from { opacity: 0; transform: translateY(-18px) scale(.4); } }
+@keyframes sp-out { to { opacity: 0; transform: translateY(10px) scale(.5); } }
+.sp-cell polygon { stroke: #1e293b; stroke-width: 1; stroke-linejoin: round; transition: fill .35s; }
+.sp-cell .f-top { fill: var(--t); } .sp-cell .f-left { fill: var(--l); } .sp-cell .f-right { fill: var(--r); }
+.sp-cell.g-off { --t: #f8fafc; --l: #e2e8f0; --r: #cbd5e1; } .sp-cell.g-off polygon { stroke-opacity: .35; }
+html.dark .sp-cell.g-off { --t: #262626; --l: #1f1f1f; --r: #171717; } html.dark .sp-cell.g-off polygon { stroke: #525252; }
+.sp-cell.warn { --t: #fee2e2; --l: #fca5a5; --r: #f87171; }
+.sp-cell { transition: transform .35s cubic-bezier(.3,1.4,.5,1); }
+.sp-cell.g-lit { transform: translateY(-3px); }
+.sp-cell.warn { animation: sp-shake .45s ease-in-out infinite; }
+.sp-cell.g-pop { animation: sp-cellpop .45s cubic-bezier(.3,1.5,.5,1) both; }
+@keyframes sp-cellpop { from { opacity: 0; transform: translateY(-14px); } to { transform: translateY(-3px); } }
+.sp-meter-l { font: 600 12px 'Inter', sans-serif; fill: #334155; }
+.sp-meter-v { font: 700 12px 'JetBrains Mono', monospace; fill: #0f172a; text-anchor: end; font-variant-numeric: tabular-nums; }
+html.dark .sp-meter-l { fill: #d4d4d4; } html.dark .sp-meter-v { fill: #f5f5f5; }
+.sp-meter-track { fill: #fff; stroke: #1e293b; stroke-width: 1.2; }
+html.dark .sp-meter-track { fill: #1a1a1a; stroke: #525252; }
+.sp-meter-fill { fill: var(--r); transform-box: fill-box; transform-origin: left center; transition: transform .8s cubic-bezier(.3,1,.4,1), fill .35s; }
+.sp-meter.m-bad .sp-meter-fill { fill: #ef4444; } .sp-meter.m-bad .sp-meter-v { fill: #dc2626; }
+/* one-shot entrances still play while paused, so nothing stays invisible */
+.sp.is-paused :is(.p-pop, .p-out, .g-pop, .sp-callout) { animation-play-state: running !important; }
