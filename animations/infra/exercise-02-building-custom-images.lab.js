@@ -25,7 +25,7 @@ registerLab({
     title: 'Make a 2-minute Docker build take 2 seconds',
     intro: 'You are packaging a model API. Build it, change some code, and watch which layers Docker re-runs. Then reorder the Dockerfile so everyday code changes rebuild almost instantly, and shrink the image.',
     outro: 'Docker reuses a layer only while that instruction **and everything above it** are unchanged. Copy what changes rarely (requirements) before what changes often (code), and start from a slim base. That is the Dockerfile in Part 2.3 of this exercise.',
-    state: { base: 'python:3.11', order: 'naive', edited: [], last: null, builds: 0, pulled: [] },
+    state: { base: 'python:3.11', order: 'naive', edited: [], last: null, builds: 0, pulled: [], building: null },
     controls: [
         { id: 'order', label: 'Dockerfile order', type: 'pick', options: [['naive', 'Copy everything first'], ['cached', 'Requirements first']] },
         { id: 'base', label: 'Base image', type: 'pick', options: [['python:3.11', 'python:3.11 (1 GB)'], ['python:3.11-slim', 'python:3.11-slim (130 MB)']] },
@@ -35,18 +35,27 @@ registerLab({
         { id: 'editReq', label: 'Bump a version in requirements.txt', icon: 'edit_note', run: s => { if (!s.edited.includes('requirements.txt')) s.edited.push('requirements.txt'); return ['  (you changed requirements.txt)']; } },
         {
             id: 'build', label: 'docker build -t ml-api .', icon: 'construction', run: s => {
+                // Plays layer by layer: a cached layer flashes past, a real one runs for a time scaled from its seconds
                 const L = layers(s), stale = firstStale(s), out = ['$ docker build -t ml-api .'];
                 let secs = 0;
+                const times = L.map((l, i) => i < stale ? 0 : l.from ? (s.pulled.includes(s.base) ? 0.4 : BASE[s.base].pull) : l.secs);
                 L.forEach((l, i) => {
-                    const t = i < stale ? 0 : l.from ? (s.pulled.includes(s.base) ? 0.4 : BASE[s.base].pull) : l.secs;
-                    secs += t;
-                    out.push(`[${i + 1}/${L.length}] ${l.cmd.padEnd(38)} ${i < stale ? 'CACHED' : t.toFixed(1) + 's'}`);
+                    secs += times[i];
+                    out.push({
+                        set: s => { s.building = { at: i, stale, times }; },
+                        ms: i < stale ? 140 : Math.min(1800, 250 + times[i] * 16),
+                        text: `[${i + 1}/${L.length}] ${l.cmd.padEnd(38)} ${i < stale ? 'CACHED' : times[i].toFixed(1) + 's'}`,
+                    });
                 });
                 const gb = BASE[s.base].gb + L.reduce((t, l) => t + (l.gb || 0), 0);
-                out.push(`✓ built in ${secs.toFixed(1)}s · image ${gb.toFixed(2)} GB`);
-                if (!s.pulled.includes(s.base)) s.pulled.push(s.base);
-                s.last = { base: s.base, order: s.order, edited: s.edited.slice(), secs, gb, stale };
-                s.edited = []; s.builds++;
+                out.push({
+                    text: `✓ built in ${secs.toFixed(1)}s · image ${gb.toFixed(2)} GB`,
+                    set: s => {
+                        if (!s.pulled.includes(s.base)) s.pulled.push(s.base);
+                        s.last = { base: s.base, order: s.order, edited: s.edited.slice(), secs, gb, stale };
+                        s.edited = []; s.builds++; s.building = null;
+                    },
+                });
                 return out;
             }
         },
@@ -60,8 +69,23 @@ registerLab({
     ],
     views: [
         {
-            kind: 'stack', title: 'Dockerfile · what the next build will do',
-            rows: (s, d) => d.L.map((l, i) => ({ label: l.cmd, note: i < d.stale ? 'cached' : 'will run', tone: i < d.stale ? 'ok' : l.secs > 10 || l.from ? 'bad' : 'warn' })),
+            kind: 'stack', title: 'Dockerfile · layer by layer',
+            rows: (s, d) => {
+                const b = s.building;
+                if (b) return d.L.map((l, i) => i < b.at ? { label: l.cmd, note: i < b.stale ? 'cached' : `ran ${b.times[i].toFixed(1)}s`, tone: i < b.stale ? 'ok' : 'warn' }
+                    : i === b.at ? { label: l.cmd, note: i < b.stale ? 'cache hit' : 'running', tone: 'run', ms: i < b.stale ? 140 : Math.min(1800, 250 + b.times[i] * 16) }
+                    : { label: l.cmd, note: 'waiting', tone: 'wait' });
+                return d.L.map((l, i) => ({ label: l.cmd, note: i < d.stale ? 'cached' : 'will run', tone: i < d.stale ? 'ok' : l.secs > 10 || l.from ? 'bad' : 'warn' }));
+            },
+        },
+        {
+            kind: 'bar', title: 'Your image · what every server has to pull', max: 1.2,
+            parts: s => s.last ? [
+                { label: s.last.base, value: BASE[s.last.base].gb, text: BASE[s.last.base].gb.toFixed(2) + ' GB', tone: 'a' },
+                { label: 'pip packages', value: PIP.gb, text: PIP.gb.toFixed(2) + ' GB', tone: 'b' },
+                { label: 'your code', value: 0.004, text: '4 MB', tone: 'c' },
+            ] : [],
+            caption: s => s.last ? (s.last.gb > 1.2 ? `${s.last.gb.toFixed(2)} GB: past the 1.2 GB target line` : `${s.last.gb.toFixed(2)} GB: under the target line`) : 'Build once to see the image.',
         },
         { kind: 'console', title: 'Terminal' },
     ],

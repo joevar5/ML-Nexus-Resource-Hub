@@ -1162,7 +1162,7 @@ function prettyModule(n) {
     return m ? `${m[1].replace(/^0+(?=\d{2})/, '')} · ${m[2].split('-').map(w => ACRONYMS[w] || w[0].toUpperCase() + w.slice(1)).join(' ')}` : n;
 }
 
-const FOLDER_LABELS = { 'lecture-notes': 'Lessons', exercises: 'Exercises', quizzes: 'Quiz' };
+const FOLDER_LABELS = { 'lecture-notes': 'Lessons', exercises: 'Build Labs', quizzes: 'Quiz' };
 // "Lecture 01: Docker Fundamentals" -> "01 · Docker Fundamentals"
 function prettyLesson(n) {
     const m = n.match(/^(?:Lecture|Lesson|Exercise)\s+(\d+)\s*[:.-]\s*(.*)$/i);

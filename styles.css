@@ -2088,7 +2088,9 @@ body.dz-lock { overflow: hidden; }
   #reader-view.has-game #design-it-slot .dz { display: flex; flex-direction: column; max-height: calc(100vh - 7rem); }
   #reader-view.has-game #design-it-slot .dz-body { overflow-y: auto; min-height: 0; flex: 1; }
   #reader-view.has-game aside #toc-nav, #reader-view.has-game aside h4 { display: none; }
-  body:has(#reader-view.has-game:not([style*="none"])) .study-fab { right: 440px; }
+  /* Study button docked under the Design it panel (moved there by lesson-ui.js) */
+  #design-it-slot + .study-fab { position: relative; inset: auto; z-index: 1; display: flex; justify-content: center; margin-top: 12px; }
+  #design-it-slot:has(+ .study-fab:not(.hidden)) .dz { max-height: calc(100vh - 7rem - 56px); }
 }
 .markdown-body .lesson-hero-hook { line-height: 1.15 !important; margin-bottom: 0 !important; }
 .markdown-body .lesson-hero-eyebrow { margin: 0 !important; line-height: 1.3 !important; }
@@ -2730,3 +2732,35 @@ html.dark .lab-chart polyline { stroke: #d4d4d4; }
 .lab-hint + .dz-why { margin-top: 10px; border-color: #f59e0b; }
 /* beat #markdown-content code rules */
 #markdown-content .lab-stack code { background: none; padding: 0; border: 0; }
+/* Build Lab: playing actions, core grid, stacked bar, lab-only page */
+.lab.is-busy .lab-controls button, .lab.is-busy .lab-controls input { opacity: .45; pointer-events: none; }
+.lab-term span.new { display: inline-block; animation: a-fade .3s both; }
+.lab-stack li.run { position: relative; overflow: hidden; border-color: #0a0a0a; }
+.lab-stack li.run::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--color-accent); transform-origin: left; animation: lab-grow var(--ms, 600ms) linear both; }
+.lab-stack li.run em { color: var(--color-on-surface); }
+.lab-stack li.run em::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: #65a30d; animation: dz-pulse 0.8s ease-in-out infinite; }
+.lab-stack li.wait { opacity: .45; }
+.lab-stack li.pop { animation: dz-pop .35s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes lab-grow { from { transform: scaleX(0); } }
+.lab-cells { display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px; }
+.lab-cells i { aspect-ratio: 1; border-radius: 2px; background: var(--line); transition: background .3s; }
+.lab-cells i.on { background: #65a30d; animation: lab-blink var(--speed) ease-in-out var(--d) infinite; }
+.lab-cells.bad i { background: #fecaca; animation: none; }
+@keyframes lab-blink { 50% { background: var(--color-accent); } }
+.lab-cap { margin-top: 8px; font: 400 12px/17px 'JetBrains Mono', monospace; color: var(--muted); }
+.lab-cap.err { color: #dc2626; font-weight: 600; }
+.lab-bar { position: relative; display: flex; height: 26px; border-radius: 5px; background: var(--line); overflow: visible; }
+.lab-bar i { height: 100%; transition: width .45s cubic-bezier(.3,1.2,.5,1); background: #a3a3a3; }
+.lab-bar i:first-child { border-radius: 5px 0 0 5px; }
+.lab-bar i.a { background: #0a0a0a; } .lab-bar i.b { background: #65a30d; } .lab-bar i.c { background: var(--color-accent); }
+html.dark .lab-bar i.a { background: #737373; }
+.lab-bar.over { box-shadow: 0 0 0 2px #ef4444; animation: dz-shake .35s; }
+.lab-bar.over i.c { background: repeating-linear-gradient(45deg, #ef4444 0 6px, #fca5a5 6px 12px); }
+.lab-bar b { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #ef4444; }
+.lab-key { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font: 400 11px 'JetBrains Mono', monospace; color: var(--muted); }
+.lab-key i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; background: #a3a3a3; }
+.lab-key .a i { background: #0a0a0a; } .lab-key .b i { background: #65a30d; } .lab-key .c i { background: var(--color-accent); }
+.lab-key b { color: var(--color-on-surface); font-weight: 600; }
+.lab-written { margin: 4px 0 24px; display: inline-flex; align-items: center; gap: 6px; font: 500 13px 'JetBrains Mono', monospace; color: var(--muted); text-decoration: underline; }
+.lab-written .material-symbols-outlined { font-size: 16px; }
+#markdown-content .lab-key, #markdown-content .lab-stack { list-style: none; padding: 0; margin-left: 0; } #markdown-content .lab-key li, #markdown-content .lab-stack li { margin: 0; }

@@ -30,6 +30,22 @@ registerLab({
         { label: 'GPU busy', value: (s, d) => s.device === 'cpu' || d.oom ? '—' : Math.round(d.util * 100) + '%', fill: (s, d) => d.oom ? 0 : d.util },
     ],
     views: [
+        {
+            kind: 'cells', title: 'GPU cores at work', count: 128,
+            on: (s, d) => s.device === 'cpu' ? 0 : d.oom ? 1 : d.util,
+            bad: (s, d) => d.oom,
+            speed: (s, d) => d.oom ? 1 : Math.max(0.35, 1.6 - d.thr / 1500),
+            caption: (s, d) => s.device === 'cpu' ? 'Idle: the model is still on the CPU.' : d.oom ? 'Crashed: CUDA out of memory.' : `${Math.round(d.util * 100)}% busy with math, the rest waits on launch + copy overhead.`,
+        },
+        {
+            kind: 'bar', title: 'GPU memory (red line = 16 GB)', max: GPU_GB,
+            parts: (s, d) => s.device === 'cpu' ? [] : [
+                { label: 'CUDA context', value: 0.3, text: '0.3 GB', tone: 'a' },
+                { label: 'weights', value: d.mem > 0 ? (s.precision === 'fp16' ? 0.05 : 0.1) : 0, text: s.precision === 'fp16' ? '50 MB' : '100 MB', tone: 'b' },
+                { label: `activations × ${s.batch}`, value: Math.max(0, d.mem - 0.3 - (s.precision === 'fp16' ? 0.05 : 0.1)), text: (d.mem - 0.3 - (s.precision === 'fp16' ? 0.05 : 0.1)).toFixed(1) + ' GB', tone: 'c' },
+            ],
+            caption: (s, d) => s.device === 'cpu' ? 'Nothing on the GPU yet.' : d.oom ? `Needs ${d.mem.toFixed(1)} GB, the card has ${GPU_GB} GB: out of memory.` : `${d.mem.toFixed(1)} of ${GPU_GB} GB used.`,
+        },
         { kind: 'chart', title: 'Images / s at each batch size (✕ = out of memory)', x: 'batch', y: (s, d) => d.thr },
         { kind: 'chart', title: 'Batch latency, ms (line = 50 ms target)', x: 'batch', y: (s, d) => d.oom ? NaN : d.lat, limit: 50, limitLabel: '50 ms' },
         { kind: 'console', title: 'Your PyTorch code' },

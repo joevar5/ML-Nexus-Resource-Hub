@@ -93,7 +93,7 @@
         const list = flattenedFiles.filter(f => f.path.startsWith(root + '/') && f.path.toLowerCase().endsWith('.md'));
         const i = list.findIndex(f => f.path === filePath);
         if (i < 0) return '';
-        const link = (f, dir) => f ? `<a class="lesson-nav-${dir}" href="#${encodeURIComponent(f.path)}"><span>${dir === 'prev' ? 'Previous' : 'Next'} lesson</span>${esc(f.name)}</a>` : '<span></span>';
+        const link = (f, dir) => f ? `<a class="lesson-nav-${dir}" href="#${encodeURIComponent(f.path)}"><span>${dir === 'prev' ? 'Previous' : 'Next'} lesson</span>${esc(f.name.replace(/^Exercise\b/i, 'Build Lab'))}</a>` : '<span></span>';
         return `<nav class="lesson-nav">${link(list[i - 1], 'prev')}${link(list[i + 1], 'next')}</nav>`;
     }
 
@@ -101,7 +101,7 @@
     // The phase's *-learning-plan.md lists the order in its header as "path:" (module and project folders).
     const plans = new Map();
     const RANK = { 'lecture-notes': 1, exercises: 2, quizzes: 3 };
-    const KIND = { 0: 'Module', 1: 'Lesson', 2: 'Exercise', 3: 'Quiz' };
+    const KIND = { 0: 'Module', 1: 'Lesson', 2: 'Build Lab', 3: 'Quiz' };
     function courseSteps(planPath) {
         if (!plans.has(planPath)) plans.set(planPath, fetch(planPath).then(r => r.ok ? r.text() : '').then(t => {
             const dir = planPath.slice(0, planPath.lastIndexOf('/')), steps = [];
@@ -140,7 +140,7 @@
         const cur = steps[i], prev = i > 0 ? steps[i - 1] : i === 0 ? { path: plan.path, name: 'Phase plan', kind: 'Overview' } : null, next = steps[i + 1];
         const nice = m => typeof prettyModule === 'function' ? prettyModule(m).replace(/^\d+ · /, '') : m;
         if (cur) head.insertAdjacentHTML('afterbegin', `<p class="lesson-trail"><a href="#${encodeURIComponent(plan.path)}">Phase plan</a><span>/</span>Mission ${cur.mission}<span>/</span>${esc(cur.kind === 'Project' ? steps.find(s => s.module === cur.module).name : nice(cur.module))}<span>/</span><b>${esc(cur.kind === 'Project' ? `Page ${cur.n} of ${cur.of}` : cur.kind + (cur.of > 1 ? ` ${cur.n} of ${cur.of}` : ''))}</b></p>`);
-        const link = (f, dir) => f ? `<a class="lesson-nav-${dir}" href="#${encodeURIComponent(f.path)}"><span>${dir === 'prev' ? 'Previous' : 'Next'} · ${esc(f.kind)}${f.mission && f.mission !== cur?.mission ? ` · Mission ${f.mission}` : ''}</span>${esc(f.name)}</a>` : '<span></span>';
+        const link = (f, dir) => f ? `<a class="lesson-nav-${dir}" href="#${encodeURIComponent(f.path)}"><span>${dir === 'prev' ? 'Previous' : 'Next'} · ${esc(f.kind)}${f.mission && f.mission !== cur?.mission ? ` · Mission ${f.mission}` : ''}</span>${esc(f.name.replace(/^Exercise\b/i, 'Build Lab'))}</a>` : '<span></span>';
         document.querySelector('.lesson-nav')?.remove();
         document.getElementById('reader-done-actions')?.insertAdjacentHTML('afterend', `<nav class="lesson-nav">${link(prev, 'prev')}${link(next, 'next')}</nav>`);
     }
@@ -149,6 +149,7 @@
     function render(meta, filePath, body) {
         const content = document.getElementById('markdown-content');
         const h1 = content.querySelector('h1');
+        if (h1 && /\/exercises\//.test(filePath)) h1.textContent = h1.textContent.replace(/^Exercise\b/i, 'Build Lab');
         const words = body.split(/\s+/).length;
         const head = document.createElement('div');
         head.className = 'lesson-head';
@@ -176,15 +177,24 @@
             lb.id = 'try-it-slot';
             head.after(lb);
             mountLab(lb, ANIM + meta.lab);
+            const written = document.createDocumentFragment();
+            while (lb.nextSibling) written.append(lb.nextSibling);
+            const more = document.createElement('button');
+            more.type = 'button'; more.className = 'lab-written';
+            more.innerHTML = '<span class="material-symbols-outlined">description</span>Show the written steps';
+            more.onclick = () => { more.replaceWith(written); }; // shortcut: "On this page" stays empty after reveal; rebuild TOC if people use this a lot
+            lb.after(more);
         }
         paginate(filePath, meta, head);
         document.getElementById('design-it-slot')?.remove();
+        const fab = document.getElementById('quick-revise-btn');
+        document.body.append(fab); // back to floating; re-docked under the game panel below on wide screens
         reader.classList.toggle('has-game', !!meta.game);
         if (meta.game) {
             const slot = document.createElement('div');
             slot.id = 'design-it-slot';
             const wide = window.matchMedia('(min-width: 1280px)').matches;
-            if (wide) reader.querySelector('aside > div')?.prepend(slot); else head.after(slot);
+            if (wide) { reader.querySelector('aside > div')?.prepend(slot); slot.after(fab); } else head.after(slot);
             mountGame(slot, ANIM + meta.game);
         }
     }
@@ -271,7 +281,7 @@
         card.className = 'lc';
         card.setAttribute('aria-label', 'About this lesson');
         card.innerHTML = `<div class="lc-main">
-            <p class="lc-eyebrow">${/\/exercises\//.test(filePath) ? 'Exercise' : 'Lesson'}<span>${n} parts</span><span>~${mins} min</span>${meta.level ? `<span>${esc(meta.level)}</span>` : ''}</p>
+            <p class="lc-eyebrow">${/\/exercises\//.test(filePath) ? 'Build Lab' : 'Lesson'}<span>${n} parts</span><span>~${mins} min</span>${meta.level ? `<span>${esc(meta.level)}</span>` : ''}</p>
             ${hook ? `<p class="lc-hook">${hook}</p>` : ''}
             ${goals.length ? `<p class="lc-sub">In this lesson you'll learn to:</p>
             <ul class="lc-goals lc-goals-plain">${goals.map((g, i) => `<li style="--i:${i}">${esc(g)}</li>`).join('')}</ul>`
@@ -290,7 +300,7 @@
             document.querySelector('.lc-done')?.remove();
             foot.insertAdjacentHTML('afterend', `<section class="lc-done" aria-live="polite">
                 <svg class="lc-check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>
-                <h3>${/\/exercises\//.test(filePath) ? 'Exercise' : 'Lesson'} complete</h3>
+                <h3>${/\/exercises\//.test(filePath) ? 'Build Lab' : 'Lesson'} complete</h3>
                 <p>You worked through all ${n} parts. It's marked done in the sidebar.</p>
                 ${goals.length ? `<div class="lc-selfcheck"><p class="lc-sub">Quick self-check: can you now…</p>
                   <ul class="lc-goals">${goals.map((g, i) => `<li style="--i:${i}"><label><input type="checkbox" data-g="${i}"${ticked.includes(i) ? ' checked' : ''}><span>${esc(g)}</span></label></li>`).join('')}</ul>
@@ -472,7 +482,7 @@
         intro();
     }
 
-    // ---------- Try it: guided simulator / tuner on exercise pages ----------
+    // ---------- Build Lab: guided simulator / tuner on exercise pages ----------
     // A lab is animations/<track>/<exercise>.lab.js calling registerLab({...}); see animations/infra/*.lab.js.
     // JS, not JSON, because labs hold small models (build cache, GPU memory) as functions.
     function loadLab(url) {
@@ -488,14 +498,14 @@
 
     async function mountLab(slot, url) {
         let L;
-        try { L = await loadLab(url); } catch (e) { slot.innerHTML = ''; console.warn('Try it: could not load', url, e); return; }
+        try { L = await loadLab(url); } catch (e) { slot.innerHTML = ''; console.warn('Build Lab: could not load', url, e); return; }
         const fresh = () => JSON.parse(JSON.stringify(L.state));
-        let s = fresh(), step = -1, done = false, log = [];
+        let s = fresh(), step = -1, done = false, log = [], seen = 0, run = 0; // run: id of the playing action, 0 = idle
         const derive = () => (L.derive ? L.derive(s) : {});
         const ctrl = id => [...L.controls, ...(L.actions || [])].find(c => c.id === id);
 
-        slot.innerHTML = `<section class="dz lab" aria-label="Try it lab">
-            <header class="dz-top"><span class="dz-tag">Try it</span><span class="dz-status"></span>
+        slot.innerHTML = `<section class="dz lab" aria-label="Build Lab">
+            <header class="dz-top"><span class="dz-tag">Build Lab</span><span class="dz-status"></span>
                 <span class="dz-ctrls"><button type="button" data-act="restart" aria-label="Restart"><span class="material-symbols-outlined">restart_alt</span></button></span></header>
             <div class="dz-progress">${L.steps.map(() => '<i></i>').join('')}</div>
             <div class="dz-body" aria-live="polite"></div>
@@ -530,12 +540,26 @@
             }).join('');
             $('.lab-views').innerHTML = (L.views || []).map(v => {
                 if (v.kind === 'stack') return `<div class="lab-view"><p class="lab-vt">${esc(v.title)}</p><ol class="lab-stack">${v.rows(s, d).map(r =>
-                    `<li class="${r.tone || ''}"><code>${esc(r.label)}</code><em>${esc(r.note || '')}</em></li>`).join('')}</ol></div>`;
+                    `<li class="${r.tone || ''}"${r.ms ? ` style="--ms:${r.ms}ms"` : ''}><code>${esc(r.label)}</code><em>${esc(r.note || '')}</em></li>`).join('')}</ol></div>`;
+                if (v.kind === 'cells') {
+                    const n = v.count || 64, on = Math.round(Math.max(0, Math.min(1, v.on(s, d))) * n), bad = v.bad && v.bad(s, d);
+                    return `<div class="lab-view"><p class="lab-vt">${esc(v.title)}</p><div class="lab-cells${bad ? ' bad' : ''}" style="--speed:${v.speed ? v.speed(s, d) : 1.2}s">${Array.from({ length: n }, (_, i) =>
+                        `<i class="${i < on ? 'on' : ''}" style="--d:${(i % 8) * 60 + Math.floor(i / 8) * 25}ms"></i>`).join('')}</div><p class="lab-cap">${esc(v.caption ? v.caption(s, d) : '')}</p></div>`;
+                }
+                if (v.kind === 'bar') {
+                    const parts = v.parts(s, d), max = v.max, total = parts.reduce((t, p) => t + p.value, 0), over = total > max;
+                    return `<div class="lab-view"><p class="lab-vt">${esc(v.title)}</p><div class="lab-bar${over ? ' over' : ''}">${parts.map(p =>
+                        `<i class="${p.tone || ''}" style="width:${Math.min(100, p.value / Math.max(max, total) * 100)}%" title="${esc(p.label)}"></i>`).join('')}<b style="left:${max / Math.max(max, total) * 100}%"></b></div>
+                        <ul class="lab-key">${parts.map(p => `<li class="${p.tone || ''}"><i></i>${esc(p.label)} <b>${esc(p.text ?? p.value)}</b></li>`).join('')}</ul>
+                        <p class="lab-cap${over ? ' err' : ''}">${esc(v.caption ? v.caption(s, d) : '')}</p></div>`;
+                }
                 if (v.kind === 'chart') return chart(v);
-                if (v.kind === 'console') return `<div class="lab-view lab-console"><p class="lab-vt">${esc(v.title || 'Terminal')}</p><div class="lab-term">${log.slice(-14).map(l =>
-                    `<span class="${l[0] === '$' ? 'cmd' : l[0] === '!' ? 'err' : l[0] === '✓' ? 'ok' : ''}">${esc(l)}</span>`).join('\n') || '<span class="muted">Nothing run yet.</span>'}</div></div>`;
+                if (v.kind === 'console') return `<div class="lab-view lab-console"><p class="lab-vt">${esc(v.title || 'Terminal')}</p><div class="lab-term">${log.slice(-14).map((l, i, a) =>
+                    `<span class="${l[0] === '$' ? 'cmd' : l[0] === '!' ? 'err' : l[0] === '✓' ? 'ok' : ''}${log.length - a.length + i >= seen ? ' new' : ''}">${esc(l)}</span>`).join('\n') || '<span class="muted">Nothing run yet.</span>'}</div></div>`;
                 return '';
             }).join('');
+            seen = log.length;
+            const term = $('.lab-term'); if (term) term.scrollTop = term.scrollHeight;
         }
 
         // Line chart of v.y over every value of the range control v.x, current setting marked
@@ -597,9 +621,27 @@
 
         function change() { controls(); views(); check(); }
 
+        // An action returns lines; a line can be {text, ms, set}: set runs, the views redraw, and text lands after ms.
+        // That is how a build plays out layer by layer instead of appearing all at once.
+        async function play(lines) {
+            const me = ++run;
+            slot.querySelector('.lab').classList.add('is-busy');
+            for (const l of lines) {
+                if (typeof l === 'string') { log.push(l); continue; }
+                if (l.set) l.set(s);
+                views();
+                if (l.ms) await new Promise(r => setTimeout(r, l.ms));
+                if (me !== run) return; // restarted mid-build
+                if (l.text) log.push(l.text);
+            }
+            run = 0;
+            slot.querySelector('.lab').classList.remove('is-busy');
+            change();
+        }
+
         slot.addEventListener('input', e => {
             const id = e.target.dataset.id;
-            if (!id) return;
+            if (!id || run) return;
             const c = ctrl(id);
             s[id] = c.values[+e.target.value];
             if (c.code) log.push('$ ' + c.code(s));
@@ -610,7 +652,7 @@
         slot.addEventListener('change', e => { if (e.target.dataset.id) controls(); });
         slot.addEventListener('click', e => {
             const b = e.target.closest('button');
-            if (!b) return;
+            if (!b || (run && !b.dataset.act)) return; // controls wait while an action plays
             if (b.dataset.v != null) {
                 const c = ctrl(b.dataset.id);
                 if (s[c.id] === b.dataset.v) return;
@@ -618,7 +660,7 @@
                 if (c.code) log.push('$ ' + c.code(s));
                 return change();
             }
-            if (b.dataset.run) { log.push(...(ctrl(b.dataset.run).run(s) || [])); return change(); }
+            if (b.dataset.run) return play(ctrl(b.dataset.run).run(s) || []);
             if (b.dataset.i != null) {
                 const st = L.steps[step], c = st.choices[+b.dataset.i], why = b.nextElementSibling;
                 why.hidden = false; why.innerHTML = md(c.why || '');
@@ -629,7 +671,7 @@
             }
             const act = b.dataset.act;
             if (act === 'hint') { b.nextElementSibling.hidden = false; b.remove(); }
-            if (act === 'restart') { s = fresh(); log = []; step = -1; done = false; show(); }
+            if (act === 'restart') { run = 0; slot.querySelector('.lab').classList.remove('is-busy'); s = fresh(); log = []; seen = 0; step = -1; done = false; show(); }
             if (act === 'next') { step++; done = false; Object.assign(s, L.steps[step]?.set || {}); show(); }
         });
         show();

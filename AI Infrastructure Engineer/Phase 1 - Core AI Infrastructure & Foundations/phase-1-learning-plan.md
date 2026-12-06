@@ -49,35 +49,35 @@ Each mission is one **project**, plus the short **modules** that hand you the to
   <div class="course-phase">
     <span class="cp-num">Mission 1</span>
     <strong>Serve a model as an API</strong>
-    <span class="cp-desc"><em>Open a takeaway window.</em> Right now only you can ask your chef for food. Give them a counter with a menu (an <strong>API</strong>), so anyone can order. Then pack the whole kitchen into a food truck (a <strong>Docker</strong> container), so the dish tastes the same wherever you park.</span>
+    <span class="cp-desc"><em>Open a takeaway window.</em> Wrap the model in a REST API and package it in a Docker container.</span>
     <span class="cp-mods">Learn: <a href="lessons/mod-001-python-fundamentals/README.md">Python</a> · <a href="lessons/mod-004-ml-basics/README.md">ML basics</a> · <a href="lessons/mod-007-apis-web-services/README.md">APIs</a> · <a href="lessons/mod-005-docker-containers/README.md">Docker</a></span>
     <a class="cp-foot" href="projects/project-01-simple-model-api/1.0-README.md">Build: Simple Model API <em>Start →</em></a>
   </div>
   <div class="course-phase">
     <span class="cp-num">Mission 2</span>
     <strong>Watch it in production</strong>
-    <span class="cp-desc"><em>Install the smoke alarm.</em> A restaurant needs to know the oven is too hot before a customer complains. Add gauges (<strong>metrics</strong>), a wall screen (<strong>dashboards</strong>), a diary of every order (<strong>logs</strong>) and a buzzer (<strong>alerts</strong>), so you know it's broken before users do.</span>
+    <span class="cp-desc"><em>Install the smoke alarm.</em> Add metrics, dashboards, logs and alerts.</span>
     <span class="cp-mods">Learn: <a href="lessons/mod-002-linux-essentials/README.md">Linux</a> · <a href="lessons/mod-009-monitoring-basics/README.md">Monitoring</a></span>
     <a class="cp-foot" href="projects/project-04-monitoring-alerting/4.0-README.md">Build: Monitoring &amp; Alerting <em>Open →</em></a>
   </div>
   <div class="course-phase">
     <span class="cp-num">Mission 3</span>
     <strong>Scale it on Kubernetes</strong>
-    <span class="cp-desc"><em>Survive the lunch rush.</em> One counter means a long queue at noon. <strong>Kubernetes</strong> is the manager who opens more counters when the line grows, closes them when it's quiet and replaces a cook who calls in sick.</span>
+    <span class="cp-desc"><em>Survive the lunch rush.</em> Run replicas on Kubernetes with autoscaling and health checks.</span>
     <span class="cp-mods">Learn: <a href="lessons/mod-006-kubernetes-intro/README.md">Kubernetes</a></span>
     <a class="cp-foot" href="projects/project-02-kubernetes-serving/2.0-README.md">Build: Kubernetes Serving <em>Open →</em></a>
   </div>
   <div class="course-phase">
     <span class="cp-num">Mission 4</span>
     <strong>Automate training</strong>
-    <span class="cp-desc"><em>Keep a recipe notebook.</em> Tastes change and ingredients vary. Write down every recipe you try and how it scored (<strong>experiment tracking</strong>), keep every batch of ingredients labelled (<strong>data versioning</strong>) and practise the dish again every week on a schedule (<strong>pipelines</strong>).</span>
+    <span class="cp-desc"><em>Keep a recipe notebook.</em> Track experiments and data versions, and retrain on a schedule.</span>
     <span class="cp-mods">Learn: <a href="lessons/mod-003-git-version-control/README.md">Git</a> · <a href="lessons/mod-008-databases-sql/README.md">SQL</a> · <a href="projects/project-03-ml-pipeline-tracking/3.0-tool-primer.md">Airflow primer</a></span>
     <a class="cp-foot" href="projects/project-03-ml-pipeline-tracking/3.0-README.md">Build: ML Pipeline &amp; Tracking <em>Open →</em></a>
   </div>
   <div class="course-phase">
     <span class="cp-num">Mission 5 · Capstone</span>
     <strong>Ship it to the cloud</strong>
-    <span class="cp-desc"><em>Open the real restaurant.</em> Move out of your kitchen into a rented building (<strong>AWS</strong>), drawn from a blueprint you can rebuild anytime (<strong>Terraform</strong>), with a conveyor belt that tests each new recipe and puts it on the menu by itself (<strong>CI/CD</strong>).</span>
+    <span class="cp-desc"><em>Open the real restaurant.</em> Deploy on the cloud with Terraform and CI/CD.</span>
     <span class="cp-mods">Learn: <a href="lessons/mod-010-cloud-platforms/README.md">Cloud platforms</a></span>
     <a class="cp-foot" href="projects/project-05-production-ml-capstone/5.0-README.md">Build: Production ML Capstone <em>Open →</em></a>
   </div>
