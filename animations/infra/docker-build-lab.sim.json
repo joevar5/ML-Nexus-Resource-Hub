@@ -1,0 +1,3609 @@
+{
+ "title": "Docker: from laptop to production",
+ "note": "Sizes and times are typical for a CPU/GPU PyTorch API",
+ "levels": [
+  {
+   "id": "run",
+   "name": "Run it",
+   "icon": "play_circle",
+   "color": "sky",
+   "goal": "run a ready-made model API on your laptop and call it from your browser.",
+   "builds": "A running container you can reach, read logs from and replace safely.",
+   "brief": "Someone handed you `sentiment-api:1.0`, an image that serves a sentiment model on port 8000. Get it running and learn how a container lives and dies.",
+   "requirements": [
+    "`curl localhost:8000` answers",
+    "It runs in the background",
+    "You can see why it fails",
+    "You know where its data goes"
+   ],
+   "counters": [
+    {
+     "id": "state",
+     "label": "Container"
+    },
+    {
+     "id": "reach",
+     "label": "From your laptop"
+    },
+    {
+     "id": "term",
+     "label": "Your terminal"
+    },
+    {
+     "id": "data",
+     "label": "Saved files"
+    }
+   ],
+   "parts": [
+    {
+     "id": "dev",
+     "label": "You",
+     "x": 90,
+     "y": 430,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "cli",
+     "label": "docker CLI",
+     "x": 260,
+     "y": 430,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "terminal"
+    },
+    {
+     "id": "eng",
+     "label": "Docker Engine",
+     "x": 470,
+     "y": 320,
+     "color": "violet",
+     "icon": "settings",
+     "sub": "dockerd"
+    },
+    {
+     "id": "hub",
+     "label": "Registry",
+     "x": 470,
+     "y": 545,
+     "color": "teal",
+     "kind": "db",
+     "icon": "cloud",
+     "sub": "sentiment-api:1.0"
+    },
+    {
+     "id": "ctr",
+     "label": "Container",
+     "x": 720,
+     "y": 250,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "deployed_code",
+     "sub": "sentiment",
+     "hidden": true
+    },
+    {
+     "id": "logs",
+     "label": "Logs",
+     "x": 720,
+     "y": 480,
+     "color": "slate",
+     "kind": "chip",
+     "icon": "receipt_long",
+     "sub": "stdout + stderr",
+     "hidden": true
+    },
+    {
+     "id": "web",
+     "label": "Browser",
+     "x": 920,
+     "y": 380,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "language",
+     "sub": "localhost:8000"
+    }
+   ],
+   "links": [
+    [
+     "dev",
+     "cli"
+    ],
+    [
+     "cli",
+     "eng",
+     "docker run"
+    ],
+    [
+     "eng",
+     "hub"
+    ],
+    [
+     "eng",
+     "ctr"
+    ],
+    [
+     "ctr",
+     "logs"
+    ],
+    [
+     "ctr",
+     "web"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "dev",
+     "cli"
+    ],
+    "tags": [
+     {
+      "on": "hub",
+      "text": "sentiment-api:1.0"
+     }
+    ],
+    "caption": "An image in a registry: a packaged app waiting to be run."
+   },
+   "missions": [
+    {
+     "name": "Reach it",
+     "ask": "The container logs *listening on 0.0.0.0:8000*, but `curl localhost:8000` on your laptop gets **connection refused**. Why?",
+     "scene": {
+      "show": [
+       "ctr"
+      ],
+      "active": [
+       "eng",
+       "ctr"
+      ],
+      "flows": [
+       {
+        "from": "dev",
+        "to": "cli",
+        "label": "docker run sentiment-api:1.0"
+       },
+       {
+        "from": "hub",
+        "to": "eng",
+        "label": "pull",
+        "kind": "obs",
+        "delay": 0.6
+       },
+       {
+        "from": "eng",
+        "to": "ctr",
+        "label": "start",
+        "delay": 1.2
+       }
+      ],
+      "tags": [
+       {
+        "on": "ctr",
+        "text": "listening on :8000"
+       }
+      ],
+      "counters": {
+       "state": "running",
+       "reach": "refused"
+      },
+      "badCounters": [
+       "reach"
+      ],
+      "caption": "The app is up inside the container. Your browser can't reach it."
+     },
+     "adds": [
+      "ctr"
+     ],
+     "files": {
+      "run.sh": "docker run -p 8000:8000 sentiment-api:1.0"
+     },
+     "decision": "Publish the port with `-p 8000:8000`: a container's ports are private until you map them to the host.",
+     "choices": [
+      {
+       "label": "The image is broken",
+       "why": "The logs say it's listening. The app is fine: its port just isn't reachable from outside the container.",
+       "scene": {
+        "warn": [
+         "web"
+        ],
+        "flows": [
+         {
+          "from": "web",
+          "to": "ctr",
+          "label": "GET :8000",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "web",
+          "text": "connection refused",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "reach"
+        ],
+        "caption": "Same error after a re-pull. The image was never the problem."
+       }
+      },
+      {
+       "label": "Container ports are private until you publish them: `-p 8000:8000`",
+       "why": "Right. `-p host:container` forwards your laptop's port 8000 into the container.",
+       "scene": {
+        "active": [
+         "ctr",
+         "web"
+        ],
+        "flows": [
+         {
+          "from": "web",
+          "to": "ctr",
+          "label": "GET :8000"
+         },
+         {
+          "from": "ctr",
+          "to": "web",
+          "label": "200 OK",
+          "kind": "obs",
+          "delay": 1.0
+         }
+        ],
+        "tags": [
+         {
+          "on": "ctr",
+          "text": "-p 8000:8000",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "reach": "200 OK"
+        },
+        "caption": "Laptop port 8000 now forwards into the container."
+       },
+       "correct": true
+      },
+      {
+       "label": "You need `sudo curl`",
+       "why": "Permissions aren't the issue: nothing on your laptop's port 8000 is connected to the container.",
+       "scene": {
+        "warn": [
+         "web"
+        ],
+        "flows": [
+         {
+          "from": "web",
+          "to": "ctr",
+          "label": "sudo GET :8000",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "web",
+          "text": "still refused",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "reach"
+        ],
+        "caption": "Root can't reach a port that isn't published."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Run in the background",
+     "ask": "Your terminal is stuck streaming the container's output. How do you keep it running and get your terminal back?",
+     "scene": {
+      "active": [
+       "cli",
+       "ctr"
+      ],
+      "flows": [
+       {
+        "from": "ctr",
+        "to": "cli",
+        "label": "log lines…",
+        "kind": "obs"
+       }
+      ],
+      "tags": [
+       {
+        "on": "cli",
+        "text": "terminal busy"
+       }
+      ],
+      "counters": {
+       "term": "blocked"
+      },
+      "badCounters": [
+       "term"
+      ],
+      "caption": "The container is attached to your terminal. Close it and the container stops."
+     },
+     "files": {
+      "run.sh": "docker run -d --name sentiment -p 8000:8000 sentiment-api:1.0"
+     },
+     "decision": "`docker run -d --name sentiment`: detached, with a name you can use in every later command.",
+     "choices": [
+      {
+       "label": "Add `&` at the end of the command",
+       "why": "The shell backgrounds the client, but output still spills into your terminal and closing it can stop the container.",
+       "scene": {
+        "warn": [
+         "cli"
+        ],
+        "flows": [
+         {
+          "from": "ctr",
+          "to": "cli",
+          "label": "output still here",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "cli",
+          "text": "closed terminal → stopped",
+          "kind": "err"
+         }
+        ],
+        "caption": "A shell trick, not a Docker feature."
+       }
+      },
+      {
+       "label": "Run it detached: `docker run -d --name sentiment …`",
+       "why": "Right. `-d` returns your prompt immediately; `--name` gives you a handle for logs, stop and rm.",
+       "scene": {
+        "active": [
+         "ctr"
+        ],
+        "flows": [
+         {
+          "from": "cli",
+          "to": "eng",
+          "label": "run -d"
+         },
+         {
+          "from": "eng",
+          "to": "ctr",
+          "label": "runs on",
+          "kind": "obs",
+          "delay": 0.7
+         }
+        ],
+        "tags": [
+         {
+          "on": "cli",
+          "text": "prompt is back",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "term": "free"
+        },
+        "caption": "The container runs on its own; your terminal is free."
+       },
+       "correct": true
+      },
+      {
+       "label": "Open a second terminal and leave this one alone",
+       "why": "Works until you close the first window, and then the container stops with it.",
+       "scene": {
+        "warn": [
+         "cli"
+        ],
+        "tags": [
+         {
+          "on": "cli",
+          "text": "don't close me",
+          "kind": "err"
+         }
+        ],
+        "caption": "Fragile: your container's life now depends on a window."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Debug it",
+     "ask": "Requests start returning **500 errors**. What do you check first?",
+     "scene": {
+      "warn": [
+       "ctr"
+      ],
+      "flows": [
+       {
+        "from": "web",
+        "to": "ctr",
+        "label": "POST /predict"
+       },
+       {
+        "from": "ctr",
+        "to": "web",
+        "label": "500",
+        "kind": "err",
+        "delay": 1.0
+       }
+      ],
+      "tags": [
+       {
+        "on": "ctr",
+        "text": "500 Internal Server Error",
+        "kind": "err"
+       }
+      ],
+      "caption": "Something inside the app is failing."
+     },
+     "adds": [
+      "logs"
+     ],
+     "files": {
+      "run.sh": "docker run -d --name sentiment -p 8000:8000 sentiment-api:1.0\ndocker logs -f sentiment          # read what went wrong"
+     },
+     "decision": "`docker logs -f sentiment` first: the app's own error message usually names the problem.",
+     "choices": [
+      {
+       "label": "Restart the container",
+       "why": "The errors come back with the next bad request, and you have learned nothing.",
+       "scene": {
+        "warn": [
+         "ctr"
+        ],
+        "flows": [
+         {
+          "from": "eng",
+          "to": "ctr",
+          "label": "restart",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "ctr",
+          "text": "500 again",
+          "kind": "err"
+         }
+        ],
+        "caption": "Restarting hides the evidence for a minute."
+       }
+      },
+      {
+       "label": "Read the logs: `docker logs -f sentiment`",
+       "why": "Right. Everything the app writes to stdout and stderr is kept: here it says the request body is missing `text`.",
+       "scene": {
+        "warn": [],
+        "show": [
+         "logs"
+        ],
+        "active": [
+         "ctr",
+         "logs"
+        ],
+        "flows": [
+         {
+          "from": "ctr",
+          "to": "logs",
+          "label": "stderr",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "logs",
+          "text": "KeyError: 'text'",
+          "kind": "ok"
+         }
+        ],
+        "caption": "The client sends the wrong field. The app was right to refuse."
+       },
+       "correct": true
+      },
+      {
+       "label": "Delete the image and pull it again",
+       "why": "Nothing points at the image. You'd be guessing, and lose time.",
+       "scene": {
+        "warn": [
+         "hub"
+        ],
+        "flows": [
+         {
+          "from": "eng",
+          "to": "hub",
+          "label": "pull again",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "ctr",
+          "text": "still 500",
+          "kind": "err"
+         }
+        ],
+        "caption": "Same image, same error."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Where data goes",
+     "ask": "You saved `results.csv` inside the container, then ran `docker rm -f sentiment` and started a new one. The file is gone. Why?",
+     "scene": {
+      "active": [
+       "ctr"
+      ],
+      "tags": [
+       {
+        "on": "ctr",
+        "text": "results.csv saved inside"
+       }
+      ],
+      "caption": "Containers are meant to be replaced. What happens to what they wrote?"
+     },
+     "files": {
+      "run.sh": "docker run -d --name sentiment -p 8000:8000 sentiment-api:1.0\ndocker logs -f sentiment          # read what went wrong\ndocker rm -f sentiment            # removes its writable layer too"
+     },
+     "decision": "A container's writable layer dies with it. Anything worth keeping goes in a volume (level 4).",
+     "choices": [
+      {
+       "label": "Docker deleted it by mistake",
+       "why": "It did exactly what you asked: removing a container removes its writable layer.",
+       "scene": {
+        "warn": [
+         "ctr"
+        ],
+        "tags": [
+         {
+          "on": "ctr",
+          "text": "rm = writable layer gone",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "data": "lost"
+        },
+        "badCounters": [
+         "data"
+        ],
+        "caption": "No bug: by design."
+       }
+      },
+      {
+       "label": "Each container has its own writable layer, removed with it. Data you keep goes in a **volume**",
+       "why": "Right. The image is read-only and shared; each container adds a thin writable layer that lives and dies with it.",
+       "scene": {
+        "tags": [
+         {
+          "on": "ctr",
+          "text": "new container = clean slate",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "data": "→ volume (level 4)"
+        },
+        "caption": "Treat containers as disposable. Keep state outside them."
+       },
+       "correct": true
+      },
+      {
+       "label": "The new container used a newer image",
+       "why": "Same image, same tag. Even with the same image, a new container starts from the image, not from the old container.",
+       "scene": {
+        "warn": [
+         "ctr"
+        ],
+        "tags": [
+         {
+          "on": "ctr",
+          "text": "same image, fresh layer",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "data"
+        ],
+        "counters": {
+         "data": "lost"
+        },
+        "caption": "Images never change because of what a container did."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: you can run, reach, read and replace a container.",
+    "active": [
+     "ctr",
+     "web"
+    ],
+    "flows": [
+     {
+      "from": "web",
+      "to": "ctr",
+      "label": "POST /predict"
+     },
+     {
+      "from": "ctr",
+      "to": "web",
+      "label": "positive · 0.97",
+      "kind": "obs",
+      "delay": 1.0
+     }
+    ],
+    "tags": [
+     {
+      "on": "ctr",
+      "text": "running · detached",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Next: build your own image instead of borrowing one."
+   }
+  },
+  {
+   "id": "build",
+   "name": "Build it",
+   "icon": "construction",
+   "color": "violet",
+   "goal": "package your own model API as a small, fast-to-rebuild, non-root image.",
+   "builds": "A `.dockerignore` and a multi-stage `Dockerfile`.",
+   "brief": "Your project: `app.py` (FastAPI), `model.pkl` and `requirements.txt`, next to 2 GB of training data the API never reads.",
+   "requirements": [
+    "Build context under **10 MB**",
+    "Code change rebuilds in **under 5 s**",
+    "Image under **1.2 GB**",
+    "Runs as a **non-root** user"
+   ],
+   "counters": [
+    {
+     "id": "context",
+     "label": "Build context"
+    },
+    {
+     "id": "image",
+     "label": "Image size"
+    },
+    {
+     "id": "rebuild",
+     "label": "Code rebuild"
+    },
+    {
+     "id": "user",
+     "label": "Runs as"
+    }
+   ],
+   "parts": [
+    {
+     "id": "dev",
+     "label": "You",
+     "x": 90,
+     "y": 450,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "data",
+     "label": "data/",
+     "x": 90,
+     "y": 230,
+     "color": "peach",
+     "kind": "chip",
+     "icon": "database",
+     "sub": "2 GB of training files"
+    },
+    {
+     "id": "folder",
+     "label": "Project folder",
+     "x": 270,
+     "y": 230,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "folder_open",
+     "sub": "app.py + model.pkl"
+    },
+    {
+     "id": "cli",
+     "label": "docker CLI",
+     "x": 270,
+     "y": 460,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "terminal"
+    },
+    {
+     "id": "bk",
+     "label": "BuildKit",
+     "x": 490,
+     "y": 340,
+     "color": "violet",
+     "icon": "construction",
+     "sub": "the build engine"
+    },
+    {
+     "id": "hub",
+     "label": "Docker Hub",
+     "x": 490,
+     "y": 550,
+     "color": "teal",
+     "kind": "db",
+     "icon": "cloud",
+     "sub": "base images"
+    },
+    {
+     "id": "builder",
+     "label": "builder stage",
+     "x": 720,
+     "y": 200,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "handyman",
+     "sub": "gcc + pip install",
+     "hidden": true
+    },
+    {
+     "id": "l1",
+     "label": "Your image",
+     "x": 720,
+     "y": 570,
+     "color": "slate",
+     "kind": "chip",
+     "sub": "layers",
+     "hidden": true
+    },
+    {
+     "id": "l2",
+     "label": "",
+     "x": 720,
+     "y": 551,
+     "color": "teal",
+     "kind": "chip",
+     "hidden": true
+    },
+    {
+     "id": "l3",
+     "label": "",
+     "x": 720,
+     "y": 532,
+     "color": "violet",
+     "kind": "chip",
+     "hidden": true
+    },
+    {
+     "id": "l4",
+     "label": "",
+     "x": 720,
+     "y": 513,
+     "color": "sky",
+     "kind": "chip",
+     "icon": "layers",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "dev",
+     "cli"
+    ],
+    [
+     "data",
+     "folder"
+    ],
+    [
+     "folder",
+     "bk"
+    ],
+    [
+     "cli",
+     "bk",
+     "docker build"
+    ],
+    [
+     "bk",
+     "hub"
+    ],
+    [
+     "bk",
+     "l4"
+    ],
+    [
+     "bk",
+     "builder"
+    ],
+    [
+     "builder",
+     "l4"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "folder"
+    ],
+    "tags": [
+     {
+      "on": "folder",
+      "text": "works on my machine"
+     }
+    ],
+    "caption": "A FastAPI app, a trained model and a 2 GB data folder."
+   },
+   "missions": [
+    {
+     "name": "Build context",
+     "ask": "You run `docker build .` in this folder. What does Docker send to the build engine before running a single instruction?",
+     "scene": {
+      "active": [
+       "dev",
+       "cli",
+       "folder",
+       "bk"
+      ],
+      "flows": [
+       {
+        "from": "dev",
+        "to": "cli",
+        "label": "docker build ."
+       }
+      ],
+      "caption": "The build engine can run on another machine, so it only sees what you send it."
+     },
+     "removes": [
+      "data"
+     ],
+     "files": {
+      ".dockerignore": "data/\n.git/\n__pycache__/\n*.ipynb\n.env"
+     },
+     "decision": "`.dockerignore` keeps data/, .git and caches out of the build context: 2.1 GB → 4 MB.",
+     "choices": [
+      {
+       "label": "Only the files the Dockerfile copies",
+       "why": "Docker can't know what COPY will need ahead of time. It sends the **whole folder** first: the build context.",
+       "scene": {
+        "warn": [
+         "bk"
+        ],
+        "flows": [
+         {
+          "from": "data",
+          "to": "folder",
+          "label": "2 GB",
+          "kind": "err"
+         },
+         {
+          "from": "folder",
+          "to": "bk",
+          "label": "2.1 GB context",
+          "kind": "err",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "bk",
+          "text": "Sending build context… 41 s",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "context": "2.1 GB"
+        },
+        "badCounters": [
+         "context"
+        ],
+        "caption": "2 GB of data the image never uses, re-sent on every build."
+       }
+      },
+      {
+       "label": "The whole folder, unless a `.dockerignore` file excludes parts of it",
+       "why": "Right. Exclude data, git history and caches, and the context shrinks to what the image needs.",
+       "scene": {
+        "active": [
+         "folder",
+         "bk"
+        ],
+        "flows": [
+         {
+          "from": "folder",
+          "to": "bk",
+          "label": "4 MB context",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "folder",
+          "text": "+ .dockerignore",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "context": "4 MB"
+        },
+        "caption": "data/ stays on your laptop. The context uploads instantly."
+       },
+       "correct": true
+      },
+      {
+       "label": "Nothing: the engine reads files from your disk as needed",
+       "why": "The engine may be remote (CI, Docker Desktop's VM). It can only read what you send.",
+       "scene": {
+        "warn": [
+         "bk"
+        ],
+        "flows": [
+         {
+          "from": "bk",
+          "to": "folder",
+          "label": "read app.py?",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "bk",
+          "text": "no access to your disk",
+          "kind": "err"
+         }
+        ],
+        "caption": "BuildKit works only from the context it receives."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Base image",
+     "ask": "Your API needs Python 3.11 and PyTorch. Which base image goes in `FROM`?",
+     "scene": {
+      "active": [
+       "bk",
+       "hub"
+      ],
+      "flows": [
+       {
+        "from": "bk",
+        "to": "hub",
+        "label": "FROM ?"
+       }
+      ],
+      "caption": "Every server pulls whatever the base image contains, on every deploy."
+     },
+     "adds": [
+      "l1"
+     ],
+     "files": {
+      "Dockerfile": "FROM python:3.11-slim"
+     },
+     "decision": "`python:3.11-slim`: glibc so PyTorch wheels install, without 900 MB of extras.",
+     "choices": [
+      {
+       "label": "`python:3.11`, the full image (1 GB)",
+       "why": "It works, but ships compilers, docs and tools you never run: 1 GB before your own code.",
+       "scene": {
+        "show": [
+         "l1"
+        ],
+        "flows": [
+         {
+          "from": "hub",
+          "to": "bk",
+          "label": "1.0 GB",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "l1",
+          "text": "works, but 1 GB of extras",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "image": "1.0 GB"
+        },
+        "badCounters": [
+         "image"
+        ],
+        "caption": "Correct but heavy."
+       }
+      },
+      {
+       "label": "`python:3.11-alpine` (50 MB)",
+       "why": "Alpine uses musl instead of glibc, so PyTorch has **no ready-made wheels**: pip tries to compile and fails.",
+       "scene": {
+        "warn": [
+         "bk"
+        ],
+        "flows": [
+         {
+          "from": "hub",
+          "to": "bk",
+          "label": "50 MB",
+          "kind": "obs"
+         },
+         {
+          "from": "bk",
+          "to": "hub",
+          "label": "torch wheel?",
+          "kind": "err",
+          "delay": 0.8
+         }
+        ],
+        "tags": [
+         {
+          "on": "bk",
+          "text": "no matching wheel for torch",
+          "kind": "err"
+         }
+        ],
+        "caption": "Tiny base, broken build."
+       }
+      },
+      {
+       "label": "`python:3.11-slim` (130 MB)",
+       "why": "Right. Same Debian and glibc as the full image, minus the extras.",
+       "scene": {
+        "flows": [
+         {
+          "from": "hub",
+          "to": "bk",
+          "label": "130 MB",
+          "kind": "obs"
+         },
+         {
+          "from": "bk",
+          "to": "l4",
+          "label": "layer 1",
+          "kind": "obs",
+          "delay": 0.8
+         }
+        ],
+        "tags": [
+         {
+          "on": "l1",
+          "text": "FROM python:3.11-slim",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "image": "0.13 GB"
+        },
+        "caption": "First layer of your image."
+       },
+       "correct": true
+      }
+     ]
+    },
+    {
+     "name": "Layer cache",
+     "ask": "You edit `app.py` twenty times a day. Where does `COPY . .` go so a code change doesn't reinstall every package?",
+     "scene": {
+      "show": [
+       "l2",
+       "l3",
+       "l4"
+      ],
+      "active": [
+       "folder",
+       "bk"
+      ],
+      "flows": [
+       {
+        "from": "folder",
+        "to": "bk",
+        "label": "app.py changed"
+       }
+      ],
+      "callouts": [
+       {
+        "on": "l4",
+        "title": "1 instruction = 1 layer",
+        "code": "A changed layer rebuilds\nevery layer below it.",
+        "width": 220,
+        "dx": 60,
+        "dy": -40
+       }
+      ],
+      "caption": "Docker reuses a layer only while it and every layer above it are unchanged."
+     },
+     "adds": [
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "files": {
+      "Dockerfile": "FROM python:3.11-slim\nRUN apt-get update && apt-get install -y gcc g++\nWORKDIR /app\nCOPY requirements.txt .\nRUN pip install --no-cache-dir -r requirements.txt\nCOPY . .\nCMD [\"uvicorn\", \"app:app\", \"--host\", \"0.0.0.0\", \"--port\", \"8000\"]"
+     },
+     "decision": "Copy `requirements.txt` and `pip install` before `COPY . .`: code edits rebuild in 0.6 s, not 96 s.",
+     "choices": [
+      {
+       "label": "Near the top, right after `WORKDIR`, then `pip install`",
+       "why": "`COPY . .` includes app.py. Change it and every layer below, including the 96 s pip install, rebuilds.",
+       "scene": {
+        "warn": [
+         "l2",
+         "l3",
+         "l4"
+        ],
+        "flows": [
+         {
+          "from": "bk",
+          "to": "l4",
+          "label": "rebuild 3 layers",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "l4",
+          "text": "pip install again: 96 s",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "rebuild": "96 s"
+        },
+        "badCounters": [
+         "rebuild"
+        ],
+        "caption": "One-line change, full reinstall of PyTorch."
+       }
+      },
+      {
+       "label": "Order doesn't matter: Docker works out what changed",
+       "why": "Docker checks top to bottom. The first changed layer invalidates **every layer after it**.",
+       "scene": {
+        "warn": [
+         "l3",
+         "l4"
+        ],
+        "flows": [
+         {
+          "from": "bk",
+          "to": "l4",
+          "label": "cache miss",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "l4",
+          "text": "cache busted below the change",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "rebuild": "96 s"
+        },
+        "badCounters": [
+         "rebuild"
+        ],
+        "caption": "The cache is a chain, not a diff."
+       }
+      },
+      {
+       "label": "Copy `requirements.txt` first, `pip install`, **then** `COPY . .`",
+       "why": "Right. Packages reinstall only when requirements.txt changes.",
+       "scene": {
+        "flows": [
+         {
+          "from": "bk",
+          "to": "l4",
+          "label": "1 layer rebuilt",
+          "kind": "obs",
+          "delay": 0.4
+         }
+        ],
+        "tags": [
+         {
+          "on": "l2",
+          "text": "CACHED",
+          "kind": "ok"
+         },
+         {
+          "on": "l4",
+          "text": "code layer: 0.6 s",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "rebuild": "0.6 s",
+         "image": "1.38 GB"
+        },
+        "caption": "Code edits rebuild in under a second. (gcc is in there so packages can compile.)"
+       },
+       "correct": true
+      }
+     ]
+    },
+    {
+     "name": "Multi-stage",
+     "ask": "The image is 1.38 GB, and 400 MB of it is gcc, needed only while `pip install` compiles. How do you drop it?",
+     "scene": {
+      "active": [
+       "l4"
+      ],
+      "tags": [
+       {
+        "on": "l4",
+        "text": "gcc + g++: 400 MB",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "image": "1.38 GB"
+      },
+      "badCounters": [
+       "image"
+      ],
+      "caption": "Build tools ship to production and every server pulls them."
+     },
+     "adds": [
+      "builder"
+     ],
+     "files": {
+      "Dockerfile": "FROM python:3.11-slim AS builder\nRUN apt-get update && apt-get install -y gcc g++\nWORKDIR /app\nCOPY requirements.txt .\nRUN pip install --user --no-cache-dir -r requirements.txt\n\nFROM python:3.11-slim\nWORKDIR /app\nCOPY --from=builder /root/.local /root/.local\nCOPY . .\nCMD [\"uvicorn\", \"app:app\", \"--host\", \"0.0.0.0\", \"--port\", \"8000\"]"
+     },
+     "decision": "Multi-stage: compile in a `builder` stage, copy only the installed packages into a fresh slim image: 0.98 GB.",
+     "choices": [
+      {
+       "label": "Add `RUN apt-get remove gcc` at the end",
+       "why": "That hides gcc in a new layer, but the earlier layer **still ships inside the image**.",
+       "scene": {
+        "flows": [
+         {
+          "from": "bk",
+          "to": "l4",
+          "label": "new layer: remove gcc",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "l4",
+          "text": "still 1.38 GB",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "image"
+        ],
+        "caption": "Layers only add."
+       }
+      },
+      {
+       "label": "Run `docker image prune` after the build",
+       "why": "`prune` cleans unused images on your machine. It doesn't touch what's inside this one.",
+       "scene": {
+        "tags": [
+         {
+          "on": "l4",
+          "text": "unchanged: 1.38 GB",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "image"
+        ],
+        "caption": "Your disk got cleaner. The image didn't."
+       }
+      },
+      {
+       "label": "A multi-stage build: install in a builder stage, copy only the results into a fresh slim image",
+       "why": "Right. The builder has gcc; the final image only receives what was built.",
+       "scene": {
+        "active": [
+         "builder",
+         "l4"
+        ],
+        "flows": [
+         {
+          "from": "bk",
+          "to": "builder",
+          "label": "pip install (with gcc)"
+         },
+         {
+          "from": "builder",
+          "to": "l4",
+          "label": "COPY --from=builder",
+          "kind": "obs",
+          "delay": 0.9
+         }
+        ],
+        "tags": [
+         {
+          "on": "builder",
+          "text": "gcc stays here",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "image": "0.98 GB"
+        },
+        "caption": "Slim base + packages + code. No compilers."
+       },
+       "correct": true
+      }
+     ]
+    },
+    {
+     "name": "Non-root",
+     "ask": "`whoami` inside your container prints `root`. Is that fine for a public API?",
+     "scene": {
+      "active": [
+       "l4"
+      ],
+      "tags": [
+       {
+        "on": "l4",
+        "text": "whoami → root"
+       }
+      ],
+      "counters": {
+       "user": "root"
+      },
+      "caption": "By default, everything in a container runs as root."
+     },
+     "files": {
+      "Dockerfile": "FROM python:3.11-slim AS builder\nRUN apt-get update && apt-get install -y gcc g++\nWORKDIR /app\nCOPY requirements.txt .\nRUN pip install --user --no-cache-dir -r requirements.txt\n\nFROM python:3.11-slim\nRUN useradd --create-home appuser\nWORKDIR /app\nCOPY --from=builder /root/.local /home/appuser/.local\nCOPY --chown=appuser . .\nUSER appuser\nENV PATH=/home/appuser/.local/bin:$PATH\nCMD [\"uvicorn\", \"app:app\", \"--host\", \"0.0.0.0\", \"--port\", \"8000\"]"
+     },
+     "decision": "`useradd appuser` + `USER appuser`, so a compromised app is not root.",
+     "choices": [
+      {
+       "label": "Yes: containers are isolated, so root inside is harmless",
+       "why": "Root in the container is root on the **shared kernel**. One exploit plus a container-escape bug and the host is gone.",
+       "scene": {
+        "warn": [
+         "l4"
+        ],
+        "tags": [
+         {
+          "on": "l4",
+          "text": "attacker gets root",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "user"
+        ],
+        "caption": "Isolation is a wall with doors."
+       }
+      },
+      {
+       "label": "Run with `--privileged` so it never hits permission errors",
+       "why": "`--privileged` switches off most of the isolation.",
+       "scene": {
+        "warn": [
+         "l4"
+        ],
+        "tags": [
+         {
+          "on": "l4",
+          "text": "host devices exposed",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "user": "root+"
+        },
+        "badCounters": [
+         "user"
+        ],
+        "caption": "Fewer errors, no protection."
+       }
+      },
+      {
+       "label": "Create a user and add `USER appuser` before `CMD`",
+       "why": "Right. The app gets only what it needs; `COPY --chown` gives it its own files.",
+       "scene": {
+        "tags": [
+         {
+          "on": "l4",
+          "text": "runs as appuser",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "user": "appuser"
+        },
+        "caption": "Least privilege."
+       },
+       "correct": true
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: your own lean, cached, non-root image.",
+    "active": [
+     "bk",
+     "l4"
+    ],
+    "flows": [
+     {
+      "from": "cli",
+      "to": "bk",
+      "label": "docker build -t ml-api:dev ."
+     },
+     {
+      "from": "bk",
+      "to": "l4",
+      "label": "ml-api:dev",
+      "kind": "obs",
+      "delay": 0.8
+     }
+    ],
+    "tags": [
+     {
+      "on": "l4",
+      "text": "0.98 GB · appuser",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Next: connect it to other containers."
+   }
+  },
+  {
+   "id": "connect",
+   "name": "Connect it",
+   "icon": "hub",
+   "color": "teal",
+   "goal": "let your API use a Redis cache, while only the API is reachable from outside.",
+   "builds": "A private `ml-net` network: containers find each other by name.",
+   "brief": "Your API caches predictions in Redis. Both run as containers on your laptop.",
+   "requirements": [
+    "API reaches Redis by **name**",
+    "The address survives restarts",
+    "Only port **8000** is open"
+   ],
+   "counters": [
+    {
+     "id": "conn",
+     "label": "API → Redis"
+    },
+    {
+     "id": "dns",
+     "label": "Find by name"
+    },
+    {
+     "id": "open",
+     "label": "Open ports"
+    }
+   ],
+   "parts": [
+    {
+     "id": "web",
+     "label": "Browser",
+     "x": 110,
+     "y": 300,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "language",
+     "sub": "your laptop"
+    },
+    {
+     "id": "anyone",
+     "label": "Anyone online",
+     "x": 110,
+     "y": 560,
+     "color": "slate",
+     "kind": "person",
+     "hidden": true
+    },
+    {
+     "id": "api",
+     "label": "ml-api",
+     "x": 450,
+     "y": 300,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "deployed_code",
+     "sub": "container"
+    },
+    {
+     "id": "redis",
+     "label": "redis",
+     "x": 800,
+     "y": 300,
+     "color": "peach",
+     "kind": "db",
+     "icon": "bolt",
+     "sub": "container"
+    },
+    {
+     "id": "net",
+     "label": "ml-net",
+     "x": 620,
+     "y": 560,
+     "color": "violet",
+     "kind": "chip",
+     "icon": "lan",
+     "sub": "user-defined network",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "web",
+     "api",
+     "-p 8000:8000"
+    ],
+    [
+     "api",
+     "redis"
+    ],
+    [
+     "api",
+     "net"
+    ],
+    [
+     "redis",
+     "net"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "api",
+     "redis"
+    ],
+    "caption": "Two containers on one laptop. Each has its own network stack."
+   },
+   "missions": [
+    {
+     "name": "Who is localhost?",
+     "ask": "The API connects to Redis at `localhost:6379`. Redis runs in its **own** container. The API logs *connection refused*. Why?",
+     "scene": {
+      "warn": [
+       "api"
+      ],
+      "flows": [
+       {
+        "from": "api",
+        "to": "redis",
+        "label": "localhost:6379?",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "connection refused",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "conn": "refused"
+      },
+      "badCounters": [
+       "conn"
+      ],
+      "caption": "Redis is up. The API can't find it."
+     },
+     "files": {
+      "network.sh": "# the API reads REDIS_URL\nREDIS_URL=redis://redis:6379"
+     },
+     "decision": "Inside a container, `localhost` is that container. Reach another container by its **name**.",
+     "choices": [
+      {
+       "label": "Redis isn't running",
+       "why": "It is: `docker ps` shows it up. The API is looking in the wrong place.",
+       "scene": {
+        "warn": [
+         "api"
+        ],
+        "flows": [
+         {
+          "from": "api",
+          "to": "redis",
+          "label": "localhost:6379?",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "redis",
+          "text": "Up 5 minutes",
+          "kind": "ok"
+         },
+         {
+          "on": "api",
+          "text": "still refused",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "conn"
+        ],
+        "caption": "Redis is fine."
+       }
+      },
+      {
+       "label": "Inside a container, `localhost` means that container itself. Use Redis's **container name**",
+       "why": "Right. Each container has its own `localhost`. On a shared network, Docker's DNS answers container names.",
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "api",
+          "to": "redis",
+          "label": "redis:6379"
+         },
+         {
+          "from": "redis",
+          "to": "api",
+          "label": "PONG",
+          "kind": "obs",
+          "delay": 1.0
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "REDIS_URL=redis://redis:6379",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "conn": "redis:6379"
+        },
+        "caption": "Talk to services by name, never by localhost."
+       },
+       "correct": true
+      },
+      {
+       "label": "Redis needs `-p 6379:6379`",
+       "why": "Publishing opens a port on your **laptop**. Containers talk to each other directly, without publishing.",
+       "scene": {
+        "warn": [
+         "api"
+        ],
+        "show": [
+         "anyone"
+        ],
+        "flows": [
+         {
+          "from": "api",
+          "to": "redis",
+          "label": "localhost:6379?",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "still refused",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "open": "8000, 6379"
+        },
+        "badCounters": [
+         "conn",
+         "open"
+        ],
+        "caption": "Still refused, and now Redis is open to your network too."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Name lookup",
+     "ask": "You switch to `redis:6379`, but the name **doesn't resolve**: both containers are on Docker's *default* bridge network. Fix?",
+     "scene": {
+      "warn": [
+       "api"
+      ],
+      "flows": [
+       {
+        "from": "api",
+        "to": "redis",
+        "label": "redis?",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "Name or service not known",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "dns": "no"
+      },
+      "badCounters": [
+       "dns"
+      ],
+      "caption": "The default bridge has no name lookup between containers."
+     },
+     "adds": [
+      "net"
+     ],
+     "files": {
+      "network.sh": "# the API reads REDIS_URL\nREDIS_URL=redis://redis:6379\n\ndocker network create ml-net\ndocker run -d --name redis --network ml-net redis:7\ndocker run -d --name api --network ml-net -p 8000:8000 \\\n  -e REDIS_URL=redis://redis:6379 ml-api:dev"
+     },
+     "decision": "`docker network create ml-net` and run both with `--network ml-net`: Docker's DNS resolves names there.",
+     "choices": [
+      {
+       "label": "Create a network: `docker network create ml-net`, and run both containers on it",
+       "why": "Right. User-defined networks come with built-in DNS: every container is reachable by its name.",
+       "scene": {
+        "warn": [],
+        "show": [
+         "net"
+        ],
+        "active": [
+         "net"
+        ],
+        "flows": [
+         {
+          "from": "api",
+          "to": "net",
+          "label": "who is redis?"
+         },
+         {
+          "from": "net",
+          "to": "api",
+          "label": "172.18.0.3",
+          "kind": "obs",
+          "delay": 0.8
+         },
+         {
+          "from": "api",
+          "to": "redis",
+          "label": "redis:6379",
+          "delay": 1.4
+         }
+        ],
+        "tags": [
+         {
+          "on": "net",
+          "text": "built-in DNS",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "dns": "yes",
+         "conn": "redis:6379"
+        },
+        "caption": "Names resolve. They follow the container across restarts."
+       },
+       "correct": true
+      },
+      {
+       "label": "Use `--link redis`",
+       "why": "`--link` is a legacy feature (deprecated). User-defined networks do the same job properly.",
+       "scene": {
+        "warn": [
+         "api"
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "--link: deprecated",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "dns"
+        ],
+        "caption": "Works today, removed tomorrow."
+       }
+      },
+      {
+       "label": "Hard-code Redis's IP: `172.17.0.3`",
+       "why": "Container IPs change on every restart. Tomorrow the API connects to nothing, or to the wrong container.",
+       "scene": {
+        "warn": [
+         "api"
+        ],
+        "flows": [
+         {
+          "from": "api",
+          "to": "redis",
+          "label": "172.17.0.3 (old)",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "redis",
+          "text": "restarted → new IP",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "dns"
+        ],
+        "caption": "IPs are cattle. Names are stable."
+       }
+      }
+     ]
+    },
+    {
+     "name": "What's exposed",
+     "ask": "Should you also publish Redis with `-p 6379:6379`, so it's easy to reach?",
+     "scene": {
+      "active": [
+       "redis"
+      ],
+      "tags": [
+       {
+        "on": "redis",
+        "text": "no password by default"
+       }
+      ],
+      "counters": {
+       "open": "8000"
+      },
+      "caption": "Only published ports are reachable from outside your machine."
+     },
+     "decision": "Publish only the API. Redis stays private on `ml-net`.",
+     "choices": [
+      {
+       "label": "Yes: publish every container's port",
+       "why": "Redis with no password, open to your whole network (or the internet on a server). Bots scan for exactly this.",
+       "scene": {
+        "show": [
+         "anyone"
+        ],
+        "warn": [
+         "redis"
+        ],
+        "flows": [
+         {
+          "from": "anyone",
+          "to": "redis",
+          "label": "FLUSHALL",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "redis",
+          "text": "open to anyone",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "open": "8000, 6379"
+        },
+        "badCounters": [
+         "open"
+        ],
+        "caption": "Your cache, wiped by a stranger."
+       }
+      },
+      {
+       "label": "No. Only the API publishes a port; Redis stays private on the network",
+       "why": "Right. The API reaches Redis over `ml-net`; nothing outside can.",
+       "scene": {
+        "show": [
+         "anyone"
+        ],
+        "flows": [
+         {
+          "from": "anyone",
+          "to": "api",
+          "label": "GET /predict"
+         },
+         {
+          "from": "anyone",
+          "to": "redis",
+          "label": "6379?",
+          "kind": "err",
+          "delay": 0.8
+         }
+        ],
+        "tags": [
+         {
+          "on": "redis",
+          "text": "private",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "open": "8000 only"
+        },
+        "caption": "Smallest possible attack surface."
+       },
+       "correct": true
+      },
+      {
+       "label": "Yes, but on an unusual port like 16379",
+       "why": "Port scanners check every port in minutes. Obscurity isn't protection.",
+       "scene": {
+        "show": [
+         "anyone"
+        ],
+        "warn": [
+         "redis"
+        ],
+        "flows": [
+         {
+          "from": "anyone",
+          "to": "redis",
+          "label": "scan → 16379",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "redis",
+          "text": "found in minutes",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "open": "8000, 16379"
+        },
+        "badCounters": [
+         "open"
+        ],
+        "caption": "Hidden is not private."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: containers talk by name, privately.",
+    "active": [
+     "api",
+     "redis",
+     "net"
+    ],
+    "flows": [
+     {
+      "from": "web",
+      "to": "api",
+      "label": "POST /predict"
+     },
+     {
+      "from": "api",
+      "to": "redis",
+      "label": "cache?",
+      "delay": 0.7
+     },
+     {
+      "from": "redis",
+      "to": "api",
+      "label": "hit",
+      "kind": "obs",
+      "delay": 1.3
+     },
+     {
+      "from": "api",
+      "to": "web",
+      "label": "200 · 3 ms",
+      "kind": "obs",
+      "delay": 1.8
+     }
+    ],
+    "caption": "Next: keep data safe when containers come and go."
+   }
+  },
+  {
+   "id": "persist",
+   "name": "Persist it",
+   "icon": "save",
+   "color": "peach",
+   "goal": "keep model weights across restarts, edit code live, and back it all up.",
+   "builds": "A `model-store` volume, a dev bind mount and a backup command.",
+   "brief": "Your API downloads 2 GB of model weights when it starts. Containers come and go; the weights shouldn't.",
+   "requirements": [
+    "Restart in **seconds**, not minutes",
+    "Code edits show up **without a rebuild**",
+    "Weights can be **backed up**"
+   ],
+   "counters": [
+    {
+     "id": "boot",
+     "label": "Startup"
+    },
+    {
+     "id": "dev",
+     "label": "Code change"
+    },
+    {
+     "id": "backup",
+     "label": "Backup"
+    }
+   ],
+   "parts": [
+    {
+     "id": "hubm",
+     "label": "Model hub",
+     "x": 130,
+     "y": 300,
+     "color": "teal",
+     "kind": "db",
+     "icon": "cloud",
+     "sub": "2 GB weights"
+    },
+    {
+     "id": "api",
+     "label": "ml-api",
+     "x": 480,
+     "y": 300,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "deployed_code",
+     "sub": "container"
+    },
+    {
+     "id": "wl",
+     "label": "writable layer",
+     "x": 820,
+     "y": 300,
+     "color": "slate",
+     "kind": "chip",
+     "icon": "layers",
+     "sub": "dies with the container"
+    },
+    {
+     "id": "vol",
+     "label": "model-store",
+     "x": 480,
+     "y": 560,
+     "color": "peach",
+     "kind": "db",
+     "icon": "inventory_2",
+     "sub": "named volume",
+     "hidden": true
+    },
+    {
+     "id": "src",
+     "label": "Your code",
+     "x": 130,
+     "y": 560,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "folder_open",
+     "sub": "./ on your laptop",
+     "hidden": true
+    },
+    {
+     "id": "bak",
+     "label": "models.tgz",
+     "x": 820,
+     "y": 560,
+     "color": "slate",
+     "kind": "chip",
+     "icon": "archive",
+     "sub": "backup file",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "hubm",
+     "api",
+     "download"
+    ],
+    [
+     "api",
+     "wl"
+    ],
+    [
+     "api",
+     "vol",
+     "/models"
+    ],
+    [
+     "src",
+     "api",
+     "bind mount"
+    ],
+    [
+     "vol",
+     "bak"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "api"
+    ],
+    "caption": "Every new container starts empty: no weights, no cache."
+   },
+   "missions": [
+    {
+     "name": "Keep the weights",
+     "ask": "Every restart re-downloads 2 GB of weights: **3 minutes** of downtime. Where should the weights live?",
+     "scene": {
+      "warn": [
+       "api"
+      ],
+      "flows": [
+       {
+        "from": "hubm",
+        "to": "api",
+        "label": "2 GB download",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "boot": "3 min"
+      },
+      "badCounters": [
+       "boot"
+      ],
+      "caption": "Restarted containers start from scratch."
+     },
+     "adds": [
+      "vol"
+     ],
+     "files": {
+      "volumes.sh": "docker volume create model-store\ndocker run -d --name api -v model-store:/models -p 8000:8000 ml-api:dev"
+     },
+     "decision": "A named volume at `/models`: download once, reuse on every restart and upgrade.",
+     "choices": [
+      {
+       "label": "Inside the container's filesystem",
+       "why": "That's the writable layer: it's deleted with the container, so every new one downloads again.",
+       "scene": {
+        "active": [
+         "wl"
+        ],
+        "flows": [
+         {
+          "from": "api",
+          "to": "wl",
+          "label": "save weights"
+         },
+         {
+          "from": "hubm",
+          "to": "api",
+          "label": "download again",
+          "kind": "err",
+          "delay": 1.0
+         }
+        ],
+        "tags": [
+         {
+          "on": "wl",
+          "text": "deleted on docker rm",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "boot": "3 min"
+        },
+        "badCounters": [
+         "boot"
+        ],
+        "caption": "Same 3 minutes, every time."
+       }
+      },
+      {
+       "label": "In a **named volume** mounted at `/models`",
+       "why": "Right. Volumes live outside any container. New containers mount the same weights instantly.",
+       "scene": {
+        "warn": [],
+        "show": [
+         "vol"
+        ],
+        "active": [
+         "vol"
+        ],
+        "flows": [
+         {
+          "from": "vol",
+          "to": "api",
+          "label": "/models (already there)",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "vol",
+          "text": "survives docker rm",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "boot": "4 s"
+        },
+        "caption": "Download once. Restart in seconds."
+       },
+       "correct": true
+      },
+      {
+       "label": "Bake the weights into the image",
+       "why": "Fine for small models. With 2 GB weights that change weekly, every new model means pushing a 3 GB image to every server.",
+       "scene": {
+        "warn": [
+         "api"
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "image: 3 GB, rebuilt weekly",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "boot": "pull 3 GB"
+        },
+        "badCounters": [
+         "boot"
+        ],
+        "caption": "Code and models change at different speeds."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Live code",
+     "ask": "In development you edit `app.py` constantly. Rebuilding the image each time is slow. What do you mount?",
+     "scene": {
+      "active": [
+       "api"
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "edit → rebuild → restart"
+       }
+      ],
+      "counters": {
+       "dev": "45 s"
+      },
+      "badCounters": [
+       "dev"
+      ],
+      "caption": "The edit loop is too slow."
+     },
+     "adds": [
+      "src"
+     ],
+     "files": {
+      "volumes.sh": "docker volume create model-store\ndocker run -d --name api -v model-store:/models -p 8000:8000 ml-api:dev\n\n# development: your folder, live inside the container\ndocker run --rm -p 8000:8000 -v \"$(pwd)\":/app ml-api:dev \\\n  uvicorn app:app --host 0.0.0.0 --reload"
+     },
+     "decision": "In development, bind-mount your folder (`-v \"$(pwd)\":/app`) and run with `--reload`. Production uses the image.",
+     "choices": [
+      {
+       "label": "A **bind mount** of your project folder: `-v \"$(pwd)\":/app`",
+       "why": "Right. The container sees your files directly; with `--reload` the server restarts on save.",
+       "scene": {
+        "show": [
+         "src"
+        ],
+        "active": [
+         "src",
+         "api"
+        ],
+        "flows": [
+         {
+          "from": "src",
+          "to": "api",
+          "label": "app.py saved → reload",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "src",
+          "text": "live",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "dev": "instant"
+        },
+        "caption": "Save the file, see the change."
+       },
+       "correct": true
+      },
+      {
+       "label": "A named volume with the code copied in",
+       "why": "You'd have to copy each change into the volume. A bind mount maps your folder directly.",
+       "scene": {
+        "show": [
+         "vol"
+        ],
+        "flows": [
+         {
+          "from": "vol",
+          "to": "api",
+          "label": "old copy of app.py",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "stale code",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "dev"
+        ],
+        "caption": "Volumes are for data Docker manages, not your source."
+       }
+      },
+      {
+       "label": "`docker cp app.py api:/app/` after each edit",
+       "why": "Works once. Forgotten copies, and everything is lost when the container is recreated.",
+       "scene": {
+        "warn": [
+         "api"
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "lost on recreate",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "dev"
+        ],
+        "caption": "A manual step you will forget."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Back it up",
+     "ask": "How do you back up the `model-store` volume?",
+     "scene": {
+      "active": [
+       "vol"
+      ],
+      "tags": [
+       {
+        "on": "vol",
+        "text": "2 GB · no backup"
+       }
+      ],
+      "counters": {
+       "backup": "none"
+      },
+      "badCounters": [
+       "backup"
+      ],
+      "caption": "One bad `docker volume rm` and it's gone."
+     },
+     "adds": [
+      "bak"
+     ],
+     "files": {
+      "volumes.sh": "docker volume create model-store\ndocker run -d --name api -v model-store:/models -p 8000:8000 ml-api:dev\n\n# development: your folder, live inside the container\ndocker run --rm -p 8000:8000 -v \"$(pwd)\":/app ml-api:dev \\\n  uvicorn app:app --host 0.0.0.0 --reload\n\n# backup: a throwaway container tars the volume\ndocker run --rm -v model-store:/data -v \"$(pwd)\":/backup alpine \\\n  tar czf /backup/models.tgz -C /data ."
+     },
+     "decision": "Back up a volume with a throwaway container that mounts it and writes a tarball.",
+     "choices": [
+      {
+       "label": "Copy files from `/var/lib/docker/volumes/…` on the host",
+       "why": "That's Docker's internal storage: needs root, differs per OS, and Docker Desktop hides it inside a VM.",
+       "scene": {
+        "warn": [
+         "vol"
+        ],
+        "tags": [
+         {
+          "on": "vol",
+          "text": "permission denied / no such path",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "backup"
+        ],
+        "caption": "Don't reach into Docker's internals."
+       }
+      },
+      {
+       "label": "Run a throwaway container that mounts the volume and tars it",
+       "why": "Right. `docker run --rm -v model-store:/data -v \"$(pwd)\":/backup alpine tar czf …` works the same everywhere.",
+       "scene": {
+        "show": [
+         "bak"
+        ],
+        "active": [
+         "vol",
+         "bak"
+        ],
+        "flows": [
+         {
+          "from": "vol",
+          "to": "bak",
+          "label": "tar czf",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "bak",
+          "text": "models.tgz · 1.6 GB",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "backup": "models.tgz"
+        },
+        "caption": "Portable, scriptable, restorable."
+       },
+       "correct": true
+      },
+      {
+       "label": "Nothing: Docker backs volumes up automatically",
+       "why": "It doesn't. A volume is a folder Docker manages, with no copies.",
+       "scene": {
+        "warn": [
+         "vol"
+        ],
+        "tags": [
+         {
+          "on": "vol",
+          "text": "deleted = gone",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "backup"
+        ],
+        "caption": "No backup is not a strategy."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 4 done: data outlives containers.",
+    "active": [
+     "api",
+     "vol"
+    ],
+    "flows": [
+     {
+      "from": "vol",
+      "to": "api",
+      "label": "/models",
+      "kind": "obs"
+     },
+     {
+      "from": "src",
+      "to": "api",
+      "label": "live code",
+      "delay": 0.7
+     }
+    ],
+    "tags": [
+     {
+      "on": "api",
+      "text": "restart: 4 s",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Next: start the whole stack with one command."
+   }
+  },
+  {
+   "id": "compose",
+   "name": "Compose it",
+   "icon": "stacks",
+   "color": "violet",
+   "goal": "replace a page of `docker run` commands with one file that starts the whole stack correctly.",
+   "builds": "A `docker-compose.yml` with services, a health check and a `.env` file.",
+   "brief": "API, Redis, a network and a volume: today that's six long commands in a README, run in the right order.",
+   "requirements": [
+    "One command starts **everything**",
+    "API waits until Redis is **ready**",
+    "Same file, **any environment**"
+   ],
+   "counters": [
+    {
+     "id": "cmds",
+     "label": "Commands to start"
+    },
+    {
+     "id": "order",
+     "label": "Startup"
+    },
+    {
+     "id": "cfg",
+     "label": "Config"
+    }
+   ],
+   "parts": [
+    {
+     "id": "dev",
+     "label": "You",
+     "x": 90,
+     "y": 330,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "yml",
+     "label": "docker-compose.yml",
+     "x": 280,
+     "y": 330,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "description"
+    },
+    {
+     "id": "cmp",
+     "label": "docker compose",
+     "x": 500,
+     "y": 330,
+     "color": "violet",
+     "icon": "stacks"
+    },
+    {
+     "id": "api",
+     "label": "api",
+     "x": 790,
+     "y": 200,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "deployed_code",
+     "sub": "service"
+    },
+    {
+     "id": "redis",
+     "label": "redis",
+     "x": 790,
+     "y": 470,
+     "color": "peach",
+     "kind": "db",
+     "icon": "bolt",
+     "sub": "service"
+    },
+    {
+     "id": "env",
+     "label": ".env",
+     "x": 280,
+     "y": 560,
+     "color": "slate",
+     "kind": "chip",
+     "icon": "tune",
+     "sub": "per environment",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "dev",
+     "yml"
+    ],
+    [
+     "yml",
+     "cmp",
+     "up -d"
+    ],
+    [
+     "cmp",
+     "api"
+    ],
+    [
+     "cmp",
+     "redis"
+    ],
+    [
+     "api",
+     "redis"
+    ],
+    [
+     "env",
+     "cmp"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "dev"
+    ],
+    "tags": [
+     {
+      "on": "dev",
+      "text": "6 commands, in order"
+     }
+    ],
+    "caption": "Everything from levels 1–4, as a list of commands to remember."
+   },
+   "missions": [
+    {
+     "name": "One file",
+     "ask": "Starting the stack takes **6 long `docker run` commands** from a README, in the right order. What replaces them?",
+     "scene": {
+      "active": [
+       "dev"
+      ],
+      "counters": {
+       "cmds": "6"
+      },
+      "badCounters": [
+       "cmds"
+      ],
+      "caption": "Easy to forget a flag; hard to tear down."
+     },
+     "files": {
+      "docker-compose.yml": "services:\n  api:\n    build: .\n    ports: [\"8000:8000\"]\n    environment:\n      REDIS_URL: redis://redis:6379\n    volumes: [\"model-store:/models\"]\n    depends_on: [redis]\n  redis:\n    image: redis:7\n\nvolumes:\n  model-store:"
+     },
+     "decision": "A `docker-compose.yml` describes services, network and volume; `docker compose up -d` starts them all.",
+     "choices": [
+      {
+       "label": "A shell script with the 6 commands",
+       "why": "Better than a README, but it can't tell what's already running, wait for health, or tear down cleanly.",
+       "scene": {
+        "warn": [
+         "cmp"
+        ],
+        "tags": [
+         {
+          "on": "cmp",
+          "text": "container name already in use",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "cmds": "1 script"
+        },
+        "badCounters": [
+         "cmds"
+        ],
+        "caption": "Second run fails: the containers already exist."
+       }
+      },
+      {
+       "label": "A `docker-compose.yml`, started with `docker compose up -d`",
+       "why": "Right. Compose creates the network and volume, starts services, and `down` removes it all.",
+       "scene": {
+        "active": [
+         "yml",
+         "cmp"
+        ],
+        "flows": [
+         {
+          "from": "dev",
+          "to": "yml",
+          "label": "edit"
+         },
+         {
+          "from": "yml",
+          "to": "cmp",
+          "label": "up -d",
+          "delay": 0.6
+         },
+         {
+          "from": "cmp",
+          "to": "api",
+          "label": "start",
+          "kind": "obs",
+          "delay": 1.2
+         },
+         {
+          "from": "cmp",
+          "to": "redis",
+          "label": "start",
+          "kind": "obs",
+          "delay": 1.2
+         }
+        ],
+        "tags": [
+         {
+          "on": "yml",
+          "text": "services · networks · volumes",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "cmds": "1"
+        },
+        "caption": "The stack, as code."
+       },
+       "correct": true
+      },
+      {
+       "label": "Move to Kubernetes",
+       "why": "Kubernetes runs containers across many machines (Module 6). For one machine, Compose is the right size.",
+       "scene": {
+        "warn": [
+         "dev"
+        ],
+        "tags": [
+         {
+          "on": "dev",
+          "text": "a cluster for a laptop?",
+          "kind": "err"
+         }
+        ],
+        "caption": "Right tool, wrong size."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Start in order",
+     "ask": "On `compose up`, the API crashes: it starts **before Redis is ready**. Fix?",
+     "scene": {
+      "warn": [
+       "api"
+      ],
+      "flows": [
+       {
+        "from": "cmp",
+        "to": "api",
+        "label": "start"
+       },
+       {
+        "from": "api",
+        "to": "redis",
+        "label": "connect",
+        "kind": "err",
+        "delay": 0.4
+       }
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "ConnectionError at boot",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "order": "race"
+      },
+      "badCounters": [
+       "order"
+      ],
+      "caption": "Both start at once. Redis needs a moment."
+     },
+     "files": {
+      "docker-compose.yml": "services:\n  api:\n    build: .\n    ports: [\"8000:8000\"]\n    environment:\n      REDIS_URL: redis://redis:6379\n    volumes: [\"model-store:/models\"]\n    depends_on:\n      redis:\n        condition: service_healthy\n  redis:\n    image: redis:7\n    healthcheck:\n      test: [\"CMD\", \"redis-cli\", \"ping\"]\n      interval: 5s\n\nvolumes:\n  model-store:"
+     },
+     "decision": "Give Redis a `healthcheck`; the API `depends_on` it with `condition: service_healthy`.",
+     "choices": [
+      {
+       "label": "`depends_on: [redis]`",
+       "why": "`depends_on` alone waits for Redis to **start**, not to be **ready**.",
+       "scene": {
+        "warn": [
+         "api"
+        ],
+        "flows": [
+         {
+          "from": "cmp",
+          "to": "redis",
+          "label": "started"
+         },
+         {
+          "from": "api",
+          "to": "redis",
+          "label": "connect",
+          "kind": "err",
+          "delay": 0.4
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "still crashes sometimes",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "order"
+        ],
+        "caption": "Started is not ready."
+       }
+      },
+      {
+       "label": "A Redis `healthcheck`, and `depends_on: redis: condition: service_healthy`",
+       "why": "Right. Compose runs `redis-cli ping` until it answers, then starts the API.",
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "cmp",
+          "to": "redis",
+          "label": "ping…"
+         },
+         {
+          "from": "redis",
+          "to": "cmp",
+          "label": "healthy",
+          "kind": "obs",
+          "delay": 0.7
+         },
+         {
+          "from": "cmp",
+          "to": "api",
+          "label": "now start",
+          "delay": 1.3
+         }
+        ],
+        "tags": [
+         {
+          "on": "redis",
+          "text": "healthy",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "order": "redis → api"
+        },
+        "caption": "Ready before used."
+       },
+       "correct": true
+      },
+      {
+       "label": "`sleep 10` at the start of the API",
+       "why": "Too short on a slow machine, wasted time on a fast one.",
+       "scene": {
+        "warn": [
+         "api"
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "slow laptop: crash anyway",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "order"
+        ],
+        "caption": "Guessing at time."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Per environment",
+     "ask": "Staging and production need different `MODEL_PATH`s. How does the same image get the right one?",
+     "scene": {
+      "active": [
+       "api"
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "MODEL_PATH = ?"
+       }
+      ],
+      "counters": {
+       "cfg": "?"
+      },
+      "caption": "Build once, run everywhere: only config changes."
+     },
+     "adds": [
+      "env"
+     ],
+     "files": {
+      "docker-compose.yml": "services:\n  api:\n    build: .\n    ports: [\"8000:8000\"]\n    environment:\n      REDIS_URL: redis://redis:6379\n      MODEL_PATH: ${MODEL_PATH}\n    volumes: [\"model-store:/models\"]\n    depends_on:\n      redis:\n        condition: service_healthy\n  redis:\n    image: redis:7\n    healthcheck:\n      test: [\"CMD\", \"redis-cli\", \"ping\"]\n      interval: 5s\n\nvolumes:\n  model-store:",
+      ".env": "# .env  (one per environment, not committed)\nMODEL_PATH=/models/sentiment-v3.pt"
+     },
+     "decision": "`environment:` in compose reads values from a per-environment `.env` file. One image everywhere.",
+     "choices": [
+      {
+       "label": "`ARG MODEL_PATH` in the Dockerfile",
+       "why": "ARG exists only during the build. At runtime it's gone, and each environment would need its own image.",
+       "scene": {
+        "warn": [
+         "api"
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "KeyError: MODEL_PATH",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "cfg"
+        ],
+        "caption": "Build-time is not run-time."
+       }
+      },
+      {
+       "label": "`environment:` in compose, filled from a `.env` file per environment",
+       "why": "Right. Compose substitutes `${MODEL_PATH}` from `.env`; staging and prod each have their own.",
+       "scene": {
+        "show": [
+         "env"
+        ],
+        "active": [
+         "env",
+         "cmp"
+        ],
+        "flows": [
+         {
+          "from": "env",
+          "to": "cmp",
+          "label": "MODEL_PATH"
+         },
+         {
+          "from": "cmp",
+          "to": "api",
+          "label": "-e MODEL_PATH",
+          "kind": "obs",
+          "delay": 0.7
+         }
+        ],
+        "tags": [
+         {
+          "on": "env",
+          "text": "staging / prod",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "cfg": ".env"
+        },
+        "caption": "Same image, different settings."
+       },
+       "correct": true
+      },
+      {
+       "label": "Hard-code the path in `app.py`",
+       "why": "Every environment change becomes a code change, rebuild and redeploy.",
+       "scene": {
+        "warn": [
+         "api"
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "rebuild per environment",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "cfg"
+        ],
+        "caption": "Config is not code."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 5 done: one command runs the whole stack.",
+    "active": [
+     "cmp",
+     "api",
+     "redis"
+    ],
+    "flows": [
+     {
+      "from": "dev",
+      "to": "yml",
+      "label": "docker compose up -d"
+     },
+     {
+      "from": "cmp",
+      "to": "redis",
+      "label": "healthy",
+      "kind": "obs",
+      "delay": 0.6
+     },
+     {
+      "from": "cmp",
+      "to": "api",
+      "label": "running",
+      "kind": "obs",
+      "delay": 1.1
+     }
+    ],
+    "caption": "Next: put it on a real server."
+   }
+  },
+  {
+   "id": "ship",
+   "name": "Ship it",
+   "icon": "rocket_launch",
+   "color": "lime",
+   "goal": "run your image in production: versioned, self-healing, resource-limited and on the GPU.",
+   "builds": "A `deploy.sh` with a versioned tag, restart policy, limits and `--gpus`.",
+   "brief": "A production server with 16 GB of RAM and one GPU. Real users. Nobody watching at 3 a.m.",
+   "requirements": [
+    "Every server runs an **exact version**",
+    "Crashes **recover by themselves**",
+    "One container can't **take down the server**",
+    "Inference runs on the **GPU**"
+   ],
+   "counters": [
+    {
+     "id": "tag",
+     "label": "Tag"
+    },
+    {
+     "id": "heal",
+     "label": "After a crash"
+    },
+    {
+     "id": "mem",
+     "label": "Memory"
+    },
+    {
+     "id": "gpu",
+     "label": "GPU"
+    }
+   ],
+   "parts": [
+    {
+     "id": "img",
+     "label": "ml-api image",
+     "x": 130,
+     "y": 300,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "layers",
+     "sub": "from level 2"
+    },
+    {
+     "id": "reg",
+     "label": "Registry",
+     "x": 360,
+     "y": 540,
+     "color": "teal",
+     "kind": "db",
+     "icon": "inventory_2",
+     "sub": "versioned images"
+    },
+    {
+     "id": "srv",
+     "label": "Prod server",
+     "x": 600,
+     "y": 300,
+     "color": "slate",
+     "icon": "dns",
+     "sub": "16 GB · 1 GPU"
+    },
+    {
+     "id": "api",
+     "label": "ml-api",
+     "x": 850,
+     "y": 200,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "deployed_code",
+     "sub": "container"
+    },
+    {
+     "id": "gpu",
+     "label": "GPU",
+     "x": 850,
+     "y": 470,
+     "color": "violet",
+     "kind": "chip",
+     "icon": "memory",
+     "sub": "NVIDIA T4",
+     "hidden": true
+    },
+    {
+     "id": "users",
+     "label": "Users",
+     "x": 600,
+     "y": 110,
+     "color": "slate",
+     "kind": "person",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "img",
+     "reg",
+     "push"
+    ],
+    [
+     "reg",
+     "srv",
+     "pull"
+    ],
+    [
+     "srv",
+     "api"
+    ],
+    [
+     "srv",
+     "gpu"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "img",
+     "srv"
+    ],
+    "caption": "From your laptop to a machine you don't sit in front of."
+   },
+   "missions": [
+    {
+     "name": "Version it",
+     "ask": "You push the image so the server can pull it. Which tag?",
+     "scene": {
+      "active": [
+       "img",
+       "reg"
+      ],
+      "flows": [
+       {
+        "from": "img",
+        "to": "reg",
+        "label": "push ?"
+       }
+      ],
+      "caption": "The tag is your only handle on which code is running."
+     },
+     "files": {
+      "deploy.sh": "docker build -t registry.example.com/ml-api:1.2.0-a1b2c3d .\ndocker push registry.example.com/ml-api:1.2.0-a1b2c3d"
+     },
+     "decision": "Tag `1.2.0-a1b2c3d` (version + git commit): exact, readable, and rollback is the previous tag.",
+     "choices": [
+      {
+       "label": "`ml-api:latest`",
+       "why": "`latest` moves on every push. Two servers pulling a minute apart can run different code, and you can't roll back to 'the old latest'.",
+       "scene": {
+        "warn": [
+         "srv"
+        ],
+        "flows": [
+         {
+          "from": "img",
+          "to": "reg",
+          "label": "push :latest"
+         },
+         {
+          "from": "reg",
+          "to": "srv",
+          "label": "pull :latest ???",
+          "kind": "err",
+          "delay": 0.8
+         }
+        ],
+        "tags": [
+         {
+          "on": "srv",
+          "text": "which version is this?",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "tag": "latest"
+        },
+        "badCounters": [
+         "tag"
+        ],
+        "caption": "Deploys stop being reproducible."
+       }
+      },
+      {
+       "label": "`ml-api:1.2.0-a1b2c3d`: version plus git commit",
+       "why": "Right. Never reused, readable, and it points to the exact commit.",
+       "scene": {
+        "active": [
+         "reg",
+         "srv"
+        ],
+        "flows": [
+         {
+          "from": "img",
+          "to": "reg",
+          "label": "push :1.2.0-a1b2c3d"
+         },
+         {
+          "from": "reg",
+          "to": "srv",
+          "label": "pull exact version",
+          "kind": "obs",
+          "delay": 0.9
+         }
+        ],
+        "tags": [
+         {
+          "on": "srv",
+          "text": "rollback = previous tag",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "tag": "1.2.0-a1b2c3d"
+        },
+        "caption": "Every deploy names what it runs."
+       },
+       "correct": true
+      },
+      {
+       "label": "No tag: deploy by image ID",
+       "why": "IDs are exact but unreadable. People, logs and tools need a name tied to a release.",
+       "scene": {
+        "flows": [
+         {
+          "from": "reg",
+          "to": "srv",
+          "label": "sha256:9f8e…",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "srv",
+          "text": "is 9f8e… the hotfix?",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "tag": "sha256:9f8e…"
+        },
+        "badCounters": [
+         "tag"
+        ],
+        "caption": "Exact, but nobody can tell what is running."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Self-heal",
+     "ask": "At 3 a.m. the API crashes on a malformed request. Nobody is awake. What brings it back?",
+     "scene": {
+      "warn": [
+       "api"
+      ],
+      "flows": [
+       {
+        "from": "srv",
+        "to": "api",
+        "label": "exit code 1",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "Exited (1) 03:12",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "heal": "down until 9 a.m."
+      },
+      "badCounters": [
+       "heal"
+      ],
+      "caption": "Six hours of downtime for one bad request."
+     },
+     "files": {
+      "deploy.sh": "docker build -t registry.example.com/ml-api:1.2.0-a1b2c3d .\ndocker push registry.example.com/ml-api:1.2.0-a1b2c3d\n\n# on the server\ndocker run -d --name api --restart unless-stopped \\\n  -p 8000:8000 registry.example.com/ml-api:1.2.0-a1b2c3d"
+     },
+     "decision": "`--restart unless-stopped`: Docker restarts a crashed container, but respects a deliberate `docker stop`.",
+     "choices": [
+      {
+       "label": "A restart policy: `--restart unless-stopped`",
+       "why": "Right. Docker restarts it within seconds, with back-off if it keeps failing.",
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "srv",
+          "to": "api",
+          "label": "restart (2 s)",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "back up 03:12:02",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "heal": "2 s"
+        },
+        "caption": "Crashes become blips."
+       },
+       "correct": true
+      },
+      {
+       "label": "A cron job that runs `docker start api` every minute",
+       "why": "Up to a minute of downtime per crash, and it restarts the container even when you stopped it on purpose.",
+       "scene": {
+        "warn": [
+         "api"
+        ],
+        "flows": [
+         {
+          "from": "srv",
+          "to": "api",
+          "label": "cron: start",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "fights your docker stop",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "heal": "≤ 60 s"
+        },
+        "badCounters": [
+         "heal"
+        ],
+        "caption": "Reinventing a built-in, badly."
+       }
+      },
+      {
+       "label": "Nothing: check it in the morning",
+       "why": "Your users find out before you do.",
+       "scene": {
+        "warn": [
+         "api"
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "down 6 h",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "heal"
+        ],
+        "caption": "Hope is not a restart policy."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Set limits",
+     "ask": "A memory leak makes the API grow until the **whole server freezes**, taking other services down. Fix?",
+     "scene": {
+      "warn": [
+       "srv"
+      ],
+      "tags": [
+       {
+        "on": "srv",
+        "text": "RAM 16 / 16 GB · frozen",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "mem": "unlimited"
+      },
+      "badCounters": [
+       "mem"
+      ],
+      "caption": "One container starves everything else."
+     },
+     "files": {
+      "deploy.sh": "docker build -t registry.example.com/ml-api:1.2.0-a1b2c3d .\ndocker push registry.example.com/ml-api:1.2.0-a1b2c3d\n\n# on the server\ndocker run -d --name api --restart unless-stopped \\\n  --memory 4g --cpus 2 \\\n  -p 8000:8000 registry.example.com/ml-api:1.2.0-a1b2c3d"
+     },
+     "decision": "`--memory 4g --cpus 2`: the leak hits its own ceiling, gets killed and restarted; the server stays up.",
+     "choices": [
+      {
+       "label": "Buy a bigger server",
+       "why": "A leak grows until it fills any size: you've only delayed the freeze.",
+       "scene": {
+        "warn": [
+         "srv"
+        ],
+        "tags": [
+         {
+          "on": "srv",
+          "text": "RAM 64 / 64 GB · frozen",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "mem"
+        ],
+        "caption": "Same crash, later and pricier."
+       }
+      },
+      {
+       "label": "Set limits: `--memory 4g --cpus 2`",
+       "why": "Right. The kernel stops the container at 4 GB, and the restart policy brings it back. Everything else keeps running.",
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "srv",
+          "to": "api",
+          "label": "OOM at 4 GB → restart",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "srv",
+          "text": "RAM 6 / 16 GB",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "mem": "4 GB cap"
+        },
+        "caption": "Failures stay inside their box."
+       },
+       "correct": true
+      },
+      {
+       "label": "Reboot the server every night",
+       "why": "The leak can fill memory in an afternoon, and reboots take every service down on purpose.",
+       "scene": {
+        "warn": [
+         "srv"
+        ],
+        "tags": [
+         {
+          "on": "srv",
+          "text": "frozen at 4 p.m.",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "mem"
+        ],
+        "caption": "Scheduled outages don't fix leaks."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Use the GPU",
+     "ask": "Inference should use the server's GPU, but inside the container `torch.cuda.is_available()` is **False**. What's missing?",
+     "scene": {
+      "show": [
+       "gpu"
+      ],
+      "dim": [
+       "gpu"
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "cuda: False · 40 req/s",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "gpu": "not visible"
+      },
+      "badCounters": [
+       "gpu"
+      ],
+      "caption": "The GPU is right there. The container can't see it."
+     },
+     "adds": [
+      "gpu"
+     ],
+     "files": {
+      "deploy.sh": "docker build -t registry.example.com/ml-api:1.2.0-a1b2c3d .\ndocker push registry.example.com/ml-api:1.2.0-a1b2c3d\n\n# on the server\ndocker run -d --name api --restart unless-stopped \\\n  --memory 4g --cpus 2 --gpus all \\\n  -p 8000:8000 registry.example.com/ml-api:1.2.0-a1b2c3d"
+     },
+     "decision": "NVIDIA Container Toolkit on the host + `--gpus all`. Drivers stay on the host; the image only needs CUDA libraries.",
+     "choices": [
+      {
+       "label": "Install NVIDIA drivers inside the image",
+       "why": "Drivers belong to the host kernel. The image only needs CUDA libraries, which PyTorch's wheels already bring.",
+       "scene": {
+        "warn": [
+         "api"
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "driver/library mismatch",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "gpu"
+        ],
+        "caption": "A bigger image that still can't see the GPU."
+       }
+      },
+      {
+       "label": "The **NVIDIA Container Toolkit** on the host, and `--gpus all` on `docker run`",
+       "why": "Right. The toolkit passes the GPU and driver into the container when you ask with `--gpus`.",
+       "scene": {
+        "active": [
+         "gpu",
+         "api"
+        ],
+        "flows": [
+         {
+          "from": "srv",
+          "to": "gpu",
+          "label": "--gpus all"
+         },
+         {
+          "from": "gpu",
+          "to": "api",
+          "label": "cuda:0",
+          "kind": "obs",
+          "delay": 0.8
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "cuda: True · 900 req/s",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "gpu": "cuda:0"
+        },
+        "caption": "22× the throughput on the same server."
+       },
+       "correct": true
+      },
+      {
+       "label": "Run with `--privileged`",
+       "why": "It exposes every device and removes isolation, and still doesn't set up the GPU libraries correctly.",
+       "scene": {
+        "warn": [
+         "api"
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "insecure, still cuda: False",
+          "kind": "err"
+         }
+        ],
+        "badCounters": [
+         "gpu"
+        ],
+        "caption": "Big hammer, wrong nail."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Docker complete: from a borrowed image to production.",
+    "adds": [
+     "users"
+    ],
+    "active": [
+     "api",
+     "gpu",
+     "users"
+    ],
+    "flows": [
+     {
+      "from": "users",
+      "to": "api",
+      "label": "POST /predict"
+     },
+     {
+      "from": "api",
+      "to": "gpu",
+      "label": "infer",
+      "delay": 0.7
+     },
+     {
+      "from": "api",
+      "to": "users",
+      "label": "200 · 11 ms",
+      "kind": "obs",
+      "delay": 1.4
+     }
+    ],
+    "tags": [
+     {
+      "on": "api",
+      "text": "1.2.0 · healthy",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Versioned, self-healing, limited, on the GPU. Next module: Kubernetes."
+   }
+  }
+ ]
+}

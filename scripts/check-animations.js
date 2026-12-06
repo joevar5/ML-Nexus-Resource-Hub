@@ -82,6 +82,24 @@ function checkLab(file) {
     for (const v of L.views || []) if (v.kind === 'chart' && !L.controls.some(c => c.id === v.x && c.values)) say(file, `chart "${v.title}": x must be a range control`);
 }
 
+function checkSim(file, d, where = '') {
+    if (d.levels) return d.levels.forEach((l, i) => checkSim(file, l, `level ${i + 1} (${l.name}): `));
+    const say2 = (f, msg) => say(f, where + msg);
+    const ids = new Set(d.parts.map(p => p.id));
+    const refs = sc => [...(sc.show || []), ...(sc.hide || []), ...(sc.active || []), ...(sc.warn || []), ...(sc.dim || []),
+        ...(sc.tags || []).map(t => t.on), ...(sc.callouts || []).map(c => c.on), ...(sc.flows || []).flatMap(f => [f.from, f.to])];
+    const look = (at, sc) => { for (const r of refs(sc || {})) if (!ids.has(r)) say2(file, `${at}: unknown part "${r}"`); };
+    for (const [a, b] of d.links) if (!ids.has(a) || !ids.has(b)) say2(file, `link ${a}-${b} names an unknown part`);
+    look('intro', d.intro); look('finale', d.finale);
+    d.missions.forEach((m, i) => {
+        const at = `mission ${i + 1} (${m.name})`;
+        look(at, m.scene);
+        for (const r of [...(m.adds || []), ...(m.removes || [])]) if (!ids.has(r)) say2(file, `${at}: adds/removes unknown "${r}"`);
+        if (m.choices.filter(c => c.correct).length !== 1) say2(file, `${at}: needs exactly one correct choice`);
+        m.choices.forEach((c, k) => look(`${at} choice ${k + 1}`, c.scene));
+    });
+}
+
 // 1. every animation file parses and is internally consistent
 for (const file of walk(ANIM).filter(f => f.endsWith('.lab.js'))) checkLab(file);
 for (const file of walk(ANIM).filter(f => f.endsWith('.json'))) {
@@ -89,7 +107,8 @@ for (const file of walk(ANIM).filter(f => f.endsWith('.json'))) {
     try { d = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { say(file, `invalid JSON: ${e.message}`); continue; }
     if (file.endsWith('.scenes.json')) checkScenes(file, d);
     else if (file.endsWith('.game.json')) checkGame(file, d);
-    else say(file, 'name it *.scenes.json or *.game.json');
+    else if (file.endsWith('.sim.json')) checkSim(file, d);
+    else say(file, 'name it *.scenes.json, *.game.json or *.sim.json');
 }
 
 // 2. every lesson header points at a file that exists
@@ -97,7 +116,7 @@ let lessons = 0;
 for (const file of walk(ROOT).filter(f => f.endsWith('.md') && !f.startsWith(ANIM))) {
     const m = fs.readFileSync(file, 'utf8').match(/^---\r?\n([\s\S]*?)\r?\n---/);
     if (!m) continue;
-    for (const [, key, val] of m[1].matchAll(/^(scenes|game|lab):\s*(.+)$/gm)) {
+    for (const [, key, val] of m[1].matchAll(/^(scenes|game|lab|sim):\s*(.+)$/gm)) {
         lessons++;
         if (!fs.existsSync(path.join(ANIM, val.trim()))) say(file, `${key}: animations/${val.trim()} does not exist`);
     }

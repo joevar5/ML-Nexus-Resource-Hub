@@ -100,7 +100,7 @@
     // ---------- Course path: Phase plan → mission → module → lessons → exercises → quiz → project ----------
     // The phase's *-learning-plan.md lists the order in its header as "path:" (module and project folders).
     const plans = new Map();
-    const RANK = { 'lecture-notes': 1, exercises: 2, quizzes: 3 };
+    const RANK = { 'lecture-notes': 1, exercises: 2, 'build-lab': 2, quizzes: 3 };
     const KIND = { 0: 'Module', 1: 'Lesson', 2: 'Build Lab', 3: 'Quiz' };
     function courseSteps(planPath) {
         if (!plans.has(planPath)) plans.set(planPath, fetch(planPath).then(r => r.ok ? r.text() : '').then(t => {
@@ -172,6 +172,12 @@
             head.after(sp);
             mountScenes(sp, ANIM + meta.scenes);
         }
+        if (meta.sim) {
+            const sm = document.createElement('div');
+            sm.id = 'watch-it-slot';
+            head.after(sm);
+            mountScenes(sm, ANIM + meta.sim);
+        }
         if (meta.lab) {
             const lb = document.createElement('div');
             lb.id = 'try-it-slot';
@@ -230,6 +236,7 @@
         content.querySelector('.ms-wrap')?.remove();
         document.querySelectorAll('.lc, .lc-done').forEach(e => e.remove());
         if (!/\/(lecture-notes|exercises)\//.test(filePath)) return; // quizzes stay one page: the quiz scorer walks them whole
+        if (meta.sim) return; // the simulation is the lesson; the text under it is short reference
         const goals = takeGoals(content);
         const kids = [...content.children];
         const first = kids.findIndex(e => e.tagName === 'H2');
@@ -758,9 +765,10 @@
 
     // "7.8k" → tween the number, keep prefix/suffix
     function tween(el, to, ms) {
-        const m = String(to).match(/^([^\d-]*)(-?[\d.,]+)(.*)$/);
+        // only plain quantities animate ("4 MB", "0.98 GB", "~40 ms"); names like "redis:6379" or "1.2.0-a1b" are set as-is
+        const m = String(to).match(/^([^\d-]{0,2})(-?[\d.,]+)(\s?[^\d\s.]{0,6})$/);
         const from = parseFloat((el.dataset.v || '0').replace(/,/g, '')) || 0;
-        if (!m || ms <= 0) { el.textContent = to; el.dataset.v = m ? m[2] : 0; return; }
+        if (!m || ms <= 0 || /\..*\./.test(m[2])) { el.textContent = to; el.dataset.v = m ? m[2] : 0; return; } // "1.2.0" is a version, not a number
         const target = parseFloat(m[2].replace(/,/g, '')), dec = (m[2].split('.')[1] || '').length, t0 = performance.now();
         const step = now => {
             const k = Math.min(1, (now - t0) / ms), v = from + (target - from) * (1 - Math.pow(1 - k, 3));
@@ -776,12 +784,31 @@
         let d;
         try { const r = await fetch(url); if (!r.ok) throw new Error(r.status); d = await r.json(); }
         catch (e) { slot.remove(); console.warn('Watch it: could not load', url, e); return; }
-        d.grids ||= []; d.meters ||= [];
+        d.grids ||= []; d.meters ||= []; d.parts ||= []; d.links ||= []; d.counters ||= []; // a Build Lab map keeps these per level
         // grids join the lookup so flows, tags and callouts can point at them
-        const parts = Object.fromEntries([...d.parts, ...d.grids.map(g => ({ ...g, kind: 'grid' }))].map(p => [p.id, p]));
+        let parts = Object.fromEntries([...d.parts, ...d.grids.map(g => ({ ...g, kind: 'grid' }))].map(p => [p.id, p]));
         const st = { i: 0, playing: false, speed: 1, cc: true, timer: null, prev: null };
+        const sim = !!(d.missions || d.levels);
 
-        slot.innerHTML = `<section class="sp" tabindex="-1" aria-label="Watch it: ${esc(d.title)}">
+        if (sim) slot.innerHTML = `<section class="sp sim" tabindex="-1" aria-label="Build Lab: ${esc(d.title)}">
+            <div class="sp-main">
+              <header class="sp-head"><span class="dz-tag">Build Lab</span><b class="sim-where"></b><span class="sp-count"></span>
+                <button type="button" class="sim-mapbtn" data-sim="map" hidden><span class="material-symbols-outlined">map</span>Map</button></header>
+              <div class="sim-map" hidden></div>
+              <div class="sim-level">
+                <div class="dz-progress"></div>
+                <div class="sim-pane" aria-live="polite"></div>
+                <div class="sp-stage">
+                  <div class="sp-counters"></div>
+                  <svg class="sp-svg" viewBox="0 0 1000 680" role="img"></svg>
+                  <p class="sp-caption" aria-live="polite"></p>
+                </div>
+                <div class="sp-legend"><span><i class="call"></i>action</span><span><i class="obs"></i>result</span><span><i class="err"></i>what breaks</span><span class="sp-note"></span></div>
+              </div>
+            </div>
+            <aside class="sp-explain"><p class="sim-label sim-files-label">Your files</p><div class="sim-code"></div></aside>
+        </section>`;
+        else slot.innerHTML = `<section class="sp" tabindex="-1" aria-label="Watch it: ${esc(d.title)}">
             <div class="sp-main">
               <header class="sp-head"><span class="dz-tag">Watch it</span><span class="sp-count"></span></header>
               <h3 class="sp-title"></h3>
@@ -829,12 +856,16 @@
                 .filter((f, i, arr) => arr.findIndex(g => [g.from, g.to].sort().join('|') === [f.from, f.to].sort().join('|')) === i)
                 .map(f => { const p = anchor(parts[f.from]), q = anchor(parts[f.to]); return `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" class="sp-link ${f.kind === 'err' ? 'l-err' : 'l-on'}"/>`; }).join('');
             let pops = 0;
+            const cls = {};
             const nodes = d.parts.filter(p => shownIds.has(p.id) || wasThere(p.id) && pv).map(p => {
                 // appearing parts pop in (staggered when several arrive at once); leaving parts shrink away
                 const life = !shownIds.has(p.id) ? ' p-out' : isNew(p.id) ? ' p-pop' : '';
-                const cls = (warn.has(p.id) ? 'p-warn' : on.has(p.id) ? 'p-on' : dim.has(p.id) ? 'p-dim' : '') + life;
+                const state = warn.has(p.id) ? 'p-warn' : on.has(p.id) ? 'p-on' : dim.has(p.id) ? 'p-dim' : '';
+                cls[p.id] = state;
+                // a part that stays draws in its old state first, then switches in the next frame so lift/dim transitions play
+                const from = pv && !life ? (pv.cls[p.id] ?? state) : state;
                 const ly = labelY(p);
-                return `<g class="sp-part c-${p.color || 'slate'} ${cls}" data-id="${p.id}"${life === ' p-pop' ? ` style="animation-delay:${pops++ * 120}ms"` : ''}><g class="sp-body">${shape(p)}</g>
+                return `<g class="sp-part c-${p.color || 'slate'} ${from}${life}" data-id="${p.id}" data-st="${state}"${life === ' p-pop' ? ` style="animation-delay:${pops++ * 120}ms"` : ''}><g class="sp-body">${shape(p)}</g>
                     <text x="${p.x}" y="${ly}" class="sp-label">${esc(p.label)}</text>
                     ${p.sub ? `<text x="${p.x}" y="${ly + 17}" class="sp-sub">${esc(p.sub)}</text>` : ''}</g>`;
             }).join('');
@@ -845,7 +876,7 @@
                     return `<g class="sp-token t-${f.kind || 'call'}" transform="translate(${(p.x + q.x) / 2},${(p.y + q.y) / 2})"><rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="12"/><text y="4">${esc(f.label)}</text></g>`;
                 // hidden until its motion begins, else a delayed token waits at the SVG origin
                 return `<g class="sp-token t-${f.kind || 'call'}"${(f.delay || i * 0.35) ? ` visibility="hidden"><set attributeName="visibility" to="visible" begin="${(f.delay || i * 0.35) / st.speed}s"/>` : '>'}<rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="12"/><text y="4">${esc(f.label)}</text>
-                    <animateMotion dur="${dur}s" begin="${(f.delay || i * 0.35) / st.speed}s" repeatCount="indefinite" path="M${p.x},${p.y} L${q.x},${q.y}" keyPoints="0;1;1" keyTimes="0;0.75;1" calcMode="linear"/></g>`;
+                    <animateMotion dur="${dur}s" begin="${(f.delay || i * 0.35) / st.speed}s" repeatCount="indefinite" path="M${p.x},${p.y} L${q.x},${q.y}" keyPoints="0;1;1" keyTimes="0;0.75;1" calcMode="spline" keySplines="0.45 0 0.25 1;0 0 1 1"/></g>`;
             }).join('');
             const extras = [];
             (sc.callouts || []).forEach(c => {
@@ -861,15 +892,207 @@
             const mv = { ...sc.meters };
             const meters = d.meters.filter(m => shownIds.has(m.id) && mv[m.id] != null && (!m.on || shownIds.has(m.on)))
                 .map(m => drawMeter(m, m.on ? parts[m.on] : m, mv[m.id], pv?.meters[m.id])).join('');
-            st.prev = { vis: shownIds, grids: pats, meters: mv };
+            st.prev = { vis: shownIds, grids: pats, meters: mv, cls };
             const svg = $('.sp-svg');
-            svg.innerHTML = `<defs><filter id="sp-blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter></defs><g class="sp-links">${links}${temp}</g>${grids}${nodes}${meters}${flows}${extras.join('')}`;
+            // soft shadows from a gradient, not a blur filter: a filter is re-rasterised every frame a token moves
+            svg.innerHTML = `<defs><radialGradient id="sp-shade"><stop offset="0" stop-color="currentColor"/><stop offset=".55" stop-color="currentColor" stop-opacity=".55"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs><g class="sp-links">${links}${temp}</g>${grids}${nodes}${meters}${flows}${extras.join('')}`;
+            // leaving parts must really go, even when reduced motion switches their shrink animation off
+            clearTimeout(st.outTimer);
+            st.outTimer = setTimeout(() => svg.querySelectorAll('.sp-part.p-out').forEach(n => n.remove()), 550);
             // meters start at last scene's value, then fill to this scene's
             requestAnimationFrame(() => requestAnimationFrame(() => {
+                svg.querySelectorAll('.sp-part[data-st]').forEach(g => { g.classList.remove('p-on', 'p-dim', 'p-warn'); if (g.dataset.st) g.classList.add(g.dataset.st); });
                 svg.querySelectorAll('.sp-meter-fill').forEach(r => r.style.transform = `scaleX(${r.dataset.k})`);
                 svg.querySelectorAll('.sp-meter-v').forEach(t => { t.dataset.v = t.dataset.from; tween(t, t.dataset.to, 800); });
             }));
             if (!st.playing && root.classList.contains('is-paused')) svg.pauseAnimations?.();
+        }
+
+        if (sim) { runSim(); return; }
+
+        // ---------- Build Lab: a map of levels; each level is a simulation driven by answers ----------
+        // Data (*.sim.json): {title, levels:[level]} or a single level at the top. A level has its own
+        // parts/links/counters (as in Watch it), plus goal, brief, requirements, intro, missions[], finale.
+        // A mission: {name, ask, scene, choices:[{label, correct, why, scene}], adds, removes, files, decision}.
+        // Wrong answers play their failure scene and stay retryable; the right one builds onto the stage.
+        // Files (Dockerfile, compose…) carry over from level to level, so the system grows as you go.
+        function runSim() {
+            const levels = d.levels || [d], isMap = levels.length > 1, key = 'buildlab:' + url;
+            const load = () => { try { return JSON.parse(localStorage.getItem(key)) || { done: [] }; } catch (e) { return { done: [] }; } };
+            let prog = load(), L = null, li = 0, mi = -1, built = [], removed = [], committed = {}, files = {}, prevFiles = {}, decisions = [];
+            const pane = $('.sim-pane');
+            activePlayer = { destroy() { activePlayer = null; } };
+            const merge = (a = {}, b = {}) => ({ ...a, ...b, show: [...(a.show || []), ...(b.show || [])], counters: { ...a.counters, ...b.counters } });
+            const save = () => { try { localStorage.setItem(key, JSON.stringify(prog)); } catch (e) { } };
+            const isDone = i => prog.done.includes(levels[i].id || i);
+            const unlocked = i => i === 0 || isDone(i - 1) || isDone(i);
+            const cta = (label, act, icon = 'arrow_forward', ghost = false) => `<button type="button" class="dz-cta${ghost ? ' ghost' : ''}" data-sim="${act}">${label} <span class="material-symbols-outlined">${icon}</span></button>`;
+
+            // Files every earlier level produced: a level starts from what you already built
+            function filesBefore(k) {
+                const f = {};
+                levels.slice(0, k).forEach(l => { l.missions.forEach(m => Object.assign(f, m.files || {})); Object.assign(f, l.finale?.files || {}); });
+                return f;
+            }
+
+            function code() {
+                const names = Object.keys(files);
+                $('.sim-code').innerHTML = names.length ? names.map(f => {
+                    const old = new Set((prevFiles[f] || '').split('\n'));
+                    const wide = Math.max(...files[f].split('\n').map(l => l.length)) > 44;
+                    return `<div class="${wide ? 'wide' : ''}"><p class="sim-file"><span class="material-symbols-outlined">description</span>${esc(f)}</p><div class="sim-src">${files[f].split('\n').map(l =>
+                        `<span class="${old.has(l) ? '' : 'new'}">${esc(l) || ' '}</span>`).join('\n')}</div></div>`;
+                }).join('') : '<p class="sim-file muted">Your files appear here as you decide.</p>';
+            }
+
+            // ----- the map -----
+            function map(justDone = -1) {
+                L = null;
+                root.classList.add('on-map');
+                $('.sim-map').hidden = false; $('.sim-level').hidden = true; $('.sim-mapbtn').hidden = true;
+                const n = levels.length, doneN = levels.filter((_, i) => isDone(i)).length;
+                const cur = levels.findIndex((_, i) => !isDone(i));
+                const sel = justDone >= 0 && justDone + 1 < n ? justDone + 1 : cur < 0 ? n - 1 : cur;
+                $('.sim-where').textContent = d.title;
+                $('.sp-count').textContent = `${doneN} / ${n} levels`;
+                prevFiles = files; files = filesBefore(doneN === n ? n : Math.max(cur, 0)); code();
+                // nodes zig-zag along a winding road
+                const W = 1000, H = 400, pts = levels.map((_, i) => ({ x: 100 + i * (W - 200) / Math.max(1, n - 1), y: i % 2 ? 140 : 270 }));
+                const seg = (a, b) => `M${a.x},${a.y + 30} C${(a.x + b.x) / 2},${a.y + 30} ${(a.x + b.x) / 2},${b.y + 30} ${b.x},${b.y + 30}`;
+                const road = pts.slice(1).map((p, i) => {
+                    const done = isDone(i), fresh = i === justDone;
+                    return `<path d="${seg(pts[i], p)}" class="map-road"/>${done ? `<path d="${seg(pts[i], p)}" class="map-road done${fresh ? ' fresh' : ''}" pathLength="1"/>` : ''}`;
+                }).join('');
+                const nodes = levels.map((l, i) => {
+                    const p = pts[i], state = isDone(i) ? 'done' : unlocked(i) ? 'open' : 'locked';
+                    const color = state === 'done' ? 'lime' : state === 'open' ? (l.color || 'violet') : 'slate';
+                    const badge = state === 'done' ? 'check_circle' : state === 'open' ? 'play_circle' : 'lock';
+                    return `<g class="map-node is-${state}${i === sel ? ' is-sel' : ''}${i === justDone + 1 && justDone >= 0 ? ' unlocking' : ''}" data-level="${i}" tabindex="0" role="button" aria-label="Level ${i + 1}: ${esc(l.name)} (${state})">
+                        <ellipse cx="${p.x}" cy="${p.y + 52}" rx="70" ry="22" class="map-pad"/>
+                        <g class="sp-part c-${color}"><g class="sp-body map-bob" style="animation-delay:${i * 180}ms">${shape({ x: p.x, y: p.y, kind: 'tool', icon: l.icon || 'deployed_code' })}</g></g>
+                        <g class="map-badge" transform="translate(${p.x + 42},${p.y - 44})"><circle r="15"/><text class="sp-glyph" dominant-baseline="central">${badge}</text></g>
+                        <text x="${p.x}" y="${p.y + 92}" class="map-num">LEVEL ${i + 1}</text>
+                        <text x="${p.x}" y="${p.y + 112}" class="sp-label">${esc(l.name)}</text></g>`;
+                }).join('');
+                $('.sim-map').innerHTML = `<svg class="map-svg" viewBox="0 0 ${W} ${H}" role="group" aria-label="Level map">${road}${nodes}</svg><div class="map-card"></div>`;
+                card(sel);
+            }
+
+            function card(i) {
+                const l = levels[i], open = unlocked(i), done = isDone(i);
+                $('.sim-map').querySelectorAll('.map-node').forEach(g => g.classList.toggle('is-sel', +g.dataset.level === i));
+                $('.map-card').innerHTML = `<p class="sp-kind">Level ${i + 1} of ${levels.length}<span>${l.missions.length} missions · ~${Math.round(l.missions.length * 1.5)} min</span></p>
+                    <h4 class="sim-goal">${esc(l.name)}: ${md(l.goal)}</h4>
+                    ${l.builds ? `<p class="map-builds"><span class="material-symbols-outlined">construction</span>${md(l.builds)}</p>` : ''}
+                    ${open ? cta(done ? 'Play again' : i === 0 && !prog.done.length ? 'Start level 1' : `Play level ${i + 1}`, 'play:' + i, done ? 'replay' : 'play_arrow')
+                        : `<p class="map-locked"><span class="material-symbols-outlined">lock</span>Finish level ${i} to unlock this one.</p>`}`;
+            }
+
+            // ----- a level -----
+            function use(k) {
+                li = k; L = levels[k];
+                d.parts = L.parts; d.links = L.links || []; d.grids = []; d.meters = [];
+                parts = Object.fromEntries(L.parts.map(p => [p.id, p]));
+                // fit the stage to this level's blocks: room above for tags, below for labels and the caption
+                const ys = L.parts.map(p => p.y), top = Math.max(0, Math.min(...ys) - 130), bottom = Math.max(...ys) + 190;
+                $('.sp-svg').setAttribute('viewBox', `0 ${top} ${L.width || 1000} ${bottom - top}`);
+                $('.sp-counters').innerHTML = (L.counters || []).map(c => `<div class="sp-counter"><span>${esc(c.label)}</span><b data-id="${c.id}">—</b></div>`).join('');
+                $('.sp-note').textContent = L.note || d.note || '';
+                $('.dz-progress').innerHTML = L.missions.map(m => `<i title="${esc(m.name)}"></i>`).join('');
+                root.classList.remove('on-map');
+                $('.sim-map').hidden = true; $('.sim-level').hidden = false; $('.sim-mapbtn').hidden = !isMap;
+                $('.sim-where').textContent = isMap ? `Level ${k + 1} · ${L.name}` : d.title;
+                mi = -1; built = []; removed = []; committed = {}; decisions = [];
+                files = filesBefore(k); prevFiles = { ...files }; st.prev = null;
+            }
+
+            function stage(sc, animate = true) {
+                $('.sp-caption').textContent = sc.caption || '';
+                $('.sp-caption').hidden = !sc.caption;
+                const cnt = { ...committed, ...(sc.counters || {}) };
+                (L.counters || []).forEach(c => tween(root.querySelector(`.sp-counter b[data-id="${c.id}"]`), cnt[c.id] ?? '—', animate ? 700 : 0));
+                root.querySelectorAll('.sp-counter').forEach(el => el.classList.toggle('bad', (sc.badCounters || []).includes(el.querySelector('b').dataset.id)));
+                draw({ ...sc, show: [...built, ...(sc.show || [])], hide: [...removed, ...(sc.hide || [])] });
+            }
+
+            function progress() {
+                const n = L.missions.length;
+                $('.sp-count').textContent = mi < 0 ? `${n} missions` : mi >= n ? 'Level complete' : `Mission ${mi + 1} of ${n}`;
+                [...$('.dz-progress').children].forEach((el, i) => el.className = i < mi || mi >= n ? 'done' : i === mi ? 'now' : '');
+            }
+
+            const reqs = done => L.requirements ? `<ul class="sim-reqs">${L.requirements.map(r => `<li class="${done ? 'ok' : ''}"><span class="material-symbols-outlined">${done ? 'check_circle' : 'radio_button_unchecked'}</span>${md(r)}</li>`).join('')}</ul>` : '';
+
+            function intro(k) {
+                use(k); progress(); code();
+                stage(L.intro || {}, false);
+                pane.innerHTML = `<p class="sp-kind">${isMap ? `Level ${k + 1} · your goal` : 'Your goal'}<span>${L.missions.length} missions · ~${Math.round(L.missions.length * 1.5)} min</span></p><h4 class="sim-goal">${md(L.goal || L.title || d.title)}</h4>${L.brief ? `<p>${md(L.brief)}</p>` : ''}
+                    ${L.requirements ? `<p class="sim-label">You've done it when</p>${reqs(false)}` : ''}${cta('Start building', 'start')}`;
+            }
+
+            function mission() {
+                const m = L.missions[mi], letters = 'ABCD';
+                progress(); stage(m.scene);
+                pane.innerHTML = `<p class="sp-kind">Mission ${mi + 1} · ${esc(m.name)}<span>${mi + 1} / ${L.missions.length}</span></p>
+                    <h4>${md(m.ask)}</h4>
+                    <div class="dz-choices">${m.choices.map((c, i) => `<button type="button" class="dz-choice" data-pick="${i}"><b>${letters[i]}</b><span>${md(c.label)}</span></button><p class="dz-why" hidden></p>`).join('')}</div>
+                    <div class="sim-after"></div>`;
+            }
+
+            function pick(i, btn) {
+                const m = L.missions[mi], c = m.choices[i], why = btn.nextElementSibling;
+                pane.querySelectorAll('.dz-why').forEach(w => w.hidden = true);
+                why.hidden = false; why.innerHTML = md(c.why || '');
+                btn.classList.add(c.correct ? 'right' : 'wrong'); why.className = 'dz-why ' + (c.correct ? 'right' : 'wrong');
+                if (!c.correct) { stage(merge(m.scene, c.scene)); return; } // another answer plays its own outcome
+                built.push(...(m.adds || [])); removed.push(...(m.removes || []));
+                built = built.filter(id => !removed.includes(id));
+                const sc = merge(m.scene, c.scene);
+                committed = { ...committed, ...(sc.counters || {}) };
+                prevFiles = { ...files }; Object.assign(files, m.files || {});
+                if (m.decision) decisions.push({ name: m.name, text: m.decision });
+                stage({ ...sc, badCounters: [] }); code();
+                pane.querySelectorAll('.dz-choice').forEach(b => b.disabled = true);
+                const added = Object.keys(m.files || {}).map(f => {
+                    const old = new Set((prevFiles[f] || '').split('\n'));
+                    const k = files[f].split('\n').filter(l => l.trim() && !old.has(l)).length;
+                    return k ? `<b>+${k}</b> ${esc(f)}` : '';
+                }).filter(Boolean).join(' · ');
+                pane.querySelector('.sim-after').innerHTML = (added ? `<p class="sim-added"><span class="material-symbols-outlined">edit_document</span>${added}<a href="#" data-sim="code">see files ↓</a></p>` : '')
+                    + cta(mi + 1 < L.missions.length ? 'Next mission' : 'Finish level', 'next');
+            }
+
+            function finale() {
+                const f = L.finale || {}, n = L.missions.length, last = li === levels.length - 1;
+                mi = n; progress(); built.push(...(f.adds || []));
+                prevFiles = { ...files }; Object.assign(files, f.files || {}); code();
+                stage(f);
+                const id = L.id || li;
+                if (!prog.done.includes(id)) { prog.done.push(id); save(); }
+                pane.innerHTML = `<p class="sp-kind">${isMap ? `Level ${li + 1} complete` : 'Complete'}<span>${n} / ${n}</span></p><h4>${esc(f.heading || 'Done.')}</h4>
+                    ${reqs(true)}<p class="sim-label">Your decisions</p>
+                    <ol class="sim-decisions">${decisions.map(x => `<li><b>${esc(x.name)}</b>${md(x.text)}</li>`).join('')}</ol>
+                    <div class="sim-btns">${isMap ? (last ? cta('Back to the map', 'map', 'map') : cta(`Next: level ${li + 2} · ${esc(levels[li + 1].name)}`, 'tomap', 'arrow_forward') + cta('Replay this level', 'play:' + li, 'replay', true))
+                        : cta('Build it again', 'play:0', 'restart_alt')}</div>`;
+            }
+
+            root.addEventListener('click', e => {
+                const node = e.target.closest('.map-node');
+                if (node) { const i = +node.dataset.level; card(i); if (!unlocked(i)) { node.classList.remove('shake'); void node.getBBox(); node.classList.add('shake'); } return; }
+                const b = e.target.closest('button, a[data-sim]');
+                if (!b) return;
+                if (b.dataset.sim === 'code') { e.preventDefault(); $('.sim-code').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+                if (b.dataset.pick != null) { if (!b.disabled && !b.classList.contains('wrong')) pick(+b.dataset.pick, b); return; }
+                const a = b.dataset.sim || '';
+                if (a.startsWith('play:')) intro(+a.slice(5));
+                if (a === 'start') { mi = 0; mission(); }
+                if (a === 'next') { mi++; mi < L.missions.length ? mission() : finale(); }
+                if (a === 'map') map();
+                if (a === 'tomap') map(li); // the road to the next level fills in, then it unlocks
+                if (a) root.scrollIntoView({ block: 'start', behavior: 'smooth' });
+            });
+            root.addEventListener('keydown', e => { const node = e.target.closest?.('.map-node'); if (node && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); node.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
+            isMap ? map() : intro(0);
         }
 
         function show(i, animate = true) {

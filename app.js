@@ -229,6 +229,11 @@ function setQuickReviseVisible(visible) {
     if (!visible) setStudyMenuOpen(false);
 }
 
+// Study with ChatGPT is for lessons only — not Build Labs (exercises) or Build Lab projects.
+function isBuildPath(path) {
+    return /\/(exercises|projects)\//.test(path) || path.startsWith('ML and GenAI Projects/');
+}
+
 function setStudyMenuOpen(open) {
     const menu = document.getElementById('study-menu');
     const toggle = document.getElementById('study-fab-toggle');
@@ -1162,7 +1167,7 @@ function prettyModule(n) {
     return m ? `${m[1].replace(/^0+(?=\d{2})/, '')} · ${m[2].split('-').map(w => ACRONYMS[w] || w[0].toUpperCase() + w.slice(1)).join(' ')}` : n;
 }
 
-const FOLDER_LABELS = { 'lecture-notes': 'Lessons', exercises: 'Build Labs', quizzes: 'Quiz' };
+const FOLDER_LABELS = { 'lecture-notes': 'Lessons', exercises: 'Build Labs', 'build-lab': 'Build Lab', quizzes: 'Quiz' };
 // "Lecture 01: Docker Fundamentals" -> "01 · Docker Fundamentals"
 function prettyLesson(n) {
     const m = n.match(/^(?:Lecture|Lesson|Exercise)\s+(\d+)\s*[:.-]\s*(.*)$/i);
@@ -1183,7 +1188,7 @@ async function renderMissionOutline(phaseNode, container, phasePath) {
     const projectName = n => n.replace(/^\d+\.\d+:\s*(README\s*-\s*)?/i, '').replace(/^Project \d+:\s*/i, '');
     const page = (s, i) => ({ type: 'file', path: s.path, name:
         s.kind === 'Module' ? 'Overview' : s.kind === 'Quiz' ? 'Quiz' : s.kind === 'Primer' ? bare(s.name)
-        : s.kind === 'Project' ? (i === 0 ? 'Brief' : projectName(s.name)) : `${s.kind} ${s.n} · ${bare(s.name)}` });
+        : s.kind === 'Project' ? (i === 0 ? 'Brief' : projectName(s.name)) : `${s.kind}${s.of > 1 ? ' ' + s.n : ''} · ${bare(s.name)}` });
     const child = (dir, names) => names.reduce((n, name) => n?.children?.find(c => c.name === name), dir);
     const missions = [];
     for (const s of steps) {
@@ -2719,7 +2724,7 @@ function escapeHtml(text) {
 async function loadFile(filePath) {
 
     currentFilePath = filePath;
-    setQuickReviseVisible(true);
+    setQuickReviseVisible(!isBuildPath(filePath));
 
     if (window.innerWidth < 768) {
         showToast('Best viewed on desktop for the full experience — code blocks, diagrams, and quizzes.', 'info', 4000);
@@ -3077,7 +3082,7 @@ function handleSearch(query) {
             homeView.style.display = 'none';
             readerView.style.display = 'grid';
             authorView.style.display = 'none';
-            setQuickReviseVisible(true);
+            setQuickReviseVisible(!isBuildPath(currentFilePath));
         }
         searchView.style.display = 'none';
         errorView.style.display = 'none';

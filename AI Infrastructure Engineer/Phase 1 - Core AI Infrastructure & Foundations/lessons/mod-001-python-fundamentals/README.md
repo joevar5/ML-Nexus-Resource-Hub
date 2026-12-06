@@ -1,39 +1,64 @@
-# Module 001: Python Fundamentals for AI Infrastructure
+---
+level: Beginner
+read: 2
+scenes: infra/mod-001-python-fundamentals.scenes.json
+knows:
+  - how to open a terminal and run a command
+  - what a variable, a loop and a function are
+---
 
-This module is specifically designed to equip you with the Python skills needed to build, deploy, and manage AI/ML systems in production environments.
+# Python Fundamentals
 
-Unlike general Python courses, this curriculum focuses on the intersection of Python programming and infrastructure engineering - teaching you not just how to write Python code, but how to write production-grade infrastructure code that supports machine learning workloads.
+**Why this module.** Python drives almost everything in AI infrastructure: serving models, automating pipelines, scripting servers and writing tests. This module teaches the production side of Python, code that runs the same on every machine, not just in a notebook.
 
+**By the end you can:**
+
+- Set up isolated Python environments with `venv` and pinned packages
+- Write clean, typed code driven by config files
+- Script files, shell commands and logs for DevOps jobs
+- Use `asyncio` to handle many requests at once
+- Test your code with `pytest` and a linter
 
 ---
 
-## Learning Path
+## 1. Lessons
 
-$$
-\begin{array}{c}
-\boxed{\text{Lecture 01: Environments}} \cr
-\downarrow \cr
-\boxed{\text{Lecture 02: Advanced Patterns}} \cr
-\downarrow \cr
-\boxed{\text{Lecture 03: DevOps Scripting}} \cr
-\downarrow \cr
-\boxed{\text{Lecture 04: Asynchronous Operations}} \cr
-\downarrow \cr
-\boxed{\text{Lecture 05: Code Quality and Testing}}
-\end{array}
-$$
+Read these in order. Each one is split into short sections, so you see one idea at a time.
+
+<ol class="step-list">
+  <li><a href="lecture-notes/01-python-environment.md"><b>Environments and isolation</b><span>Virtual environments, dependencies and reproducible setups.</span></a></li>
+  <li><a href="lecture-notes/02-advanced-python.md"><b>Advanced Python and configs</b><span>Classes, type hints, decorators and config files.</span></a></li>
+  <li><a href="lecture-notes/03-python-devops.md"><b>DevOps scripting</b><span>Files, shell commands, logging and system operations.</span></a></li>
+  <li><a href="lecture-notes/04-async-programming.md"><b>Asynchronous operations</b><span>Run many tasks at once with <code>asyncio</code>.</span></a></li>
+  <li><a href="lecture-notes/05-testing-code-quality.md"><b>Testing and code quality</b><span>Unit tests, linting and formatting.</span></a></li>
+</ol>
 
 ---
 
-## Module Index
+## 2. Exercises
 
-Use this index to navigate between core concepts and their hands-on implementations:
+Hands-on, in your own terminal.
 
-| Phase | Topic | Lecture Notes | Practical Exercises |
-| :--- | :--- | :--- | :--- |
-| **01** | Environments & Isolation | [Lecture 01 Notes](lecture-notes/01-python-environment.md) | [Exercise 01: Setup](exercises/exercise-01-environment-setup.md) |
-| **02** | Advanced Python & Configs | [Lecture 02 Notes](lecture-notes/02-advanced-python.md) | [Exercise 02: Data Structures](exercises/exercise-02-data-structures.md) <br> [Exercise 03: Modules](exercises/exercise-03-functions-modules.md) |
-| **03** | DevOps & System Operations | [Lecture 03 Notes](lecture-notes/03-python-devops.md) | [Exercise 04: File I/O](exercises/exercise-04-file-io.md) <br> [Exercise 05: Error Handling](exercises/exercise-05-error-handling.md) |
-| **04** | Asynchronous Operations | [Lecture 04 Notes](lecture-notes/04-async-programming.md) | [Exercise 06: Async Programming](exercises/exercise-06-async-programming.md) |
-| **05** | Testing & Code Quality | [Lecture 05 Notes](lecture-notes/05-testing-code-quality.md) | [Exercise 07: Unit Testing](exercises/exercise-07-testing.md) |
+<ol class="step-list">
+  <li><a href="exercises/exercise-01-environment-setup.md"><b>Environment setup</b><span>Create and manage isolated environments.</span></a></li>
+  <li><a href="exercises/exercise-02-data-structures.md"><b>Data structures</b><span>Lists, dicts and sets for real data.</span></a></li>
+  <li><a href="exercises/exercise-03-functions-modules.md"><b>Functions and modules</b><span>Organise code into reusable pieces.</span></a></li>
+  <li><a href="exercises/exercise-04-file-io.md"><b>File I/O</b><span>Read and write files, JSON and YAML.</span></a></li>
+  <li><a href="exercises/exercise-05-error-handling.md"><b>Error handling</b><span>Catch failures and recover safely.</span></a></li>
+  <li><a href="exercises/exercise-06-async-programming.md"><b>Async programming</b><span>Concurrent requests with <code>asyncio</code>.</span></a></li>
+  <li><a href="exercises/exercise-07-testing.md"><b>Unit testing</b><span>Write tests with <code>pytest</code>.</span></a></li>
+</ol>
 
+---
+
+## 3. Check yourself
+
+<ol class="step-list">
+  <li><a href="quizzes/module-001-quiz.md"><b>Module quiz</b><span>Already know Python? Take this first and skip ahead if you pass.</span><em>Quiz</em></a></li>
+</ol>
+
+---
+
+## What this module unlocks
+
+Python is the first of four modules for **Mission 1**, followed by [ML basics](../mod-004-ml-basics/README.md), [APIs](../mod-007-apis-web-services/README.md) and [Docker](../mod-005-docker-containers/README.md). Together they prepare you for [**Simple Model API**](../../projects/project-01-simple-model-api/1.0-README.md).

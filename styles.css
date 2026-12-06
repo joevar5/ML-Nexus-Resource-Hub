@@ -2251,12 +2251,14 @@ html.dark .sp-caption { background: #1a1a1a; border: 1px solid #404040; }
 .sp-part .f-vent { stroke: #1e293b; stroke-opacity: .35; stroke-width: 1.4; stroke-linecap: round; }
 .sp-part .f-led { fill: #1e293b; opacity: .25; } .sp-part .f-led.on { fill: #22c55e; opacity: 1; }
 .sp-part.p-on .f-led.on { animation: sp-blink 1s steps(2) infinite; }
-.sp-shadow { fill: #0f172a; opacity: .14; filter: url(#sp-blur); }
+.sp-shadow { color: #0f172a; fill: url(#sp-shade); opacity: .22; transition: opacity .45s; }
+.sp-tag, .sp-linklabel, .sp-leader { animation: sp-fadein .4s ease-out both; }
+@keyframes sp-fadein { from { opacity: 0; } }
 .sp-glyph { font-family: 'Material Symbols Outlined'; text-anchor: middle; fill: var(--ink); font-size: 28px; pointer-events: none; }
 .sp-body { transition: transform .45s cubic-bezier(.3,1.4,.5,1), opacity .35s; transform-box: fill-box; transform-origin: center bottom; }
 .sp-part.p-on .sp-body { transform: translateY(-7px); }
 .sp-part.p-on polygon, .sp-part.p-on path, .sp-part.p-on ellipse:not(.sp-shadow), .sp-part.p-on circle:not(.f-led) { stroke: #0a0a0a; stroke-width: 2.2; }
-.sp-part.p-on .sp-shadow { opacity: .24; }
+.sp-part.p-on .sp-shadow { opacity: .34; }
 .sp-part.p-dim .sp-body, .sp-part.p-dim text { opacity: .28; }
 .sp-part.p-warn { --t: #fee2e2; --l: #fca5a5; --r: #f87171; --ink: #991b1b; }
 .sp-part.p-warn .sp-body { animation: sp-shake .45s ease-in-out infinite; }
@@ -2266,7 +2268,7 @@ html.dark .sp-caption { background: #1a1a1a; border: 1px solid #404040; }
 .sp-label { font: 600 16px 'Inter', sans-serif; text-anchor: middle; fill: #0f172a; transition: opacity .35s; }
 .sp-sub { font: 400 13px 'Inter', sans-serif; text-anchor: middle; fill: #64748b; }
 html.dark .sp-label { fill: #f5f5f5; } html.dark .sp-sub { fill: #a3a3a3; }
-html.dark .sp-shadow { fill: #000; opacity: .5; }
+html.dark .sp-shadow { color: #000; opacity: .6; }
 
 /* links, tokens, tags, callouts */
 .sp-link { stroke: #94a3b8; stroke-width: 2; stroke-linecap: round; transition: opacity .3s; }
@@ -2350,7 +2352,7 @@ html.dark .sp-pane-explain p:not(.sp-kind) { color: #d4d4d4; }
   .sp-steps em { display: none; } .sp-where, .sp-keys, .sp-note { display: none; }
   .sp-steps button { width: 30px; height: 30px; }
 }
-@media (prefers-reduced-motion: reduce) { .sp * { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .sp * { animation: none !important; } .sp .sp-part.p-out { display: none; } }
 
 
 /* ---- What is InfraDojo ---- */
@@ -2764,3 +2766,83 @@ html.dark .lab-bar i.a { background: #737373; }
 .lab-written { margin: 4px 0 24px; display: inline-flex; align-items: center; gap: 6px; font: 500 13px 'JetBrains Mono', monospace; color: var(--muted); text-decoration: underline; }
 .lab-written .material-symbols-outlined { font-size: 16px; }
 #markdown-content .lab-key, #markdown-content .lab-stack { list-style: none; padding: 0; margin-left: 0; } #markdown-content .lab-key li, #markdown-content .lab-stack li { margin: 0; }
+
+/* ---------- Build Lab simulation (Watch it player, driven by answers) ---------- */
+.sim .dz-progress { padding-top: 10px; }
+.sim-pane { padding: 14px 16px 16px; border-bottom: 1px solid var(--line); scroll-margin-top: 80px; }
+.sim-pane h4 { margin: 8px 0 4px; font: 800 18px/25px 'Inter', sans-serif; letter-spacing: -0.02em; color: var(--color-on-surface); }
+.sim-pane > p:not(.sp-kind):not(.sim-label) { font: 400 15px/23px 'Inter', sans-serif; color: #525252; }
+html.dark .sim-pane > p:not(.sp-kind):not(.sim-label) { color: #a3a3a3; }
+.sim-pane code, .sim .dz-why code { font: 500 .88em 'JetBrains Mono', monospace; background: var(--line); padding: 1px 4px; border-radius: 3px; }
+.sim .dz-choices { margin-top: 10px; gap: 6px; }
+.sim .dz-choice { padding: 8px 12px; }
+.sim .dz-choice.wrong { opacity: .75; }
+.sim-label { margin-top: 14px; font: 600 11px 'JetBrains Mono', monospace; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+#markdown-content .sim-reqs, #markdown-content .sim-decisions { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.sim-reqs li { display: flex; align-items: center; gap: 8px; margin: 0; font: 400 14px/20px 'Inter', sans-serif; color: var(--color-on-surface); }
+.sim-reqs .material-symbols-outlined { font-size: 18px; color: var(--muted); }
+.sim-reqs li.ok .material-symbols-outlined { color: #65a30d; animation: dz-pop .4s cubic-bezier(.3,1.6,.5,1) both; }
+.sim-decisions li { margin: 0; padding: 8px 10px; border-left: 4px solid #65a30d; border-radius: 4px; background: var(--lime-soft); font: 400 14px/20px 'Inter', sans-serif; color: var(--color-on-surface); animation: a-fade .3s both; }
+.sim-decisions li b { display: block; font: 600 11px 'JetBrains Mono', monospace; text-transform: uppercase; letter-spacing: .05em; color: var(--lime-text); margin-bottom: 2px; }
+.sim-added { margin-top: 12px; display: flex; align-items: center; gap: 8px; font: 500 13px 'JetBrains Mono', monospace; color: var(--color-on-surface); animation: a-fade .3s both; }
+.sim-added .material-symbols-outlined { font-size: 18px; color: #65a30d; }
+.sim-added b { color: #4d7c0f; }
+.sim-added a { margin-left: auto; color: var(--muted); text-decoration: underline; }
+.sim .sp-explain { display: block; }
+.sim-code { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 14px; align-items: start; }
+.sim-file { display: flex; align-items: center; gap: 6px; margin: 6px 0 4px; font: 600 12px 'JetBrains Mono', monospace; color: var(--color-on-surface); grid-column: auto; }
+.sim-file.muted { color: var(--muted); font-weight: 400; }
+.sim-file .material-symbols-outlined { font-size: 16px; color: var(--muted); }
+.sim-src { padding: 10px 12px; border-radius: 8px; background: #0a0a0a; color: #d4d4d4; font: 400 12px/18px 'JetBrains Mono', monospace; white-space: pre; overflow-x: auto; }
+.sim-src span.new { display: inline-block; min-width: 100%; color: #0a0a0a; background: var(--color-accent); border-radius: 2px; animation: sim-new 2.4s ease-out forwards; }
+@keyframes sim-new { 0% { background: var(--color-accent); color: #0a0a0a; } 70% { background: var(--color-accent); color: #0a0a0a; } 100% { background: rgba(198,244,50,.14); color: #e5f5b0; } }
+.sim .sp-title { display: none; }
+.sim-code > .wide { grid-column: 1 / -1; }
+/* Build Lab: counters sit in one row above the stage instead of floating over the parts */
+.sim .sp-counters { position: static; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); margin: 10px 10px 0; }
+.sim .sp-counter b { font-size: 16px; white-space: nowrap; }
+
+/* ---------- Build Lab map ---------- */
+.sim .sp-head { gap: 10px; }
+.sim-where { font: 700 14px 'Inter', sans-serif; color: var(--color-on-surface); letter-spacing: -0.01em; }
+.sim .sp-count { margin-left: auto; }
+.sim-mapbtn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; font: 500 12px 'JetBrains Mono', monospace; color: var(--color-on-surface); background: var(--color-surface-container-lowest); }
+.sim-mapbtn .material-symbols-outlined { font-size: 16px; }
+.sim-mapbtn:hover { border-color: #0a0a0a; }
+.sim-map { padding: 6px 12px 16px; }
+.map-svg { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; background-color: #f8fafc; background-image: radial-gradient(#e2e8f0 1px, transparent 0); background-size: 18px 18px; }
+html.dark .map-svg { background-color: #0f0f0f; background-image: radial-gradient(#1f1f1f 1px, transparent 0); }
+.map-road { fill: none; stroke: #cbd5e1; stroke-width: 10; stroke-linecap: round; stroke-dasharray: 2 16; }
+.map-road.done { stroke: #65a30d; stroke-width: 6; stroke-dasharray: none; }
+.map-road.fresh { stroke-dasharray: 1; stroke-dashoffset: 1; animation: map-draw 1.1s .2s ease-out forwards; }
+@keyframes map-draw { to { stroke-dashoffset: 0; } }
+.map-pad { fill: #e2e8f0; opacity: .7; }
+html.dark .map-pad { fill: #262626; }
+.map-node { cursor: pointer; outline: none; }
+.map-node .map-bob { animation: map-bob 3s ease-in-out infinite; transform-box: fill-box; }
+.map-node.is-locked .map-bob { animation: none; opacity: .5; }
+.map-node.is-open .map-bob { animation-duration: 1.6s; }
+@keyframes map-bob { 50% { transform: translateY(-6px); } }
+.map-node.is-sel .map-pad { fill: var(--color-accent); opacity: .55; }
+.map-node:hover .map-pad, .map-node:focus-visible .map-pad { fill: var(--color-accent); opacity: .35; }
+.map-node.unlocking { animation: dz-pop .6s 1.1s cubic-bezier(.3,1.6,.5,1) both; transform-box: fill-box; transform-origin: center; }
+.map-node.shake { animation: dz-shake .35s; transform-box: fill-box; }
+.map-badge circle { fill: #fff; stroke: #0a0a0a; stroke-width: 1.5; }
+.map-badge text { font-size: 20px; text-anchor: middle; fill: #0a0a0a; }
+.map-node.is-done .map-badge circle { fill: #65a30d; stroke: #3f6212; } .map-node.is-done .map-badge text { fill: #fff; }
+.map-node.is-open .map-badge circle { fill: var(--color-accent); }
+.map-node.is-locked .map-badge circle { fill: #e2e8f0; stroke: #94a3b8; } .map-node.is-locked .map-badge text { fill: #64748b; }
+.map-num { font: 700 11px 'JetBrains Mono', monospace; letter-spacing: .1em; text-anchor: middle; fill: var(--muted); }
+.map-node.is-locked .sp-label { fill: #94a3b8; }
+.map-card { margin-top: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--color-surface-container-lowest); animation: a-fade .25s both; }
+.map-card h4 { margin: 8px 0 6px; font: 800 18px/25px 'Inter', sans-serif; letter-spacing: -0.02em; color: var(--color-on-surface); }
+.map-card code { font: 500 .88em 'JetBrains Mono', monospace; background: var(--line); padding: 1px 4px; border-radius: 3px; }
+.map-builds { display: flex; gap: 8px; align-items: flex-start; font: 400 14px/21px 'Inter', sans-serif; color: #525252; }
+html.dark .map-builds { color: #a3a3a3; }
+.map-builds .material-symbols-outlined { font-size: 18px; color: #65a30d; }
+.map-locked { margin-top: 14px; display: flex; align-items: center; gap: 8px; padding: 12px; border: 1px dashed var(--line); border-radius: 8px; font: 500 14px 'Inter', sans-serif; color: var(--muted); }
+.sim-btns { display: flex; flex-direction: column; gap: 0; }
+.dz-cta.ghost { margin-top: 8px; background: transparent; color: var(--color-on-surface); border: 1px solid var(--line); }
+.sim-files-label { margin: 0 0 6px; }
+.sim.on-map .sp-explain { border-top: 1px solid var(--line); }
+@media (prefers-reduced-motion: reduce) { .map-node .map-bob, .map-road.fresh, .map-node.unlocking { animation: none !important; stroke-dashoffset: 0; } }

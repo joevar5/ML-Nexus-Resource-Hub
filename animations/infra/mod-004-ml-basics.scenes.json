@@ -1,0 +1,689 @@
+{
+ "title": "ML basics for infrastructure engineers",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "data",
+   "label": "ImageNet photos",
+   "sub": "",
+   "icon": "photo_library",
+   "x": 110,
+   "y": 200,
+   "color": "peach",
+   "hidden": true
+  },
+  {
+   "id": "train",
+   "label": "Training job",
+   "sub": "8 GPUs \u00b7 24 h",
+   "icon": "model_training",
+   "x": 360,
+   "y": 200,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "model",
+   "label": "resnet18.pth",
+   "sub": "45 MB",
+   "icon": "neurology",
+   "x": 610,
+   "y": 200,
+   "color": "sky",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "api",
+   "label": "Inference API",
+   "sub": "",
+   "icon": "bolt",
+   "x": 870,
+   "y": 200,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "users",
+   "label": "Users",
+   "sub": "10M / day",
+   "icon": "person",
+   "x": 870,
+   "y": 410,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "photo",
+   "label": "cat.jpg",
+   "sub": "",
+   "icon": "image",
+   "x": 110,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "tensor",
+   "label": "Tensor",
+   "sub": "[1, 3, 224, 224]",
+   "icon": "grid_view",
+   "x": 350,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "gpu",
+   "label": "GPU",
+   "sub": "model.to('cuda')",
+   "icon": "memory",
+   "x": 610,
+   "y": 200,
+   "color": "lime",
+   "hidden": true
+  },
+  {
+   "id": "cpu",
+   "label": "CPU",
+   "sub": "",
+   "icon": "developer_board",
+   "x": 610,
+   "y": 410,
+   "color": "slate",
+   "hidden": true
+  },
+  {
+   "id": "out",
+   "label": "Prediction",
+   "sub": "tabby cat \u00b7 97%",
+   "icon": "check_circle",
+   "x": 870,
+   "y": 200,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "keras",
+   "label": "ResNet50",
+   "sub": "",
+   "icon": "neurology",
+   "x": 110,
+   "y": 200,
+   "color": "violet",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "v1",
+   "label": "SavedModel v1",
+   "sub": "models/resnet50/1/",
+   "icon": "folder",
+   "x": 360,
+   "y": 200,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "v2",
+   "label": "SavedModel v2",
+   "sub": "models/resnet50/2/",
+   "icon": "folder",
+   "x": 360,
+   "y": 410,
+   "color": "lime",
+   "hidden": true
+  },
+  {
+   "id": "tfs",
+   "label": "TF Serving",
+   "sub": ":8501 \u00b7 :8500",
+   "icon": "dns",
+   "x": 620,
+   "y": 200,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "client",
+   "label": "Client app",
+   "sub": "",
+   "icon": "person",
+   "x": 880,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "pt",
+   "label": "resnet18.pth",
+   "sub": "PyTorch",
+   "icon": "neurology",
+   "x": 110,
+   "y": 190,
+   "color": "sky",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "tf",
+   "label": "SavedModel",
+   "sub": "TensorFlow",
+   "icon": "neurology",
+   "x": 110,
+   "y": 410,
+   "color": "peach",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "onnx",
+   "label": "resnet18.onnx",
+   "sub": "",
+   "icon": "swap_horiz",
+   "x": 370,
+   "y": 300,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "ort",
+   "label": "ONNX Runtime",
+   "sub": "",
+   "icon": "bolt",
+   "x": 630,
+   "y": 190,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "int8",
+   "label": "INT8 model",
+   "sub": "FP32 \u2192 INT8",
+   "icon": "compress",
+   "x": 630,
+   "y": 410,
+   "color": "lime",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "img",
+   "label": "Docker image",
+   "sub": "",
+   "icon": "deployed_code",
+   "x": 880,
+   "y": 300,
+   "color": "sky",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "data",
+   "train"
+  ],
+  [
+   "train",
+   "model"
+  ],
+  [
+   "model",
+   "api"
+  ],
+  [
+   "users",
+   "api"
+  ],
+  [
+   "photo",
+   "tensor"
+  ],
+  [
+   "tensor",
+   "gpu"
+  ],
+  [
+   "tensor",
+   "cpu"
+  ],
+  [
+   "gpu",
+   "out"
+  ],
+  [
+   "cpu",
+   "out"
+  ],
+  [
+   "keras",
+   "v1"
+  ],
+  [
+   "v1",
+   "tfs"
+  ],
+  [
+   "v2",
+   "tfs"
+  ],
+  [
+   "client",
+   "tfs"
+  ],
+  [
+   "pt",
+   "onnx"
+  ],
+  [
+   "tf",
+   "onnx"
+  ],
+  [
+   "onnx",
+   "ort"
+  ],
+  [
+   "onnx",
+   "int8"
+  ],
+  [
+   "int8",
+   "img"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lesson",
+   "label": "Lesson"
+  },
+  {
+   "id": "lat",
+   "label": "Latency"
+  },
+  {
+   "id": "size",
+   "label": "Model size"
+  },
+  {
+   "id": "cost",
+   "label": "Cost"
+  }
+ ],
+ "meters": [
+  {
+   "id": "lcpu",
+   "label": "CPU latency",
+   "on": "cpu",
+   "max": 50,
+   "unit": " ms",
+   "warnAt": 30,
+   "width": 130
+  },
+  {
+   "id": "lgpu",
+   "label": "GPU latency",
+   "on": "gpu",
+   "max": 50,
+   "unit": " ms",
+   "warnAt": 30,
+   "width": 130
+  },
+  {
+   "id": "lort",
+   "label": "Latency",
+   "on": "ort",
+   "max": 50,
+   "unit": " ms",
+   "warnAt": 40,
+   "width": 120
+  },
+  {
+   "id": "size",
+   "label": "Size",
+   "on": "int8",
+   "max": 45,
+   "unit": " MB",
+   "warnAt": 46,
+   "width": 120
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "Module 004 \u00b7 ML Basics: four lessons",
+   "show": [
+    "model"
+   ],
+   "active": [
+    "model"
+   ],
+   "counters": {
+    "lesson": "0/4",
+    "lat": "\u2014",
+    "size": "45 MB",
+    "cost": "\u2014"
+   },
+   "caption": "A model is a file. Your job: run it fast, cheap and reliably.",
+   "explain": [
+    "Every scene follows one real model, **ResNet**, a photo classifier used throughout the lectures.",
+    "Watch the numbers on the top right: latency, size and cost are what infrastructure engineers own."
+   ]
+  },
+  {
+   "name": "Lesson 1",
+   "icon": "school",
+   "title": "Lesson 1 \u00b7 Machine Learning Overview for Infrastructure Engineers",
+   "show": [
+    "data",
+    "train",
+    "model",
+    "api",
+    "users"
+   ],
+   "active": [
+    "data",
+    "train",
+    "model",
+    "api",
+    "users"
+   ],
+   "flows": [
+    {
+     "from": "data",
+     "to": "train",
+     "label": "batches of photos",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "train",
+     "to": "model",
+     "label": "save weights",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "model",
+     "to": "api",
+     "label": "load once",
+     "delay": 2,
+     "dur": 3
+    },
+    {
+     "from": "users",
+     "to": "api",
+     "label": "photo",
+     "delay": 3,
+     "dur": 3
+    },
+    {
+     "from": "api",
+     "to": "users",
+     "label": "\"tabby cat\"",
+     "delay": 3.8,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Train once. Serve every request, all day.",
+   "explain": [
+    "**Training** reads millions of examples on many GPUs, then writes a weights file and stops.",
+    "**Inference** loads that file and answers each request in about 100 ms. This is the part you keep running, so it is where most cost goes."
+   ],
+   "counters": {
+    "lesson": "1/4",
+    "lat": "~100 ms",
+    "size": "45 MB",
+    "cost": "$2,160/mo"
+   },
+   "callouts": [
+    {
+     "on": "users",
+     "title": "Cost",
+     "code": "Train once:  $480\nServe:  $2,160 / month",
+     "width": 260,
+     "dx": -830,
+     "dy": 107
+    }
+   ]
+  },
+  {
+   "name": "Lesson 2",
+   "icon": "memory",
+   "title": "Lesson 2 \u00b7 PyTorch Basics for Infrastructure Engineers",
+   "show": [
+    "photo",
+    "tensor",
+    "gpu",
+    "cpu",
+    "out"
+   ],
+   "active": [
+    "photo",
+    "tensor",
+    "gpu",
+    "cpu",
+    "out"
+   ],
+   "flows": [
+    {
+     "from": "photo",
+     "to": "tensor",
+     "label": "resize + normalise",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "tensor",
+     "to": "gpu",
+     "label": "x.to('cuda')",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "gpu",
+     "to": "out",
+     "label": "top-1 class",
+     "delay": 2,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "tensor",
+     "to": "cpu",
+     "label": "same input",
+     "delay": 1,
+     "dur": 3
+    }
+   ],
+   "caption": "Photo \u2192 tensor \u2192 GPU \u2192 label.",
+   "explain": [
+    "`[1, 3, 224, 224]` means 1 image, 3 colour channels, 224 \u00d7 224 pixels. Every input must match this shape.",
+    "Model and tensor must sit on the **same device**. `model.eval()` and `torch.no_grad()` turn off training work, so inference is faster and lighter."
+   ],
+   "counters": {
+    "lesson": "2/4",
+    "lat": "45 \u2192 4 ms",
+    "size": "45 MB",
+    "cost": "\u2014"
+   },
+   "meters": {
+    "lcpu": 45,
+    "lgpu": 4
+   },
+   "callouts": [
+    {
+     "on": "tensor",
+     "title": "inference.py",
+     "code": "model.eval().to('cuda')\nwith torch.no_grad():\n    probs = model(x)",
+     "width": 270,
+     "dx": -310,
+     "dy": 336
+    }
+   ]
+  },
+  {
+   "name": "Lesson 3",
+   "icon": "dns",
+   "title": "Lesson 3 \u00b7 TensorFlow Basics for Infrastructure Engineers",
+   "show": [
+    "keras",
+    "v1",
+    "v2",
+    "tfs",
+    "client"
+   ],
+   "active": [
+    "keras",
+    "v1",
+    "v2",
+    "tfs",
+    "client"
+   ],
+   "flows": [
+    {
+     "from": "keras",
+     "to": "v1",
+     "label": "model.save()",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "v1",
+     "to": "tfs",
+     "label": "load v1",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "client",
+     "to": "tfs",
+     "label": "POST :predict",
+     "delay": 2,
+     "dur": 3
+    },
+    {
+     "from": "tfs",
+     "to": "client",
+     "label": "top-5 classes",
+     "delay": 2.8,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "v2",
+     "to": "tfs",
+     "label": "v2, no restart",
+     "delay": 4,
+     "dur": 3
+    }
+   ],
+   "caption": "Save a versioned folder. TF Serving turns it into an API.",
+   "explain": [
+    "A **SavedModel** folder holds the graph and weights. Each number (`1/`, `2/`) is a version.",
+    "**TF Serving** answers REST and gRPC, and swaps to a new version as soon as its folder appears."
+   ],
+   "counters": {
+    "lesson": "3/4",
+    "lat": "\u2014",
+    "size": "98 MB",
+    "cost": "\u2014"
+   },
+   "callouts": [
+    {
+     "on": "tfs",
+     "title": "Terminal",
+     "code": "$ docker run -p 8501:8501 tensorflow/serving\n$ curl :8501/v1/models/resnet50:predict",
+     "width": 400,
+     "dx": -60,
+     "dy": 317
+    }
+   ]
+  },
+  {
+   "name": "Lesson 4",
+   "icon": "swap_horiz",
+   "title": "Lesson 4 \u00b7 Model Formats and Deployment Preparation",
+   "show": [
+    "pt",
+    "tf",
+    "onnx",
+    "ort",
+    "int8",
+    "img"
+   ],
+   "active": [
+    "pt",
+    "tf",
+    "onnx",
+    "ort",
+    "int8",
+    "img"
+   ],
+   "flows": [
+    {
+     "from": "pt",
+     "to": "onnx",
+     "label": "torch.onnx.export",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "tf",
+     "to": "onnx",
+     "label": "tf2onnx",
+     "delay": 0.6,
+     "dur": 3
+    },
+    {
+     "from": "onnx",
+     "to": "ort",
+     "label": "run",
+     "delay": 1.6,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "onnx",
+     "to": "int8",
+     "label": "quantize",
+     "delay": 2.4,
+     "dur": 3
+    },
+    {
+     "from": "int8",
+     "to": "img",
+     "label": "package",
+     "delay": 3.4,
+     "dur": 3
+    }
+   ],
+   "caption": "Convert once, run anywhere, shrink, ship.",
+   "explain": [
+    "**ONNX** is one file any runtime can load, whichever framework trained it. On the lecture's test, ONNX Runtime ran ResNet-18 in 32 ms against PyTorch's 45 ms.",
+    "**Quantization** stores weights as 8-bit integers instead of 32-bit floats: about 4\u00d7 smaller, usually with almost the same accuracy."
+   ],
+   "counters": {
+    "lesson": "4/4",
+    "lat": "45 \u2192 32 ms",
+    "size": "45 \u2192 11 MB",
+    "cost": "\u2014"
+   },
+   "meters": {
+    "lort": 32,
+    "size": 11
+   }
+  }
+ ]
+}

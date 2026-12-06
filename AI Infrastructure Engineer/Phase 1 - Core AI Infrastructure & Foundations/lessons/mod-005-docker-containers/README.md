@@ -1,6 +1,7 @@
 ---
 level: Beginner
 read: 2
+scenes: infra/mod-005-docker-containers.scenes.json
 knows:
   - how to run commands in a terminal
   - basic Python: run a script, install a package with pip
@@ -35,19 +36,12 @@ Read these in order. Each one is split into short sections, so you see one idea 
 
 ---
 
-## 2. Exercises
+## 2. Build Lab
 
-Hands-on, in your own terminal. Start with 1–3; the rest go deeper.
+One lab, six levels, played on a map: **Run it → Build it → Connect it → Persist it → Compose it → Ship it**. Each level asks you to make the decisions a real deployment needs, and shows what breaks when you get one wrong.
 
 <ol class="step-list">
-  <li><a href="exercises/exercise-01-container-operations.md"><b>Container operations</b><span>Run, stop, inspect and debug containers.</span><em>Beginner · 2–3 h</em></a></li>
-  <li><a href="exercises/exercise-02-building-custom-images.md"><b>Build custom images</b><span>Write Dockerfiles for Python and ML apps, then optimise them.</span><em>Beginner · 3–4 h</em></a></li>
-  <li><a href="exercises/exercise-03-docker-compose.md"><b>Docker Compose apps</b><span>An API, a database, a cache and an inference service together.</span><em>Intermediate · 3–4 h</em></a></li>
-  <li><a href="exercises/exercise-04-networking-scenarios.md"><b>Networking scenarios</b><span>Network drivers, service discovery, DNS and isolation.</span><em>Intermediate · 3–4 h</em></a></li>
-  <li><a href="exercises/exercise-05-volume-management.md"><b>Volume management</b><span>Persistent storage, shared data and backups.</span><em>Intermediate · 3–4 h</em></a></li>
-  <li><a href="exercises/exercise-06-production-deployment.md"><b>Production deployment</b><span>Security, resource limits, logging and high availability.</span><em>Advanced · 4–5 h</em></a></li>
-  <li><a href="exercises/exercise-07-ml-containerization.md"><b>Containerise an ML app</b><span>Training, serving and monitoring, end to end.</span><em>Advanced · 5–6 h</em></a></li>
-  <li><a href="exercises/exercise-08-production-ml-deployment.md"><b>Production-ready ML image</b><span>Multi-stage builds, readiness probes, CPU and GPU limits.</span><em>Advanced</em></a></li>
+  <li><a href="build-lab/docker-build-lab.md"><b>Docker Build Lab: from laptop to production</b><span>Run, build, network, persist, compose and ship an ML API, one level at a time.</span><em>6 levels · ~35 min</em></a></li>
 </ol>
 
 ---
