@@ -69,6 +69,12 @@ function updateCategoryProgress() {
 }
 
 function updateSidebarCompletionUI() {
+    // "x/y" counts on modules, missions and projects
+    document.querySelectorAll('.tree-folder .mod-count').forEach(c => {
+        const el = c.closest('.tree-folder');
+        const files = el._files || flattenedFiles.filter(f => f.path.startsWith(el.dataset.folderpath + '/')).map(f => f.path);
+        c.textContent = `${files.filter(f => completedFiles.has(f)).length}/${files.length}`;
+    });
     document.querySelectorAll('.tree-file').forEach(el => {
         const path = el.dataset.filepath;
         if (!path) return;
@@ -456,36 +462,41 @@ const PROJECT_TAG_LABELS = { 'classical-ml': 'Classical ML', genai: 'Gen-AI', id
 
 // Card data for the hand-built Coding view (#coding). Edit these arrays to add/remove tool
 // cards — no markdown files involved, so layout and behavior stay fully under UI control.
-// Each entry: { title, description, icon (Material Symbols name), link (external URL) }
+// Each entry: { title, description, icon (Material Symbols name), tags (short chips), link (external URL) }
 const mlCodingTools = [
     {
         title: 'LeetGPU',
         description: 'Write and optimize GPU/CUDA kernels in the browser — the go-to place to get hands-on with the low-level, hardware side of ML performance.',
         icon: 'developer_board',
+        tags: ['CUDA','GPU kernels'],
         link: 'https://leetgpu.com/joevar'
     },
     {
         title: 'Grind75 ML',
         description: 'A wide-ranging, curated problem set spanning ML, LLM, and enterprise coding — the kind of ML problems real companies actually ask.',
         icon: 'checklist',
+        tags: ['ML','LLM','Problem set'],
         link: 'https://123ofai.com/qnalab/lists/Grind75ML'
     },
     {
         title: 'AI Offerly — Career Guide',
         description: 'Real ML interview questions collected from different companies, organized to prep for actual interview loops.',
         icon: 'business_center',
+        tags: ['Interviews','Real questions'],
         link: 'https://www.aiofferly.com/career-guide'
     },
     {
         title: 'AgenticPrep',
         description: 'Solve Python agent-loop, tool-calling, memory, RAG, and eval problems used in real AI engineering interviews.',
         icon: 'smart_toy',
+        tags: ['Agents','RAG','Evals'],
         link: 'https://www.agenticprep.io/'
     },
     {
         title: 'Context Window',
         description: 'AI engineer interview prep: 400+ practice questions (100+ coding), worked answers, and video lessons.',
         icon: 'quiz',
+        tags: ['400+ Qs','Video'],
         link: 'https://www.contextwindowprep.com/'
     }
 ];
@@ -495,40 +506,43 @@ const genericCodingTools = [
         title: 'LeetCode',
         description: 'Classic data structures & algorithms practice — the baseline every coding interview still comes back to.',
         icon: 'code_blocks',
+        tags: ['DSA','Algorithms'],
         link: 'https://leetcode.com/u/joevarghese/'
     },
     {
         title: 'AlgoMaster — Low-Level Design',
         description: 'Object-oriented and low-level system design interview practice, with worked-through case studies.',
         icon: 'account_tree',
+        tags: ['LLD','OOP'],
         link: 'https://algomaster.io/interview/low-level-design'
     },
     {
         title: 'Hello Interview — AI Coding',
         description: 'Learn the latest AI-coding interview format that companies targeting AI roles are actually using.',
         icon: 'psychology',
+        tags: ['AI coding','New format'],
         link: 'https://www.hellointerview.com/learn/ai-coding/overview/introduction'
     }
 ];
 
-// Build a coding-tool card's inner HTML from its data object (see mlCodingTools / genericCodingTools).
-function codingToolCardHtml(t, delay = 0) {
+// Build a coding-tool card from its data object (see mlCodingTools / genericCodingTools).
+function codingToolCardHtml(t, i, featured) {
+    const host = new URL(t.link).hostname.replace(/^www\./, '');
     return `
-        <div class="project-card projects-fade-item p-6 bg-surface-container-low rounded-2xl border border-outline-variant hover:border-primary transition-all duration-300 flex flex-col justify-between group text-left" style="animation-delay: ${delay}s;">
-            <div>
-                <div class="flex items-center justify-between mb-4">
-                    <div class="project-card-icon w-10 h-10 rounded-xl bg-primary-container/10 text-primary flex items-center justify-center">
-                        <span class="material-symbols-outlined text-xl">${t.icon || 'code'}</span>
-                    </div>
-                </div>
-                <h3 class="text-lg font-headline font-bold mb-2">${escapeHtml(t.title)}</h3>
-                <p class="text-on-surface-variant text-sm leading-relaxed mb-4">${escapeHtml(t.description || '')}</p>
-            </div>
-            <a href="${t.link}" target="_blank" rel="noopener noreferrer" class="self-start px-4 py-2 bg-primary/10 text-primary font-bold rounded-lg hover:bg-primary hover:text-on-primary transition-all text-xs font-label flex items-center gap-1.5">
-                <span>Visit</span>
-                <span class="material-symbols-outlined text-sm">open_in_new</span>
-            </a>
-        </div>`;
+        <a href="${t.link}" target="_blank" rel="noopener noreferrer" class="ct-card projects-fade-item${featured ? ' ct-featured' : ''}" style="animation-delay: ${0.2 + i * 0.08}s;">
+            <span class="ct-glow" aria-hidden="true"></span>
+            <span class="ct-top">
+                <span class="ct-icon material-symbols-outlined">${t.icon || 'code'}</span>
+                <span class="ct-num">${String(i + 1).padStart(2, '0')}</span>
+            </span>
+            <h3>${escapeHtml(t.title)}</h3>
+            <p>${escapeHtml(t.description || '')}</p>
+            <span class="ct-tags">${(t.tags || []).map(x => `<span>${escapeHtml(x)}</span>`).join('')}</span>
+            <span class="ct-foot">
+                <span class="ct-host">${escapeHtml(host)}</span>
+                <span class="ct-cta"><span class="ct-roll"><span>Visit</span><span aria-hidden="true">Visit</span></span><span class="material-symbols-outlined">arrow_outward</span></span>
+            </span>
+        </a>`;
 }
 
 // Render a grid of coding-tool cards, or a placeholder note if the array is empty.
@@ -540,13 +554,92 @@ function renderCodingToolGrid(gridEl, tools) {
             </div>`;
         return;
     }
-    gridEl.innerHTML = tools.map((t, i) => codingToolCardHtml(t, 0.2 + i * 0.08)).join('');
+    // bento: when the last row would be one short, the first card takes two columns
+    const featured = tools.length % 3 === 2;
+    gridEl.innerHTML = tools.map((t, i) => codingToolCardHtml(t, i, featured && i === 0)).join('');
+}
+
+const CODING_FLAP_WORDS = ['CUDA KERNELS', 'LLM CODING', 'AGENT LOOPS', 'RAG + EVALS', 'DSA', 'LOW-LEVEL DESIGN'];
+const FLAP_CHARS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ+-';
+const PROJECTS_FLAP_WORDS = ['CLASSICAL ML', 'RAG SYSTEMS', 'RECOMMENDERS', 'SMART COMPOSE', 'SAFETY MODELS'];
+
+// Split-flap ticker: each cell flips through letters until it lands on the next word.
+function startFlap(board, words) {
+    const len = Math.max(...words.map(w => w.length));
+    board.innerHTML = '<span></span>'.repeat(len);
+    const cells = [...board.children];
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let w = 0;
+    const show = () => {
+        const word = words[w++ % words.length].padEnd(len);
+        board.setAttribute('aria-label', word.trim());
+        cells.forEach((c, i) => {
+            if (reduce) c.textContent = word[i];
+        });
+        if (reduce) return;
+        // one timer for the whole board; no forced reflow
+        const left = cells.map((_, i) => 3 + i + Math.floor(Math.random() * 4));
+        const t = setInterval(() => {
+            let busy = false;
+            cells.forEach((c, i) => {
+                if (left[i] <= 0) return;
+                busy = true;
+                c.textContent = --left[i] > 0 ? FLAP_CHARS[Math.floor(Math.random() * FLAP_CHARS.length)] : word[i];
+            });
+            if (!busy) clearInterval(t);
+        }, 60);
+    };
+    show();
+    setInterval(() => { if (board.offsetParent) show(); }, 3200);
+}
+
+// One-time setup per view: flap ticker, cursor-tracked tilt/holo on cards, word-by-word reveal of intros.
+function initCardFx(view, flapId, words) {
+    if (view.dataset.fx) return;
+    view.dataset.fx = '1';
+    startFlap(document.getElementById(flapId), words);
+
+    // Tilt + glow: at most one update per frame, transform-only so it stays on the compositor.
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let raf = 0, last = null, card = null, rect = null;
+    view.addEventListener('pointermove', e => {
+        last = e;
+        if (raf) return;
+        raf = requestAnimationFrame(() => {
+            raf = 0;
+            const c = last.target.closest('.ct-card');
+            if (!c) return;
+            if (c !== card) { card = c; rect = c.getBoundingClientRect(); } // measure once, before it tilts
+            const x = (last.clientX - rect.left) / rect.width, y = (last.clientY - rect.top) / rect.height;
+            if (!reduce) c.style.transform = `perspective(900px) rotateX(${(0.5 - y) * 6}deg) rotateY(${(x - 0.5) * 8}deg)`;
+            const g = c.querySelector('.ct-glow');
+            if (g) g.style.transform = `translate(${x * rect.width}px, ${y * rect.height}px)`;
+        });
+    });
+    view.addEventListener('pointerout', e => {
+        const c = e.target.closest('.ct-card');
+        if (c && !c.contains(e.relatedTarget)) { c.style.transform = ''; card = null; }
+    });
+    window.addEventListener('scroll', () => { card = null; }, { passive: true }); // rect is stale after scroll
+
+    const io = new IntersectionObserver(entries => entries.forEach(en => {
+        if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
+    }), { threshold: 0.4 });
+    view.querySelectorAll('.ct-reveal').forEach(p => {
+        p.innerHTML = p.textContent.trim().split(/\s+/).map((w, i) => `<span style="--i:${i}">${escapeHtml(w)}</span>`).join(' ');
+        io.observe(p);
+    });
 }
 
 // Populate the Coding view's card grids from mlCodingTools / genericCodingTools
 function renderCodingView() {
     renderCodingToolGrid(document.getElementById('coding-ml-grid'), mlCodingTools);
     renderCodingToolGrid(document.getElementById('coding-generic-grid'), genericCodingTools);
+    const pad = n => String(n).padStart(2, '0');
+    document.getElementById('coding-count-ml').textContent = pad(mlCodingTools.length);
+    document.getElementById('coding-count-gen').textContent = pad(genericCodingTools.length);
+    document.getElementById('coding-count-total').textContent = mlCodingTools.length + genericCodingTools.length;
+    initCardFx(document.getElementById('coding-view'), 'coding-flap', CODING_FLAP_WORDS);
 }
 
 // Display the hand-built Coding Toolkit view
@@ -597,30 +690,44 @@ function setupTheme() {
     // Set initial state
     updateThemeToggleButton();
 
-    themeToggleBtn.addEventListener('click', () => {
-        const isDark = document.documentElement.classList.contains('dark');
-        const newTheme = isDark ? 'light' : 'dark';
-
-        if (newTheme === 'dark') {
-            document.documentElement.classList.add('dark');
-            document.documentElement.classList.remove('light');
-            localStorage.setItem('theme', 'dark');
-        } else {
-            document.documentElement.classList.add('light');
-            document.documentElement.classList.remove('dark');
-            localStorage.setItem('theme', 'light');
-        }
+    const applyTheme = (newTheme) => {
+        document.documentElement.classList.toggle('dark', newTheme === 'dark');
+        document.documentElement.classList.toggle('light', newTheme !== 'dark');
+        localStorage.setItem('theme', newTheme);
         if (window.mermaid) {
             mermaid.initialize({ theme: newTheme === 'dark' ? 'dark' : 'default' });
         }
         updateThemeToggleButton();
+    };
+
+    themeToggleBtn.addEventListener('click', () => {
+        themeToggleBtn.classList.remove('pulled');
+        void themeToggleBtn.offsetWidth; // restart the pull animation on rapid clicks
+        themeToggleBtn.classList.add('pulled');
+        const newTheme = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!document.startViewTransition || reduceMotion) return applyTheme(newTheme);
+
+        // Switch at the bottom of the pull, then spread the new theme out from the bulb as a circle
+        setTimeout(() => {
+            const r = themeToggleBtn.querySelector('.cord-bulb').getBoundingClientRect();
+            const x = r.left + r.width / 2, y = r.top + r.height / 2;
+            const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+            document.startViewTransition(() => applyTheme(newTheme)).ready.then(() => {
+                document.documentElement.animate(
+                    { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+                    { duration: 900, easing: 'cubic-bezier(.76,0,.24,1)', pseudoElement: '::view-transition-new(root)' }
+                );
+            });
+        }, 300);
     });
 }
 
 function updateThemeToggleButton() {
     const themeToggleBtn = document.getElementById('theme-toggle-btn');
     const isDark = document.documentElement.classList.contains('dark');
-    themeToggleBtn.innerText = isDark ? 'light_mode' : 'dark_mode';
+    themeToggleBtn.setAttribute('aria-pressed', String(isDark));
 }
 
 // Set up Event Listeners
@@ -1047,6 +1154,66 @@ function calculateStats() {
     }
 }
 
+// mod-005-docker-containers -> "05 · Docker Containers"
+// project-101-llm-serving-platform -> "101 · LLM Serving Platform"
+const ACRONYMS = { ml: 'ML', api: 'API', apis: 'APIs', sql: 'SQL', gpu: 'GPU', llm: 'LLM', cuda: 'CUDA', mlops: 'MLOps', rag: 'RAG', ci: 'CI', cd: 'CD', k8s: 'K8s' };
+function prettyModule(n) {
+    const m = n.match(/^(?:mod|project)-(\d+)-(.*)$/);
+    return m ? `${m[1].replace(/^0+(?=\d{2})/, '')} · ${m[2].split('-').map(w => ACRONYMS[w] || w[0].toUpperCase() + w.slice(1)).join(' ')}` : n;
+}
+
+const FOLDER_LABELS = { 'lecture-notes': 'Lessons', exercises: 'Exercises', quizzes: 'Quiz' };
+// "Lecture 01: Docker Fundamentals" -> "01 · Docker Fundamentals"
+function prettyLesson(n) {
+    const m = n.match(/^(?:Lecture|Lesson|Exercise)\s+(\d+)\s*[:.-]\s*(.*)$/i);
+    return m ? `${m[1].padStart(2, '0')} · ${m[2]}` : n;
+}
+
+// Mission outline: when a phase's *-learning-plan.md lists a course "path", the phase shows
+// Start here → Mission → module (Overview, Lessons, Exercises, Quiz) → Project, in learning order,
+// instead of the raw folder tree. Exams and cheat sheets stay reachable at the bottom.
+async function renderMissionOutline(phaseNode, container, phasePath) {
+    const depth = phasePath.split('/').length + 1;
+    const plan = flattenedFiles.find(f => f.path.startsWith(phasePath + '/') && f.path.split('/').length === depth && /learning-plan\.md$/.test(f.path));
+    if (!plan || !window.LessonUI?.courseSteps) return;
+    const steps = await LessonUI.courseSteps(plan.path);
+    if (!steps.length || !container.isConnected) return;
+    const titles = steps.titles || [];
+    const bare = n => prettyLesson(n).replace(/^\d+ · /, '');
+    const projectName = n => n.replace(/^\d+\.\d+:\s*(README\s*-\s*)?/i, '').replace(/^Project \d+:\s*/i, '');
+    const page = (s, i) => ({ type: 'file', path: s.path, name:
+        s.kind === 'Module' ? 'Overview' : s.kind === 'Quiz' ? 'Quiz' : s.kind === 'Primer' ? bare(s.name)
+        : s.kind === 'Project' ? (i === 0 ? 'Brief' : projectName(s.name)) : `${s.kind} ${s.n} · ${bare(s.name)}` });
+    const child = (dir, names) => names.reduce((n, name) => n?.children?.find(c => c.name === name), dir);
+    const missions = [];
+    for (const s of steps) {
+        const m = missions[s.mission - 1] ||= { groups: [] };
+        let g = m.groups.at(-1);
+        if (!g || g.module !== s.module) m.groups.push(g = { module: s.module, kind: s.kind, steps: [] });
+        g.steps.push(s);
+    }
+    const nodes = [{ type: 'file', path: plan.path, name: 'Start here: Phase plan' }];
+    let moduleNo = 0; // modules are numbered in learning order, not by folder name (mod-004 is the 2nd module you take)
+    missions.forEach((m, i) => nodes.push({
+        type: 'directory', name: `mission-${i + 1}`, icon: 'flag',
+        label: `Mission ${i + 1}${titles[i] ? ' · ' + titles[i] : ''}`,
+        files: m.groups.flatMap(g => g.steps.map(s => s.path)),
+        children: m.groups.map(g => {
+            if (g.kind === 'Primer') return page(g.steps[0]);
+            const isProject = g.kind === 'Project';
+            const kids = g.steps.map(page);
+            const code = isProject && child(phaseNode, ['projects', g.module])?.children.filter(c => c.type === 'directory');
+            if (code?.length) kids.push({ type: 'directory', name: 'code', label: 'Code & configs', icon: 'code', children: code });
+            return { type: 'directory', name: g.module, icon: isProject ? 'construction' : 'folder', files: g.steps.map(s => s.path),
+                label: isProject ? `Project · ${projectName(g.steps[0].name)}` : `${++moduleNo} · ${prettyModule(g.module).replace(/^\d+ · /, '')}`, children: kids };
+        })
+    }));
+    const extras = [['assessments', 'Exams & rubrics', 'fact_check'], ['resources', 'Cheat sheets & reading', 'menu_book']];
+    for (const [name, label, icon] of extras) { const d = child(phaseNode, [name]); if (d) nodes.push({ ...d, label, icon }); }
+    renderSidebar(nodes, container, phasePath);
+    if (currentFilePath) highlightActiveFileInSidebar(currentFilePath);
+}
+
 // Render recursive tree sidebar navigation
 function renderSidebar(nodes, container, parentPath = '') {
     container.innerHTML = '';
@@ -1102,19 +1269,24 @@ function renderSidebar(nodes, container, parentPath = '') {
                 item.appendChild(childrenDiv);
 
                 renderSidebar(node.children, childrenDiv, currentPath);
+                renderMissionOutline(node, childrenDiv, currentPath); // async: swaps in missions when the phase plan lists a course path
             } else {
                 const folderDiv = document.createElement('div');
                 folderDiv.className = 'tree-folder select-none flex items-center justify-between gap-md p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors cursor-pointer text-sm font-label';
                 folderDiv.dataset.folderpath = currentPath;
+                if (node.files) folderDiv._files = node.files; // mission-outline groups count their own pages
 
-                const isModFolder = node.name.startsWith('mod-');
+                const isModFolder = node.name.startsWith('mod-') || !!node.files; // node.files: mission-outline groups list their own pages
                 let isAllCompleted = false;
                 let labelStyle = '';
                 let bellStyle = 'hidden';
+                let modTotal = 0, modDone = 0;
 
                 if (isModFolder) {
-                    const descendantFiles = flattenedFiles.filter(f => f.path.startsWith(currentPath + '/'));
+                    const descendantFiles = node.files ? flattenedFiles.filter(f => node.files.includes(f.path)) : flattenedFiles.filter(f => f.path.startsWith(currentPath + '/'));
                     isAllCompleted = descendantFiles.length > 0 && descendantFiles.every(f => completedFiles.has(f.path));
+                    modTotal = descendantFiles.length;
+                    modDone = descendantFiles.filter(f => completedFiles.has(f.path)).length;
                     labelStyle = isAllCompleted ? 'line-through opacity-60' : '';
                     bellStyle = isAllCompleted ? '' : 'hidden';
                 }
@@ -1125,8 +1297,9 @@ function renderSidebar(nodes, container, parentPath = '') {
 
                 folderDiv.innerHTML = `
                             <div class="flex items-center gap-2 overflow-hidden flex-1">
-                                <span class="material-symbols-outlined text-md text-on-surface-variant/80 flex-shrink-0">folder</span>
-                                <span class="folder-label whitespace-normal break-words text-left leading-tight ${labelStyle}">${node.name}</span>
+                                <span class="material-symbols-outlined text-md text-on-surface-variant/80 flex-shrink-0">${node.icon || 'folder'}</span>
+                                <span class="folder-label whitespace-normal break-words text-left leading-tight ${labelStyle}">${escapeHtml(node.label || FOLDER_LABELS[node.name] || prettyModule(node.name))}</span>
+                                ${isModFolder ? `<span class="mod-count">${modDone}/${modTotal}</span>` : ''}
                             </div>
                             <div class="flex items-center gap-2 flex-shrink-0">
                                 ${bellHTML}
@@ -1181,7 +1354,7 @@ function renderSidebar(nodes, container, parentPath = '') {
 
             fileLink.innerHTML = `
                         <span class="mark-done-btn material-symbols-outlined text-md flex-shrink-0 mt-0.5 hover:text-primary transition-colors ${checkColor}">${isCompleted ? 'check_box' : 'check_box_outline_blank'}</span>
-                        <span class="file-label whitespace-normal break-words text-left leading-tight ${labelStyle}">${node.name}</span>
+                        <span class="file-label whitespace-normal break-words text-left leading-tight ${labelStyle}">${prettyLesson(node.name)}</span>
                     `;
 
             const checkBtn = fileLink.querySelector('.mark-done-btn');
@@ -1482,67 +1655,41 @@ function openDoc(path) {
 // `delay` staggers the card's entrance animation (seconds).
 function projectCardHtml(p, delay = 0, isSideProject = false) {
     const isLive = p.status === 'Live';
-    const badgeClasses = isLive
-        ? 'bg-primary/10 text-primary border border-primary/30'
-        : 'bg-amber-500/10 text-amber-500 border border-amber-500/30';
-    const statusIcon = isLive ? 'bolt' : 'hourglass_top';
-    const badgeTitle = isSideProject ? `${p.status} Experiment` : p.status;
-    const iconWrapClasses = p.featured
-        ? 'bg-primary text-on-primary'
-        : (isLive ? 'bg-primary-container/10 text-primary' : 'bg-amber-500/10 text-amber-500');
-
-    const ctaLabel = p.ctaLabel || 'Learn More';
+    const statusLabel = isSideProject ? `${p.status} experiment` : p.status;
+    const ctaLabel = escapeHtml(p.ctaLabel || 'Learn More');
+    const roll = `<span class="ct-roll"><span>${ctaLabel}</span><span aria-hidden="true">${ctaLabel}</span></span>`;
     let ctaHtml = '';
     if (p.external && p.link) {
-        ctaHtml = `<a href="${p.link}" target="_blank" rel="noopener noreferrer" class="self-start px-4 py-2 bg-primary/10 text-primary font-bold rounded-lg hover:bg-primary hover:text-on-primary transition-all text-xs font-label flex items-center gap-1.5">
-                <span>${escapeHtml(ctaLabel)}</span>
-                <span class="material-symbols-outlined text-sm">open_in_new</span>
-            </a>`;
+        ctaHtml = `<a href="${p.link}" target="_blank" rel="noopener noreferrer" class="ct-cta">${roll}<span class="material-symbols-outlined">arrow_outward</span></a>`;
     } else if (p.link) {
         const escapedLink = p.link.replace(/'/g, "\\'");
-        ctaHtml = `<button onclick="openDoc('${escapedLink}')" class="self-start px-4 py-2 bg-primary/10 text-primary font-bold rounded-lg hover:bg-primary hover:text-on-primary transition-all text-xs font-label flex items-center gap-1.5">
-                <span>${escapeHtml(ctaLabel)}</span>
-                <span class="material-symbols-outlined text-sm">arrow_forward</span>
-            </button>`;
+        ctaHtml = `<button onclick="openDoc('${escapedLink}')" class="ct-cta">${roll}<span class="material-symbols-outlined">arrow_forward</span></button>`;
     }
 
-    let journeyHtml = '';
-    if (Array.isArray(p.journey) && p.journey.length) {
-        const steps = p.journey.map((step, i) => `
-                    <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                        <div class="flex flex-col items-center gap-1.5 shrink-0">
-                            <div class="w-7 h-7 rounded-full bg-primary/10 text-primary flex items-center justify-center">
-                                <span class="material-symbols-outlined text-[15px]">${step.icon}</span>
-                            </div>
-                            <span class="text-[10px] font-label text-on-surface-variant text-center leading-tight whitespace-nowrap">${escapeHtml(step.label)}</span>
-                        </div>
-                        ${i < p.journey.length - 1 ? '<div class="h-px flex-1 bg-outline-variant mb-4"></div>' : ''}
-                    </div>`).join('');
-        journeyHtml = `<div class="flex items-start mb-6">${steps}</div>`;
-    }
+    const journeyHtml = Array.isArray(p.journey) && p.journey.length
+        ? `<span class="ct-journey">${p.journey.map(step => `<span><span class="material-symbols-outlined">${step.icon}</span>${escapeHtml(step.label)}</span>`).join('')}</span>`
+        : '';
 
     // Diagrams are white-background PNGs, so the panel stays white in dark mode too.
     const imageHtml = p.image
-        ? `<div class="mb-4 h-56 rounded-xl overflow-hidden bg-white border border-outline-variant flex items-center justify-center p-2"><img src="${escapeHtml(encodeURI(p.image))}" alt="${escapeHtml(p.imageAlt || p.title)}" loading="lazy" class="max-h-full max-w-full object-contain"></div>`
+        ? `<span class="ct-img"><img src="${escapeHtml(encodeURI(p.image))}" alt="${escapeHtml(p.imageAlt || p.title)}" loading="lazy"></span>`
         : '';
 
     return `
-        <div class="project-card projects-fade-item p-6 bg-surface-container-low rounded-2xl border ${p.featured ? 'border-primary/40' : 'border-outline-variant'} hover:border-primary transition-all duration-300 flex flex-col justify-between group text-left" data-tags="${p.tags.join(',')}" style="animation-delay: ${delay}s;">
-            <div>
-                <div class="flex items-center justify-between mb-4">
-                    <div class="project-card-icon w-10 h-10 rounded-xl ${iconWrapClasses} flex items-center justify-center">
-                        <span class="material-symbols-outlined text-xl">${p.icon}</span>
-                    </div>
-                    <span class="w-6 h-6 rounded-full ${badgeClasses} flex items-center justify-center" title="${badgeTitle}">
-                        <span class="material-symbols-outlined text-sm">${statusIcon}</span>
-                    </span>
-                </div>
-                ${imageHtml}
-                <h3 class="text-lg font-headline font-bold mb-2">${escapeHtml(p.title)}</h3>
-                <p class="text-on-surface-variant text-sm leading-relaxed mb-4">${escapeHtml(p.description)}</p>
-                ${journeyHtml}
-            </div>
-            ${ctaHtml}
+        <div class="ct-card projects-fade-item${p.featured ? ' ct-featured ct-hero-card' : ''}" data-tags="${p.tags.join(',')}" style="animation-delay: ${delay}s;">
+            <span class="ct-glow" aria-hidden="true"></span>
+            <span class="ct-top">
+                <span class="ct-icon material-symbols-outlined">${p.icon}</span>
+                <span class="ct-status${isLive ? ' is-live' : ''}">${escapeHtml(statusLabel)}</span>
+            </span>
+            ${imageHtml}
+            <h3>${escapeHtml(p.title)}</h3>
+            <p>${escapeHtml(p.description)}</p>
+            ${journeyHtml}
+            <span class="ct-foot">
+                <span class="ct-host">${p.tags.map(t => escapeHtml(PROJECT_TAG_LABELS[t] || t)).join(' · ')}</span>
+                ${ctaHtml}
+            </span>
         </div>`;
 }
 
@@ -1563,6 +1710,12 @@ function renderProjectsView() {
     }).join('');
 
     setupProjectCardFilters(document.getElementById('projects-view'));
+    const all = [...mlProjects, ...sideProjects];
+    document.getElementById('projects-count-total').textContent = all.length;
+    document.getElementById('projects-count-live').textContent = all.filter(p => p.status === 'Live').length;
+    document.getElementById('projects-count-ml').textContent = String(mlProjects.length).padStart(2, '0');
+    document.getElementById('projects-count-side').textContent = String(sideProjects.length).padStart(2, '0');
+    initCardFx(document.getElementById('projects-view'), 'projects-flap', PROJECTS_FLAP_WORDS);
 }
 
 // Display the hand-built ML and GenAI Projects view

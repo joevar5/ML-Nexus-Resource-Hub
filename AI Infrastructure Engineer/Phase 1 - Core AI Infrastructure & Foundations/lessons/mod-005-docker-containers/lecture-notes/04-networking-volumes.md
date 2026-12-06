@@ -1,3 +1,9 @@
+---
+level: Intermediate
+hook: "Containers forget everything when they stop, unless you give them a network and a place to keep data."
+highlight: "a place to keep data"
+---
+
 # Lecture 04: Docker Networking and Volumes
 
 ## Learning Objectives

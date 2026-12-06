@@ -1,0 +1,94 @@
+{
+  "title": "Phase 1 in five missions",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 590,
+  "parts": [
+    { "id": "model", "label": "model.pkl", "sub": "on your laptop", "kind": "chip", "icon": "neurology", "x": 120, "y": 340, "color": "violet" },
+    { "id": "api", "label": "Model API", "sub": "FastAPI · Docker", "kind": "tool", "icon": "deployed_code", "x": 340, "y": 340, "color": "sky", "hidden": true },
+    { "id": "cluster", "label": "Kubernetes", "sub": "many copies", "icon": "hub", "x": 580, "y": 340, "color": "teal", "hidden": true },
+    { "id": "users", "label": "Users", "kind": "person", "x": 900, "y": 340, "color": "slate", "hidden": true },
+    { "id": "pipeline", "label": "Training pipeline", "sub": "MLflow · Airflow", "kind": "tool", "icon": "autorenew", "x": 230, "y": 490, "color": "violet", "hidden": true },
+    { "id": "monitor", "label": "Monitoring", "sub": "Prometheus · Grafana", "kind": "tool", "icon": "monitoring", "x": 580, "y": 490, "color": "peach", "hidden": true },
+    { "id": "cloud", "label": "Cloud", "sub": "AWS · Terraform · CI/CD", "icon": "cloud", "x": 580, "y": 170, "color": "lime", "hidden": true }
+  ],
+  "links": [["model", "api"], ["api", "cluster"], ["cluster", "users"], ["pipeline", "model"], ["cluster", "monitor"], ["cloud", "cluster"]],
+  "counters": [
+    { "id": "missions", "label": "Missions done" },
+    { "id": "modules", "label": "Modules" },
+    { "id": "projects", "label": "Projects shipped" }
+  ],
+  "scenes": [
+    {
+      "name": "Start", "icon": "flag", "title": "0 · You start with a model on a laptop",
+      "active": ["model"],
+      "counters": { "missions": "0/5", "modules": "0/10", "projects": "0/5" },
+      "caption": "Phase 1 takes that file and turns it into a service real people can use.",
+      "explain": [
+        "Phase 1 has **5 missions**. Each mission ends in a **project** you can show someone.",
+        "Every module you study is there to unlock the next project. Nothing is theory for its own sake."
+      ]
+    },
+    {
+      "name": "Serve", "icon": "deployed_code", "title": "1 · Serve the model as an API",
+      "show": ["api"], "active": ["model", "api"],
+      "flows": [{ "from": "model", "to": "api", "label": "load model" }],
+      "callouts": [{ "on": "api", "title": "Terminal", "code": "$ docker run -p 8000:8000 model-api\n$ curl :8000/predict", "width": 270, "dx": -135, "dy": -20 }],
+      "tags": [{ "on": "api", "text": "Mod 01 · 05 · 07" }],
+      "counters": { "missions": "1/5", "modules": "3/10", "projects": "1/5" },
+      "caption": "Python, Docker and APIs give the model an address that any app can call.",
+      "explain": [
+        "Learn **Python**, **Docker** and **REST APIs**, then build **Project 01: Simple Model API**.",
+        "You end with a container that answers `POST /predict`."
+      ]
+    },
+    {
+      "name": "Scale", "icon": "hub", "title": "2 · Run it on Kubernetes",
+      "show": ["api", "cluster", "users"], "active": ["cluster", "users"],
+      "flows": [{ "from": "api", "to": "cluster", "label": "deploy" }, { "from": "users", "to": "cluster", "label": "requests", "delay": 0.8 }],
+      "tags": [{ "on": "cluster", "text": "Mod 02 · 06" }],
+      "counters": { "missions": "2/5", "modules": "5/10", "projects": "2/5" },
+      "caption": "Linux and Kubernetes keep many copies running and restart any that crash.",
+      "explain": [
+        "Learn **Linux** and **Kubernetes**, then build **Project 02: Kubernetes Serving**.",
+        "Your API now scales with traffic instead of falling over."
+      ]
+    },
+    {
+      "name": "Automate", "icon": "autorenew", "title": "3 · Automate training",
+      "show": ["api", "cluster", "users", "pipeline"], "active": ["pipeline", "model"],
+      "flows": [{ "from": "pipeline", "to": "model", "label": "retrain" }],
+      "tags": [{ "on": "pipeline", "text": "Mod 03 · 04 · 08" }],
+      "counters": { "missions": "3/5", "modules": "8/10", "projects": "3/5" },
+      "caption": "A tracked pipeline rebuilds the model the same way every time.",
+      "explain": [
+        "Learn **Git**, **ML basics** and **SQL**, then build **Project 03: ML Pipeline & Tracking**.",
+        "Data, code and model versions are all recorded, so any result can be reproduced."
+      ]
+    },
+    {
+      "name": "Watch", "icon": "monitoring", "title": "4 · Watch it in production",
+      "show": ["api", "cluster", "users", "pipeline", "monitor"], "active": ["monitor", "cluster"],
+      "flows": [{ "from": "cluster", "to": "monitor", "label": "metrics · logs" }],
+      "tags": [{ "on": "monitor", "text": "Mod 09" }],
+      "counters": { "missions": "4/5", "modules": "9/10", "projects": "4/5" },
+      "caption": "Dashboards and alerts tell you when latency, errors or data drift go wrong.",
+      "explain": [
+        "Learn **monitoring and logging**, then build **Project 04: Monitoring & Alerting**.",
+        "You find out about problems before your users do."
+      ]
+    },
+    {
+      "name": "Ship", "icon": "cloud", "title": "5 · Ship it to the cloud",
+      "show": ["api", "cluster", "users", "pipeline", "monitor", "cloud"], "active": ["cloud", "cluster", "users"],
+      "flows": [{ "from": "cloud", "to": "cluster", "label": "terraform apply" }, { "from": "users", "to": "cluster", "label": "requests", "delay": 0.8 }],
+      "tags": [{ "on": "cloud", "text": "Mod 10" }],
+      "counters": { "missions": "5/5", "modules": "10/10", "projects": "5/5" },
+      "caption": "The capstone puts every piece together on real cloud infrastructure.",
+      "explain": [
+        "Learn **cloud platforms**, then build **Project 05: Production ML Capstone**.",
+        "That is Phase 1: a model that is served, scaled, retrained and watched, all in the cloud."
+      ]
+    }
+  ]
+}

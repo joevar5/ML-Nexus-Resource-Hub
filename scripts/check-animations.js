@@ -69,7 +69,21 @@ function checkGame(file, g) {
     });
 }
 
+function checkLab(file) {
+    let L;
+    try { require('vm').runInNewContext(fs.readFileSync(file, 'utf8'), { registerLab: d => { L = d; } }); } catch (e) { say(file, `does not run: ${e.message}`); return; }
+    if (!L) return say(file, 'never calls registerLab({...})');
+    const ids = new Set([...L.controls, ...(L.actions || [])].map(c => c.id));
+    L.steps.forEach((st, i) => {
+        const at = `step ${i + 1} (${st.title})`;
+        for (const id of st.show || []) if (!ids.has(id)) say(file, `${at}: show names unknown control "${id}"`);
+        if (st.choices ? st.choices.filter(c => c.correct).length !== 1 : typeof st.goal !== 'function') say(file, `${at}: needs a goal function or exactly one correct choice`);
+    });
+    for (const v of L.views || []) if (v.kind === 'chart' && !L.controls.some(c => c.id === v.x && c.values)) say(file, `chart "${v.title}": x must be a range control`);
+}
+
 // 1. every animation file parses and is internally consistent
+for (const file of walk(ANIM).filter(f => f.endsWith('.lab.js'))) checkLab(file);
 for (const file of walk(ANIM).filter(f => f.endsWith('.json'))) {
     let d;
     try { d = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { say(file, `invalid JSON: ${e.message}`); continue; }
@@ -83,7 +97,7 @@ let lessons = 0;
 for (const file of walk(ROOT).filter(f => f.endsWith('.md') && !f.startsWith(ANIM))) {
     const m = fs.readFileSync(file, 'utf8').match(/^---\r?\n([\s\S]*?)\r?\n---/);
     if (!m) continue;
-    for (const [, key, val] of m[1].matchAll(/^(scenes|game):\s*(.+)$/gm)) {
+    for (const [, key, val] of m[1].matchAll(/^(scenes|game|lab):\s*(.+)$/gm)) {
         lessons++;
         if (!fs.existsSync(path.join(ANIM, val.trim()))) say(file, `${key}: animations/${val.trim()} does not exist`);
     }

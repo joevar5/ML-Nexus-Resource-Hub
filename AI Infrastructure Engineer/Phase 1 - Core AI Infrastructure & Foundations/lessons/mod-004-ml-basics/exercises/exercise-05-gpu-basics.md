@@ -1,3 +1,7 @@
+---
+lab: infra/exercise-05-gpu-basics.lab.js
+---
+
 # Exercise 05: GPU Basics - Accelerating ML Inference
 
 **Note**: This exercise can be completed without a physical GPU using cloud resources or CPU-only mode for learning concepts.

@@ -2,7 +2,7 @@
 eyebrow: Case study · Trust & safety
 hook: How do you catch harm in 500M posts a day?
 highlight: 500M posts a day
-art: scatter
+art: moderation
 level: Advanced
 knows:
   - text embeddings from the BERT family

@@ -136,6 +136,9 @@ scrape_configs:
 - **Files:** `file_sd_configs` reads JSON/YAML files listing targets; integrate with deployment tooling.
 - **Cloud Providers:** Use EC2, Azure, or GCE discovery to auto-register instances.
 
+> [!NOTE]
+> **New to Kubernetes?** Skip this example for now. You learn Kubernetes in Mission 3, and this is how Prometheus finds your pods there.
+
 **Example: Kubernetes Pod Scrape**
 ```yaml
 scrape_configs:

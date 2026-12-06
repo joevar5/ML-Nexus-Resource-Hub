@@ -1,0 +1,457 @@
+{
+  "title": "What is AI infrastructure?",
+  "kind": "Flow",
+  "note": "numbers are illustrative",
+  "width": 1000,
+  "height": 590,
+  "parts": [
+    {
+      "id": "dev",
+      "label": "Researcher",
+      "kind": "person",
+      "x": 90,
+      "y": 340,
+      "color": "slate"
+    },
+    {
+      "id": "model",
+      "label": "model.pkl",
+      "sub": "on a laptop",
+      "kind": "chip",
+      "icon": "neurology",
+      "x": 260,
+      "y": 340,
+      "color": "violet"
+    },
+    {
+      "id": "users",
+      "label": "1M users",
+      "kind": "person",
+      "x": 910,
+      "y": 340,
+      "color": "slate",
+      "hidden": true
+    },
+    {
+      "id": "api",
+      "label": "API in a container",
+      "sub": "Docker · FastAPI",
+      "kind": "tool",
+      "icon": "deployed_code",
+      "x": 440,
+      "y": 340,
+      "color": "sky",
+      "hidden": true
+    },
+    {
+      "id": "cluster",
+      "label": "Kubernetes",
+      "sub": "copies scale with traffic",
+      "icon": "hub",
+      "x": 680,
+      "y": 340,
+      "color": "teal",
+      "hidden": true
+    },
+    {
+      "id": "gpu1",
+      "label": "GPU node",
+      "kind": "chip",
+      "icon": "memory",
+      "x": 600,
+      "y": 170,
+      "color": "lime",
+      "hidden": true
+    },
+    {
+      "id": "gpu2",
+      "label": "GPU node",
+      "kind": "chip",
+      "icon": "memory",
+      "x": 760,
+      "y": 170,
+      "color": "lime",
+      "hidden": true
+    },
+    {
+      "id": "monitor",
+      "label": "Monitoring",
+      "sub": "latency · errors · drift",
+      "kind": "tool",
+      "icon": "monitoring",
+      "x": 680,
+      "y": 470,
+      "color": "peach",
+      "hidden": true
+    },
+    {
+      "id": "pipeline",
+      "label": "Retraining pipeline",
+      "sub": "MLOps",
+      "kind": "tool",
+      "icon": "autorenew",
+      "x": 330,
+      "y": 470,
+      "color": "violet",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "dev",
+      "model"
+    ],
+    [
+      "model",
+      "api"
+    ],
+    [
+      "api",
+      "cluster"
+    ],
+    [
+      "cluster",
+      "users"
+    ],
+    [
+      "cluster",
+      "gpu1"
+    ],
+    [
+      "cluster",
+      "gpu2"
+    ],
+    [
+      "cluster",
+      "monitor"
+    ],
+    [
+      "monitor",
+      "pipeline"
+    ],
+    [
+      "pipeline",
+      "model"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "users",
+      "label": "Users served"
+    },
+    {
+      "id": "latency",
+      "label": "Latency"
+    },
+    {
+      "id": "uptime",
+      "label": "Uptime"
+    },
+    {
+      "id": "cost",
+      "label": "Cost / 1M calls"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Laptop",
+      "icon": "laptop_mac",
+      "title": "1 · It works on my laptop",
+      "active": [
+        "dev",
+        "model"
+      ],
+      "flows": [
+        {
+          "from": "dev",
+          "to": "model",
+          "label": "predict(x)"
+        }
+      ],
+      "callouts": [
+        {
+          "on": "model",
+          "title": "notebook.ipynb",
+          "code": ">>> model.predict(photo)\n'cat'  # 0.98",
+          "width": 230,
+          "dx": -115,
+          "dy": -20
+        }
+      ],
+      "counters": {
+        "users": "1",
+        "latency": "—",
+        "uptime": "—",
+        "cost": "—"
+      },
+      "caption": "A researcher trains a model. It answers one person, on one laptop.",
+      "explain": [
+        "Data scientists and researchers **train** models. At the end they have a file, say `model.pkl`, that makes good predictions on their own machine.",
+        "That is a great result, but only **one person** can use it, and only while that laptop is open."
+      ]
+    },
+    {
+      "name": "Traffic",
+      "icon": "groups",
+      "title": "2 · Then a million people show up",
+      "show": [
+        "users"
+      ],
+      "warn": [
+        "model"
+      ],
+      "tags": [
+        {
+          "on": "model",
+          "text": "can't be reached · crashes",
+          "kind": "err"
+        }
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "model",
+          "label": "1M requests",
+          "kind": "err"
+        }
+      ],
+      "counters": {
+        "users": "0",
+        "latency": "∞",
+        "uptime": "0%",
+        "cost": "—"
+      },
+      "badCounters": [
+        "users",
+        "latency",
+        "uptime"
+      ],
+      "caption": "Real users can't call a file on a laptop. This gap is the whole job.",
+      "explain": [
+        "The product team wants the model in the app **today**. A file on a laptop has no address, no scaling, no restart when it fails.",
+        "**AI infrastructure** is everything you build between that file and those users. The next scenes add it one layer at a time."
+      ]
+    },
+    {
+      "name": "Package",
+      "icon": "deployed_code",
+      "title": "3 · Wrap it in an API and a container",
+      "show": [
+        "users",
+        "api"
+      ],
+      "active": [
+        "model",
+        "api"
+      ],
+      "flows": [
+        {
+          "from": "model",
+          "to": "api",
+          "label": "load model"
+        },
+        {
+          "from": "users",
+          "to": "api",
+          "label": "POST /predict",
+          "delay": 1
+        }
+      ],
+      "callouts": [
+        {
+          "on": "api",
+          "title": "Terminal",
+          "code": "$ docker run -p 8000:8000 cat-model\n$ curl :8000/predict -d @photo.jpg",
+          "width": 290,
+          "dx": -145,
+          "dy": -20
+        }
+      ],
+      "tags": [
+        {
+          "on": "api",
+          "text": "Phase 1 · Docker, APIs"
+        }
+      ],
+      "counters": {
+        "users": "1K",
+        "latency": "120 ms",
+        "uptime": "95%",
+        "cost": "$40"
+      },
+      "caption": "An API gives the model an address. A container makes it run the same everywhere.",
+      "explain": [
+        "You put the model behind a small web **API**, so any app can send it a request and get a prediction back.",
+        "Then you package code, model and libraries into a **container image**. It runs the same on your laptop, a server, or the cloud."
+      ]
+    },
+    {
+      "name": "Scale",
+      "icon": "hub",
+      "title": "4 · Run many copies on a cluster with GPUs",
+      "show": [
+        "users",
+        "api",
+        "cluster",
+        "gpu1",
+        "gpu2"
+      ],
+      "active": [
+        "cluster",
+        "gpu1",
+        "gpu2"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "cluster",
+          "label": "deploy"
+        },
+        {
+          "from": "cluster",
+          "to": "gpu1",
+          "label": "schedule",
+          "delay": 0.6
+        },
+        {
+          "from": "cluster",
+          "to": "gpu2",
+          "label": "schedule",
+          "delay": 0.9
+        },
+        {
+          "from": "users",
+          "to": "cluster",
+          "label": "1M requests",
+          "delay": 1.4
+        }
+      ],
+      "tags": [
+        {
+          "on": "cluster",
+          "text": "Phase 1–2 · Kubernetes, cloud, GPUs"
+        }
+      ],
+      "counters": {
+        "users": "1M",
+        "latency": "90 ms",
+        "uptime": "99.9%",
+        "cost": "$25"
+      },
+      "caption": "Kubernetes runs many copies of the container across GPU machines and adds more when traffic grows.",
+      "explain": [
+        "One container on one server still falls over under real traffic. **Kubernetes** runs many copies, spreads them over machines, and restarts any that crash.",
+        "Big models need **GPUs**, so you also manage GPU nodes in the cloud and decide how many to pay for."
+      ]
+    },
+    {
+      "name": "Watch",
+      "icon": "monitoring",
+      "title": "5 · Watch it, and retrain when it drifts",
+      "show": [
+        "users",
+        "api",
+        "cluster",
+        "gpu1",
+        "gpu2",
+        "monitor",
+        "pipeline"
+      ],
+      "active": [
+        "monitor",
+        "pipeline"
+      ],
+      "flows": [
+        {
+          "from": "cluster",
+          "to": "monitor",
+          "label": "metrics",
+          "kind": "obs"
+        },
+        {
+          "from": "monitor",
+          "to": "pipeline",
+          "label": "drift alert",
+          "kind": "err",
+          "delay": 1
+        },
+        {
+          "from": "pipeline",
+          "to": "model",
+          "label": "new version",
+          "delay": 2
+        }
+      ],
+      "tags": [
+        {
+          "on": "pipeline",
+          "text": "Phase 1–2 · Monitoring, MLOps"
+        }
+      ],
+      "counters": {
+        "users": "1M",
+        "latency": "90 ms",
+        "uptime": "99.95%",
+        "cost": "$25"
+      },
+      "caption": "Dashboards catch slowdowns and drift. A pipeline retrains and ships a new model safely.",
+      "explain": [
+        "The world changes and the model quietly gets worse. **Monitoring** tracks latency, errors and prediction quality so you notice first.",
+        "An automated **MLOps pipeline** retrains on fresh data, tests the new version, and rolls it out without downtime."
+      ]
+    },
+    {
+      "name": "Optimize",
+      "icon": "bolt",
+      "title": "6 · Make it fast and cheap",
+      "show": [
+        "users",
+        "api",
+        "cluster",
+        "gpu1",
+        "gpu2",
+        "monitor",
+        "pipeline"
+      ],
+      "active": [
+        "gpu1",
+        "gpu2",
+        "users"
+      ],
+      "flows": [
+        {
+          "from": "cluster",
+          "to": "users",
+          "label": "fast answers"
+        }
+      ],
+      "callouts": [
+        {
+          "on": "gpu1",
+          "title": "Same GPUs, more work",
+          "code": "batching       ×4 throughput\nint8 quantize  ½ memory\nKV cache       fewer recomputes",
+          "width": 260,
+          "dx": -480,
+          "dy": 120
+        }
+      ],
+      "tags": [
+        {
+          "on": "gpu1",
+          "text": "Phase 3 · GPU & LLM performance"
+        }
+      ],
+      "counters": {
+        "users": "1M",
+        "latency": "35 ms",
+        "uptime": "99.95%",
+        "cost": "$6"
+      },
+      "caption": "Batching, quantization and better kernels serve the same users on fewer GPUs.",
+      "explain": [
+        "GPUs are the biggest bill. Techniques like **batching**, **quantization** and custom **CUDA kernels** get more predictions out of each GPU.",
+        "That's the whole track: **laptop → API → cluster → monitored → fast**. Each step is a phase of this course."
+      ]
+    }
+  ]
+}

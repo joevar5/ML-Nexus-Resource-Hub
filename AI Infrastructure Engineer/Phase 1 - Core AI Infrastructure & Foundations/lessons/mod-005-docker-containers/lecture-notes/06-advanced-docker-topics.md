@@ -1,3 +1,9 @@
+---
+level: Advanced
+hook: "ML images are huge and slow by default. A few techniques make them small, fast and safe to ship."
+highlight: "small, fast and safe to ship"
+---
+
 # Lecture 06: Advanced Docker Topics for ML Infrastructure
 
 ## Learning Objectives

@@ -1,54 +1,95 @@
-# AI Infrastructure Engineer Learning Repository
+---
+level: Beginner
+read: 4
+eyebrow: Start here
+hook: A model on a laptop helps one person. The same model behind a reliable platform helps millions.
+highlight: reliable platform
+art: pipeline
+scenes: infra/00-what-is-ai-infrastructure.scenes.json
+knows:
+  - how to open a terminal and run a command
+  - roughly what a machine learning model is: data in, prediction out
+---
 
-Welcome! If you've ever wondered how massive AI models get served to millions of users without crashing, or how teams deploy machine learning models at scale, you're in the right place. 
+# AI Infrastructure Engineer
+
+**What this track is.** A free, hands-on path from "I can run a script" to "I can run AI models in production for real users". Every lesson, exercise and project is open. No paywalls.
+
+**How to read this page.** Two minutes. It tells you what the job is, how the course is laid out, and where to click first.
 
 ---
 
-## What is an AI Infrastructure Engineer?
+## 1. What does an AI Infrastructure Engineer do?
 
-An **AI Infrastructure Engineer** (often closely related to MLOps) is the backbone of any AI team. While data scientists and ML researchers focus on training models, AI Infrastructure Engineers build the robust systems, compute platforms, and automated pipelines that allow those models to run reliably, scale effortlessly, and serve predictions instantly in production.
+Data scientists and researchers **train** models. AI Infrastructure Engineers build everything that lets those models **run**: the servers, containers, clusters, pipelines and dashboards that keep predictions fast, cheap and up.
 
-Simply put: **They bridge the gap between a model running on a researcher's laptop and a model serving millions of users in the real world.**
+> [!NOTE]
+> **In one line:** you close the gap between *a model that works on someone's laptop* and *a model that serves millions of users without falling over*.
 
----
+A typical week might include:
 
-## The Story Behind This Repository
-
-Let’s be honest: finding good resources for learning AI/ML Infrastructure is frustrating. 
-
-Most online guides are either **purely theoretical** or **locked behind incredibly expensive paywalls**. I wanted a better way. I built this learning repository by collaborating with AI assistants—burning my own API tokens to synthesize, structure, and share deep MLOps and LLM infrastructure knowledge. It serves as both my personal learning journey and a practical, hands-on path to help others build true production confidence.
-
-## The Learning Journey
-
-The curriculum is structured into two distinct phases to build your expertise systematically from the ground up:
-
-*   **Phase 1: Core AI Infrastructure & Foundations (Kickstarter Level):** Master ML model deployment, containerization, cluster orchestration, robust data pipelines, and CI/CD.
-    
-    <div style="text-align: center; font-size: 26px; margin: 18px 0; color: var(--color-primary); text-shadow: 0 0 8px var(--color-primary), 0 0 15px var(--color-primary); line-height: 1; font-weight: bold;">↓</div>
-    
-*   **Phase 2: Advanced AI Infrastructure:** Deep-dive into multi-cloud provisioning, GPU computing, MLOps, infrastructure as code, and LLM infrastructure.
+| You get asked | You build |
+|---|---|
+| "Can other teams call this model?" | An API around it, packaged in a container |
+| "Traffic tripled overnight." | Kubernetes autoscaling and load tests |
+| "The model got worse and nobody noticed." | Monitoring, drift alerts and retraining pipelines |
+| "Our GPU bill is huge." | Batching, quantization and faster inference |
 
 ---
 
-## Phase 1: Core AI Infrastructure & Foundations
+## 2. How the course is laid out
 
-Master the tools and workflows required to bring models to production, from containerization to orchestration and automated deployment pipelines.
+Three phases. Each phase is a set of **modules**, and each module is a set of short **lessons**. Finish the modules, then prove it with **projects**.
 
-**[Start Learning: Phase 1 Learning Plan](../Phase%201%20-%20Core%20AI%20Infrastructure%20%26%20Foundations/phase-1-learning-plan.md)**
-
-*   **Learn**: Study structured modules covering Python, Linux, Docker, Kubernetes, Web APIs, and Observability.
-*   **Build**: Apply knowledge in end-to-end projects including REST API containerization, Kubernetes scaling, and CI/CD pipelines.
-*   **Assess**: Take quizzes, test configurations, and grade projects using industry-standard rubrics.
-*   **Reference**: Use quick cheat sheets, lists, and reference guides.
+<div class="course-map">
+  <a class="course-phase" href="../Phase%201%20-%20Core%20AI%20Infrastructure%20%26%20Foundations/phase-1-learning-plan.md">
+    <span class="cp-num">Phase 1</span>
+    <strong>Core AI Infrastructure &amp; Foundations</strong>
+    <span class="cp-desc">Get a model from a notebook into a container, onto a cluster, and behind a monitored API.</span>
+    <span class="cp-tags">Python · Linux · Git · ML basics · Docker · Kubernetes · APIs · SQL · Monitoring · Cloud</span>
+    <span class="cp-foot">10 modules · 5 projects <em>Start here →</em></span>
+  </a>
+  <a class="course-phase" href="../Phase%202%20-%20Advanced%20AI%20Infrastructure/phase-2-learning-plan.md">
+    <span class="cp-num">Phase 2</span>
+    <strong>Advanced AI Infrastructure</strong>
+    <span class="cp-desc">Run AI at company scale: multi-cloud, MLOps pipelines, GPUs, infrastructure as code and LLM platforms.</span>
+    <span class="cp-tags">Cloud · Containers · Kubernetes · Data pipelines · MLOps · GPUs · Observability · Terraform · LLM infra</span>
+    <span class="cp-foot">9 modules · 6 projects <em>Open →</em></span>
+  </a>
+  <a class="course-phase" href="../Phase%203%20-%20LLM%20Inference%20%26%20GPU%20Performance/phase-3-learning-plan.md">
+    <span class="cp-num">Phase 3</span>
+    <strong>LLM Inference &amp; GPU Performance</strong>
+    <span class="cp-desc">Make large models fast and cheap: CUDA, profiling, transformer optimization, compression and distributed inference.</span>
+    <span class="cp-tags">GPU fundamentals · CUDA · Profiling · Transformers · Compression · Distributed inference · Deployment</span>
+    <span class="cp-foot">8 modules · 3 projects <em>Open →</em></span>
+  </a>
+</div>
 
 ---
 
-## Phase 2: Advanced AI Infrastructure
+## 3. How every lesson works
 
-Build on Phase 1's foundations and level up to enterprise-scale infrastructure: multi-cloud deployments, GPU computing, MLOps pipelines, infrastructure as code, and LLM serving platforms.
+Each lesson is split into short sections. You see **one section at a time**, with a progress strip at the top and **Next section →** at the bottom.
 
-**[Start Learning: Phase 2 Learning Plan](../Phase%202%20-%20Advanced%20AI%20Infrastructure/phase-2-learning-plan.md)**
+| Step | What you do |
+|---|---|
+| **Watch** | Some lessons open with a short animation of the idea before any text. |
+| **Read** | One idea per section, with a diagram beside the text on wide screens. |
+| **Do** | Exercises after the lessons: real commands, real configs. |
+| **Check** | A quiz per module, then a project that ties the module together. |
 
-*   **Learn**: Study advanced modules covering Cloud Computing, Containerization, Kubernetes, Data Pipelines, MLOps, GPU Computing, Monitoring & Observability, Infrastructure as Code, and LLM Infrastructure.
-*   **Build**: Apply knowledge in projects including basic model serving, an end-to-end MLOps pipeline, and an LLM deployment platform.
-*   **Assess**: Take coding challenges, practical exams, and grade projects using industry-standard rubrics.
+Tick the checkbox next to a lesson in the sidebar when you finish it. Each module shows a count like `3/15`, so you always know where you stand.
+
+---
+
+## 4. Where to start
+
+- **New to all of this?** Start at [Phase 1](../Phase%201%20-%20Core%20AI%20Infrastructure%20%26%20Foundations/phase-1-learning-plan.md) and go in order. Skip a module only if you can pass its quiz.
+- **Already ship Docker and Kubernetes at work?** Skim the Phase 1 quizzes, then jump to [Phase 2](../Phase%202%20-%20Advanced%20AI%20Infrastructure/phase-2-learning-plan.md).
+- **Here for LLM serving and GPUs?** Make sure Phase 2's GPU and LLM modules feel easy, then go to [Phase 3](../Phase%203%20-%20LLM%20Inference%20%26%20GPU%20Performance/phase-3-learning-plan.md).
+
+---
+
+## Why this exists
+
+Good material on AI infrastructure is usually either pure theory or behind an expensive paywall. This track was built with AI assistants, on my own API budget, as my own learning path, and it is shared so anyone willing to put in the hours can build real production confidence.

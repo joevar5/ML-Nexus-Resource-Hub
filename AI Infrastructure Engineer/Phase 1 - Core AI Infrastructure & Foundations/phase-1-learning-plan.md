@@ -1,76 +1,113 @@
+---
+level: Beginner
+read: 3
+eyebrow: Phase 1 plan
+hook: Turn a chef who only cooks for you into a restaurant that serves the world, one mission at a time.
+highlight: one mission at a time
+art: pipeline
+knows:
+  - how to open a terminal and run a command
+  - roughly what a machine learning model is
+missions:
+  - Serve a model as an API
+  - Watch it in production
+  - Scale it on Kubernetes
+  - Automate training
+  - Ship it to the cloud
+path:
+  - lessons/mod-001-python-fundamentals
+  - lessons/mod-004-ml-basics
+  - lessons/mod-007-apis-web-services
+  - lessons/mod-005-docker-containers
+  - projects/project-01-simple-model-api
+  - lessons/mod-002-linux-essentials
+  - lessons/mod-009-monitoring-basics
+  - projects/project-04-monitoring-alerting
+  - lessons/mod-006-kubernetes-intro
+  - projects/project-02-kubernetes-serving
+  - lessons/mod-003-git-version-control
+  - lessons/mod-008-databases-sql
+  - projects/project-03-ml-pipeline-tracking/3.0-tool-primer.md
+  - projects/project-03-ml-pipeline-tracking
+  - lessons/mod-010-cloud-platforms
+  - projects/project-05-production-ml-capstone
+---
+
 # Phase 1 Learning Plan: Core AI Infrastructure & Foundations
 
-Welcome to the **Phase 1 Learning Plan**. This document serves as your structured learning path and index. By following this curriculum, you will transition from writing basic Python scripts to architecting, deploying, and monitoring production-ready machine learning systems.
+**The story.** A trained model is like a brilliant chef who only cooks in your kitchen, for you, when you ask. Nobody else can taste the food. Phase 1 turns that chef into a real restaurant: one that takes orders from strangers, notices when something burns, handles the lunch rush, keeps improving its recipes and opens in a proper building.
+
+**How it works.** You won't study theory first and build later. You complete **5 missions**, each one a real project, and each project teaches you its parts as you need them. When your restaurant can't take orders, you learn APIs. When the food tastes different in a new kitchen, you learn Docker. Every concept shows up as the fix for a problem you can already picture.
+
+Each mission is one **project**, plus the short **modules** that hand you the tools for it. Do the modules, ship the project, then move on. The order matters: no mission needs a tool you haven't picked up yet.
 
 ---
 
-## Curriculum Roadmap
+## Your 5 missions
 
-$$
-\begin{array}{c}
-\boxed{\text{Core Foundation Lessons}} \cr
-\downarrow \cr
-\boxed{\text{Hands-on AI Infrastructure Projects}} \cr
-\downarrow \cr
-\boxed{\text{Self Final Assessment}} \cr
-\downarrow \cr
-\boxed{\text{Continuous Learning and Resources}}
-\end{array}
-$$
-
----
-
-## 1. Core Lessons & Modules
-
-Begin by mastering the foundation. Work through these structured module directories to learn the theoretical and practical basics of AI engineering:
-
-| Module | Focus Area | Path |
-| :--- | :--- | :--- |
-| **Mod 01** | Python Fundamentals for AI Infrastructure | [Python Fundamentals](lessons/mod-001-python-fundamentals/) |
-| **Mod 02** | Linux Essentials for DevOps | [Linux Essentials](lessons/mod-002-linux-essentials/) |
-| **Mod 03** | Git Version Control & Collaboration | [Git Version Control](lessons/mod-003-git-version-control/) |
-| **Mod 04** | Machine Learning Basics | [ML Basics](lessons/mod-004-ml-basics/) |
-| **Mod 05** | Containerization with Docker | [Docker Containers](lessons/mod-005-docker-containers/) |
-| **Mod 06** | Orchestration with Kubernetes | [Kubernetes Intro](lessons/mod-006-kubernetes-intro/) |
-| **Mod 07** | REST APIs & Model Serving | [APIs & Web Services](lessons/mod-007-apis-web-services/) |
-| **Mod 08** | Databases & SQL for Data Ops | [Databases & SQL](lessons/mod-008-databases-sql/) |
-| **Mod 09** | System Monitoring & Logging | [Monitoring Basics](lessons/mod-009-monitoring-basics/) |
-| **Mod 10** | Deploying to Cloud Platforms | [Cloud Platforms](lessons/mod-010-cloud-platforms/) |
-
----
-
-## 2. Hands-on Projects & Learning Strategy
-
-Putting theory into practice is the core of this curriculum. Instead of trying to build all projects at the end, you should build them **iteratively** as you progress through the modules.
-
-### Project Progression Matrix
-
-Below is the recommended sequence, showing exactly which lesson modules prepare you for each project:
-
-| Project | Target Technologies | Prep Modules | Path |
-| :--- | :--- | :--- | :--- |
-| **Project 01**<br>Simple Model API | FastAPI, Flask, Docker, AWS/GCP | **Mod 01** (Python), **Mod 05** (Docker), **Mod 07** (REST APIs) | [project-01-simple-model-api](projects/project-01-simple-model-api/) |
-| **Project 02**<br>Kubernetes Serving | Kubernetes, Helm, Prometheus | **Mod 02** (Linux), **Mod 06** (Kubernetes) | [project-02-kubernetes-serving](projects/project-02-kubernetes-serving/) |
-| **Project 03**<br>ML Pipeline & DVC | MLflow, Airflow, DVC | **Mod 03** (Git), **Mod 04** (ML Basics), **Mod 08** (Databases) | [project-03-ml-pipeline-tracking](projects/project-03-ml-pipeline-tracking/) |
-| **Project 04**<br>Observability & Monitoring | Prometheus, Grafana, ELK Stack | **Mod 09** (System Monitoring & Logging) | [project-04-monitoring-alerting](projects/project-04-monitoring-alerting/) |
-| **Project 05**<br>Capstone Production ML | All above + GitHub Actions & Terraform | **Mod 10** (Cloud Platforms) + All Prior Modules | [project-05-production-ml-capstone](projects/project-05-production-ml-capstone/) |
----
-
-## 3. Assessments & Evaluation
-
-Test your skills and verify your expertise with modular check-ins:
-
-*   **Knowledge Checks**: Review test packages, quizzes, and mock exams under the [Assessments Directory](assessments/).
-*   **Quizzes**: Assess your understanding of each lesson module in [quizzes/](assessments/quizzes/).
-*   **Practical Exams**: Complete scenario-based architecture tasks in [practical-exams/](assessments/practical-exams/).
-*   **Project Evaluation**: Grade your implementations against professional standards using the [Project Rubrics](assessments/rubrics/).
+<div class="course-map">
+  <div class="course-phase">
+    <span class="cp-num">Mission 1</span>
+    <strong>Serve a model as an API</strong>
+    <span class="cp-desc"><em>Open a takeaway window.</em> Right now only you can ask your chef for food. Give them a counter with a menu (an <strong>API</strong>), so anyone can order. Then pack the whole kitchen into a food truck (a <strong>Docker</strong> container), so the dish tastes the same wherever you park.</span>
+    <span class="cp-mods">Learn: <a href="lessons/mod-001-python-fundamentals/README.md">Python</a> · <a href="lessons/mod-004-ml-basics/README.md">ML basics</a> · <a href="lessons/mod-007-apis-web-services/README.md">APIs</a> · <a href="lessons/mod-005-docker-containers/README.md">Docker</a></span>
+    <a class="cp-foot" href="projects/project-01-simple-model-api/1.0-README.md">Build: Simple Model API <em>Start →</em></a>
+  </div>
+  <div class="course-phase">
+    <span class="cp-num">Mission 2</span>
+    <strong>Watch it in production</strong>
+    <span class="cp-desc"><em>Install the smoke alarm.</em> A restaurant needs to know the oven is too hot before a customer complains. Add gauges (<strong>metrics</strong>), a wall screen (<strong>dashboards</strong>), a diary of every order (<strong>logs</strong>) and a buzzer (<strong>alerts</strong>), so you know it's broken before users do.</span>
+    <span class="cp-mods">Learn: <a href="lessons/mod-002-linux-essentials/README.md">Linux</a> · <a href="lessons/mod-009-monitoring-basics/README.md">Monitoring</a></span>
+    <a class="cp-foot" href="projects/project-04-monitoring-alerting/4.0-README.md">Build: Monitoring &amp; Alerting <em>Open →</em></a>
+  </div>
+  <div class="course-phase">
+    <span class="cp-num">Mission 3</span>
+    <strong>Scale it on Kubernetes</strong>
+    <span class="cp-desc"><em>Survive the lunch rush.</em> One counter means a long queue at noon. <strong>Kubernetes</strong> is the manager who opens more counters when the line grows, closes them when it's quiet and replaces a cook who calls in sick.</span>
+    <span class="cp-mods">Learn: <a href="lessons/mod-006-kubernetes-intro/README.md">Kubernetes</a></span>
+    <a class="cp-foot" href="projects/project-02-kubernetes-serving/2.0-README.md">Build: Kubernetes Serving <em>Open →</em></a>
+  </div>
+  <div class="course-phase">
+    <span class="cp-num">Mission 4</span>
+    <strong>Automate training</strong>
+    <span class="cp-desc"><em>Keep a recipe notebook.</em> Tastes change and ingredients vary. Write down every recipe you try and how it scored (<strong>experiment tracking</strong>), keep every batch of ingredients labelled (<strong>data versioning</strong>) and practise the dish again every week on a schedule (<strong>pipelines</strong>).</span>
+    <span class="cp-mods">Learn: <a href="lessons/mod-003-git-version-control/README.md">Git</a> · <a href="lessons/mod-008-databases-sql/README.md">SQL</a> · <a href="projects/project-03-ml-pipeline-tracking/3.0-tool-primer.md">Airflow primer</a></span>
+    <a class="cp-foot" href="projects/project-03-ml-pipeline-tracking/3.0-README.md">Build: ML Pipeline &amp; Tracking <em>Open →</em></a>
+  </div>
+  <div class="course-phase">
+    <span class="cp-num">Mission 5 · Capstone</span>
+    <strong>Ship it to the cloud</strong>
+    <span class="cp-desc"><em>Open the real restaurant.</em> Move out of your kitchen into a rented building (<strong>AWS</strong>), drawn from a blueprint you can rebuild anytime (<strong>Terraform</strong>), with a conveyor belt that tests each new recipe and puts it on the menu by itself (<strong>CI/CD</strong>).</span>
+    <span class="cp-mods">Learn: <a href="lessons/mod-010-cloud-platforms/README.md">Cloud platforms</a></span>
+    <a class="cp-foot" href="projects/project-05-production-ml-capstone/5.0-README.md">Build: Production ML Capstone <em>Open →</em></a>
+  </div>
+</div>
 
 ---
 
-## 4. Continuous Learning & Resources
+## How to work through a module
 
-Stay sharp and keep expanding your tooling knowledge:
+| Step | What you do |
+|---|---|
+| **Read** | The lecture notes, one section at a time. |
+| **Do** | The exercises. Real commands, real configs. |
+| **Check** | The module quiz. Pass it, then move to the next module. |
 
-*   **Reference Cheat Sheets**: Quick commands for Git, Docker, Kubernetes, and SQL in [cheat-sheets/](resources/cheat-sheets/).
-*   **Reading Lists**: Deep-dives, engineering blogs, and book recommendations in [reading-lists/](resources/reading-lists/).
-*   **Core Tools**: List of industry-standard tools for infrastructure engineering in [tools.md](resources/tools.md).
+Already know a topic? Take its quiz first. If you pass, skip the module.
+
+---
+
+## Check yourself
+
+- **Before you start:** the [prerequisites quiz](assessments/quizzes/prerequisites-quiz.md) tells you if you are ready.
+- **After Mission 2:** the [midterm practical](assessments/practical-exams/midterm-practical.md).
+- **After Mission 5:** the [final practical](assessments/practical-exams/final-practical.md).
+- **Grade your projects** against the [project rubrics](assessments/rubrics/project-rubrics.md).
+
+---
+
+## Keep open while you work
+
+- **Cheat sheets:** [Linux](resources/cheat-sheets/linux-cheat-sheet.md) · [Git](resources/cheat-sheets/git-cheat-sheet.md) · [Python](resources/cheat-sheets/python-cheat-sheet.md) · [Docker](resources/cheat-sheets/docker-cheat-sheet.md) · [Kubernetes](resources/cheat-sheets/kubernetes-cheat-sheet.md) · [SQL](resources/cheat-sheets/sql-cheat-sheet.md) · [Prometheus](resources/cheat-sheets/prometheus-cheat-sheet.md)
+- **Further reading:** [beginner](resources/reading-lists/beginner-path.md) · [intermediate](resources/reading-lists/intermediate-path.md) · [advanced](resources/reading-lists/advanced-path.md)
+- **Tools list:** [tools.md](resources/tools.md)

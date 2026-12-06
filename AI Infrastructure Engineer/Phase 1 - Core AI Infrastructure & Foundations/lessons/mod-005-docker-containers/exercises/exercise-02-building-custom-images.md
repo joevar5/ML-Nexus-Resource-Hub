@@ -1,3 +1,7 @@
+---
+lab: infra/exercise-02-building-custom-images.lab.js
+---
+
 # Exercise 02: Building Custom Docker Images
 
 ## Exercise Overview

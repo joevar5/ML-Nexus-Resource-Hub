@@ -1,3 +1,9 @@
+---
+level: Beginner
+hook: "A Dockerfile is a recipe: write it once and anyone can rebuild your exact environment."
+highlight: "rebuild your exact environment"
+---
+
 # Lecture 02: Dockerfiles and Image Building
 
 ## Learning Objectives

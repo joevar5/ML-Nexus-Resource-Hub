@@ -1,38 +1,69 @@
-# Module 005: Docker and Containers
+---
+level: Beginner
+read: 2
+knows:
+  - how to run commands in a terminal
+  - basic Python: run a script, install a package with pip
+---
 
-This module provides comprehensive training in Docker, the leading containerization platform. You'll learn to package applications with their dependencies, manage container lifecycles, and orchestrate multi-container applications. These skills are essential for modern infrastructure engineering, enabling consistent environments across development, testing, and production.
+# Docker and Containers
+
+**Why this module.** "It works on my machine" is the most common reason a model never reaches users. Docker packages your code, model and libraries into one **image** that runs identically on your laptop, a server or the cloud. Every later mission builds on it.
+
+**By the end you can:**
+
+- Explain what a container is, and how it differs from a virtual machine
+- Write a Dockerfile and build a small, fast, secure image
+- Run multi-container apps (API + database + cache) with Docker Compose
+- Connect containers over networks and keep data in volumes
+- Package an ML model for production: health checks, resource limits, multi-stage builds
 
 ---
 
-## Learning Path
+## 1. Lessons
 
-$$
-\begin{array}{c}
-\boxed{\text{Lecture 01: Docker Fundamentals}} \cr
-\downarrow \cr
-\boxed{\text{Lecture 02: Dockerfile Basics}} \cr
-\downarrow \cr
-\boxed{\text{Lecture 03: Docker Compose}} \cr
-\downarrow \cr
-\boxed{\text{Lecture 04: Networking and Volumes}} \cr
-\downarrow \cr
-\boxed{\text{Lecture 05: Best Practices}} \cr
-\downarrow \cr
-\boxed{\text{Lecture 06: Advanced Topics}}
-\end{array}
-$$
+Read these in order. Each one is split into short sections, so you see one idea at a time.
+
+<ol class="step-list">
+  <li><a href="lecture-notes/01-docker-fundamentals.md"><b>Docker fundamentals</b><span>What containers are, containers vs VMs, how Docker is built, your first <code>docker run</code>.</span><em>Watch it</em></a></li>
+  <li><a href="lecture-notes/02-dockerfiles-basics.md"><b>Dockerfiles and images</b><span>Dockerfile instructions, image layers, build caching, faster builds.</span></a></li>
+  <li><a href="lecture-notes/03-docker-compose.md"><b>Docker Compose</b><span>Describe a whole app in one <code>docker-compose.yml</code>: services, dependencies, env vars.</span></a></li>
+  <li><a href="lecture-notes/04-networking-volumes.md"><b>Networking and volumes</b><span>How containers find each other, network drivers, and where data lives.</span></a></li>
+  <li><a href="lecture-notes/05-best-practices.md"><b>Best practices for production</b><span>Smaller images, security hardening, health checks, production config.</span></a></li>
+  <li><a href="lecture-notes/06-advanced-docker-topics.md"><b>Docker for ML infrastructure</b><span>Multi-stage builds for ML images, CI/CD, performance, where orchestration starts.</span></a></li>
+</ol>
 
 ---
 
-## Module Index
+## 2. Exercises
 
-Use this index to navigate between core concepts and their hands-on implementations:
+Hands-on, in your own terminal. Start with 1–3; the rest go deeper.
 
-| Phase | Topic | Lecture Notes | Practical Exercises |
-| :--- | :--- | :--- | :--- |
-| **01** | Docker Fundamentals | [Lecture 01 Notes](lecture-notes/01-docker-fundamentals.md) | [Exercise 01: Container Operations](exercises/exercise-01-container-operations.md) |
-| **02** | Dockerfile Basics | [Lecture 02 Notes](lecture-notes/02-dockerfiles-basics.md) | [Exercise 02: Custom Images](exercises/exercise-02-building-custom-images.md) |
-| **03** | Docker Compose | [Lecture 03 Notes](lecture-notes/03-docker-compose.md) | [Exercise 03: Docker Compose](exercises/exercise-03-docker-compose.md) |
-| **04** | Networking & Volumes | [Lecture 04 Notes](lecture-notes/04-networking-volumes.md) | [Exercise 04: Networking](exercises/exercise-04-networking-scenarios.md)<br>[Exercise 05: Volumes](exercises/exercise-05-volume-management.md) |
-| **05** | Production & Best Practices | [Lecture 05 Notes](lecture-notes/05-best-practices.md) | [Exercise 06: Production](exercises/exercise-06-production-deployment.md) |
-| **06** | Advanced & ML Topics | [Lecture 06 Notes](lecture-notes/06-advanced-docker-topics.md) | [Exercise 07: ML Containerization](exercises/exercise-07-ml-containerization.md)<br>[Exercise 08: Production ML](exercises/exercise-08-production-ml-deployment.md) |
+<ol class="step-list">
+  <li><a href="exercises/exercise-01-container-operations.md"><b>Container operations</b><span>Run, stop, inspect and debug containers.</span><em>Beginner · 2–3 h</em></a></li>
+  <li><a href="exercises/exercise-02-building-custom-images.md"><b>Build custom images</b><span>Write Dockerfiles for Python and ML apps, then optimise them.</span><em>Beginner · 3–4 h</em></a></li>
+  <li><a href="exercises/exercise-03-docker-compose.md"><b>Docker Compose apps</b><span>An API, a database, a cache and an inference service together.</span><em>Intermediate · 3–4 h</em></a></li>
+  <li><a href="exercises/exercise-04-networking-scenarios.md"><b>Networking scenarios</b><span>Network drivers, service discovery, DNS and isolation.</span><em>Intermediate · 3–4 h</em></a></li>
+  <li><a href="exercises/exercise-05-volume-management.md"><b>Volume management</b><span>Persistent storage, shared data and backups.</span><em>Intermediate · 3–4 h</em></a></li>
+  <li><a href="exercises/exercise-06-production-deployment.md"><b>Production deployment</b><span>Security, resource limits, logging and high availability.</span><em>Advanced · 4–5 h</em></a></li>
+  <li><a href="exercises/exercise-07-ml-containerization.md"><b>Containerise an ML app</b><span>Training, serving and monitoring, end to end.</span><em>Advanced · 5–6 h</em></a></li>
+  <li><a href="exercises/exercise-08-production-ml-deployment.md"><b>Production-ready ML image</b><span>Multi-stage builds, readiness probes, CPU and GPU limits.</span><em>Advanced</em></a></li>
+</ol>
+
+---
+
+## 3. Check yourself
+
+<ol class="step-list">
+  <li><a href="quizzes/module-005-quiz.md"><b>Module quiz</b><span>50 questions on everything above. Pass mark 80%. Already know Docker? Take this first and skip ahead if you pass.</span><em>Quiz</em></a></li>
+</ol>
+
+---
+
+## Keep open while you work
+
+- [Docker cheat sheet](../../resources/cheat-sheets/docker-cheat-sheet.md): every command from this module on one page.
+
+## What this module unlocks
+
+Docker is the last of four modules for **Mission 1**, after [Python](../mod-001-python-fundamentals/README.md), [ML basics](../mod-004-ml-basics/README.md) and [APIs](../mod-007-apis-web-services/README.md). Together they prepare you for the mission project: [**Simple Model API**](../../projects/project-01-simple-model-api/1.0-README.md), where you serve a real model from a container.

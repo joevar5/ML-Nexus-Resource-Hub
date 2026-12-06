@@ -11,6 +11,9 @@ Combine metrics, logs, and tracing to implement a robust alerting pipeline and i
 - Alertmanager or Grafana OnCall available
 - Access to collaboration tooling (Slack/Teams) for notifications
 
+> [!NOTE]
+> **New to Kubernetes?** Some alert examples here mention pods and clusters. Kubernetes comes in Mission 3, so read those as examples, or skip them and come back later. Everything else runs with Docker Compose.
+
 ## Learning Objectives
 By completing this exercise you will:
 1. Implement alert routing policies aligned with SLOs and team structure.

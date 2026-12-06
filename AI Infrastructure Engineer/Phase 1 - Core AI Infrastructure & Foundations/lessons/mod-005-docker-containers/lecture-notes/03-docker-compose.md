@@ -1,3 +1,9 @@
+---
+level: Intermediate
+hook: "One file describes your whole app, and the API, database and cache start with a single command."
+highlight: "a single command"
+---
+
 # Lecture 03: Docker Compose
 
 ## Learning Objectives

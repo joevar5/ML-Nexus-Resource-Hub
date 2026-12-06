@@ -130,7 +130,7 @@
 
     <!-- Custom CSS variables & Premium Styles -->
     <!-- Bump ?v= whenever styles.css / lesson-ui.js / app.js change, so browsers drop their cached copy -->
-    <link rel="stylesheet" href="styles.css?v=20261205i">
+    <link rel="stylesheet" href="styles.css?v=20261206u">
 </head>
 
 <body class="bg-background text-on-surface overflow-x-hidden min-h-screen flex flex-col pt-16 animate-fade-in">
@@ -202,8 +202,8 @@
                 <input id="search-input" placeholder="Search" type="text" autocomplete="off" />
                 <kbd>⌘K</kbd>
             </label>
-            <button id="theme-toggle-btn" aria-label="Toggle theme"
-                class="text-on-surface-variant hover:text-primary transition-colors material-symbols-outlined">dark_mode</button>
+            <!-- Pull-cord lamp switch: hangs from the header top into the page -->
+            <button id="theme-toggle-btn" type="button" class="theme-cord" aria-label="Toggle light / dark theme"><span class="cord"><span class="cord-line"></span><svg class="cord-bulb" viewBox="0 0 24 29" aria-hidden="true"><g transform="matrix(1 0 0 -1 0 34)"><path class="bulb-glass" d="M12 6c-5.5 0-9 4-9 9 0 3.6 2 5.8 3.6 7.4 1 1 1.4 2 1.4 3.1V27h8v-1.5c0-1.1.4-2.1 1.4-3.1C19 20.8 21 18.6 21 15c0-5-3.5-9-9-9z"/><path class="bulb-filament" d="M9.5 26v-6l1.2-2.2L12 20l1.3-2.2L14.5 20v6"/><rect class="bulb-cap" x="8.5" y="27" width="7" height="3" rx="1"/><rect class="bulb-cap" x="10" y="30.5" width="4" height="2.5" rx="1"/></g></svg></span></button>
             <a class="header-cta" href="https://github.com/joevar5/ML-Nexus-Resource-Hub" target="_blank" rel="noopener noreferrer" aria-label="Star on GitHub">
                 <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
                     <path fill-rule="evenodd" clip-rule="evenodd"
@@ -1035,33 +1035,48 @@
         <div id="projects-view" style="display: none;">
             <div class="max-w-6xl mx-auto px-8 py-12">
                 <div class="projects-fade-item mb-6 max-w-2xl" style="animation-delay: 0.06s;">
-                    <span
-                        class="font-label text-xs uppercase tracking-[0.2em] text-tertiary font-semibold mb-4 block">Hands-on
-                        Builds</span>
+                    <span class="font-label text-xs uppercase tracking-[0.2em] text-tertiary font-semibold mb-4 block">Hands-on Builds</span>
                     <h2 class="text-3xl font-headline font-bold text-on-background mb-3">ML and GenAI Builds</h2>
                     <p class="text-base font-body text-on-surface-variant leading-relaxed">
                         Real-world builds that put ML and GenAI concepts into production. Pick a project, follow the
                         linked track, and ship something working end-to-end.
                     </p>
+                    <div class="ct-flap-row">
+                        <span class="ct-flap-label">Now building</span>
+                        <div class="ct-flap" id="projects-flap" aria-live="off"></div>
+                    </div>
+                    <div class="ct-stats">
+                        <div><b id="projects-count-total">0</b><span>projects</span></div>
+                        <div><b id="projects-count-live">0</b><span>live</span></div>
+                        <div><b>E2E</b><span>shipped</span></div>
+                    </div>
                 </div>
 
-                <div class="projects-fade-item flex flex-wrap gap-2 mb-8" id="projects-filter-bar"
-                    data-filter-group="#projects-live-grid" style="animation-delay: 0.12s;"></div>
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-20" id="projects-live-grid"></div>
+                <section class="ct-section">
+                    <header class="ct-head projects-fade-item" style="animation-delay: 0.1s;">
+                        <div>
+                            <span class="ct-eyebrow">01 / Project track</span>
+                            <h2 class="ct-title">Production-style builds</h2>
+                            <p class="ct-reveal">Each one follows a system design from the course, from data to a working model you can run.</p>
+                        </div>
+                        <span class="ct-big" id="projects-count-ml" aria-hidden="true">00</span>
+                    </header>
+                    <div class="projects-fade-item flex flex-wrap gap-2 mb-8" id="projects-filter-bar"
+                        data-filter-group="#projects-live-grid" style="animation-delay: 0.12s;"></div>
+                    <div class="ct-grid" id="projects-live-grid"></div>
+                </section>
 
-                <div class="projects-fade-item mb-8 max-w-2xl" style="animation-delay: 0.18s;">
-                    <span
-                        class="font-label text-xs uppercase tracking-[0.2em] text-tertiary font-semibold mb-4 block">Community
-                        & Ideas</span>
-                    <h2 class="text-3xl font-headline font-bold text-on-background mb-3">Side Experiments</h2>
-                    <p class="text-base font-body text-on-surface-variant leading-relaxed">
-                        Ideas born from curiosity, and from moments of getting stuck on a real problem — seeing
-                        something interesting, hitting a wall, and thinking "let me try building that myself."
-                        Lighter in scope than the main project track, and a good place to experiment with a single
-                        new tool or technique.
-                    </p>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="projects-side-grid"></div>
+                <section class="ct-section">
+                    <header class="ct-head projects-fade-item" style="animation-delay: 0.18s;">
+                        <div>
+                            <span class="ct-eyebrow">02 / Community &amp; ideas</span>
+                            <h2 class="ct-title">Side experiments</h2>
+                            <p class="ct-reveal">Ideas born from curiosity and from getting stuck on a real problem: seeing something interesting, hitting a wall, and thinking "let me try building that myself." Lighter in scope, and a good place to try one new tool or technique.</p>
+                        </div>
+                        <span class="ct-big" id="projects-count-side" aria-hidden="true">00</span>
+                    </header>
+                    <div class="ct-grid" id="projects-side-grid"></div>
+                </section>
             </div>
         </div>
 
@@ -1069,42 +1084,45 @@
         <div id="coding-view" style="display: none;">
             <div class="max-w-6xl mx-auto px-8 py-12">
                 <div class="projects-fade-item mb-6 max-w-2xl" style="animation-delay: 0.06s;">
-                    <span
-                        class="font-label text-xs uppercase tracking-[0.2em] text-tertiary font-semibold mb-4 block">Tooling
-                        Up</span>
+                    <span class="font-label text-xs uppercase tracking-[0.2em] text-tertiary font-semibold mb-4 block">Tooling Up</span>
                     <h2 class="text-3xl font-headline font-bold text-on-background mb-3">Coding Toolkit</h2>
                     <p class="text-base font-body text-on-surface-variant leading-relaxed">
-                        Curated coding practice and interview-prep platforms — the ML &amp; LLM-specific ones to
-                        excel at ML &amp; GenAI coding, plus the general-purpose ones to sharpen core coding
-                        interview skills.
+                        Hand-picked practice platforms to get sharp at ML &amp; GenAI coding, and the core interview skills underneath it.
                     </p>
+                    <div class="ct-flap-row">
+                        <span class="ct-flap-label">Now training</span>
+                        <div class="ct-flap" id="coding-flap" aria-live="off"></div>
+                    </div>
+                    <div class="ct-stats">
+                        <div><b id="coding-count-total">0</b><span>platforms</span></div>
+                        <div><b>2</b><span>tracks</span></div>
+                        <div><b>400+</b><span>questions</span></div>
+                    </div>
                 </div>
 
-                <div class="projects-fade-item mb-8 max-w-2xl" style="animation-delay: 0.1s;">
-                    <span
-                        class="font-label text-xs uppercase tracking-[0.2em] text-tertiary font-semibold mb-4 block">ML
-                        &amp; LLM Coding</span>
-                    <h2 class="text-2xl font-headline font-bold text-on-background mb-3">Practice for ML &amp; GenAI
-                        Work</h2>
-                    <p class="text-base font-body text-on-surface-variant leading-relaxed">
-                        GPU/CUDA kernel practice, curated ML &amp; LLM problem sets, and real interview questions
-                        from ML and AI engineering roles.
-                    </p>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-20" id="coding-ml-grid"></div>
+                <section class="ct-section">
+                    <header class="ct-head projects-fade-item" style="animation-delay: 0.1s;">
+                        <div>
+                            <span class="ct-eyebrow">01 / ML &amp; LLM coding</span>
+                            <h2 class="ct-title">Practice for ML &amp; GenAI work</h2>
+                            <p class="ct-reveal">GPU and CUDA kernel practice, curated ML and LLM problem sets, and real interview questions from ML and AI engineering roles.</p>
+                        </div>
+                        <span class="ct-big" id="coding-count-ml" aria-hidden="true">00</span>
+                    </header>
+                    <div class="ct-grid" id="coding-ml-grid"></div>
+                </section>
 
-                <div class="projects-fade-item mb-8 max-w-2xl" style="animation-delay: 0.14s;">
-                    <span
-                        class="font-label text-xs uppercase tracking-[0.2em] text-tertiary font-semibold mb-4 block">Generic
-                        Coding</span>
-                    <h2 class="text-2xl font-headline font-bold text-on-background mb-3">Core Coding Interview
-                        Practice</h2>
-                    <p class="text-base font-body text-on-surface-variant leading-relaxed">
-                        DSA practice, low-level design, and the latest AI-coding interview formats — the
-                        general-purpose skills every engineer still needs.
-                    </p>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="coding-generic-grid"></div>
+                <section class="ct-section">
+                    <header class="ct-head projects-fade-item" style="animation-delay: 0.14s;">
+                        <div>
+                            <span class="ct-eyebrow">02 / Generic coding</span>
+                            <h2 class="ct-title">Core coding interview practice</h2>
+                            <p class="ct-reveal">DSA practice, low-level design, and the newest AI-coding interview formats: the general skills every engineer still needs.</p>
+                        </div>
+                        <span class="ct-big" id="coding-count-gen" aria-hidden="true">00</span>
+                    </header>
+                    <div class="ct-grid" id="coding-generic-grid"></div>
+                </section>
             </div>
         </div>
 
@@ -1139,8 +1157,8 @@
     </div>
 
     <!-- UI Logic and Rendering Script -->
-    <script src="lesson-ui.js?v=20261205i" defer></script>
-    <script src="app.js?v=20261205h" defer></script>
+    <script src="lesson-ui.js?v=20261206m" defer></script>
+    <script src="app.js?v=20261206k" defer></script>
 
     <!-- Magnifying Glass Lens -->
     <div id="mag-lens" class="mag-lens"></div>

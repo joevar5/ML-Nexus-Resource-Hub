@@ -1,4 +1,6 @@
 ---
+hook: "Package your app with everything it needs, and it runs the same everywhere."
+highlight: "runs the same everywhere"
 level: Beginner
 knows:
   - how to run a command in a terminal

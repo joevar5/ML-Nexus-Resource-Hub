@@ -49,6 +49,13 @@
             return xs.map((x, i) => `<rect x="${x}" y="85" width="60" height="40" rx="4" class="${i === 2 ? 'a-hi-box' : 'a-box'}" style="animation-delay:${i * 90}ms"/>`).join('')
                 + xs.slice(0, 3).map(x => `<line x1="${x + 60}" y1="105" x2="${x + 90}" y2="105" class="a-flow"/>`).join('');
         },
+        moderation() {
+            // Posts stream through a classifier gate; harmful ones drop into the removal bin.
+            const post = (i, bad) => `<g class="a-post${bad ? ' a-bad' : ''}" style="--d:${-i}s"><rect x="-40" y="83" width="34" height="24" rx="3"/><line x1="-35" y1="91" x2="-14" y2="91"/><line x1="-35" y1="99" x2="-20" y2="99"/>${bad ? '<circle cx="-11" cy="99" r="3"/>' : ''}</g>`;
+            return `<line x1="10" y1="95" x2="370" y2="95" class="a-axis"/><rect x="158" y="160" width="64" height="38" rx="4" class="a-bin"/>`
+                + [0, 1, 2, 3, 4, 5].map(i => post(i, i === 1 || i === 4)).join('')
+                + `<rect x="172" y="62" width="36" height="66" rx="6" class="a-hi-box"/><line x1="190" y1="128" x2="190" y2="158" class="a-flow"/>`;
+        },
         network() {
             const n = [[190, 60], [90, 130], [290, 130], [140, 190], [240, 190], [190, 120]];
             const e = [[5, 0], [5, 1], [5, 2], [5, 3], [5, 4], [1, 3], [2, 4]];
@@ -90,6 +97,54 @@
         return `<nav class="lesson-nav">${link(list[i - 1], 'prev')}${link(list[i + 1], 'next')}</nav>`;
     }
 
+    // ---------- Course path: Phase plan → mission → module → lessons → exercises → quiz → project ----------
+    // The phase's *-learning-plan.md lists the order in its header as "path:" (module and project folders).
+    const plans = new Map();
+    const RANK = { 'lecture-notes': 1, exercises: 2, quizzes: 3 };
+    const KIND = { 0: 'Module', 1: 'Lesson', 2: 'Exercise', 3: 'Quiz' };
+    function courseSteps(planPath) {
+        if (!plans.has(planPath)) plans.set(planPath, fetch(planPath).then(r => r.ok ? r.text() : '').then(t => {
+            const dir = planPath.slice(0, planPath.lastIndexOf('/')), steps = [];
+            let mission = 1;
+            for (const entry of split(t).meta.path || []) {
+                if (entry.endsWith('.md')) { // a single page, e.g. a tool primer placed before its project
+                    const f = flattenedFiles.find(f => f.path === `${dir}/${entry}`);
+                    if (f) steps.push({ path: f.path, name: f.name, mission, module: 'Primer', kind: 'Primer', of: 1, n: 1 });
+                    continue;
+                }
+                const base = `${dir}/${entry}/`, isProject = entry.startsWith('projects/');
+                const files = flattenedFiles.filter(f => f.path.startsWith(base) && f.path.endsWith('.md'))
+                    .map(f => { const rest = f.path.slice(base.length), sub = rest.split('/'); return { ...f, rank: sub.length === 1 ? (/^readme\.md$/i.test(rest) ? 0 : isProject ? 1 : 4) : RANK[sub[0]] ?? 4, sub }; })
+                    .filter(f => (isProject ? f.sub.length === 1 : f.rank < 4) && !steps.some(st => st.path === f.path))
+                    .sort((a, b) => a.rank - b.rank || a.path.localeCompare(b.path, undefined, { numeric: true }));
+                const group = files.map(f => ({ path: f.path, name: f.name, mission, module: entry.split('/').pop(), kind: isProject ? 'Project' : KIND[f.rank] }));
+                group.forEach(g => { const same = group.filter(h => h.kind === g.kind); g.of = same.length; g.n = same.indexOf(g) + 1; });
+                steps.push(...group);
+                if (isProject) mission++;
+            }
+            steps.titles = split(t).meta.missions || [];
+            return steps;
+        }).catch(() => []));
+        return plans.get(planPath);
+    }
+
+    async function courseNav(filePath, head) {
+        if (typeof flattenedFiles === 'undefined') return;
+        const phase = filePath.split('/').slice(0, 2).join('/');
+        const plan = flattenedFiles.find(f => f.path.startsWith(phase + '/') && /learning-plan\.md$/.test(f.path));
+        if (!plan) return;
+        const steps = await courseSteps(plan.path);
+        if (typeof currentFilePath !== 'undefined' && currentFilePath !== filePath) return; // user moved on
+        const i = filePath === plan.path ? -1 : steps.findIndex(s => s.path === filePath);
+        if (i < 0 && filePath !== plan.path) return;
+        const cur = steps[i], prev = i > 0 ? steps[i - 1] : i === 0 ? { path: plan.path, name: 'Phase plan', kind: 'Overview' } : null, next = steps[i + 1];
+        const nice = m => typeof prettyModule === 'function' ? prettyModule(m).replace(/^\d+ · /, '') : m;
+        if (cur) head.insertAdjacentHTML('afterbegin', `<p class="lesson-trail"><a href="#${encodeURIComponent(plan.path)}">Phase plan</a><span>/</span>Mission ${cur.mission}<span>/</span>${esc(cur.kind === 'Project' ? steps.find(s => s.module === cur.module).name : nice(cur.module))}<span>/</span><b>${esc(cur.kind === 'Project' ? `Page ${cur.n} of ${cur.of}` : cur.kind + (cur.of > 1 ? ` ${cur.n} of ${cur.of}` : ''))}</b></p>`);
+        const link = (f, dir) => f ? `<a class="lesson-nav-${dir}" href="#${encodeURIComponent(f.path)}"><span>${dir === 'prev' ? 'Previous' : 'Next'} · ${esc(f.kind)}${f.mission && f.mission !== cur?.mission ? ` · Mission ${f.mission}` : ''}</span>${esc(f.name)}</a>` : '<span></span>';
+        document.querySelector('.lesson-nav')?.remove();
+        document.getElementById('reader-done-actions')?.insertAdjacentHTML('afterend', `<nav class="lesson-nav">${link(prev, 'prev')}${link(next, 'next')}</nav>`);
+    }
+
     // ---------- Render into the reader ----------
     function render(meta, filePath, body) {
         const content = document.getElementById('markdown-content');
@@ -102,6 +157,10 @@
 
         document.querySelector('.lesson-nav')?.remove();
         document.getElementById('reader-done-actions')?.insertAdjacentHTML('afterend', prevNext(filePath));
+        courseNav(filePath, head);
+        // Step lists on module/project pages: tick the items already marked complete
+        if (typeof completedFiles !== 'undefined' && typeof resolveRelativePath === 'function')
+            content.querySelectorAll('.step-list a[href]').forEach(a => a.classList.toggle('is-done', completedFiles.has(resolveRelativePath(filePath, a.getAttribute('href')))));
 
         const reader = document.getElementById('reader-view');
         const ANIM = 'animations/'; // all scene and game files live here, named after their lesson
@@ -112,6 +171,13 @@
             head.after(sp);
             mountScenes(sp, ANIM + meta.scenes);
         }
+        if (meta.lab) {
+            const lb = document.createElement('div');
+            lb.id = 'try-it-slot';
+            head.after(lb);
+            mountLab(lb, ANIM + meta.lab);
+        }
+        paginate(filePath, meta, head);
         document.getElementById('design-it-slot')?.remove();
         reader.classList.toggle('has-game', !!meta.game);
         if (meta.game) {
@@ -121,6 +187,148 @@
             if (wide) reader.querySelector('aside > div')?.prepend(slot); else head.after(slot);
             mountGame(slot, ANIM + meta.game);
         }
+    }
+
+
+    // ---------- Micro-lessons: one "##" section at a time, with a stepper ----------
+    // shortcut: pages are split from the rendered DOM, not separate files; upgrade to real per-section files if URLs per section are needed.
+    // Right-hand "On this page" links: open the part that holds the heading before it scrolls there
+    let msJump = null;
+    document.addEventListener('click', e => { const a = e.target.closest('#toc-nav a[href^="#"]'); if (a && msJump) msJump(decodeURIComponent(a.getAttribute('href').slice(1))); }, true);
+
+    // The lesson's own "Learning Objectives" list (## or ###) moves into the lesson card as tickable goals
+    function takeGoals(content) {
+        const h = [...content.children].find(e => /^H[23]$/.test(e.tagName) && /learning objectives|you will learn|what you.ll learn/i.test(e.textContent));
+        if (!h) return [];
+        const between = [];
+        for (let el = h.nextElementSibling; el && !/^H[1-4]$/.test(el.tagName); el = el.nextElementSibling) {
+            if (el.tagName === 'UL' || el.tagName === 'OL') {
+                const goals = [...el.children].map(li => li.textContent.trim()).filter(Boolean).slice(0, 8);
+                [h, ...between, el].forEach(x => x.remove());
+                return goals;
+            }
+            if (el.tagName !== 'P') return [];
+            between.push(el);
+        }
+        return [];
+    }
+    const motif = (meta, path) => meta.art || (/docker|kubernetes|cloud|linux|network/i.test(path) ? 'network' : /monitoring|sql|database|gpu|performance/i.test(path) ? 'bars' : /ml-basics|model|pytorch|compression/i.test(path) ? 'scatter' : 'pipeline');
+
+    function paginate(filePath, meta = {}, head = null) {
+        msJump = null;
+        const content = document.getElementById('markdown-content');
+        content.querySelector('.ms-wrap')?.remove();
+        document.querySelectorAll('.lc, .lc-done').forEach(e => e.remove());
+        if (!/\/(lecture-notes|exercises)\//.test(filePath)) return; // quizzes stay one page: the quiz scorer walks them whole
+        const goals = takeGoals(content);
+        const kids = [...content.children];
+        const first = kids.findIndex(e => e.tagName === 'H2');
+        if (first < 0) return;
+        let secs = [];
+        kids.slice(first).forEach(e => {
+            if (e.tagName === 'H2') secs.push({ title: e.textContent.trim(), nodes: [] });
+            secs[secs.length - 1].nodes.push(e);
+        });
+        // A written "Table of Contents" repeats the stepper and the "On this page" list, so drop it
+        secs = secs.filter(s => !/^(table of )?contents$/i.test(s.title) || (s.nodes.forEach(n => n.remove()), false));
+        if (secs.length < 3) return;
+        const key = 'ms:' + filePath, gkey = 'goals:' + filePath;
+        const load = k => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } };
+        const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
+        let seen = load(key), ticked = load(gkey);
+        const resume = seen.length && seen.length < secs.length ? secs.findIndex((_, j) => !seen.includes(j)) : 0;
+        let cur = 0;
+        const n = secs.length, label = s => s.title.replace(/^\d+[.)]\s*/, '');
+        const wrap = document.createElement('div');
+        wrap.className = 'ms-wrap';
+        const bar = document.createElement('nav');
+        bar.className = 'ms-bar';
+        bar.setAttribute('aria-label', 'Lesson parts');
+        const foot = document.createElement('div');
+        foot.className = 'ms-foot';
+        secs.forEach(s => {
+            const box = document.createElement('section');
+            box.className = 'ms-sec';
+            s.nodes[0].before(box);
+            const text = document.createElement('div'); text.className = 'ms-text';
+            s.mins = Math.max(1, Math.round(s.nodes.reduce((w, node) => w + node.textContent.split(/\s+/).length, 0) / 220));
+            s.nodes.forEach(node => text.append(node));
+            box.append(text);
+            const vis = text.querySelector('pre.mermaid');
+            if (vis) { const v = document.createElement('div'); v.className = 'ms-visual'; v.append(vis); box.append(v); box.classList.add('has-visual'); }
+            s.box = box;
+        });
+        wrap.append(bar);
+        secs[0].box.before(wrap);
+        secs[n - 1].box.after(foot);
+
+        // Lesson card: hook, goals you can tick, size of the lesson, and where to start
+        const mins = secs.reduce((t, s) => t + s.mins, 0);
+        let hook = '';
+        if (meta.hook) { hook = esc(meta.hook); if (meta.highlight) hook = hook.replace(esc(meta.highlight), `<em>${esc(meta.highlight)}</em>`); }
+        head?.querySelector('.lesson-hero')?.remove(); // the card replaces the big hero on lesson pages
+        const card = document.createElement('section');
+        card.className = 'lc';
+        card.setAttribute('aria-label', 'About this lesson');
+        card.innerHTML = `<div class="lc-main">
+            <p class="lc-eyebrow">${/\/exercises\//.test(filePath) ? 'Exercise' : 'Lesson'}<span>${n} parts</span><span>~${mins} min</span>${meta.level ? `<span>${esc(meta.level)}</span>` : ''}</p>
+            ${hook ? `<p class="lc-hook">${hook}</p>` : ''}
+            ${goals.length ? `<p class="lc-sub">In this lesson you'll learn to:</p>
+            <ul class="lc-goals lc-goals-plain">${goals.map((g, i) => `<li style="--i:${i}">${esc(g)}</li>`).join('')}</ul>`
+            : ''}
+            <div class="lc-actions"><button type="button" class="lc-start" data-i="${resume}">${resume ? `Pick up where you left off: part ${resume + 1}` : 'Start part 1'} →</button><span class="lc-progress"></span></div>
+          </div>
+          <svg viewBox="0 0 380 220" class="lesson-hero-art lc-art" aria-hidden="true">${(ART[motif(meta, filePath)] || ART.pipeline)()}</svg>`;
+        if (hook || goals.length) (head || content.firstElementChild)?.after(card); // no card without real content: the progress bar is enough
+        const progress = () => { const el = card.querySelector('.lc-progress'); if (el) el.textContent = `${seen.length} of ${n} parts read`; };
+
+        card.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) go(+b.dataset.i); });
+
+        function finish() {
+            if (typeof completedFiles !== 'undefined' && !completedFiles.has(filePath) && typeof toggleFileCompletion === 'function') toggleFileCompletion(filePath);
+            const next = document.querySelector('.lesson-nav-next');
+            document.querySelector('.lc-done')?.remove();
+            foot.insertAdjacentHTML('afterend', `<section class="lc-done" aria-live="polite">
+                <svg class="lc-check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>
+                <h3>${/\/exercises\//.test(filePath) ? 'Exercise' : 'Lesson'} complete</h3>
+                <p>You worked through all ${n} parts. It's marked done in the sidebar.</p>
+                ${goals.length ? `<div class="lc-selfcheck"><p class="lc-sub">Quick self-check: can you now…</p>
+                  <ul class="lc-goals">${goals.map((g, i) => `<li style="--i:${i}"><label><input type="checkbox" data-g="${i}"${ticked.includes(i) ? ' checked' : ''}><span>${esc(g)}</span></label></li>`).join('')}</ul>
+                  <p class="lc-tip">Tick what you're confident about. For the rest, reopen that part from the bar at the top. Your ticks are saved.</p></div>` : ''}
+                ${next ? `<a class="lc-next" href="${next.getAttribute('href')}"><span>${esc(next.querySelector('span')?.textContent || 'Next')}</span>${esc(next.lastChild?.textContent || '')} →</a>` : ''}
+              </section>`);
+            const doneCard = document.querySelector('.lc-done');
+            doneCard.addEventListener('change', e => { // self-check ticks, saved per lesson
+                const i = +e.target.dataset.g; if (Number.isNaN(i)) return;
+                ticked = e.target.checked ? [...new Set([...ticked, i])] : ticked.filter(x => x !== i);
+                save(gkey, ticked);
+            });
+            doneCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        function go(i, scroll = true) {
+            cur = Math.max(0, Math.min(n - 1, i));
+            if (!seen.includes(cur)) seen.push(cur);
+            save(key, seen);
+            secs.forEach((s, j) => s.box.classList.toggle('ms-off', j !== cur));
+            progress();
+            const done = j => seen.includes(j) && j !== cur;
+            // where you are, in words: this part, what's next, how much is read (jumping lives in "On this page")
+            const nextUp = cur < n - 1 ? `<button type="button" class="ms-next" data-i="${cur + 1}">Next up: ${esc(label(secs[cur + 1]))} →</button>` : `<span class="ms-next">Last part, then finish the lesson</span>`;
+            bar.innerHTML = `<span class="ms-badge">Part ${cur + 1}<small>of ${n}</small></span><div class="ms-now"><b>${esc(label(secs[cur]))}</b>${nextUp}</div><span class="ms-read">✓ ${seen.length} of ${n} read</span>`;
+            const last = cur === n - 1;
+            foot.innerHTML = `<button data-i="${cur - 1}" ${cur ? '' : 'disabled'}>← Previous part</button><span class="ms-of">Part ${cur + 1} of ${n}</span>`
+                + (last ? `<button data-act="end" class="primary">Finish lesson ↓</button>` : `<button data-i="${cur + 1}" class="primary">Next: ${esc(label(secs[cur + 1]))} →</button>`);
+            if (scroll) wrap.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        }
+        [bar, foot].forEach(el => el.addEventListener('click', ev => {
+            const b = ev.target.closest('button');
+            if (!b || b.disabled) return;
+            if (b.dataset.act === 'end') finish();
+            else if (b.dataset.i) go(+b.dataset.i);
+        }));
+        msJump = id => { const el = document.getElementById(id), i = secs.findIndex(s => s.box.contains(el)); if (i >= 0 && i !== cur) go(i, false); };
+        go(0, false);
+        window.scrollTo(0, 0);
     }
 
     // ---------- Design it game ----------
@@ -262,6 +470,169 @@
 
         new ResizeObserver(drawWires).observe($('.dz-board'));
         intro();
+    }
+
+    // ---------- Try it: guided simulator / tuner on exercise pages ----------
+    // A lab is animations/<track>/<exercise>.lab.js calling registerLab({...}); see animations/infra/*.lab.js.
+    // JS, not JSON, because labs hold small models (build cache, GPU memory) as functions.
+    function loadLab(url) {
+        return new Promise((ok, fail) => {
+            window.registerLab = ok;
+            const tag = document.createElement('script');
+            tag.src = url + '?v=' + Date.now(); // shortcut: never cached; switch to the ?v= tag scheme if labs get big
+            tag.onerror = fail;
+            tag.onload = () => tag.remove();
+            document.head.append(tag);
+        });
+    }
+
+    async function mountLab(slot, url) {
+        let L;
+        try { L = await loadLab(url); } catch (e) { slot.innerHTML = ''; console.warn('Try it: could not load', url, e); return; }
+        const fresh = () => JSON.parse(JSON.stringify(L.state));
+        let s = fresh(), step = -1, done = false, log = [];
+        const derive = () => (L.derive ? L.derive(s) : {});
+        const ctrl = id => [...L.controls, ...(L.actions || [])].find(c => c.id === id);
+
+        slot.innerHTML = `<section class="dz lab" aria-label="Try it lab">
+            <header class="dz-top"><span class="dz-tag">Try it</span><span class="dz-status"></span>
+                <span class="dz-ctrls"><button type="button" data-act="restart" aria-label="Restart"><span class="material-symbols-outlined">restart_alt</span></button></span></header>
+            <div class="dz-progress">${L.steps.map(() => '<i></i>').join('')}</div>
+            <div class="dz-body" aria-live="polite"></div>
+            <div class="lab-controls"></div>
+            <div class="dz-metrics"></div>
+            <div class="lab-views"></div>
+        </section>`;
+        const $ = sel => slot.querySelector(sel);
+        $('.dz-metrics').style.gridTemplateColumns = `repeat(${L.metrics.length}, 1fr)`;
+
+        function controls() {
+            const show = step >= 0 && L.steps[step].show;
+            const vis = c => !show || show.includes(c.id);
+            $('.lab-controls').innerHTML = L.controls.filter(vis).map(c => {
+                const cur = s[c.id];
+                if (c.type === 'range') {
+                    const i = c.values.indexOf(cur);
+                    return `<label class="lab-ctl"><span>${esc(c.label)} <b>${esc(cur)}${esc(c.unit || '')}</b></span>
+                        <input type="range" data-id="${c.id}" min="0" max="${c.values.length - 1}" step="1" value="${i}"></label>`;
+                }
+                return `<div class="lab-ctl"><span>${esc(c.label)}</span><div class="lab-seg">${c.options.map(([v, lbl]) =>
+                    `<button type="button" data-id="${c.id}" data-v="${esc(v)}" class="${v === cur ? 'on' : ''}">${esc(lbl)}</button>`).join('')}</div></div>`;
+            }).join('') + ((L.actions || []).filter(vis).length ? `<div class="lab-actions">${L.actions.filter(vis).map(a =>
+                `<button type="button" data-run="${a.id}"><span class="material-symbols-outlined">${a.icon || 'play_arrow'}</span>${esc(a.label)}</button>`).join('')}</div>` : '');
+        }
+
+        function views() {
+            const d = derive();
+            $('.dz-metrics').innerHTML = L.metrics.map(m => {
+                const fill = m.fill ? Math.max(0, Math.min(1, m.fill(s, d))) : null;
+                return `<div class="dz-metric${m.bad && m.bad(s, d) ? ' bad' : ''}"><span>${esc(m.label)}</span><b>${esc(m.value(s, d))}</b>${fill == null ? '' : `<i class="lab-fill" style="--f:${fill}"></i>`}</div>`;
+            }).join('');
+            $('.lab-views').innerHTML = (L.views || []).map(v => {
+                if (v.kind === 'stack') return `<div class="lab-view"><p class="lab-vt">${esc(v.title)}</p><ol class="lab-stack">${v.rows(s, d).map(r =>
+                    `<li class="${r.tone || ''}"><code>${esc(r.label)}</code><em>${esc(r.note || '')}</em></li>`).join('')}</ol></div>`;
+                if (v.kind === 'chart') return chart(v);
+                if (v.kind === 'console') return `<div class="lab-view lab-console"><p class="lab-vt">${esc(v.title || 'Terminal')}</p><div class="lab-term">${log.slice(-14).map(l =>
+                    `<span class="${l[0] === '$' ? 'cmd' : l[0] === '!' ? 'err' : l[0] === '✓' ? 'ok' : ''}">${esc(l)}</span>`).join('\n') || '<span class="muted">Nothing run yet.</span>'}</div></div>`;
+                return '';
+            }).join('');
+        }
+
+        // Line chart of v.y over every value of the range control v.x, current setting marked
+        function chart(v) {
+            const xs = ctrl(v.x).values, W = 300, H = 120, keep = s[v.x];
+            const ys = xs.map(x => { s[v.x] = x; return v.y(s, derive()); });
+            s[v.x] = keep;
+            const max = Math.max(...ys.filter(Number.isFinite), v.limit || 0) * 1.1 || 1;
+            const px = i => 8 + i * (W - 16) / (xs.length - 1), py = y => H - 14 - (Number.isFinite(y) ? y : 0) / max * (H - 24);
+            const pts = ys.map((y, i) => Number.isFinite(y) ? `${px(i)},${py(y)}` : '').filter(Boolean).join(' ');
+            const ci = xs.indexOf(keep), cy = ys[ci];
+            return `<div class="lab-view"><p class="lab-vt">${esc(v.title)}</p><svg class="lab-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(v.title)}">
+                ${v.limit ? `<line x1="0" x2="${W}" y1="${py(v.limit)}" y2="${py(v.limit)}" class="lim"/><text x="${W - 4}" y="${py(v.limit) - 4}" text-anchor="end">${esc(v.limitLabel || '')}</text>` : ''}
+                <polyline points="${pts}"/>
+                ${ys.map((y, i) => Number.isFinite(y) ? '' : `<text x="${px(i)}" y="${H - 18}" text-anchor="middle" class="err">✕</text>`).join('')}
+                ${xs.map((x, i) => `<text x="${px(i)}" y="${H - 2}" text-anchor="middle">${esc(x)}</text>`).join('')}
+                ${Number.isFinite(cy) ? `<circle cx="${px(ci)}" cy="${py(cy)}" r="5"/>` : ''}</svg></div>`;
+        }
+
+        function status() {
+            $('.dz-status').textContent = step < 0 ? '' : `${Math.min(step + 1, L.steps.length)}/${L.steps.length}`;
+            [...$('.dz-progress').children].forEach((el, i) => el.className = i < step || step >= L.steps.length ? 'done' : i === step ? 'now' : '');
+        }
+
+        const next = label => `<button type="button" class="dz-cta" data-act="next">${label} <span class="material-symbols-outlined">arrow_forward</span></button>`;
+
+        function show() {
+            status(); controls(); views();
+            if (step < 0) {
+                $('.dz-body').innerHTML = `<h3 class="dz-title">${esc(L.title)}</h3><p class="dz-intro">${md(L.intro)}</p>
+                    <p class="dz-rules">${L.steps.length} steps · play with the controls · no score</p>${next('Start')}`;
+                return;
+            }
+            if (step >= L.steps.length) {
+                $('.dz-body').innerHTML = `<h3 class="dz-title">Lab complete</h3><p class="dz-intro">${md(L.outro)}</p>
+                    <button type="button" class="dz-cta" data-act="restart">Run it again <span class="material-symbols-outlined">restart_alt</span></button>`;
+                return;
+            }
+            const st = L.steps[step], letters = 'ABCD';
+            $('.dz-body').innerHTML = `<p class="dz-stepname">Step ${step + 1} of ${L.steps.length} · <b>${esc(st.title)}</b></p>
+                ${st.say ? `<p class="dz-intro">${md(st.say)}</p>` : ''}
+                <p class="dz-q">${md(st.ask)}</p>
+                ${st.choices ? `<div class="dz-choices">${st.choices.map((c, i) => `<button type="button" class="dz-choice" data-i="${i}"><b>${letters[i]}</b><span>${esc(c.label)}</span></button><p class="dz-why" hidden></p>`).join('')}</div>`
+                    : `<p class="lab-goal"><span class="material-symbols-outlined">radio_button_unchecked</span>Waiting for you to do it…</p>${st.hint ? `<button type="button" class="lab-hint" data-act="hint">Show a hint</button><p class="dz-why" hidden>${md(st.hint)}</p>` : ''}`}
+                <div class="lab-after"></div>`;
+            check();
+        }
+
+        // Goal steps finish themselves once the state matches; the explanation then appears
+        function check() {
+            const st = L.steps[step];
+            if (!st || st.choices || done || !st.goal(s, derive())) return;
+            done = true;
+            const g = $('.lab-goal');
+            g.classList.add('right'); g.innerHTML = `<span class="material-symbols-outlined">check_circle</span>${md(st.done || 'Done.')}`;
+            slot.querySelector('.lab-hint')?.remove();
+            $('.lab-after').innerHTML = next(step + 1 < L.steps.length ? 'Next step' : 'Finish');
+        }
+
+        function change() { controls(); views(); check(); }
+
+        slot.addEventListener('input', e => {
+            const id = e.target.dataset.id;
+            if (!id) return;
+            const c = ctrl(id);
+            s[id] = c.values[+e.target.value];
+            if (c.code) log.push('$ ' + c.code(s));
+            const lbl = e.target.previousElementSibling?.querySelector('b');
+            if (lbl) lbl.textContent = s[id] + (c.unit || '');
+            views(); check(); // keep the slider element so dragging is not interrupted
+        });
+        slot.addEventListener('change', e => { if (e.target.dataset.id) controls(); });
+        slot.addEventListener('click', e => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            if (b.dataset.v != null) {
+                const c = ctrl(b.dataset.id);
+                if (s[c.id] === b.dataset.v) return;
+                s[c.id] = b.dataset.v;
+                if (c.code) log.push('$ ' + c.code(s));
+                return change();
+            }
+            if (b.dataset.run) { log.push(...(ctrl(b.dataset.run).run(s) || [])); return change(); }
+            if (b.dataset.i != null) {
+                const st = L.steps[step], c = st.choices[+b.dataset.i], why = b.nextElementSibling;
+                why.hidden = false; why.innerHTML = md(c.why || '');
+                b.disabled = true;
+                b.classList.add(c.correct ? 'right' : 'wrong'); why.classList.add(c.correct ? 'right' : 'wrong');
+                if (c.correct) { slot.querySelectorAll('.dz-choice').forEach(x => x.disabled = true); $('.lab-after').innerHTML = next(step + 1 < L.steps.length ? 'Next step' : 'Finish'); }
+                return;
+            }
+            const act = b.dataset.act;
+            if (act === 'hint') { b.nextElementSibling.hidden = false; b.remove(); }
+            if (act === 'restart') { s = fresh(); log = []; step = -1; done = false; show(); }
+            if (act === 'next') { step++; done = false; Object.assign(s, L.steps[step]?.set || {}); show(); }
+        });
+        show();
     }
 
     // ---------- Watch it: animated scene player ----------
@@ -535,5 +906,5 @@
         }
     }
 
-    window.LessonUI = { split, render, parseYaml };
+    window.LessonUI = { split, render, parseYaml, courseSteps };
 })();

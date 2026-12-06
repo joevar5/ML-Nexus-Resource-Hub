@@ -1,3 +1,9 @@
+---
+level: Intermediate
+hook: "An image that works is not the same as an image that's ready for production."
+highlight: "ready for production"
+---
+
 # Lecture 05: Docker Best Practices and Production Readiness
 
 ## Learning Objectives
