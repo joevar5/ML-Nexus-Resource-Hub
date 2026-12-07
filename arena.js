@@ -1,12 +1,18 @@
 // Project Arena: a project played as a game.
 // Data: animations/<track>/<project>.arena.json, linked from a project page's `arena:` header.
-// Eight challenge types (command, spot, pipeline, dockerfile, conveyor, pack, tune, incident) share one HUD:
-// service health (mistakes cost health, 0 = outage), stars (hints and outages cost stars), XP, rank and badges.
+// Nine challenge types (command, spot, pipeline, dockerfile, conveyor, pack, tune, incident, design) share one workspace:
+// a top bar (health, stars, Hint, Run), a left rail (level steps, your service), the stage, and a right panel
+// (live Checks, Brief, Files). Mistakes cost health (0 = outage), hints and outages cost stars; XP, ranks and badges persist.
 // The pure rules at the top are also run by scripts/check-animations.js to prove every challenge is solvable.
 (function (root) {
     'use strict';
 
     // ---------- pure rules (no DOM) ----------
+    const reach = (from, to, edges, skip) => { // directed reachability, optionally without passing through `skip`
+        const seen = new Set([from]), q = [from];
+        while (q.length) { const n = q.shift(); if (n === to) return true; for (const [a, b] of edges) if (a === n && b !== skip && !seen.has(b)) { seen.add(b); q.push(b); } }
+        return false;
+    };
     const logic = {
         stars: (hints, outages) => Math.max(1, 3 - hints - outages),
         levelXp: (stars, flawless) => stars * 50 + (flawless ? 25 : 0),
@@ -51,18 +57,19 @@
             const g = ch.groups.reduce((s, gr) => s + gr.options[st.groups[gr.id]].size, 0);
             return (ch.base || 0) + g + ch.items.filter(it => st.zones[it.id] === 'image').reduce((s, it) => s + it.size, 0);
         },
-        packCheck(ch, st) {
+        packChecks(ch, st) {
             const size = logic.packSize(ch, st);
-            for (const gr of ch.groups) { const o = gr.options[st.groups[gr.id]]; if (o.fail) return { ok: false, size, msg: o.fail }; }
-            for (const it of ch.items) if (it.zone === 'image' && st.zones[it.id] !== 'image') return { ok: false, size, msg: it.need };
-            for (const it of ch.items) if (it.secret && st.zones[it.id] === 'image') return { ok: false, size, msg: it.why, secret: true };
-            for (const it of ch.items) if (it.zone === 'ignore' && st.zones[it.id] === 'image') return { ok: false, size, msg: it.why };
-            if (size > ch.target) {
-                const parts = ch.groups.map(gr => ({ label: `${gr.label}: ${gr.options[st.groups[gr.id]].v}`, size: gr.options[st.groups[gr.id]].size, note: gr.options[st.groups[gr.id]].note }));
-                const big = parts.sort((a, b) => b.size - a.size)[0];
-                return { ok: false, size, msg: `Still ${size.toFixed(2)} GB, over the ${ch.target} GB budget. Biggest piece: ${big.label} (${big.size} GB). ${big.note || ''}`.trim() };
-            }
-            return { ok: true, size };
+            return [
+                ...ch.groups.map(g => { const o = g.options[st.groups[g.id]]; return { label: g.check, ok: !o.fail && !o.note, msg: o.fail || o.note }; }),
+                { label: 'Code, requirements and weights inside', ok: ch.items.every(it => it.zone !== 'image' || st.zones[it.id] === 'image'), msg: ch.items.find(it => it.zone === 'image' && st.zones[it.id] !== 'image')?.need },
+                { label: 'No secrets in any layer', ok: !ch.items.some(it => it.secret && st.zones[it.id] === 'image'), msg: ch.items.find(it => it.secret && st.zones[it.id] === 'image')?.why },
+                { label: 'No local junk', ok: !ch.items.some(it => !it.secret && it.zone === 'ignore' && st.zones[it.id] === 'image'), msg: ch.items.find(it => !it.secret && it.zone === 'ignore' && st.zones[it.id] === 'image')?.why },
+                { label: `Under ${ch.target} GB`, ok: size <= ch.target, msg: `Still ${size.toFixed(2)} GB, over the ${ch.target} GB budget.` },
+            ];
+        },
+        packCheck(ch, st) {
+            const size = logic.packSize(ch, st), bad = logic.packChecks(ch, st).find(c => !c.ok);
+            return bad ? { ok: false, size, msg: bad.msg } : { ok: true, size };
         },
         // A small queueing model: threads speed one request up (sublinearly), and workers × threads above the vCPUs slow everything down.
         tuneModel(ch, p, rps) {
@@ -76,6 +83,22 @@
             return { mem, p95, cap, oom: mem > ch.ram };
         },
         tunePasses(ch, p) { const r = logic.tuneModel(ch, p, ch.traffic.to); return !r.oom && r.p95 <= ch.slo.p95; },
+        // Design canvas: nodes are palette ids (plus fixed ones), edges are [from, to].
+        designChecks(ch, nodes, edges) {
+            const has = id => nodes.includes(id);
+            const cost = nodes.reduce((s, id) => s + (ch.palette.find(p => p.id === id)?.cost || 0), 0);
+            return ch.rules.map(r => {
+                if (r.kind === 'path') {
+                    const ok = reach(r.from, r.to, edges) && (!r.via || !reach(r.from, r.to, edges, r.via));
+                    return { label: r.label, ok, msg: r.msg };
+                }
+                if (r.kind === 'edge') return { label: r.label, ok: edges.some(([a, b]) => a === r.from && b === r.to), msg: r.msg };
+                if (r.kind === 'none') { const extra = r.ids.find(has); return { label: r.label, ok: !extra, msg: extra ? ch.palette.find(p => p.id === extra).why : '' }; }
+                if (r.kind === 'budget') return { label: r.label, ok: cost <= r.max, msg: `$${cost}/mo is over the $${r.max}/mo budget.` };
+                return { label: r.label, ok: false, msg: 'Unknown rule' };
+            });
+        },
+        designCost: (ch, nodes) => nodes.reduce((s, id) => s + (ch.palette.find(p => p.id === id)?.cost || 0), 0),
     };
 
     if (typeof module !== 'undefined' && module.exports) { module.exports = logic; return; }
@@ -87,7 +110,7 @@
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const fmtTime = s => s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
-    const starRow = (n, of = 3) => Array.from({ length: of }, (_, i) => `<i class="${i < n ? 'on' : ''}">★</i>`).join('');
+    const starRow = (n, of = 3) => Array.from({ length: of }, (_, i) => `<i class="${i < n ? 'on' : ''}" style="--i:${i}">★</i>`).join('');
     const shuffle = (a, bad) => { // shuffled copy that is not already solved
         for (let tries = 0; tries < 50; tries++) {
             const c = [...a];
@@ -96,6 +119,16 @@
         }
         return [...a].reverse();
     };
+    // Roll a number from its current value to `to` (tip: roll numbers, don't swap them)
+    function roll(el, to, fmt = v => Math.round(v), ms = 600) {
+        if (!el) return;
+        const from = parseFloat(el.dataset.v ?? el.textContent) || 0;
+        el.dataset.v = to;
+        if (reduced() || from === to) { el.textContent = fmt(to); return; }
+        const t0 = performance.now();
+        const step = t => { const k = Math.min(1, (t - t0) / ms), e = 1 - (1 - k) ** 3; el.textContent = fmt(from + (to - from) * e); if (k < 1 && el.isConnected) requestAnimationFrame(step); };
+        requestAnimationFrame(step);
+    }
     const store = {
         get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } },
         set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: progress lives for this visit only */ } },
@@ -103,20 +136,21 @@
     const TYPES = {
         command: ['Command builder', 'terminal'], spot: ['Spot the bug', 'bug_report'], pipeline: ['Pipeline puzzle', 'account_tree'],
         dockerfile: ['Dockerfile stack', 'layers'], conveyor: ['Upload conveyor', 'conveyor_belt'], pack: ['Pack the image', 'inventory_2'],
-        tune: ['Tune under load', 'tune'], incident: ['Incident', 'crisis_alert'],
+        tune: ['Tune under load', 'tune'], incident: ['Incident', 'crisis_alert'], design: ['Design it', 'schema'],
     };
 
     // Pointer drag that works for mouse, pen and touch. A press without movement stays a normal click.
-    function dragSort(container, itemSel, onDrop) {
+    function dragSort(container, itemSel, onDrop, onMove) {
         container.addEventListener('pointerdown', e => {
             const item = e.target.closest(itemSel);
-            if (!item || e.button > 0 || e.target.closest('button:not(' + itemSel + '), select, input')) return;
+            if (!item || !container.contains(item) || e.button > 0 || e.target.closest(`button:not(${itemSel}), select, input`)) return;
             const x0 = e.clientX, y0 = e.clientY;
             let ghost = null, over = null;
             const move = ev => {
                 if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
                 ev.preventDefault();
-                if (!ghost) {
+                if (onMove) { ghost = ghost || true; onMove(item, ev, x0, y0); return; }
+                if (ghost === null) {
                     const r = item.getBoundingClientRect();
                     ghost = item.cloneNode(true);
                     ghost.classList.add('ar-ghost');
@@ -131,16 +165,18 @@
                 const t = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-drop]');
                 ghost.hidden = false;
                 if (t !== over) { over?.classList.remove('is-over'); over = t; over?.classList.add('is-over'); }
+                over && (over.lastPoint = { x: ev.clientX, y: ev.clientY });
             };
             const up = () => {
                 window.removeEventListener('pointermove', move);
                 window.removeEventListener('pointerup', up);
                 window.removeEventListener('pointercancel', up);
                 if (!ghost) return;
-                ghost.remove(); item.classList.remove('is-dragging'); over?.classList.remove('is-over');
+                if (ghost !== true) ghost.remove();
+                item.classList.remove('is-dragging'); over?.classList.remove('is-over');
                 container.dataset.dragged = '1'; // swallow the click that follows a drag
                 setTimeout(() => delete container.dataset.dragged, 0);
-                if (over) onDrop(item, over);
+                if (over && !onMove) onDrop(item, over, over.lastPoint);
             };
             window.addEventListener('pointermove', move, { passive: false });
             window.addEventListener('pointerup', up);
@@ -165,7 +201,7 @@
         const lines = svc.links.map(([a, b]) => { const A = pos[a], B = pos[b], on = doneLevel(A.level) && doneLevel(B.level);
             return `<line class="${on ? 'on' : ''}" x1="${A.x}" y1="${A.y + 8}" x2="${B.x}" y2="${B.y + 8}"/>`; }).join('');
         return `<svg class="ar-service" viewBox="${svc.viewBox || '0 0 640 400'}" role="img" aria-label="Your service so far">${lines}
-            ${svc.parts.map(p => `<g class="${fresh.includes(p.id) ? 'is-fresh' : ''}">${cube(p, doneLevel(p.level))}</g>`).join('')}</svg>`;
+            ${svc.parts.map((p, i) => `<g class="${fresh.includes(p.id) ? 'is-fresh' : ''}" style="--i:${fresh.indexOf(p.id)}">${cube(p, doneLevel(p.level))}</g>`).join('')}</svg>`;
     }
 
     // ---------- the game ----------
@@ -202,7 +238,7 @@
         // everything a screen starts (intervals, key handlers) is stopped when the next screen replaces it
         function screen(html) { screenCleanup.forEach(f => f()); screenCleanup = []; layer.innerHTML = ''; body.innerHTML = html; body.scrollTop = 0; }
         const every = (ms, fn) => { const id = setInterval(() => { if (!live()) return clearInterval(id); if (!paused()) fn(); }, ms); screenCleanup.push(() => clearInterval(id)); };
-        const onKey = fn => { const h = e => { if (!live()) return document.removeEventListener('keydown', h); if (open) fn(e); }; document.addEventListener('keydown', h); screenCleanup.push(() => document.removeEventListener('keydown', h)); };
+        const onKey = fn => { const h = e => { if (!live()) return document.removeEventListener('keydown', h); if (open && !layer.querySelector('.ar-modal')) fn(e); }; document.addEventListener('keydown', h); screenCleanup.push(() => document.removeEventListener('keydown', h)); };
 
         // ----- open / close -----
         function setOpen(on) {
@@ -212,24 +248,30 @@
             document.body.classList.toggle('arena-lock', on);
             if (on) gameEl.focus(); else { teaser(); $('.ar-teaser .ar-btn')?.focus(); }
         }
-        document.addEventListener('keydown', function esc(e) {
-            if (!live()) return document.removeEventListener('keydown', esc);
-            if (e.key === 'Escape' && open && !layer.querySelector('.ar-modal')) { e.preventDefault(); setOpen(false); }
+        document.addEventListener('keydown', function onEsc(e) {
+            if (!live()) return document.removeEventListener('keydown', onEsc);
+            if (e.key !== 'Escape' || !open) return;
+            if (layer.querySelector('.ar-drawer')) { e.preventDefault(); layer.innerHTML = ''; return; }
+            if (layer.querySelector('.ar-modal')) return;
+            if (body.querySelector('.ar-canvas.is-linking')) return; // the design canvas uses Esc to cancel a connection
+            e.preventDefault(); setOpen(false);
         });
         ar.addEventListener('click', e => {
             if (e.target.classList?.contains('ar-drawer')) { layer.innerHTML = ''; return; }
             const b = e.target.closest('[data-ar]');
-            if (!b) return;
+            if (!b || b.disabled) return;
             const a = b.dataset.ar;
             if (a === 'open') { setOpen(true); if (!run) splash(); }
             if (a === 'exit') setOpen(false);
-            if (a === 'map') { run = null; map(); }
+            if (a === 'map') map();
             if (a === 'start') map();
             if (a === 'level') intro(+b.dataset.i);
-            if (a === 'files') filesDrawer();
+            if (a === 'files') run?.ch != null ? tab('files') : filesDrawer();
             if (a === 'close-layer') layer.innerHTML = '';
             if (a === 'relaxed') { prog.relaxed = !prog.relaxed; save(); hudDraw(); toast(prog.relaxed ? 'Relaxed mode: no timers, slow incidents.' : 'Timers are back on.'); }
             if (a === 'hint') hint();
+            if (a === 'run') run?.primary?.fn?.();
+            if (a === 'tab') tab(b.dataset.tab);
         });
 
         function teaser() {
@@ -241,23 +283,35 @@
                 <button type="button" class="ar-btn primary big" data-ar="open">${done ? 'Continue' : 'Enter the arena'} ${icon('arrow_forward')}</button></div>`;
         }
 
-        // ----- HUD -----
+        // ----- top bar -----
+        const primaryHtml = p => p ? `${icon(p.icon || 'play_arrow')}${esc(p.label)}` : '';
         function hudDraw() {
-            const inLevel = !!run;
+            const inLevel = !!run, ch = inLevel && run.ch != null ? run.level.challenges[run.ch] : null;
             const stars = inLevel ? logic.stars(run.hints, run.outages) : 0;
-            const ch = inLevel && run.ch != null ? run.level.challenges[run.ch] : null;
             const hintsLeft = ch && !run.solved ? (ch.hints || []).length - run.shownHints : 0;
-            const nFiles = Object.keys(currentFiles()).length;
-            hud.innerHTML = `<div class="ar-hud-l"><span class="ar-tag">Arena</span><b class="ar-where">${inLevel ? `L${run.li + 1} · ${esc(run.level.name)}${ch ? ` <em>${run.ch + 1}/${run.level.challenges.length}</em>` : ''}` : esc(d.title)}</b></div>
+            const p = inLevel ? run.primary : null;
+            hud.innerHTML = `<div class="ar-hud-l"><span class="ar-tag">Arena</span>
+                    <div class="ar-crumb">${inLevel ? `<small>Level ${run.li + 1} · ${esc(run.level.name)}${ch ? ` / ${TYPES[ch.type][0]}` : ''}</small><b>${esc(ch ? ch.title : run.level.name)}</b>` : `<small>Project Arena</small><b>${esc(d.title)}</b>`}</div></div>
                 ${inLevel ? `<div class="ar-hud-c"><div class="ar-health ${run.health <= 30 ? 'low' : ''}" role="meter" aria-label="Service health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(run.health)}">
-                    ${icon('favorite')}<span class="ar-health-bar"><i style="transform:scaleX(${Math.max(0, run.health) / 100})"></i></span><b>${Math.max(0, Math.round(run.health))}</b></div>
-                    <span class="ar-stars" aria-label="${stars} of 3 stars">${starRow(stars)}</span></div>` : `<div class="ar-hud-c"><span class="ar-xp">${icon('military_tech')}${esc(logic.rank(prog.xp, d.ranks).name)} · ${prog.xp} XP</span></div>`}
+                        ${icon('favorite')}<span class="ar-health-bar"><i style="transform:scaleX(${Math.max(0, run.health) / 100})"></i></span><b data-v="${Math.round(run.health)}">${Math.max(0, Math.round(run.health))}</b></div>
+                        <span class="ar-stars" aria-label="${stars} of 3 stars">${starRow(stars)}</span></div>`
+                    : `<div class="ar-hud-c"><span class="ar-xp">${icon('military_tech')}${esc(logic.rank(prog.xp, d.ranks).name)} · ${prog.xp} XP</span></div>`}
                 <div class="ar-hud-r">
-                    ${ch ? `<button type="button" class="ar-chip" data-ar="hint" ${hintsLeft ? '' : 'disabled'}>${icon('lightbulb')}Hint${hintsLeft ? ' <small>−1★</small>' : ''}</button>` : ''}
-                    ${inLevel ? `<button type="button" class="ar-chip" data-ar="map">${icon('map')}<span class="ar-hide-s">Map</span></button>` : ''}
-                    <button type="button" class="ar-chip" data-ar="files">${icon('description')}<span class="ar-hide-s">Files</span> <small>${nFiles}</small></button>
-                    <button type="button" class="ar-chip ${prog.relaxed ? 'is-on' : ''}" data-ar="relaxed" aria-pressed="${prog.relaxed}" title="Relaxed mode: no timers">${icon(prog.relaxed ? 'timer_off' : 'timer')}<span class="ar-hide-s">Relaxed</span></button>
-                    <button type="button" class="ar-chip" data-ar="exit" title="Exit (Esc)">${icon('close')}<span class="ar-hide-s">Exit</span></button></div>`;
+                    ${ch ? `<button type="button" class="ar-chip" data-ar="hint" ${hintsLeft ? '' : 'disabled'}>${icon('lightbulb')}<span class="ar-hide-s">Hint</span>${hintsLeft ? ' <small>−1★</small>' : ''}</button>` : ''}
+                    ${ch ? `<button type="button" class="ar-btn primary ar-run" data-ar="run" ${!p || p.disabled ? 'disabled' : ''} ${p ? '' : 'hidden'}>${primaryHtml(p)}</button>` : ''}
+                    ${inLevel ? `<button type="button" class="ar-chip" data-ar="map" title="Back to the map">${icon('map')}<span class="ar-hide-m">Map</span></button>` : `<button type="button" class="ar-chip" data-ar="files">${icon('description')}<span class="ar-hide-s">Files</span></button>`}
+                    <button type="button" class="ar-chip ${prog.relaxed ? 'is-on' : ''}" data-ar="relaxed" aria-pressed="${prog.relaxed}" title="Relaxed mode: no timers">${icon(prog.relaxed ? 'timer_off' : 'timer')}<span class="ar-hide-m">Relaxed</span></button>
+                    <button type="button" class="ar-chip" data-ar="exit" title="Exit (Esc)">${icon('close')}<span class="ar-hide-m">Exit</span></button></div>`;
+        }
+        // the one Run/Submit button: each challenge type sets its label, icon, action and state
+        function setPrimary(p) {
+            if (!run) return;
+            run.primary = p ? { ...(run.primary || {}), ...p } : null;
+            const b = hud.querySelector('.ar-run');
+            if (!b) return;
+            b.hidden = !run.primary || run.primary.hidden;
+            b.disabled = !run.primary || !!run.primary.disabled;
+            b.innerHTML = primaryHtml(run.primary);
         }
         function toast(text, kind = '') {
             const t = document.createElement('div');
@@ -276,39 +330,34 @@
         }
         const codeView = (text, prev = '') => { const old = new Set(prev.split('\n'));
             return `<pre class="ar-code">${text.split('\n').map(l => `<span class="${prev && !old.has(l) ? 'new' : ''}">${esc(l) || ' '}</span>`).join('\n')}</pre>`; };
-        function filesDrawer() {
+        function filesHtml(highlightFrom) {
             const f = currentFiles(), names = Object.keys(f);
-            layer.innerHTML = `<div class="ar-modal ar-drawer" role="dialog" aria-label="Your files"><div class="ar-drawer-in"><header><b>${icon('folder_open')}Your files</b><button type="button" class="ar-chip" data-ar="close-layer">${icon('close')}Close</button></header>
-                ${names.length ? names.map(n => `<details open><summary>${icon('description')}${esc(n)}</summary>${codeView(f[n])}</details>`).join('') : '<p class="ar-muted">Files appear here as you solve challenges.</p>'}</div></div>`;
-            layer.querySelector('.ar-chip').focus();
-            onLayerEsc();
+            return names.length ? names.map(n => `<details ${names.length < 4 ? 'open' : ''}><summary>${icon('description')}${esc(n)}</summary>${codeView(f[n], highlightFrom ? highlightFrom[n] || '' : '')}</details>`).join('')
+                : '<p class="ar-muted">Files appear here as you solve challenges.</p>';
         }
-        function onLayerEsc() {
-            const h = e => {
-                if (e.key !== 'Escape') return;
-                document.removeEventListener('keydown', h);
-                if (layer.querySelector('.ar-drawer')) { e.preventDefault(); e.stopImmediatePropagation(); layer.innerHTML = ''; }
-            };
-            document.addEventListener('keydown', h);
+        function filesDrawer() {
+            layer.innerHTML = `<div class="ar-modal ar-drawer" role="dialog" aria-label="Your files"><div class="ar-drawer-in"><header><b>${icon('folder_open')}Your files</b><button type="button" class="ar-chip" data-ar="close-layer">${icon('close')}Close</button></header>${filesHtml()}</div></div>`;
+            layer.querySelector('.ar-chip').focus();
         }
 
         // ----- splash and map -----
         function splash() {
-            hudDraw();
+            run = null; hudDraw();
             const done = d.levels.filter(l => levelDone(l.id)).length;
+            const [title, ...sub] = d.title.split(': ');
             screen(`<div class="ar-splash"><div class="ar-splash-in">
                 <p class="ar-eyebrow">${icon('sports_esports')}${d.levels.length} levels · ${d.levels.reduce((s, l) => s + l.challenges.length, 0)} challenges · 1 launch day</p>
-                <h2>${esc(d.title.split(': ')[0])}</h2>${d.title.includes(': ') ? `<p class="ar-sub">${esc(d.title.split(': ').slice(1).join(': '))}</p>` : ''}<p class="ar-lead">${md(d.tagline)}</p>
-                <div class="ar-types">${[...new Set(d.levels.flatMap(l => l.challenges.map(c => c.type)))].map(t => `<span>${icon(TYPES[t][1])}${TYPES[t][0]}</span>`).join('')}</div>
+                <h2>${esc(title)}</h2>${sub.length ? `<p class="ar-sub">${esc(sub.join(': '))}</p>` : ''}<p class="ar-lead">${md(d.tagline)}</p>
+                <div class="ar-types">${Object.keys(TYPES).filter(t => d.levels.some(l => l.challenges.some(c => c.type === t))).map((t, i) => `<span style="--i:${i}">${icon(TYPES[t][1])}${TYPES[t][0]}</span>`).join('')}</div>
                 <button type="button" class="ar-btn primary big pulse" data-ar="start">${done ? 'Continue' : 'Enter the arena'} ${icon('arrow_forward')}</button>
                 <button type="button" class="ar-link" data-ar="exit">Read the page instead</button></div></div>`);
             $('.ar-splash .ar-btn').focus({ preventScroll: true });
         }
 
-        function map(fresh = []) {
+        function map() {
             run = null; hudDraw();
             const r = logic.rank(prog.xp, d.ranks);
-            const pct = r.next ? Math.round(((prog.xp - r.at) / (r.next.xp - r.at)) * 100) : 100;
+            const pct = r.next ? ((prog.xp - r.at) / (r.next.xp - r.at)) : 1;
             screen(`<div class="ar-map">
                 <section class="ar-levels" aria-label="Levels"><h3>Levels</h3><ol>${d.levels.map((l, i) => {
                     const p = prog.levels[l.id], open_ = unlocked(i);
@@ -318,15 +367,15 @@
                         <span class="ar-level-types">${l.challenges.map(c => `<i title="${TYPES[c.type][0]}">${icon(TYPES[c.type][1])}</i>`).join('')}</span></span>
                         <span class="ar-level-s" aria-label="${p?.stars || 0} stars">${starRow(p?.stars || 0)}</span></button></li>`; }).join('')}</ol></section>
                 <aside class="ar-side">
-                    <section class="ar-card"><h3>Your service</h3>${serviceSvg(d.service, lv => levelDone(lv), fresh)}<p class="ar-muted">Every level you clear adds its parts.</p></section>
+                    <section class="ar-card"><h3>Your service</h3>${serviceSvg(d.service, lv => levelDone(lv))}<p class="ar-muted">Every level you clear adds its parts.</p></section>
                     <section class="ar-card"><h3>${icon('military_tech')}${esc(r.name)}</h3>
-                        <div class="ar-xpbar"><i style="width:${pct}%"></i></div>
+                        <div class="ar-xpbar"><i style="transform:scaleX(${pct})"></i></div>
                         <p class="ar-muted">${prog.xp} XP${r.next ? ` · ${r.next.xp - prog.xp} to ${esc(r.next.name)}` : ' · top rank'} · ★ ${totalStars()} / ${d.levels.length * 3}</p>
                         <div class="ar-badges">${d.badges.map(b => { const has = prog.badges.includes(b.id);
                             return `<span class="ar-badge ${has ? 'has' : ''}" title="${esc(b.name)}: ${esc(b.desc)}">${icon(has ? b.icon : 'lock')}<b>${esc(b.name)}</b></span>`; }).join('')}</div></section>
                 </aside></div>`);
             const next = d.levels.findIndex((l, i) => unlocked(i) && !levelDone(l.id));
-            body.querySelectorAll('.ar-level')[next < 0 ? 0 : next]?.focus();
+            body.querySelectorAll('.ar-level')[next < 0 ? 0 : next]?.focus({ preventScroll: true });
             body.querySelectorAll('.ar-level.is-locked').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); toast(`Clear level ${+b.dataset.i} first.`); }, true));
         }
 
@@ -334,29 +383,47 @@
         function intro(li) {
             if (!unlocked(li)) return;
             const l = d.levels[li];
-            run = { li, level: l, ch: null, health: 100, hints: 0, outages: 0, mistakes: 0, levelMistakes: 0, shownHints: 0, solvedCount: 0, solved: false, newBadges: [] };
+            run = { li, level: l, ch: null, health: 100, hints: 0, outages: 0, mistakes: 0, levelMistakes: 0, shownHints: 0, solvedCount: 0, solved: false, newBadges: [], primary: null };
             hudDraw();
             screen(`<div class="ar-intro c-${l.color}"><div class="ar-intro-in">
                 <p class="ar-eyebrow">${icon(l.icon)}Level ${li + 1} of ${d.levels.length}${l.boss ? ' · boss level' : ''}</p>
                 <h2>${esc(l.name)}</h2><p class="ar-lead">${md(l.story)}</p>
-                <ol class="ar-chlist">${l.challenges.map((c, i) => `<li><span>${icon(TYPES[c.type][1])}</span><div><small>${TYPES[c.type][0]}</small><b>${esc(c.title)}</b></div></li>`).join('')}</ol>
+                <ol class="ar-chlist">${l.challenges.map((c, i) => `<li style="--i:${i}"><span>${icon(TYPES[c.type][1])}</span><div><small>${TYPES[c.type][0]}</small><b>${esc(c.title)}</b></div></li>`).join('')}</ol>
                 <p class="ar-rules">${icon('favorite')}Mistakes cost health. At 0 the service goes down. ${icon('lightbulb')}Each hint costs a star.</p>
                 <button type="button" class="ar-btn primary big" id="ar-go">Start level ${li + 1} ${icon('play_arrow')}</button></div></div>`);
             const go = $('#ar-go'); go.focus({ preventScroll: true });
             go.onclick = () => challenge(0);
         }
 
+        // ----- the workspace: rail · stage · panel -----
         function challenge(ci) {
             const ch = run.level.challenges[ci];
-            Object.assign(run, { ch: ci, mistakes: 0, shownHints: 0, solved: false });
+            Object.assign(run, { ch: ci, mistakes: 0, shownHints: 0, solved: false, primary: null });
             hudDraw();
-            screen(`<div class="ar-ch">
-                <header class="ar-ch-head"><p class="ar-eyebrow">${icon(TYPES[ch.type][1])}${TYPES[ch.type][0]} · challenge ${ci + 1} of ${run.level.challenges.length}</p>
-                    <h2 tabindex="-1">${esc(ch.title)}</h2><p class="ar-ask">${md(ch.ask)}</p></header>
-                <div class="ar-hints" aria-live="polite"></div>
-                <div class="ar-play"></div>
-                <div class="ar-feedback" aria-live="assertive"></div>
-                <div class="ar-debrief"></div></div>`);
+            screen(`<div class="ar-ws">
+                <aside class="ar-rail" aria-label="Level progress">
+                    <p class="ar-label">${icon(run.level.icon)}Level ${run.li + 1} · ${esc(run.level.name)}</p>
+                    <ol class="ar-steps">${run.level.challenges.map((c, i) => `<li class="${i < ci ? 'done' : i === ci ? 'now' : ''}"><span>${icon(i < ci ? 'check' : TYPES[c.type][1])}</span><div><small>${TYPES[c.type][0]}</small><b>${esc(c.title)}</b></div></li>`).join('')}</ol>
+                    <p class="ar-label">${icon('hub')}Your service</p>
+                    <div class="ar-rail-svc">${serviceSvg(d.service, lv => levelDone(lv))}</div>
+                </aside>
+                <section class="ar-stage">
+                    <header class="ar-ch-head"><p class="ar-eyebrow">${icon(TYPES[ch.type][1])}${TYPES[ch.type][0]} · ${ci + 1} of ${run.level.challenges.length}</p>
+                        <p class="ar-ask" tabindex="-1">${md(ch.ask)}</p>
+                        ${ch.targets?.length ? `<div class="ar-targets">${ch.targets.map(t => `<span>${md(t)}</span>`).join('')}</div>` : ''}</header>
+                    <div class="ar-play"></div>
+                    <div class="ar-feedback" aria-live="assertive"></div>
+                    <div class="ar-debrief"></div>
+                </section>
+                <aside class="ar-panel">
+                    <div class="ar-tabs" role="tablist">
+                        <button type="button" role="tab" data-ar="tab" data-tab="checks" aria-selected="true">Checks <small class="ar-tabn" data-n="checks"></small></button>
+                        <button type="button" role="tab" data-ar="tab" data-tab="brief" aria-selected="false">Brief</button>
+                        <button type="button" role="tab" data-ar="tab" data-tab="files" aria-selected="false">Files <small class="ar-tabn" data-n="files">${Object.keys(currentFiles()).length}</small></button></div>
+                    <div class="ar-tabp" data-tab="checks"><ul class="ar-checks"></ul><p class="ar-muted ar-checks-note"></p></div>
+                    <div class="ar-tabp" data-tab="brief" hidden><p class="ar-label">${icon('menu_book')}The story</p><p class="ar-story">${md(run.level.story)}</p><p class="ar-label">${icon('flag')}This challenge</p><p class="ar-story">${md(ch.ask)}</p><div class="ar-hints"></div></div>
+                    <div class="ar-tabp" data-tab="files" hidden>${filesHtml(filesBefore(run.li))}</div>
+                </aside></div>`);
             const A = {
                 el: $('.ar-play'),
                 alive: () => live() && run && run.ch === ci && !run.solved && !run.down,
@@ -370,10 +437,27 @@
                 say: feedback,
                 solved: () => solved(ch),
                 relaxed: () => prog.relaxed,
+                primary: setPrimary,
+                checks: (list, note) => setChecks(list, note),
                 every, onKey, paused,
             };
             RENDER[ch.type](ch, A);
-            $('.ar-ch h2').focus({ preventScroll: true });
+            $('.ar-ask').focus({ preventScroll: true });
+        }
+        function tab(name) {
+            body.querySelectorAll('.ar-tabs [role=tab]').forEach(t => t.setAttribute('aria-selected', t.dataset.tab === name));
+            body.querySelectorAll('.ar-tabp').forEach(p => { p.hidden = p.dataset.tab !== name; });
+        }
+        // live checklist in the right panel: ok true = passed, false = failed, null = not tested yet
+        function setChecks(list, note = '') {
+            const ul = body.querySelector('.ar-checks');
+            if (!ul) return;
+            const prev = [...ul.children].map(li => li.className);
+            ul.innerHTML = list.map((c, i) => { const st = c.ok === true ? 'ok' : c.ok === false ? 'bad' : '';
+                return `<li class="${st}${prev[i] !== undefined && prev[i] !== st && st ? ' flip' : ''}">${icon(c.ok === true ? 'check_circle' : c.ok === false ? 'cancel' : 'radio_button_unchecked')}<span>${md(c.label)}${c.ok === false && c.msg ? `<small>${md(c.msg)}</small>` : ''}</span></li>`; }).join('');
+            const n = list.filter(c => c.ok === true).length;
+            const tn = body.querySelector('[data-n="checks"]'); if (tn) tn.textContent = `${n}/${list.length}`;
+            body.querySelector('.ar-checks-note').textContent = note;
         }
         function feedback(text, kind = '') {
             const f = $('.ar-feedback');
@@ -387,7 +471,7 @@
             const bar = hud.querySelector('.ar-health');
             if (bar) {
                 bar.querySelector('i').style.transform = `scaleX(${run.health / 100})`;
-                bar.querySelector('b').textContent = Math.round(run.health);
+                quiet ? (bar.querySelector('b').textContent = Math.round(run.health), bar.querySelector('b').dataset.v = run.health) : roll(bar.querySelector('b'), Math.round(run.health));
                 bar.setAttribute('aria-valuenow', Math.round(run.health));
                 bar.classList.toggle('low', run.health <= 30);
                 if (!quiet) { bar.classList.remove('hit'); void bar.offsetWidth; bar.classList.add('hit'); gameEl.classList.remove('flash'); void gameEl.offsetWidth; gameEl.classList.add('flash'); }
@@ -397,6 +481,7 @@
         }
         function outage() {
             run.down = true;
+            setPrimary({ disabled: true });
             layer.innerHTML = `<div class="ar-modal ar-outage" role="alertdialog" aria-label="Service down"><div>${icon('power_off', 'big')}
                 <h2>Service down</h2><p>Health hit 0: users are getting errors. Retry this challenge with full health. It costs one star.</p>
                 <button type="button" class="ar-btn primary" id="ar-retry">${icon('restart_alt')}Retry challenge</button>
@@ -408,29 +493,34 @@
             const ch = run?.level.challenges[run.ch];
             if (!ch || run.solved || run.shownHints >= (ch.hints || []).length) return;
             run.shownHints++; run.hints++;
-            $('.ar-hints').innerHTML = ch.hints.slice(0, run.shownHints).map(h => `<p>${icon('lightbulb')}${md(h)}</p>`).join('');
+            $('.ar-hints').innerHTML = `<p class="ar-label">${icon('lightbulb')}Hints</p>` + ch.hints.slice(0, run.shownHints).map(h => `<p class="ar-hint">${md(h)}</p>`).join('');
             hudDraw();
+            tab('brief');
         }
 
         function solved(ch) {
             if (run.solved) return;
+            const before = Object.assign(filesBefore(run.li), ...run.level.challenges.slice(0, run.ch).map(c => c.files || {}));
             run.solved = true; run.solvedCount = run.ch + 1;
             const flawless = run.mistakes === 0;
             if (flawless && ch.badge && !prog.badges.includes(ch.badge)) { prog.badges.push(ch.badge); run.newBadges.push(ch.badge); save(); }
-            hudDraw();
-            feedback('', '');
-            const before = Object.assign(filesBefore(run.li), ...run.level.challenges.slice(0, run.ch).map(c => c.files || {}));
-            const changed = Object.keys(ch.files || {});
             const last = run.ch === run.level.challenges.length - 1;
+            const next = () => last ? complete() : challenge(run.ch + 1);
+            run.primary = { label: last ? 'Finish level' : 'Next challenge', icon: 'arrow_forward', fn: next };
+            hudDraw();
+            const fp = body.querySelector('.ar-tabp[data-tab="files"]'); if (fp) fp.innerHTML = filesHtml(filesBefore(run.li));
+            const fn = body.querySelector('[data-n="files"]'); if (fn) { fn.textContent = Object.keys(currentFiles()).length; fn.classList.add('bump'); }
+            body.querySelector('.ar-steps li.now')?.classList.add('done');
+            const changed = Object.keys(ch.files || {});
             const db = $('.ar-debrief');
             db.innerHTML = `<div class="ar-solved"><p class="ar-solved-h">${icon('check_circle')}Solved${flawless ? ' <span class="ar-pill">flawless</span>' : ''}${flawless && ch.badge ? ` <span class="ar-pill gold">${icon(badge(ch.badge).icon)}${esc(badge(ch.badge).name)}</span>` : ''}</p>
                 <p>${md(ch.learn)}</p>
                 ${changed.length ? `<p class="ar-label">${icon('edit_document')}Files changed</p>${changed.map(n => `<details ${changed.length < 3 ? 'open' : ''}><summary>${esc(n)}</summary>${codeView(ch.files[n], before[n] || '')}</details>`).join('')}` : ''}
                 <button type="button" class="ar-btn primary big" id="ar-next">${last ? 'Finish level' : 'Next challenge'} ${icon('arrow_forward')}</button></div>`;
             db.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
-            const next = $('#ar-next');
-            next.focus({ preventScroll: true });
-            next.onclick = () => last ? complete() : challenge(run.ch + 1);
+            const nb = $('#ar-next');
+            nb.focus({ preventScroll: true });
+            nb.onclick = next;
         }
 
         function complete() {
@@ -450,8 +540,8 @@
                 <p class="ar-eyebrow">${icon('flag')}Level ${li + 1} cleared</p>
                 <div class="ar-bigstars" aria-label="${stars} of 3 stars">${starRow(stars)}</div>
                 <h2>${esc(l.done || l.name)}</h2>
-                <p class="ar-xpgain">+${gained} XP${flawless ? ' · flawless bonus' : ''}${gained === 0 ? ' · beat your best stars to earn more' : ''}</p>
-                ${newBadges.length ? `<div class="ar-newbadges">${newBadges.map(id => `<span class="ar-badge has pop">${icon(badge(id).icon)}<b>${esc(badge(id).name)}</b><small>${esc(badge(id).desc)}</small></span>`).join('')}</div>` : ''}
+                <p class="ar-xpgain">+<b data-v="0">0</b> XP${flawless ? ' · flawless bonus' : ''}${gained === 0 ? ' · beat your best stars to earn more' : ''}</p>
+                ${newBadges.length ? `<div class="ar-newbadges">${newBadges.map((id, i) => `<span class="ar-badge has pop" style="--i:${i}">${icon(badge(id).icon)}<b>${esc(badge(id).name)}</b><small>${esc(badge(id).desc)}</small></span>`).join('')}</div>` : ''}
                 ${fresh.length ? `<p class="ar-label">${icon('add_box')}Added to your service</p>${serviceSvg(d.service, lv => levelDone(lv), fresh)}` : ''}
                 <div class="ar-btns">${last ? `<button type="button" class="ar-btn primary big" data-ar="start">${icon('map')}Back to the map</button>`
                     : `<button type="button" class="ar-btn primary big" data-ar="level" data-i="${li + 1}">Level ${li + 2}: ${esc(d.levels[li + 1].name)} ${icon('arrow_forward')}</button>`}
@@ -459,6 +549,7 @@
                     ${last ? '' : `<button type="button" class="ar-link" data-ar="start">Back to the map</button>`}</div>
                 ${last ? `<p class="ar-lead">${md(d.outro)}</p>` : ''}</div></div>`);
             body.querySelector('.ar-btn').focus({ preventScroll: true });
+            setTimeout(() => roll(body.querySelector('.ar-xpgain b'), gained, v => Math.round(v), 900), 450);
             celebrate(last ? 'Arena clear' : stars === 3 ? 'Perfect' : 'Level clear');
         }
         function celebrate(text) {
@@ -472,40 +563,44 @@
             setTimeout(() => c.remove(), 2700);
         }
 
-        // ---------- the eight challenge types ----------
+        // ---------- the nine challenge types ----------
         const RENDER = {
             command(ch, A) {
-                const picks = {};
-                logic.slots(ch).forEach(s => { picks[s.id] = 0; });
+                const picks = {}, slots = logic.slots(ch);
+                slots.forEach(s => { picks[s.id] = 0; });
+                const checks = tested => A.checks(slots.map(s => ({ label: s.check || s.label, ok: tested ? !s.options[picks[s.id]].fail : null })), tested ? '' : 'Checks run when you press Run.');
                 A.el.innerHTML = `<div class="ar-term"><div class="ar-term-bar"><i></i><i></i><i></i><span>${esc(ch.shell || 'zsh — ~/project')}</span></div>
                     <div class="ar-term-cmd">${ch.lines.map(line => `<div class="ar-cmdline"><span class="ar-prompt">$</span><span class="ar-cmdtext">${line.map(p => typeof p === 'string' ? `<span>${esc(p)}</span>`
                         : `<label class="ar-slot"><span class="sr-only">${esc(p.label || p.id)}</span><select data-slot="${esc(p.id)}">${p.options.map((o, i) => `<option value="${i}">${esc(o.label || o.v)}</option>`).join('')}</select>${icon('unfold_more')}</label>`).join('')}</span></div>`).join('')}</div>
-                    <div class="ar-term-out" aria-live="polite"></div></div>
-                    <div class="ar-actions"><span class="ar-muted">${icon('touch_app')}Pick each highlighted part, then run it.</span><button type="button" class="ar-btn primary" id="ar-run">${icon('play_arrow')}Run</button></div>`;
+                    <div class="ar-term-out" aria-live="polite"><span class="ar-muted">Pick each highlighted part, then press Run.</span></div></div>`;
+                checks(false);
                 A.el.querySelectorAll('select').forEach(s => s.addEventListener('change', () => { picks[s.dataset.slot] = +s.value; s.closest('.ar-slot').classList.remove('bad'); }));
-                const out = A.el.querySelector('.ar-term-out'), btn = A.el.querySelector('#ar-run');
-                btn.onclick = async () => {
-                    btn.disabled = true; out.innerHTML = '';
+                const out = A.el.querySelector('.ar-term-out');
+                A.primary({ label: 'Run', icon: 'play_arrow', fn: go });
+                async function go() {
+                    A.primary({ disabled: true }); out.innerHTML = '';
                     const fail = logic.commandFail(ch, picks);
                     const lines = fail ? (fail.option.out || ['error']) : ch.success;
                     for (const [i, line] of lines.entries()) {
                         if (!A.alive()) return;
                         out.insertAdjacentHTML('beforeend', `<div class="${fail && i === lines.length - 1 ? 'err' : !fail && i === lines.length - 1 ? 'ok' : ''}">${esc(line)}</div>`);
-                        await sleep(reduced() ? 0 : 260);
+                        await sleep(reduced() ? 0 : 240);
                     }
+                    checks(true);
                     if (fail) {
                         A.el.querySelector(`select[data-slot="${CSS.escape(fail.slot.id)}"]`).closest('.ar-slot').classList.add('bad');
-                        A.damage(ch.damage ?? 15, fail.option.fail);
-                        btn.disabled = false;
+                        if (A.damage(ch.damage ?? 15, fail.option.fail)) A.primary({ disabled: false });
                     } else { A.say('It works.', 'good'); A.el.querySelectorAll('select').forEach(s => { s.disabled = true; }); A.solved(); }
-                };
+                }
             },
 
             spot(ch, A) {
                 const lines = ch.code.split('\n'), found = new Set();
+                const checks = () => A.checks(ch.bugs.map((b, i) => ({ label: found.has(b.line) ? `Line ${b.line}: found` : `Problem ${i + 1} of ${ch.bugs.length}`, ok: found.has(b.line) || null })), 'Click a line in the editor to flag it.');
                 A.el.innerHTML = `<div class="ar-editor"><div class="ar-term-bar"><i></i><i></i><i></i><span>${esc(ch.file)}</span><em class="ar-count">0 / ${ch.bugs.length} found</em></div>
-                    <ol class="ar-lines">${lines.map((l, i) => `<li><button type="button" class="ar-line" data-n="${i + 1}"><span class="ar-ln">${i + 1}</span><code>${esc(l) || ' '}</code></button><div class="ar-line-note" hidden></div></li>`).join('')}</ol></div>
-                    <p class="ar-muted">${icon('ads_click')}Click the line${ch.bugs.length > 1 ? 's' : ''} that cause${ch.bugs.length > 1 ? '' : 's'} the problem.</p>`;
+                    <ol class="ar-lines">${lines.map((l, i) => `<li><button type="button" class="ar-line" data-n="${i + 1}"><span class="ar-ln">${i + 1}</span><code>${esc(l) || ' '}</code></button><div class="ar-line-note" hidden></div></li>`).join('')}</ol></div>`;
+                checks();
+                A.primary(null);
                 A.el.querySelector('.ar-lines').addEventListener('click', e => {
                     const b = e.target.closest('.ar-line');
                     if (!b || b.disabled || !A.alive()) return;
@@ -514,6 +609,7 @@
                         found.add(n); b.classList.add('is-bug'); b.disabled = true;
                         note.hidden = false; note.className = 'ar-line-note good'; note.innerHTML = md(bug.why);
                         A.el.querySelector('.ar-count').textContent = `${found.size} / ${ch.bugs.length} found`;
+                        checks();
                         A.say(found.size < ch.bugs.length ? `Found one. ${ch.bugs.length - found.size} to go.` : 'All found.', 'good');
                         if (found.size === ch.bugs.length) { A.el.querySelectorAll('.ar-line').forEach(x => { x.disabled = true; }); A.solved(); }
                     } else {
@@ -528,18 +624,19 @@
                 const n = ch.answer.length, slots = Array(n).fill(null);
                 let pool = shuffle(ch.blocks.map(b => b.id), () => false);
                 const B = id => ch.blocks.find(b => b.id === id);
+                const checks = tested => A.checks(ch.checks.map(c => ({ label: c.label, ok: tested ? c.steps.every(i => slots[i] === ch.answer[i]) : null })), tested ? '' : 'Checks run on the 20 test photos.');
                 const chip = (id, where) => { const b = B(id); return `<button type="button" class="ar-block" data-id="${esc(id)}" data-from="${where}">${icon(b.icon || 'widgets')}<span><b>${esc(b.label)}</b>${b.sub ? `<small>${esc(b.sub)}</small>` : ''}</span></button>`; };
                 const draw = () => {
-                    A.el.innerHTML = `<p class="ar-label">${icon('inventory')}Blocks <span class="ar-muted">· click to add, or drag onto a step</span></p>
+                    A.el.innerHTML = `<p class="ar-label">${icon('inventory')}Building blocks <span class="ar-muted">· click to add, or drag onto a step</span></p>
                         <div class="ar-pool" data-drop="pool">${pool.map(id => chip(id, 'pool')).join('') || '<span class="ar-muted">All placed.</span>'}</div>
-                        <p class="ar-label">${icon('account_tree')}Your pipeline <span class="ar-muted">· photo in → labels out</span></p>
+                        <p class="ar-label">${icon('account_tree')}Your pipeline <span class="ar-muted">· photo in → labels out · click a block to take it out</span></p>
                         <ol class="ar-pipe">${slots.map((id, i) => `<li class="ar-pslot ${id ? 'full' : ''}" data-drop="slot" data-i="${i}"><span class="ar-pn">${i + 1}</span>${id ? chip(id, 'slot') : '<span class="ar-empty">empty</span>'}</li>`).join('')}</ol>
                         <div class="ar-result"></div>
-                        <div class="ar-actions"><button type="button" class="ar-btn" id="ar-clear">${icon('restart_alt')}Clear</button><button type="button" class="ar-btn primary" id="ar-run" ${slots.every(Boolean) ? '' : 'disabled'}>${icon('play_arrow')}Run ${ch.photos || 20} test photos</button></div>`;
+                        <div class="ar-actions"><button type="button" class="ar-btn" id="ar-clear">${icon('restart_alt')}Clear</button></div>`;
                     A.el.querySelector('#ar-clear').onclick = () => { pool = [...pool, ...slots.filter(Boolean)]; slots.fill(null); draw(); };
-                    A.el.querySelector('#ar-run').onclick = runIt;
+                    A.primary({ disabled: !slots.every(Boolean) });
                 };
-                const place = (id, i) => { // into slot i (or first empty); a block already there goes back to the pool
+                const place = (id, i) => { // into slot i (or the first empty one); a block already there goes back to the pool
                     const from = slots.indexOf(id);
                     if (i == null) i = slots.indexOf(null);
                     if (i < 0) return;
@@ -559,17 +656,20 @@
                     if (target.dataset.drop === 'pool') unplace(item.dataset.id); else place(item.dataset.id, +target.dataset.i);
                     draw();
                 });
+                A.primary({ label: `Run ${ch.photos || 20} test photos`, icon: 'play_arrow', fn: runIt });
+                checks(false);
                 async function runIt() {
-                    const btn = A.el.querySelector('#ar-run'); btn.disabled = true;
+                    A.primary({ disabled: true });
                     const res = logic.pipelineCheck(ch, slots), stop = res.ok ? n : res.at;
                     const steps = A.el.querySelectorAll('.ar-pslot');
-                    for (let i = 0; i <= Math.min(stop, n - 1); i++) { if (!A.alive()) return; steps[i].classList.add(i === stop ? 'bad' : 'pass'); await sleep(reduced() ? 0 : 170); }
+                    for (let i = 0; i <= Math.min(stop, n - 1); i++) { if (!A.alive()) return; steps[i].classList.add(i === stop ? 'bad' : 'pass'); await sleep(reduced() ? 0 : 150); }
                     const out = A.el.querySelector('.ar-result');
-                    const good = res.ok ? Math.round((parseFloat(ch.metric.ok) / 100) * (ch.photos || 20)) : Math.round(((parseFloat(res.metric) || 0) / 100) * (ch.photos || 20));
+                    const good = Math.round(((parseFloat(res.ok ? ch.metric.ok : res.metric) || 0) / 100) * (ch.photos || 20));
                     out.innerHTML = `<div class="ar-metric ${res.ok ? 'ok' : 'bad'}"><span>${esc(ch.metric.label)}</span><b>${esc(res.metric)}</b></div>
                         <div class="ar-photos" aria-hidden="true">${Array.from({ length: ch.photos || 20 }, (_, i) => `<i class="${i < good ? 'ok' : 'bad'}" style="--i:${i}"></i>`).join('')}</div>`;
-                    if (res.ok) { A.say('Same answers as the notebook.', 'good'); A.el.querySelectorAll('.ar-block').forEach(x => { x.disabled = true; }); A.solved(); }
-                    else { A.damage(ch.damage ?? 12, `Step ${res.at + 1}: ${res.msg}`); setTimeout(() => { if (A.alive()) steps.forEach(s => s.classList.remove('pass', 'bad')); btn.disabled = false; }, 1400); }
+                    checks(true);
+                    if (res.ok) { A.say('Same answers as the notebook.', 'good'); A.el.querySelectorAll('.ar-block, #ar-clear').forEach(x => { x.disabled = true; }); A.solved(); }
+                    else if (A.damage(ch.damage ?? 12, `Step ${res.at + 1}: ${res.msg}`)) setTimeout(() => { if (A.alive()) { steps.forEach(s => s.classList.remove('pass', 'bad')); A.primary({ disabled: false }); } }, 1200);
                 }
                 draw();
             },
@@ -578,13 +678,15 @@
                 const ids = ch.lines.map(l => l.id);
                 let order = shuffle(ids, o => o.join() === ids.join() || logic.dockerBuild(ch, o).ok);
                 const L = id => ch.lines.find(l => l.id === id);
+                const checks = r => A.checks([
+                    { label: 'It builds', ok: r ? !r.error : null, msg: r?.error?.msg },
+                    { label: `Rebuild after editing \`${ch.edit}\` under ${ch.target} s`, ok: r ? (r.error ? false : r.ok) : null, msg: r && !r.error ? `${fmtTime(r.rebuild)} per edit.` : '' },
+                ], r ? '' : 'Checks run when you build.');
                 const draw = () => {
-                    A.el.innerHTML = `<div class="ar-editor"><div class="ar-term-bar"><i></i><i></i><i></i><span>Dockerfile</span><em class="ar-count">drag or use ▲▼</em></div>
+                    A.el.innerHTML = `<div class="ar-editor"><div class="ar-term-bar"><i></i><i></i><i></i><span>Dockerfile</span><em class="ar-count">drag a line, or use ▲▼</em></div>
                         <ol class="ar-dlines">${order.map((id, i) => `<li class="ar-dline" data-drop="line" data-id="${esc(id)}"><span class="ar-grip" aria-hidden="true">${icon('drag_indicator')}</span><span class="ar-ln">${i + 1}</span><code>${esc(L(id).text)}</code>
                             <span class="ar-move"><button type="button" data-mv="-1" aria-label="Move line ${i + 1} up" ${i ? '' : 'disabled'}>${icon('keyboard_arrow_up')}</button><button type="button" data-mv="1" aria-label="Move line ${i + 1} down" ${i < order.length - 1 ? '' : 'disabled'}>${icon('keyboard_arrow_down')}</button></span></li>`).join('')}</ol></div>
-                        <div class="ar-build" aria-live="polite"></div>
-                        <div class="ar-actions"><span class="ar-muted">${icon('timer')}Goal: rebuild in under <b>${ch.target} s</b> after editing <code>${esc(ch.edit)}</code></span><button type="button" class="ar-btn primary" id="ar-run">${icon('construction')}docker build</button></div>`;
-                    A.el.querySelector('#ar-run').onclick = build;
+                        <div class="ar-build" aria-live="polite"></div>`;
                 };
                 A.el.addEventListener('click', e => {
                     const mv = e.target.closest('[data-mv]');
@@ -600,37 +702,45 @@
                     order.splice(from, 1); order.splice(to, 0, item.dataset.id);
                     draw();
                 });
+                A.primary({ label: 'docker build', icon: 'construction', fn: build });
+                checks(null);
                 async function build() {
-                    const btn = A.el.querySelector('#ar-run'); btn.disabled = true;
+                    A.primary({ disabled: true });
                     const r = logic.dockerBuild(ch, order), out = A.el.querySelector('.ar-build');
                     const row = html => { out.insertAdjacentHTML('beforeend', html); out.scrollTop = out.scrollHeight; };
-                    const wait = () => sleep(reduced() ? 0 : 150);
+                    const wait = () => sleep(reduced() ? 0 : 120);
                     out.innerHTML = '';
                     if (r.error) {
                         for (let i = 0; i <= r.error.at; i++) { row(`<div>Step ${i + 1}/${order.length} : ${esc(L(order[i]).text)}</div>`); await wait(); }
                         row(`<div class="err">${esc(r.error.msg)}</div>`);
-                        A.damage(ch.damage ?? 12, `The build failed at step ${r.error.at + 1}. ${r.error.msg}`);
-                        btn.disabled = false; return;
+                        checks(r);
+                        if (A.damage(ch.damage ?? 12, `The build failed at step ${r.error.at + 1}. ${r.error.msg}`)) A.primary({ disabled: false });
+                        return;
                     }
                     row(`<div class="hd">${icon('construction')}Build 1 · fresh <b>${fmtTime(r.first)}</b></div>`);
                     for (const [i, s] of r.steps.entries()) { if (!A.alive()) return; row(`<div>Step ${i + 1}/${r.steps.length} : ${esc(s.text)} <span class="t">${s.t ? fmtTime(s.t) : ''}</span></div>`); await wait(); }
                     row(`<div class="hd">${icon('edit')}You edit <code>${esc(ch.edit)}</code> and rebuild</div>`);
                     for (const [i, s] of r.steps.entries()) { if (!A.alive()) return; row(`<div class="${s.cached ? 'cache' : s.t >= 5 ? 'slow' : 'run'}">Step ${i + 1}/${r.steps.length} : ${s.cached ? '---> Using cache' : `---> Running ${s.t ? fmtTime(s.t) : ''}`} <span class="t">${esc(s.text.slice(0, 34))}${s.text.length > 34 ? '…' : ''}</span></div>`); await wait(); }
                     row(`<div class="total ${r.ok ? 'ok' : 'bad'}">Rebuild: <b>${fmtTime(r.rebuild)}</b> · goal under ${ch.target} s</div>`);
+                    checks(r);
                     if (r.ok) { A.say(`Code edits now rebuild in ${fmtTime(r.rebuild)}.`, 'good'); A.el.querySelectorAll('.ar-move button').forEach(x => { x.disabled = true; }); A.solved(); }
-                    else { A.damage(ch.damage ?? 12, `${fmtTime(r.rebuild)} per edit: editing \`${ch.edit}\` re-ran ${r.slow.map(s => `\`${s.text.slice(0, 28)}…\``).join(' and ')}. Steps that rarely change belong above the line that copies your code.`); btn.disabled = false; }
+                    else if (A.damage(ch.damage ?? 12, `${fmtTime(r.rebuild)} per edit: editing \`${ch.edit}\` re-ran ${r.slow.map(s => `\`${s.text.slice(0, 28)}…\``).join(' and ')}. Steps that rarely change belong above the line that copies your code.`)) A.primary({ disabled: false });
                 }
                 draw();
             },
 
             conveyor(ch, A) {
                 let i = 0, right = 0, left = 0, busy = false, started = false;
-                const picks = [], total = ch.items.length, secs = ch.seconds || 8;
+                const picks = [], total = ch.items.length, secs = ch.seconds || 8, need = Math.ceil((ch.pass ?? 0.75) * total);
+                const checks = () => A.checks([
+                    { label: `Stamp all ${total} uploads`, ok: picks.length === total ? true : null },
+                    { label: `At least ${need} right`, ok: picks.length - right > total - need ? false : right >= need ? true : null, msg: 'Too many wrong stamps for this run.' },
+                ], `${right} right so far · ${picks.length - right} wrong`);
                 A.el.innerHTML = `<div class="ar-belt-wrap"><div class="ar-belt-top"><span>${icon('inbox')}<b class="ar-left">${total}</b> in the queue</span><span>${icon('check')}<b class="ar-right">0</b> correct</span></div>
-                    <div class="ar-belt"><div class="ar-belt-track" aria-hidden="true"></div><div class="ar-item-slot" aria-live="polite"></div></div>
+                    <div class="ar-belt"><div class="ar-belt-track" aria-hidden="true"></div><div class="ar-item-slot" aria-live="polite"><p class="ar-muted">Press <b>Start the belt</b> in the top bar.</p></div></div>
                     <div class="ar-timer"><i></i></div>
                     <div class="ar-stamps">${ch.stamps.map((s, k) => `<button type="button" class="ar-stamp" data-v="${esc(s.v)}" disabled><kbd>${k + 1}</kbd><b>${esc(s.label)}</b><small>${esc(s.sub || '')}</small></button>`).join('')}</div>
-                    <div class="ar-actions"><span class="ar-muted">${icon('keyboard')}Keys 1–${ch.stamps.length} work too. ${prog.relaxed ? 'Relaxed mode: no timer.' : `${secs} s per upload.`}</span><button type="button" class="ar-btn primary" id="ar-run">${icon('play_arrow')}Start the belt</button></div></div>`;
+                    <p class="ar-muted ar-note">${icon('keyboard')}Keys 1–${ch.stamps.length} work too. ${prog.relaxed ? 'Relaxed mode: no timer.' : `${secs} s per upload.`}</p></div>`;
                 const slotEl = A.el.querySelector('.ar-item-slot'), bar = A.el.querySelector('.ar-timer i'), stamps = [...A.el.querySelectorAll('.ar-stamp')];
                 const show = () => {
                     const it = ch.items[i];
@@ -645,31 +755,35 @@
                     picks.push({ it, v });
                     const card = slotEl.querySelector('.ar-item');
                     card.insertAdjacentHTML('beforeend', `<span class="ar-stamped ${ok ? 'ok' : 'bad'}">${esc(v || 'timeout')}</span>`);
-                    if (ok) { right++; A.el.querySelector('.ar-right').textContent = right; A.say(`${it.name}: ${it.answer}. ${it.why}`, 'good'); }
+                    if (ok) { right++; roll(A.el.querySelector('.ar-right'), right); A.say(`${it.name}: ${it.answer}. ${it.why}`, 'good'); }
                     else if (!A.damage(ch.damage ?? 8, `${it.name} should get **${it.answer}**${v ? `, not ${v}` : ' (time ran out)'}. ${it.why}`)) return;
-                    A.el.querySelector('.ar-left').textContent = total - i - 1;
+                    roll(A.el.querySelector('.ar-left'), total - i - 1);
+                    checks();
                     setTimeout(() => {
                         if (!A.alive()) return;
                         card.classList.add('away');
-                        setTimeout(() => { if (!A.alive()) return; i++; i < total ? show() : finish(); }, reduced() ? 0 : 260);
+                        setTimeout(() => { if (!A.alive()) return; i++; i < total ? show() : finish(); }, reduced() ? 0 : 220);
                     }, ok ? 650 : (prog.relaxed ? 2600 : 1900));
                 };
                 const finish = () => {
                     started = false;
-                    const need = Math.ceil((ch.pass ?? 0.75) * total);
                     slotEl.innerHTML = `<table class="ar-sum"><thead><tr><th>Upload</th><th>You</th><th>Right</th></tr></thead><tbody>${picks.map(p => `<tr class="${p.v === p.it.answer ? 'ok' : 'bad'}"><td>${esc(p.it.name)}</td><td>${esc(p.v || '—')}</td><td>${esc(p.it.answer)}</td></tr>`).join('')}</tbody></table>`;
+                    checks();
                     if (right >= need) { A.say(`${right} of ${total} stamped right.`, 'good'); A.solved(); }
-                    else {
-                        A.say(`${right} of ${total}: the belt jams below ${need}. Read the reasons above and run it again.`, 'bad');
-                        const b = A.el.querySelector('#ar-run'); b.hidden = false; b.innerHTML = `${icon('restart_alt')}Run the belt again`;
-                        b.onclick = () => { i = 0; right = 0; picks.length = 0; A.el.querySelector('.ar-right').textContent = 0; A.el.querySelector('.ar-left').textContent = total; b.hidden = true; started = true; show(); };
-                    }
+                    else { A.say(`${right} of ${total}: the belt jams below ${need}. Read the reasons, then run it again.`, 'bad'); A.primary({ label: 'Run the belt again', icon: 'restart_alt', hidden: false, disabled: false, fn: start }); }
                 };
+                function start() {
+                    i = 0; right = 0; picks.length = 0;
+                    A.el.querySelector('.ar-right').textContent = 0; A.el.querySelector('.ar-left').textContent = total;
+                    A.primary({ hidden: true }); started = true; checks(); show();
+                }
                 stamps.forEach(s => s.addEventListener('click', () => decide(s.dataset.v)));
-                A.onKey(e => { const k = +e.key; if (k >= 1 && k <= ch.stamps.length && !e.metaKey && !e.ctrlKey) { e.preventDefault(); decide(ch.stamps[k - 1].v); } });
-                A.el.querySelector('#ar-run').onclick = e => { e.currentTarget.hidden = true; started = true; show(); };
+                A.onKey(e => { const k = +e.key; if (k >= 1 && k <= ch.stamps.length && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); decide(ch.stamps[k - 1].v); } });
+                A.primary({ label: 'Start the belt', icon: 'play_arrow', fn: start });
+                checks();
                 A.every(100, () => {
-                    if (!started || busy || prog.relaxed || !A.alive()) { if (prog.relaxed) bar.style.transform = 'scaleX(1)'; return; }
+                    if (!started || busy || !A.alive()) return;
+                    if (prog.relaxed) { bar.style.transform = 'scaleX(1)'; return; }
                     left -= 0.1;
                     bar.style.transform = `scaleX(${Math.max(0, left / secs)})`;
                     bar.parentElement.classList.toggle('low', left < secs * 0.3);
@@ -680,18 +794,17 @@
             pack(ch, A) {
                 const st = { groups: Object.fromEntries(ch.groups.map(g => [g.id, 0])), zones: Object.fromEntries(ch.items.map(it => [it.id, 'image'])) };
                 const gb = v => v >= 1 ? `${v.toFixed(2)} GB` : v >= 0.001 ? `${Math.round(v * 1000)} MB` : '< 1 MB';
-                const item = it => `<button type="button" class="ar-pitem ${it.secret ? 'secret' : ''}" data-id="${esc(it.id)}">${icon(it.icon || 'folder')}<span><b>${esc(it.label)}</b><small>${it.size ? gb(it.size) : 'tiny'}</small></span>${icon('swap_horiz', 'ar-swap')}</button>`;
+                const item = it => `<button type="button" class="ar-pitem ${it.secret ? 'secret' : ''}" data-id="${esc(it.id)}">${icon(it.icon || 'folder')}<span><b>${esc(it.label)}</b><small>${gb(it.size)}</small></span>${icon('swap_horiz', 'ar-swap')}</button>`;
                 const draw = () => {
                     const size = logic.packSize(ch, st), max = Math.max(size, ch.target) * 1.08;
                     const secret = ch.items.some(it => it.secret && st.zones[it.id] === 'image');
                     A.el.innerHTML = `<div class="ar-groups">${ch.groups.map(g => `<div class="ar-group" role="radiogroup" aria-label="${esc(g.label)}"><p class="ar-label">${esc(g.label)}</p><div class="ar-seg">${g.options.map((o, k) =>
                             `<button type="button" role="radio" aria-checked="${st.groups[g.id] === k}" data-g="${esc(g.id)}" data-k="${k}"><b>${esc(o.v)}</b><small>${o.size ? gb(o.size) : 'no size change'}</small></button>`).join('')}</div></div>`).join('')}</div>
-                        <div class="ar-meter ${size > ch.target ? 'over' : 'ok'}"><div class="ar-meter-top"><span>Image size</span><b>${gb(size)}</b><span class="ar-muted">budget ${ch.target} GB</span>${secret ? `<span class="ar-alarm">${icon('key')}secret inside</span>` : ''}</div>
+                        <div class="ar-meter ${size > ch.target ? 'over' : 'ok'}"><div class="ar-meter-top"><span>Image size</span><b class="ar-size">${gb(size)}</b><span class="ar-muted">budget ${ch.target} GB</span>${secret ? `<span class="ar-alarm">${icon('key')}secret inside</span>` : ''}</div>
                             <div class="ar-meter-bar"><i style="transform:scaleX(${size / max})"></i><em style="left:${(ch.target / max) * 100}%"></em></div></div>
                         <div class="ar-zones"><div class="ar-zone" data-drop="image"><p class="ar-label">${icon('deployed_code')}In the image</p>${ch.items.filter(it => st.zones[it.id] === 'image').map(item).join('') || '<span class="ar-muted">empty</span>'}</div>
-                            <div class="ar-zone ignore" data-drop="ignore"><p class="ar-label">${icon('block')}.dockerignore</p>${ch.items.filter(it => st.zones[it.id] === 'ignore').map(item).join('') || '<span class="ar-muted">Drag or click files here to keep them out.</span>'}</div></div>
-                        <div class="ar-actions"><span class="ar-muted">${icon('touch_app')}Click a file to move it. Pick one option per row.</span><button type="button" class="ar-btn primary" id="ar-run">${icon('rocket_launch')}Ship the image</button></div>`;
-                    A.el.querySelector('#ar-run').onclick = ship;
+                            <div class="ar-zone ignore" data-drop="ignore"><p class="ar-label">${icon('block')}.dockerignore</p>${ch.items.filter(it => st.zones[it.id] === 'ignore').map(item).join('') || '<span class="ar-muted">Click or drag files here to keep them out.</span>'}</div></div>`;
+                    A.checks(logic.packChecks(ch, st).map(c => ({ ...c, msg: '' })), 'Live: these update as you pack.');
                 };
                 A.el.addEventListener('click', e => {
                     if (A.el.dataset.dragged || !A.alive()) return;
@@ -699,49 +812,54 @@
                     if (g) { st.groups[g.dataset.g] = +g.dataset.k; draw(); A.el.querySelector(`[data-g="${CSS.escape(g.dataset.g)}"][data-k="${g.dataset.k}"]`).focus(); }
                     if (it) { const id = it.dataset.id; st.zones[id] = st.zones[id] === 'image' ? 'ignore' : 'image'; draw(); A.el.querySelector(`.ar-pitem[data-id="${CSS.escape(id)}"]`)?.focus(); }
                 });
-                dragSort(A.el, '.ar-pitem', (it, zone) => { if (A.alive() && zone.dataset.drop !== 'slot') { st.zones[it.dataset.id] = zone.dataset.drop; draw(); } });
-                function ship() {
+                dragSort(A.el, '.ar-pitem', (it, zone) => { if (A.alive() && (zone.dataset.drop === 'image' || zone.dataset.drop === 'ignore')) { st.zones[it.dataset.id] = zone.dataset.drop; draw(); } });
+                A.primary({ label: 'Ship the image', icon: 'rocket_launch', fn: () => {
                     const r = logic.packCheck(ch, st);
                     if (r.ok) { A.say(`Shipped: ${gb(r.size)}, no secrets, not root.`, 'good'); A.el.querySelectorAll('button').forEach(x => { x.disabled = true; }); A.solved(); }
                     else A.damage(ch.damage ?? 12, r.msg);
-                }
+                } });
                 draw();
             },
 
             tune(ch, A) {
                 const p = Object.fromEntries(ch.params.map(x => [x.id, x.value]));
                 const hist = [];
-                let t = 0, running = false, green = 0, red = 0;
-                A.el.innerHTML = `<div class="ar-tune"><div class="ar-knobs">${ch.params.map(x => `<label class="ar-knob"><span>${esc(x.label)}</span>
-                        <input type="range" min="${x.min}" max="${x.max}" step="1" value="${x.value}" data-p="${esc(x.id)}"><b data-v="${esc(x.id)}">${x.value}</b></label>`).join('')}
+                let t = 0, running = false, green = 0, red = 0, lastP95 = null;
+                const checks = () => { const r = logic.tuneModel(ch, p, 1); A.checks([
+                    { label: `Memory under ${ch.ram} GB`, ok: !r.oom, msg: `${r.mem.toFixed(1)} GB with ${p.workers} workers.` },
+                    { label: `p95 under ${ch.slo.p95} ms at peak`, ok: lastP95 == null ? null : lastP95 <= ch.slo.p95 },
+                    { label: `Stable for ${ch.hold} s`, ok: green >= ch.hold ? true : null },
+                ], 'Live: memory updates as you move the sliders.'); };
+                A.el.innerHTML = `<div class="ar-tune"><div class="ar-knobs">${ch.params.map(x => `<label class="ar-knob"><span>${esc(x.label)}</span><b data-v="${esc(x.id)}">${x.value}</b>
+                        <input type="range" min="${x.min}" max="${x.max}" step="1" value="${x.value}" data-p="${esc(x.id)}"></label>`).join('')}
                         <p class="ar-muted">${icon('dns')}VM: ${ch.vcpu} vCPU · ${ch.ram} GB RAM · traffic ramps to ${ch.traffic.to} req/s</p></div>
                     <div class="ar-charts">
                         <div class="ar-chart"><div class="ar-chart-h"><span>p95 latency</span><b class="ar-p95">—</b><em>SLO ${ch.slo.p95} ms</em></div><svg viewBox="0 0 300 80" preserveAspectRatio="none"><line class="lim" x1="0" x2="300"/><polyline class="ln p95"/></svg></div>
                         <div class="ar-chart"><div class="ar-chart-h"><span>Memory</span><b class="ar-mem">—</b><em>RAM ${ch.ram} GB</em></div><svg viewBox="0 0 300 80" preserveAspectRatio="none"><line class="lim" x1="0" x2="300"/><polyline class="ln mem"/></svg></div>
                         <div class="ar-hold"><span>${icon('verified')}Stable</span><div class="ar-meter-bar"><i style="transform:scaleX(0)"></i></div><b class="ar-hold-n">0 / ${ch.hold} s</b></div>
-                    </div></div>
-                    <div class="ar-actions"><span class="ar-muted ar-rps">${icon('speed')}idle</span><button type="button" class="ar-btn primary" id="ar-run">${icon('play_arrow')}Start load test</button></div>`;
+                        <p class="ar-muted ar-rps">${icon('speed')}idle</p>
+                    </div></div>`;
                 const yP = v => 80 - Math.min(1, v / (ch.slo.p95 * 2.2)) * 76, yM = v => 80 - Math.min(1, v / (ch.ram * 1.3)) * 76;
-                A.el.querySelector('.ar-chart svg .lim').setAttribute('y1', yP(ch.slo.p95)); A.el.querySelector('.ar-chart svg .lim').setAttribute('y2', yP(ch.slo.p95));
-                const memLim = A.el.querySelectorAll('.ar-chart svg .lim')[1]; memLim.setAttribute('y1', yM(ch.ram)); memLim.setAttribute('y2', yM(ch.ram));
+                const [limP, limM] = A.el.querySelectorAll('.ar-chart svg .lim');
+                limP.setAttribute('y1', yP(ch.slo.p95)); limP.setAttribute('y2', yP(ch.slo.p95)); limM.setAttribute('y1', yM(ch.ram)); limM.setAttribute('y2', yM(ch.ram));
                 A.el.querySelectorAll('input[type=range]').forEach(r => r.addEventListener('input', () => {
                     p[r.dataset.p] = +r.value; A.el.querySelector(`[data-v="${CSS.escape(r.dataset.p)}"]`).textContent = r.value;
-                    green = 0;
+                    green = 0; lastP95 = null; checks();
                     if (running && logic.tuneModel(ch, p, 1).oom) crash();
                 }));
-                const btn = A.el.querySelector('#ar-run');
                 function crash() {
                     running = false;
                     const r = logic.tuneModel(ch, p, 1);
-                    btn.disabled = false; btn.innerHTML = `${icon('restart_alt')}Restart load test`;
+                    A.primary({ label: 'Restart load test', icon: 'restart_alt', disabled: false });
                     A.el.querySelector('.ar-mem').textContent = `${r.mem.toFixed(1)} GB`;
                     A.damage(ch.damage ?? 15, `**OOM-killed.** ${p.workers} workers × ${ch.model.memPerWorker} GB + ${ch.model.baseMem} GB = ${r.mem.toFixed(1)} GB, more than the VM's ${ch.ram} GB. Each worker loads its own copy of the model.`);
                 }
-                btn.onclick = () => {
-                    hist.length = 0; t = 0; green = 0; red = 0;
+                A.primary({ label: 'Start load test', icon: 'play_arrow', fn: () => {
+                    hist.length = 0; t = 0; green = 0; red = 0; lastP95 = null;
                     if (logic.tuneModel(ch, p, 1).oom) return crash();
-                    running = true; btn.disabled = true; btn.innerHTML = `${icon('hourglass_top')}Running…`; A.say('');
-                };
+                    running = true; A.primary({ label: 'Running…', icon: 'hourglass_top', disabled: true }); A.say('');
+                } });
+                checks();
                 A.every(250, () => {
                     if (!running || !A.alive()) return;
                     t += 0.25;
@@ -755,25 +873,27 @@
                     const pe = A.el.querySelector('.ar-p95'); pe.textContent = p95 >= 9999 ? 'timeouts' : `${Math.round(p95)} ms`; pe.classList.toggle('bad', p95 > ch.slo.p95);
                     A.el.querySelector('.ar-mem').textContent = `${r.mem.toFixed(1)} GB`;
                     A.el.querySelector('.ar-rps').innerHTML = `${icon('speed')}${rps.toFixed(1)} req/s${t < ch.traffic.rampSec ? ' · ramping' : ' · peak'}`;
-                    const ok = p95 <= ch.slo.p95;
-                    if (t >= ch.traffic.rampSec && ok) green += 0.25; else if (t >= ch.traffic.rampSec) green = 0;
+                    const ok = p95 <= ch.slo.p95, peak = t >= ch.traffic.rampSec;
+                    if (peak) lastP95 = p95;
+                    if (peak && ok) green += 0.25; else if (peak) green = 0;
                     red = ok ? 0 : red + 0.25;
-                    if (red >= 6) { red = 0; if (!A.damage(5, `Users are waiting: p95 is ${p95 >= 9999 ? 'timing out' : Math.round(p95) + ' ms'}. Requests queue when there aren't enough workers, or when workers × threads is more than the ${ch.vcpu} vCPUs.`)) return; }
                     A.el.querySelector('.ar-hold i').style.transform = `scaleX(${Math.min(1, green / ch.hold)})`;
                     A.el.querySelector('.ar-hold-n').textContent = `${Math.floor(green)} / ${ch.hold} s`;
-                    if (green >= ch.hold) { running = false; btn.innerHTML = `${icon('check')}Stable`; A.say(`Stable at peak: ${p.workers} worker${p.workers > 1 ? 's' : ''} × ${p.threads} thread${p.threads > 1 ? 's' : ''}.`, 'good'); A.el.querySelectorAll('input').forEach(x => { x.disabled = true; }); A.solved(); }
+                    checks();
+                    if (red >= 6) { red = 0; if (!A.damage(5, `Users are waiting: p95 is ${p95 >= 9999 ? 'timing out' : Math.round(p95) + ' ms'}. Requests queue when there aren't enough workers, or when workers × threads is more than the ${ch.vcpu} vCPUs.`)) return; }
+                    if (green >= ch.hold) { running = false; A.primary({ label: 'Stable', icon: 'check' }); A.say(`Stable at peak: ${p.workers} worker${p.workers > 1 ? 's' : ''} × ${p.threads} thread${p.threads > 1 ? 's' : ''}.`, 'good'); A.el.querySelectorAll('input').forEach(x => { x.disabled = true; }); A.solved(); }
                 });
             },
 
             incident(ch, A) {
                 let k = -1, active = false, started = false, calm = 0;
-                const cool = {};
+                const cool = {}, done = new Set();
+                const checks = () => A.checks(ch.incidents.map((inc, i) => ({ label: `${inc.time} · ${inc.title}`, ok: done.has(i) ? true : null })), active ? 'An incident is draining your health right now.' : '');
                 A.el.innerHTML = `<div class="ar-ops">
                     <div class="ar-alert" aria-live="assertive"><div>${icon('nights_stay')}<p><b>Before the day starts</b>Read each alert and the logs, then pick a fix from the toolbox. The longer an incident runs, the more health it drains.</p></div></div>
                     <div class="ar-opsgrid"><div class="ar-dash">${['ok', 'p95', 'mem'].map(m => `<div class="ar-metric"><span>${{ ok: 'Requests OK', p95: 'p95 latency', mem: 'Memory' }[m]}</span><b data-m="${m}">—</b></div>`).join('')}
                         <div class="ar-logs" aria-label="Logs" aria-live="polite"></div></div>
-                        <div class="ar-tools"><p class="ar-label">${icon('construction')}Toolbox</p><div class="ar-toolgrid">${ch.actions.map(a => `<button type="button" class="ar-tool" data-a="${esc(a.id)}" disabled>${icon(a.icon)}<b>${esc(a.label)}</b><i class="ar-cd"></i></button>`).join('')}</div></div></div>
-                    <div class="ar-actions"><span class="ar-muted ar-inc-n">${icon('event')}${ch.incidents.length} incidents today</span><button type="button" class="ar-btn primary" id="ar-run">${icon('wb_sunny')}Start the day</button></div></div>`;
+                        <div class="ar-tools"><p class="ar-label">${icon('construction')}Toolbox</p><div class="ar-toolgrid">${ch.actions.map(a => `<button type="button" class="ar-tool" data-a="${esc(a.id)}" disabled>${icon(a.icon)}<b>${esc(a.label)}</b><i class="ar-cd"></i></button>`).join('')}</div></div></div></div>`;
                 const logs = A.el.querySelector('.ar-logs'), alert = A.el.querySelector('.ar-alert');
                 const log = (text, cls = '') => { logs.insertAdjacentHTML('beforeend', `<div class="${cls}">${esc(text)}</div>`); while (logs.children.length > 40) logs.firstChild.remove(); logs.scrollTop = logs.scrollHeight; };
                 const metrics = (m, bad = []) => Object.entries(m || {}).forEach(([key, v]) => { const el = A.el.querySelector(`[data-m="${key}"]`); if (el) { el.textContent = v; el.classList.toggle('bad', bad.includes(key)); } });
@@ -781,19 +901,19 @@
                 async function next() {
                     k++;
                     if (k >= ch.incidents.length) {
-                        active = false; tools(false);
-                        alert.className = 'ar-alert calm'; alert.innerHTML = `<div>${icon('bedtime')}<p><b>23:59 · Day over</b>${md(ch.end || 'Every incident handled. Nobody gets paged again tonight.')}</p></div>`;
+                        active = false; tools(false); checks();
+                        alert.className = 'ar-alert calm'; alert.innerHTML = `<div>${icon('bedtime')}<p><b>23:59 · Day over</b>${md(ch.end || 'Every incident handled.')}</p></div>`;
                         A.say('You kept the service up all day.', 'good'); return A.solved();
                     }
                     const inc = ch.incidents[k];
-                    A.el.querySelector('.ar-inc-n').innerHTML = `${icon('event')}Incident ${k + 1} of ${ch.incidents.length}`;
                     alert.className = 'ar-alert hot';
                     alert.innerHTML = `<div>${icon('crisis_alert')}<p><b>${esc(inc.time)} · ${esc(inc.title)}</b>${md(inc.alert)}</p></div>`;
                     metrics(inc.metrics, inc.bad);
-                    for (const line of inc.logs) { if (!A.alive()) return; log(`${inc.time}  ${line}`, /error|5\d\d|timeout|kill|oom|fail/i.test(line) ? 'err' : ''); await sleep(reduced() ? 0 : 280); }
-                    active = true; tools(true);
+                    for (const line of inc.logs) { if (!A.alive()) return; log(`${inc.time}  ${line}`, /error|5\d\d|timeout|kill|oom|fail|wrong/i.test(line) ? 'err' : ''); await sleep(reduced() ? 0 : 260); }
+                    active = true; tools(true); checks();
                 }
-                A.el.querySelector('#ar-run').onclick = e => { e.currentTarget.hidden = true; started = true; log('09:00  traffic starting · all checks green', 'ok'); metrics(ch.start); setTimeout(() => A.alive() && next(), reduced() ? 0 : 900); };
+                A.primary({ label: 'Start the day', icon: 'wb_sunny', fn: () => { A.primary({ hidden: true }); started = true; log('09:00  traffic starting · all checks green', 'ok'); metrics(ch.start); setTimeout(() => A.alive() && next(), reduced() ? 0 : 800); } });
+                checks();
                 A.el.querySelector('.ar-toolgrid').addEventListener('click', e => {
                     const b = e.target.closest('.ar-tool');
                     if (!b || b.disabled || !active || !A.alive()) return;
@@ -801,7 +921,7 @@
                     cool[a.id] = a.cooldown ?? 4; tools(true);
                     log(`${inc.time}  $ ${a.label.toLowerCase()}`, 'cmd');
                     if (a.id === inc.fix || inc.accept?.[a.id]) {
-                        active = false; tools(false);
+                        active = false; tools(false); done.add(k); checks();
                         const msg = a.id === inc.fix ? inc.fixed : inc.accept[a.id];
                         A.say(msg, 'good'); metrics(inc.after || ch.start); log(`${inc.time}  resolved · ${inc.title}`, 'ok');
                         alert.className = 'ar-alert calm'; alert.innerHTML = `<div>${icon('check_circle')}<p><b>${esc(inc.time)} · resolved</b>${md(msg)}</p></div>`;
@@ -812,8 +932,146 @@
                     if (!started || !A.alive()) return;
                     for (const id in cool) if (cool[id] > 0) { cool[id] = Math.max(0, cool[id] - 0.1); const b = A.el.querySelector(`.ar-tool[data-a="${CSS.escape(id)}"]`); if (b) { b.style.setProperty('--cd', cool[id] / (ch.actions.find(x => x.id === id).cooldown ?? 4)); if (!cool[id] && active) b.disabled = false; } }
                     if (calm > 0) { calm -= 0.1; if (calm <= 0) next(); return; }
-                    if (active) A.drain((ch.incidents[k].drain ?? 1) * (prog.relaxed ? 0.25 : 1) * 0.1 * (ch.drainScale ?? 1));
+                    if (active) A.drain((ch.incidents[k].drain ?? 1) * (prog.relaxed ? 0.25 : 1) * 0.1);
                 });
+            },
+
+            // Free-form design: drag building blocks onto a canvas, wire them, run the tests.
+            design(ch, A) {
+                const NW = 168, NH = 62;
+                const nodes = new Map(ch.fixed.map(f => [f.id, { x: f.x, y: f.y }]));
+                const edges = [];
+                let sel = null, linking = null;
+                const P = id => ch.palette.find(p => p.id === id) || ch.fixed.find(f => f.id === id);
+                const ids = () => [...nodes.keys()];
+                A.el.innerHTML = `<div class="ar-design">
+                    <div class="ar-palette"><p class="ar-label">${icon('widgets')}Building blocks</p><p class="ar-muted">Drag onto the canvas, or click to add.</p><div class="ar-pal"></div></div>
+                    <div class="ar-canvas-wrap"><div class="ar-canvas" data-drop="canvas" tabindex="-1"><svg class="ar-edges" aria-hidden="true"><defs><marker id="ar-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs></svg><div class="ar-nodes"></div>
+                        <p class="ar-canvas-tip"></p><p class="ar-estimate"></p></div>
+                        <div class="ar-inspect" aria-live="polite"></div></div></div>`;
+                const cv = A.el.querySelector('.ar-canvas'), svg = cv.querySelector('svg'), tip = cv.querySelector('.ar-canvas-tip');
+                const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+                const checks = () => A.checks(logic.designChecks(ch, ids(), edges).map(c => ({ ...c, msg: '' })), 'Live: these update as you build.');
+                function freeSpot() {
+                    const w = cv.clientWidth || 640, h = cv.clientHeight || 440;
+                    for (let row = 0; row < 6; row++) for (let col = 1; col < 5; col++) {
+                        const x = 24 + col * (NW + 40), y = 30 + row * (NH + 46);
+                        if (x + NW + 12 > w || y + NH + 48 > h) continue; // keep clear of the estimate in the corner
+                        if (![...nodes.values()].some(n => Math.abs(n.x - x) < NW && Math.abs(n.y - y) < NH + 20)) return { x, y };
+                    }
+                    return { x: 40, y: 40 };
+                }
+                function add(id, at) { if (nodes.has(id) || !A.alive()) return; nodes.set(id, at || freeSpot()); sel = id; draw(); }
+                function draw() {
+                    A.el.querySelector('.ar-pal').innerHTML = ch.palette.map(p => `<button type="button" class="ar-palitem" data-id="${esc(p.id)}" ${nodes.has(p.id) ? 'disabled' : ''}>${icon(p.icon)}<span><b>${esc(p.label)}</b><small>${p.cost ? `$${p.cost}/mo` : 'included'}${nodes.has(p.id) ? ' · on canvas' : ''}</small></span></button>`).join('');
+                    cv.querySelector('.ar-nodes').innerHTML = ids().map(id => { const n = nodes.get(id), p = P(id), fixed = ch.fixed.some(f => f.id === id);
+                        return `<div class="ar-node ${sel === id ? 'is-sel' : ''} ${linking === id ? 'is-src' : ''} ${fixed ? 'is-fixed' : ''}" data-id="${esc(id)}" tabindex="0" role="button" aria-label="${esc(p.label)}" style="left:${n.x}px;top:${n.y}px;width:${NW}px">
+                            <span class="ar-node-ico">${icon(p.icon)}</span><span class="ar-node-t"><b>${esc(p.label)}</b><small>${esc(p.sub || (p.cost ? `$${p.cost}/mo` : ''))}</small></span>
+                            <button type="button" class="ar-port" data-port="${esc(id)}" aria-label="Connect ${esc(p.label)} to another block"></button></div>`; }).join('');
+                    const W = cv.clientWidth, H = cv.clientHeight;
+                    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+                    svg.querySelectorAll('path.e').forEach(e => e.remove());
+                    edges.forEach(([a, b]) => {
+                        const A_ = nodes.get(a), B_ = nodes.get(b);
+                        const x1 = A_.x + NW, y1 = A_.y + NH / 2, x2 = B_.x, y2 = B_.y + NH / 2;
+                        const d_ = x2 > x1 + 20 ? `M${x1} ${y1} H${(x1 + x2) / 2} V${y2} H${x2 - 2}` : `M${x1} ${y1} C${x1 + 60} ${y1} ${x2 - 60} ${y2} ${x2 - 2} ${y2}`;
+                        svg.insertAdjacentHTML('beforeend', `<path class="e" data-e="${esc(a)}>${esc(b)}" d="${d_}" marker-end="url(#ar-arrow)"/>`);
+                    });
+                    tip.textContent = linking ? `Click a block to connect ${P(linking).label} → … (Esc cancels)` : ids().length < 3 ? 'Add blocks, then drag from a block\'s right dot (or click it) to connect.' : '';
+                    cv.classList.toggle('is-linking', !!linking);
+                    const cost = logic.designCost(ch, ids());
+                    cv.querySelector('.ar-estimate').innerHTML = `Estimate: <b>$${cost}/mo</b> · ${ids().length} blocks · ${edges.length} links`;
+                    inspect();
+                    checks();
+                }
+                function inspect() {
+                    const box = A.el.querySelector('.ar-inspect');
+                    if (!sel || !nodes.has(sel)) { box.innerHTML = `<p class="ar-muted">${icon('ads_click')}Select a block to see what it does and its connections.</p>`; return; }
+                    const p = P(sel), fixed = ch.fixed.some(f => f.id === sel);
+                    const conns = edges.map((e, i) => ({ e, i })).filter(({ e }) => e.includes(sel));
+                    box.innerHTML = `<div class="ar-inspect-h">${icon(p.icon)}<b>${esc(p.label)}</b>${p.cost ? `<span class="ar-pill">$${p.cost}/mo</span>` : ''}</div><p>${md(p.desc || '')}</p>
+                        ${conns.length ? `<p class="ar-label">Connections</p><ul class="ar-conns">${conns.map(({ e, i }) => `<li>${esc(P(e[0]).label)} → ${esc(P(e[1]).label)}<button type="button" class="ar-chip" data-unlink="${i}" aria-label="Remove this connection">${icon('close')}</button></li>`).join('')}</ul>` : ''}
+                        <div class="ar-inspect-a"><button type="button" class="ar-chip" data-link="${esc(sel)}">${icon('arrow_right_alt')}Connect from here</button>${fixed ? '' : `<button type="button" class="ar-chip danger" data-remove="${esc(sel)}">${icon('delete')}Remove block</button>`}</div>`;
+                }
+                function link(a, b) {
+                    linking = null;
+                    if (a === b) return draw();
+                    if (edges.some(([x, y]) => x === a && y === b)) { toast('Those two are already connected.'); return draw(); }
+                    edges.push([a, b]); sel = b; draw();
+                }
+                A.el.addEventListener('click', e => {
+                    if (!A.alive() || A.el.dataset.dragged) return;
+                    const pal = e.target.closest('.ar-palitem'), port = e.target.closest('.ar-port'), node = e.target.closest('.ar-node');
+                    const un = e.target.closest('[data-unlink]'), rm = e.target.closest('[data-remove]'), lk = e.target.closest('[data-link]');
+                    if (pal) return add(pal.dataset.id);
+                    if (un) { edges.splice(+un.dataset.unlink, 1); return draw(); }
+                    if (rm) { const id = rm.dataset.remove; nodes.delete(id); for (let i = edges.length - 1; i >= 0; i--) if (edges[i].includes(id)) edges.splice(i, 1); sel = null; return draw(); }
+                    if (lk) { linking = lk.dataset.link; return draw(); }
+                    if (port) { linking = linking === port.dataset.port ? null : port.dataset.port; return draw(); }
+                    if (node) { linking ? link(linking, node.dataset.id) : (sel = node.dataset.id, draw()); return; }
+                    if (e.target.closest('.ar-canvas')) { linking = null; sel = null; draw(); }
+                });
+                A.onKey(e => { if (e.key === 'Escape' && linking) { e.preventDefault(); linking = null; draw(); } });
+                A.el.addEventListener('keydown', e => {
+                    const node = e.target.closest('.ar-node');
+                    if (node && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); node.click(); A.el.querySelector(`.ar-node[data-id="${CSS.escape(node.dataset.id)}"]`)?.focus(); }
+                });
+                // palette → canvas drop
+                dragSort(A.el.querySelector('.ar-palette'), '.ar-palitem', (item, target, pt) => {
+                    if (target !== cv || !pt) return;
+                    const r = cv.getBoundingClientRect();
+                    add(item.dataset.id, { x: clamp(pt.x - r.left - NW / 2, 6, r.width - NW - 6), y: clamp(pt.y - r.top - NH / 2, 6, r.height - NH - 6) });
+                });
+                // move nodes; drag from a port to draw a connection
+                cv.addEventListener('pointerdown', e => {
+                    const node = e.target.closest('.ar-node');
+                    if (!node || e.button > 0 || !A.alive()) return;
+                    const id = node.dataset.id, port = e.target.closest('.ar-port'), start = { ...nodes.get(id) }, x0 = e.clientX, y0 = e.clientY;
+                    let moved = false, line = null;
+                    const r = cv.getBoundingClientRect();
+                    const move = ev => {
+                        if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+                        moved = true; ev.preventDefault();
+                        if (port) {
+                            if (!line) { line = document.createElementNS('http://www.w3.org/2000/svg', 'line'); line.setAttribute('class', 'e ghost'); svg.append(line); }
+                            line.setAttribute('x1', start.x + NW); line.setAttribute('y1', start.y + NH / 2); line.setAttribute('x2', ev.clientX - r.left); line.setAttribute('y2', ev.clientY - r.top);
+                            return;
+                        }
+                        const n = nodes.get(id); n.x = clamp(start.x + ev.clientX - x0, 4, r.width - NW - 4); n.y = clamp(start.y + ev.clientY - y0, 4, r.height - NH - 4);
+                        node.style.left = n.x + 'px'; node.style.top = n.y + 'px'; node.classList.add('is-moving');
+                        redrawEdges();
+                    };
+                    const up = ev => {
+                        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+                        node.classList.remove('is-moving');
+                        if (!moved) return;
+                        A.el.dataset.dragged = '1'; setTimeout(() => delete A.el.dataset.dragged, 0);
+                        line?.remove();
+                        if (port) { const t = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.ar-node'); if (t) link(id, t.dataset.id); else draw(); }
+                    };
+                    window.addEventListener('pointermove', move, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+                });
+                function redrawEdges() { // cheap path update while dragging
+                    svg.querySelectorAll('path.e').forEach(p_ => {
+                        const [a, b] = p_.dataset.e.split('>'), A_ = nodes.get(a), B_ = nodes.get(b);
+                        const x1 = A_.x + NW, y1 = A_.y + NH / 2, x2 = B_.x, y2 = B_.y + NH / 2;
+                        p_.setAttribute('d', x2 > x1 + 20 ? `M${x1} ${y1} H${(x1 + x2) / 2} V${y2} H${x2 - 2}` : `M${x1} ${y1} C${x1 + 60} ${y1} ${x2 - 60} ${y2} ${x2 - 2} ${y2}`);
+                    });
+                }
+                new ResizeObserver(() => { if (A.alive()) { for (const n of nodes.values()) { n.x = clamp(n.x, 4, Math.max(4, cv.clientWidth - NW - 4)); } draw(); } }).observe(cv);
+                A.primary({ label: 'Run tests', icon: 'science', fn: async () => {
+                    A.primary({ disabled: true });
+                    const res = logic.designChecks(ch, ids(), edges);
+                    A.checks(res, '');
+                    svg.querySelectorAll('path.e').forEach(p_ => p_.classList.add('flow'));
+                    await sleep(reduced() ? 0 : 1100);
+                    if (!A.alive()) return;
+                    svg.querySelectorAll('path.e').forEach(p_ => p_.classList.remove('flow'));
+                    const bad = res.find(c => !c.ok);
+                    if (!bad) { A.say(`All ${res.length} checks pass at $${logic.designCost(ch, ids())}/mo.`, 'good'); A.el.querySelectorAll('.ar-palitem, .ar-chip').forEach(x => { x.disabled = true; }); A.solved(); }
+                    else if (A.damage(ch.damage ?? 10, `${bad.label}: ${bad.msg}`)) A.primary({ disabled: false });
+                } });
+                draw();
             },
         };
 

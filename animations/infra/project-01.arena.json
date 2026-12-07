@@ -62,6 +62,12 @@
    "desc": "Shipped a clean image on the first try."
   },
   {
+   "id": "architect",
+   "name": "Architect",
+   "icon": "schema",
+   "desc": "Designed launch-day production on the first test run."
+  },
+  {
    "id": "steady-state",
    "name": "Steady state",
    "icon": "speed",
@@ -240,6 +246,11 @@
     {
      "type": "command",
      "title": "Install and run it",
+     "targets": [
+      "port 5000",
+      "phone on 192.168.1.20",
+      "other projects untouched"
+     ],
      "ask": "Choose each highlighted part so the packages install **without breaking your other projects**, and the phone at `192.168.1.20:5000` can call `/health`.",
      "shell": "zsh — ~/project-01/src",
      "lines": [
@@ -247,6 +258,7 @@
        {
         "id": "install",
         "label": "how to install",
+        "check": "Other projects keep working",
         "options": [
          {
           "v": "sudo pip install",
@@ -276,6 +288,7 @@
        {
         "id": "host",
         "label": "listen address",
+        "check": "The phone can reach it",
         "options": [
          {
           "v": "127.0.0.1",
@@ -295,6 +308,7 @@
        {
         "id": "port",
         "label": "port",
+        "check": "It answers on port 5000",
         "options": [
          {
           "v": "8000",
@@ -342,6 +356,10 @@
     {
      "type": "spot",
      "title": "Why is every request 2.4 s?",
+     "targets": [
+      "2 bugs",
+      "~120 ms per request"
+     ],
      "file": "app.py",
      "ask": "Requests take **2.4 s**, and `/info` says *resnet50* even when you run `MODEL_NAME=mobilenet_v2`. Click the **2 lines** causing this.",
      "code": "from fastapi import FastAPI, UploadFile\nfrom model_loader import ModelLoader\nfrom config import settings\n\napp = FastAPI()\n\n@app.get(\"/info\")\ndef info():\n    return {\"model\": \"resnet50\", \"version\": \"1.0\"}\n\n@app.post(\"/predict\")\ndef predict(file: UploadFile):\n    model = ModelLoader(settings.model_name)\n    img = read_image(file)\n    return {\"predictions\": model.predict(img)}",
@@ -373,6 +391,10 @@
     {
      "type": "spot",
      "title": "Same photo, different answer",
+     "targets": [
+      "1 bug",
+      "identical scores"
+     ],
      "file": "model_loader.py",
      "ask": "The same cat photo three times gives **0.71, 0.64, 0.69**. Click the line where the model leaves the loader in the wrong mode.",
      "code": "import torch\nfrom torchvision import models\nfrom torchvision.models import ResNet50_Weights\n\nclass ModelLoader:\n    def __init__(self, model_name=\"resnet50\"):\n        self.model_name = model_name\n        self.weights = ResNet50_Weights.IMAGENET1K_V2\n        self.model = models.resnet50(weights=self.weights)\n        self.labels = self.weights.meta[\"categories\"]\n        torch.manual_seed(42)  # make results repeatable",
@@ -410,6 +432,11 @@
     {
      "type": "pipeline",
      "title": "Photo in, five labels out",
+     "targets": [
+      "8 steps",
+      "top-1 ≥ 80%",
+      "3 traps"
+     ],
      "ask": "Build the path from an uploaded photo to the top 5 labels. It has to match how ResNet-50 was **trained**. Some blocks are traps.",
      "blocks": [
       {
@@ -495,6 +522,31 @@
       "softmax",
       "topk"
      ],
+     "checks": [
+      {
+       "label": "Preprocessing matches training",
+       "steps": [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      },
+      {
+       "label": "The model gets a 224×224 normalized tensor",
+       "steps": [
+        5
+       ]
+      },
+      {
+       "label": "Honest probabilities, top 5",
+       "steps": [
+        6,
+        7
+       ]
+      }
+     ],
      "photos": 20,
      "metric": {
       "label": "Top-1 on 20 test photos",
@@ -514,6 +566,10 @@
     {
      "type": "spot",
      "title": "3.1 GB for one model?",
+     "targets": [
+      "1 bug",
+      "memory ≤ 2 GB"
+     ],
      "file": "model_loader.py · predict()",
      "ask": "Under 10 concurrent requests, memory hits **3.1 GB** (the budget is 2 GB) and p95 is 1.8 s. Click the line that keeps memory inference never needs.",
      "code": "def predict(self, img, k=5):\n    x = self.transform(img.convert(\"RGB\")).unsqueeze(0)\n    logits = self.model(x)\n    probs = logits.softmax(dim=1)[0]\n    top = probs.topk(k)\n    return [(self.labels[i], round(p.item(), 4))\n            for p, i in zip(*top)]",
@@ -550,6 +606,11 @@
     {
      "type": "conveyor",
      "title": "The upload belt",
+     "targets": [
+      "12 uploads",
+      "≥ 9 right",
+      "max 10 MB"
+     ],
      "ask": "Stamp each upload with the status code your API should return. The limit is **10 MB**. Allowed: **JPEG, PNG, BMP, WebP**, checked by their real bytes.",
      "seconds": 9,
      "pass": 0.75,
@@ -669,6 +730,9 @@
     {
      "type": "spot",
      "title": "Who was slow at 10:40?",
+     "targets": [
+      "1 request"
+     ],
      "file": "stdout · JSON logs",
      "ask": "A tester says *\"tagging took forever around 10:40\"*. Thanks to your JSON logs, it's one look. Click their request.",
      "code": "{\"t\":\"10:39:58\",\"id\":\"a71c\",\"path\":\"/predict\",\"status\":200,\"ms\":131}\n{\"t\":\"10:40:02\",\"id\":\"b20e\",\"path\":\"/health\",\"status\":200,\"ms\":2}\n{\"t\":\"10:40:05\",\"id\":\"c9f3\",\"path\":\"/predict\",\"status\":413,\"ms\":4}\n{\"t\":\"10:40:07\",\"id\":\"d04a\",\"path\":\"/predict\",\"status\":200,\"ms\":2841}\n{\"t\":\"10:40:09\",\"id\":\"e5b2\",\"path\":\"/predict\",\"status\":200,\"ms\":127}\n{\"t\":\"10:40:11\",\"id\":\"f6c8\",\"path\":\"/predict\",\"status\":400,\"ms\":6}\n{\"t\":\"10:40:14\",\"id\":\"0a9d\",\"path\":\"/predict\",\"status\":200,\"ms\":140}",
@@ -708,6 +772,10 @@
     {
      "type": "dockerfile",
      "title": "Stack the Dockerfile",
+     "targets": [
+      "builds",
+      "rebuild ≤ 10 s"
+     ],
      "ask": "Put the lines in an order that **builds**, and where editing `app.py` rebuilds in **under 10 s**. Installing PyTorch takes 3.5 minutes, so it can't re-run on every edit.",
      "edit": "app.py",
      "target": 10,
@@ -785,6 +853,10 @@
     {
      "type": "command",
      "title": "Run the container",
+     "targets": [
+      "curl localhost:5000",
+      "no secret in history"
+     ],
      "ask": "Start the container so that `curl localhost:5000/health` works from your laptop, with the S3 key from your `.env` file. Keep the key out of your shell history.",
      "shell": "zsh — ~/project-01",
      "lines": [
@@ -793,6 +865,7 @@
        {
         "id": "port",
         "label": "port mapping",
+        "check": "`curl localhost:5000` reaches it",
         "options": [
          {
           "v": "",
@@ -822,6 +895,7 @@
        {
         "id": "env",
         "label": "secrets",
+        "check": "The S3 key stays out of history",
         "options": [
          {
           "v": "-e S3_KEY=AKIA4F…",
@@ -868,6 +942,11 @@
     {
      "type": "pack",
      "title": "Pack the image",
+     "targets": [
+      "≤ 1.2 GB",
+      "no secrets",
+      "non-root"
+     ],
      "ask": "Ship an image under **1.2 GB** that holds only what the API needs, contains no secrets, and doesn't run as root. Pick one option in each row, and move files to `.dockerignore`.",
      "target": 1.2,
      "base": 0.05,
@@ -875,6 +954,7 @@
       {
        "id": "base",
        "label": "Base image",
+       "check": "Slim base that PyTorch installs on",
        "options": [
         {
          "v": "python:3.11",
@@ -895,6 +975,7 @@
       {
        "id": "torch",
        "label": "PyTorch build",
+       "check": "No GPU libraries on a CPU server",
        "options": [
         {
          "v": "default wheels (CUDA)",
@@ -910,6 +991,7 @@
       {
        "id": "user",
        "label": "Runs as",
+       "check": "Doesn't run as root",
        "options": [
         {
          "v": "root",
@@ -1005,6 +1087,10 @@
     {
      "type": "spot",
      "title": "Same build next month",
+     "targets": [
+      "3 lines",
+      "pinned versions"
+     ],
      "file": "requirement.txt",
      "ask": "Next month's rebuild pulled a new torchvision that broke the transforms, and the image ships a tool it never runs. Click the **3 lines** to fix.",
      "code": "fastapi==0.110.0\nuvicorn==0.28.0\npython-multipart==0.0.9\ntorch>=2.2.0\ntorchvision>=0.17.0\nPillow==10.4.0\npytest==7.4.3\npython-dotenv==1.0.0",
@@ -1045,13 +1131,195 @@
    "icon": "rocket_launch",
    "color": "rose",
    "boss": true,
-   "goal": "Keep it stable under load, then survive a day of live incidents.",
-   "story": "Image tagging ships to every NexusAI user. You have one VM with **2 vCPU and 4 GB RAM**. First make it stable under load, then get through the day.",
+   "goal": "Design production, keep it stable under load, then survive a day of live incidents.",
+   "story": "Image tagging ships to every NexusAI user. You have one VM with **2 vCPU and 4 GB RAM**. Lay out production, make it stable under load, then get through the day.",
    "done": "Launch day survived. Project 1 shipped.",
    "challenges": [
     {
+     "type": "design",
+     "title": "Lay out production",
+     "ask": "Before traffic arrives: design what runs around `model-api` on launch day. Drag blocks onto the canvas and connect them, from the caller to the thing it calls.",
+     "targets": [
+      "≤ $70/mo",
+      "HTTPS for users",
+      "health checked",
+      "logs survive"
+     ],
+     "fixed": [
+      {
+       "id": "users",
+       "label": "App users",
+       "icon": "groups",
+       "sub": "mobile app",
+       "x": 24,
+       "y": 190,
+       "desc": "Every NexusAI phone calling `POST /predict`."
+      }
+     ],
+     "palette": [
+      {
+       "id": "proxy",
+       "label": "HTTPS proxy",
+       "icon": "lock",
+       "cost": 0,
+       "sub": "Caddy on the VM",
+       "desc": "Terminates TLS and forwards to the API on port 5000. Runs on the same VM, so it costs nothing extra."
+      },
+      {
+       "id": "api",
+       "label": "model-api",
+       "icon": "deployed_code",
+       "cost": 40,
+       "sub": "VM · 2 vCPU · 4 GB",
+       "desc": "Your container on one VM. The $40/mo is the VM itself."
+      },
+      {
+       "id": "monitor",
+       "label": "Uptime check",
+       "icon": "monitor_heart",
+       "cost": 5,
+       "desc": "Calls `/health` every 15 s and pages you when it fails."
+      },
+      {
+       "id": "registry",
+       "label": "Image registry",
+       "icon": "inventory_2",
+       "cost": 5,
+       "desc": "Stores tagged images (`model-api:1.2`), so deploys and rollbacks pull a known version."
+      },
+      {
+       "id": "logs",
+       "label": "Log collector",
+       "icon": "receipt_long",
+       "cost": 10,
+       "desc": "Ships the container's stdout somewhere that survives restarts and replacements."
+      },
+      {
+       "id": "k8s",
+       "label": "Kubernetes cluster",
+       "icon": "hub",
+       "cost": 220,
+       "desc": "Runs many containers across many machines.",
+       "why": "One API on one VM doesn't need a cluster yet. Scaling out is Mission 3."
+      },
+      {
+       "id": "gpu",
+       "label": "GPU node",
+       "icon": "memory",
+       "cost": 380,
+       "desc": "A machine with an NVIDIA GPU.",
+       "why": "ResNet-50 on CPU already meets the 800 ms SLO. A GPU would cost 10× the whole setup."
+      },
+      {
+       "id": "db",
+       "label": "Postgres",
+       "icon": "database",
+       "cost": 25,
+       "desc": "A relational database.",
+       "why": "The API stores nothing: every prediction is computed per request."
+      },
+      {
+       "id": "cache",
+       "label": "Redis cache",
+       "icon": "bolt",
+       "cost": 15,
+       "desc": "An in-memory key-value cache.",
+       "why": "Every uploaded photo is different, so a cache would almost never hit."
+      }
+     ],
+     "rules": [
+      {
+       "kind": "path",
+       "from": "users",
+       "to": "api",
+       "via": "proxy",
+       "label": "Users reach model-api over HTTPS",
+       "msg": "Connect App users → HTTPS proxy → model-api. Users should never call the API directly: TLS ends at the proxy."
+      },
+      {
+       "kind": "edge",
+       "from": "monitor",
+       "to": "api",
+       "label": "Something checks `/health`",
+       "msg": "Add an Uptime check and connect it to model-api. That's how the 14:05 incident gets caught."
+      },
+      {
+       "kind": "edge",
+       "from": "registry",
+       "to": "api",
+       "label": "Deploys pull a versioned image",
+       "msg": "Connect an Image registry to model-api, so deploys and rollbacks pull tagged images."
+      },
+      {
+       "kind": "edge",
+       "from": "api",
+       "to": "logs",
+       "label": "Logs leave the box",
+       "msg": "Connect model-api to a Log collector, so logs survive when a container is replaced."
+      },
+      {
+       "kind": "none",
+       "ids": [
+        "k8s",
+        "gpu",
+        "db",
+        "cache"
+       ],
+       "label": "Nothing the spec doesn't need"
+      },
+      {
+       "kind": "budget",
+       "max": 70,
+       "label": "Under $70/mo"
+      }
+     ],
+     "answer": {
+      "nodes": [
+       "users",
+       "proxy",
+       "api",
+       "monitor",
+       "registry",
+       "logs"
+      ],
+      "edges": [
+       [
+        "users",
+        "proxy"
+       ],
+       [
+        "proxy",
+        "api"
+       ],
+       [
+        "monitor",
+        "api"
+       ],
+       [
+        "registry",
+        "api"
+       ],
+       [
+        "api",
+        "logs"
+       ]
+      ]
+     },
+     "learn": "Launch-day production for one model API is small: **an HTTPS proxy in front, one container, a health check, a registry for versioned images, and logs that leave the box**. Clusters, GPUs and databases come when the numbers ask for them.",
+     "hints": [
+      "Arrows go from the caller to the thing it calls: users call the proxy, the proxy calls the API, the uptime check calls the API.",
+      "Four of the blocks are traps that the spec never asks for."
+     ],
+     "badge": "architect"
+    },
+    {
      "type": "tune",
      "title": "Hold steady under load",
+     "targets": [
+      "p95 ≤ 800 ms",
+      "RAM 4 GB",
+      "2 vCPU"
+     ],
      "ask": "Traffic ramps up to 3 requests per second. Find worker and thread settings that keep **p95 under 800 ms** and memory under **4 GB** for 10 seconds straight.",
      "vcpu": 2,
      "ram": 4,
@@ -1100,6 +1368,10 @@
     {
      "type": "incident",
      "title": "The rest of the day",
+     "targets": [
+      "4 incidents",
+      "health is your error budget"
+     ],
      "ask": "Live incidents. Read each alert and the logs, then pick the fix from the toolbox before your health runs out. Wrong moves cost health and put that tool on cooldown.",
      "wrongDefault": "That doesn't touch this problem. Read the logs again.",
      "wrongCost": 8,

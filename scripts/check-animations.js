@@ -103,7 +103,7 @@ function checkSim(file, d, where = '') {
 // Project Arena (*.arena.json): every challenge must be solvable with its intended answer, and must not start solved.
 function checkArena(file, d) {
     const logic = require('../arena.js');
-    const TYPES = ['command', 'spot', 'pipeline', 'dockerfile', 'conveyor', 'pack', 'tune', 'incident'];
+    const TYPES = ['command', 'spot', 'pipeline', 'dockerfile', 'conveyor', 'pack', 'tune', 'incident', 'design'];
     const badges = new Set((d.badges || []).map(b => b.id)), levelIds = new Set();
     for (const k of ['title', 'tagline', 'levels', 'ranks', 'badges', 'service']) if (!d[k]) say(file, `missing "${k}"`);
     (d.levels || []).forEach((l, li) => {
@@ -136,6 +136,8 @@ function checkArena(file, d) {
                 for (const b of ch.blocks) if (!ch.answer.includes(b.id) && !b.fail) bad(`trap block "${b.id}" needs "fail"`);
                 for (const b of ch.blocks) if (ch.answer.includes(b.id) && !b.need) bad(`block "${b.id}" needs "need"`);
                 if (!logic.pipelineCheck(ch, ch.answer).ok) bad('the answer does not pass');
+                for (const c of ch.checks || []) if (!c.label || !c.steps?.every(i => i >= 0 && i < ch.answer.length)) bad(`check "${c.label}" has steps outside the pipeline`);
+                if (!ch.checks?.length) bad('needs "checks" (label + steps)');
             }
             if (ch.type === 'dockerfile') {
                 const order = ch.lines.map(x => x.id), r = logic.dockerBuild(ch, order);
@@ -152,7 +154,7 @@ function checkArena(file, d) {
             }
             if (ch.type === 'pack') {
                 const right = { groups: Object.fromEntries(ch.groups.map(g => [g.id, g.options.findIndex(o => !o.fail && !o.note)])), zones: Object.fromEntries(ch.items.map(it => [it.id, it.zone])) };
-                for (const g of ch.groups) if (right.groups[g.id] < 0) bad(`group "${g.id}" has no clean option (no fail, no note)`);
+                for (const g of ch.groups) { if (right.groups[g.id] < 0) bad(`group "${g.id}" has no clean option (no fail, no note)`); if (!g.check) bad(`group "${g.id}" needs a "check" label`); }
                 for (const it of ch.items) if (it.zone === 'image' ? !it.need : !it.why) bad(`item "${it.id}" needs "${it.zone === 'image' ? 'need' : 'why'}"`);
                 const r = logic.packCheck(ch, right);
                 if (!r.ok) bad(`the answer does not pass: ${r.msg}`);
@@ -165,6 +167,19 @@ function checkArena(file, d) {
                 const [a, b] = ch.params; let ok = 0;
                 for (let i = a.min; i <= a.max; i++) for (let j = b.min; j <= b.max; j++) if (logic.tunePasses(ch, { [a.id]: i, [b.id]: j })) ok++;
                 if (!ok) bad('no setting passes');
+            }
+            if (ch.type === 'design') {
+                const ids = new Set([...ch.palette, ...ch.fixed].map(p => p.id));
+                for (const r of ch.rules) {
+                    for (const k of [r.from, r.to, r.via, ...(r.ids || [])].filter(Boolean)) if (!ids.has(k)) bad(`rule "${r.label}" names unknown block "${k}"`);
+                    for (const k of r.ids || []) if (!ch.palette.find(p => p.id === k)?.why) bad(`trap block "${k}" needs "why"`);
+                }
+                const res = logic.designChecks(ch, ch.answer.nodes, ch.answer.edges);
+                for (const c of res) if (!c.ok) bad(`the answer fails "${c.label}"`);
+                for (const [a, b] of ch.answer.edges) if (!ch.answer.nodes.includes(a) || !ch.answer.nodes.includes(b)) bad(`answer edge ${a}->${b} uses a block that isn't placed`);
+                if (logic.designChecks(ch, ch.fixed.map(f => f.id), []).every(c => c.ok)) bad('starts solved');
+                const direct = logic.designChecks(ch, ch.answer.nodes, [...ch.answer.edges, ['users', 'api']]);
+                if (direct.every(c => c.ok)) bad('a direct users→api edge should fail the HTTPS rule');
             }
             if (ch.type === 'incident') {
                 const ids = new Set(ch.actions.map(a => a.id));
