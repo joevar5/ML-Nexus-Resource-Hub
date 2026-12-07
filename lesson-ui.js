@@ -372,6 +372,7 @@
         </section>`;
         const $ = sel => slot.querySelector(sel);
         const root = $('.dz');
+        new ResizeObserver(() => drawWires()).observe($('.dz-board')); // keep wires on the boxes when the panel resizes or expands
 
         root.addEventListener('click', e => {
             const b = e.target.closest('[data-act]');
@@ -400,30 +401,39 @@
             $('.dz-nodes').style.setProperty('--cols', cols);
             $('.dz-nodes').style.setProperty('--rows', rows);
             const st = g.steps[s.step];
-            $('.dz-nodes').innerHTML = g.nodes.filter(n => s.built.has(n.id) || n.id === failing).map((n, i) => {
+            // Unbuilt parts show as empty dashed slots, so the architecture's shape is visible and fills in step by step.
+            $('.dz-nodes').innerHTML = g.nodes.map((n, i) => !(s.built.has(n.id) || n.id === failing) ? `<div class="dz-slot" style="grid-column:${n.x + 1};grid-row:${n.y + 1}"></div>` : (() => {
                 const fail = n.id === failing;
                 const badge = st?.scale && g.start?.[0] === n.id ? `<em class="dz-badge">${esc(st.scale)}</em>` : '';
                 return `<div class="dz-node${fail ? ' fail' : ''}${n.id === s.justBuilt ? ' pop' : ''}" data-id="${n.id}" style="grid-column:${n.x + 1};grid-row:${n.y + 1}">
                     ${fail ? `<em class="dz-flag">Failing · ${esc(st?.failing || '100%')}</em>` : badge}
-                    <span class="material-symbols-outlined">${ICONS[n.icon || n.id] || ICONS.default}</span>
+                    <span class="material-symbols-outlined">${ICONS[n.icon || n.id] || n.icon || ICONS.default}</span>
                     <span class="dz-label">${fail ? `<small>${esc(n.label)}</small>${esc(s.picked || 'Nothing yet')}` : esc(n.label)}</span>
                     <i class="dz-load" style="--load:${fail ? 100 : 35 + (i * 17) % 40}%"></i>
                 </div>`;
-            }).join('');
+            })()).join('');
             s.justBuilt = null;
             requestAnimationFrame(drawWires);
         }
 
         function drawWires() {
             const svg = $('.dz-wires'), board = $('.dz-board').getBoundingClientRect();
-            const pos = id => { const el = slot.querySelector(`.dz-node[data-id="${id}"]`); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left - board.left + r.width / 2, y: r.top - board.top + r.height / 2 }; };
+            const box = id => { const el = slot.querySelector(`.dz-node[data-id="${id}"]`); if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left - board.left, r: r.right - board.left, t: r.top - board.top, b: r.bottom - board.top, x: r.left - board.left + r.width / 2, y: r.top - board.top + r.height / 2 }; };
+            // Right-angle connector from edge to edge, like an architecture diagram: same row → straight across,
+            // same column → straight down, otherwise out the side, along the gap between columns, into the target's side.
+            const route = (p, q) => {
+                if (Math.abs(p.y - q.y) < 8) return p.x < q.x ? `M${p.r},${p.y} H${q.l}` : `M${p.l},${p.y} H${q.r}`;
+                if (Math.abs(p.x - q.x) < 8) return p.y < q.y ? `M${p.x},${p.b} V${q.t}` : `M${p.x},${p.t} V${q.b}`;
+                const right = p.x < q.x, sx = right ? p.r : p.l, ex = right ? q.l : q.r, mx = (sx + ex) / 2;
+                return `M${sx},${p.y} H${mx} V${q.y} H${ex}`;
+            };
             svg.setAttribute('viewBox', `0 0 ${board.width} ${board.height}`);
-            svg.innerHTML = (g.edges || []).map(([a, b], i) => {
-                const p = pos(a), q = pos(b);
+            svg.innerHTML = `<defs><marker id="dz-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" class="w-head"/></marker></defs>` + (g.edges || []).map(([a, b], i) => {
+                const p = box(a), q = box(b);
                 if (!p || !q) return '';
                 const bad = slot.querySelector(`.dz-node.fail[data-id="${b}"],.dz-node.fail[data-id="${a}"]`);
-                const d = `M${p.x},${p.y} L${q.x},${q.y}`;
-                return `<path d="${d}" class="${bad ? 'w-bad' : 'w-ok'}"/>` + (bad ? '' : `<circle r="3.5" class="w-dot"><animateMotion dur="${1.6 + (i % 3) * 0.4}s" repeatCount="indefinite" path="${d}"/></circle>`);
+                const d = route(p, q);
+                return `<path d="${d}" class="${bad ? 'w-bad' : 'w-ok'}" marker-end="url(#dz-arrow)"/>` + (bad ? '' : `<circle r="3.5" class="w-dot"><animateMotion dur="${1.6 + (i % 3) * 0.4}s" repeatCount="indefinite" path="${d}"/></circle>`);
             }).join('');
         }
 

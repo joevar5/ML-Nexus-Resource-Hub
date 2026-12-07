@@ -1,0 +1,151 @@
+{
+  "title": "Design it: a company ChatPDF, from one wiki to 5M pages",
+  "intro": "Grow an internal question-answering bot from a single team wiki to 5 million PDF pages that must cite their sources. Each stage breaks something new; pick the part that fixes it.",
+  "outro": "RAG over finetuning, an AI parser, overlapping chunks, vector retrieval with CLIP, an IVF+PQ index, RAFT for distractors, safety and query expansion, and the evaluation triad: the design this lesson walks through.",
+  "start": ["user"],
+  "metrics": [
+    { "id": "pages", "label": "Pages" },
+    { "id": "chunks", "label": "Chunks" },
+    { "id": "cited", "label": "Cited answers" },
+    { "id": "grounded", "label": "Grounded answers" }
+  ],
+  "nodes": [
+    { "id": "user", "label": "Employee question", "icon": "person", "x": 0, "y": 0 },
+    { "id": "safety", "label": "Safety + query expansion", "icon": "shield", "x": 1, "y": 0 },
+    { "id": "retriever", "label": "Retriever", "icon": "search", "x": 2, "y": 0 },
+    { "id": "llm", "label": "LLM + prompt", "icon": "smart_toy", "x": 1, "y": 1 },
+    { "id": "index", "label": "Vector index", "icon": "database", "x": 2, "y": 1 },
+    { "id": "pdfs", "label": "PDFs (wiki + forum)", "icon": "picture_as_pdf", "x": 0, "y": 2 },
+    { "id": "parser", "label": "AI parser + chunker", "icon": "document_scanner", "x": 1, "y": 2 },
+    { "id": "encoder", "label": "CLIP encoders", "icon": "hub", "x": 2, "y": 2 }
+  ],
+  "edges": [
+    ["user", "safety"], ["safety", "retriever"], ["index", "retriever"], ["retriever", "llm"], ["llm", "safety"],
+    ["pdfs", "parser"], ["parser", "encoder"], ["encoder", "index"]
+  ],
+  "steps": [
+    {
+      "title": "Choosing the approach",
+      "fails": "llm",
+      "alert": { "name": "Answers can't say where they came from" },
+      "metrics": { "pages": "1K", "chunks": "—", "cited": "0%", "grounded": "55%" },
+      "bad": ["cited"],
+      "after": { "cited": "90%", "grounded": "70%" },
+      "question": "Employees ask questions about internal docs, and every answer must cite its source. The docs change constantly. How do you adapt a general LLM?",
+      "choices": [
+        { "label": "Finetune on company docs", "sub": "Bake the knowledge into the weights", "why": "Expensive, needs regular retraining, and a finetuned model can't cite where an answer came from." },
+        { "label": "Prompt engineering", "sub": "Put the docs in the prompt", "why": "Fine for a page or two. 5M pages will never fit in a context window." },
+        { "label": "Retrieval-augmented generation", "sub": "Fetch relevant chunks at query time, then generate", "correct": true, "why": "Always current, and the retrieved chunks are the citations." }
+      ],
+      "adds": ["retriever", "llm"],
+      "scale": "1K pages"
+    },
+    {
+      "title": "Parsing the PDFs",
+      "fails": "parser",
+      "alert": { "name": "Two-column pages come out scrambled" },
+      "metrics": { "pages": "100K", "chunks": "—", "cited": "90%", "grounded": "61%" },
+      "bad": ["grounded"],
+      "after": { "grounded": "74%" },
+      "question": "Some PDFs are single-column, some double-column, some mixed, with tables and diagrams. Your parser interleaves lines from both columns. What do you use?",
+      "choices": [
+        { "label": "Rule-based parser", "sub": "Fixed layout rules", "why": "Works only when every document looks the same. Ours don't." },
+        { "label": "AI-based parser", "sub": "Layout detection + OCR, or a one-shot vision model", "correct": true, "why": "Finds text, tables and figures in any layout and keeps the reading order." },
+        { "label": "Index whole PDFs", "sub": "Skip parsing", "why": "Tables and images are lost, and one vector per file captures only the gist." }
+      ],
+      "adds": ["pdfs", "parser"],
+      "scale": "100K pages"
+    },
+    {
+      "title": "Finding by meaning",
+      "fails": "index",
+      "alert": { "name": "'Expense limit' misses 'reimbursement cap'" },
+      "metrics": { "pages": "5M", "chunks": "40M", "cited": "90%", "grounded": "74%" },
+      "bad": ["grounded"],
+      "after": { "grounded": "82%" },
+      "question": "5M pages chunked at 500 characters with 200 overlap is about 40M chunks. A query for 'expense limit' misses the doc that says 'reimbursement cap'. How do you retrieve?",
+      "choices": [
+        { "label": "Keyword or full-text search", "sub": "Elasticsearch over the chunks", "why": "Matches words, not meaning, and is heavy at this scale." },
+        { "label": "Vector-based retrieval", "sub": "Embed chunks and query, compare similarity", "correct": true, "why": "Finds chunks by meaning even when no words match, and scales to 40M+ chunks." },
+        { "label": "Knowledge graph", "sub": "Entities and relations", "why": "Great for multi-hop facts, too costly to build over 5M unstructured pages." }
+      ],
+      "adds": ["index"],
+      "scale": "5M pages"
+    },
+    {
+      "title": "Text and images",
+      "fails": "encoder",
+      "alert": { "name": "Diagrams are never retrieved" },
+      "metrics": { "pages": "5M", "chunks": "40M", "cited": "90%", "grounded": "82%" },
+      "bad": ["grounded"],
+      "after": { "grounded": "85%" },
+      "question": "'How many cats are in the company?' should find the office photo, but only text gets embedded. Which encoders do you use?",
+      "choices": [
+        { "label": "Text encoder only", "sub": "Skip images", "why": "Every diagram and photo is invisible to search." },
+        { "label": "Pretrained CLIP", "sub": "Text and images in one shared space", "correct": true, "why": "A text query can match an image directly, with no extra training." },
+        { "label": "Separate text and image search", "sub": "Two unrelated embedding spaces", "why": "A text query vector can't be compared with an image vector from another model." }
+      ],
+      "adds": ["encoder"],
+      "scale": "5M pages"
+    },
+    {
+      "title": "Choosing the index",
+      "fails": "index",
+      "alert": { "name": "Flat scan of 40M vectors is too slow" },
+      "metrics": { "pages": "6M", "chunks": "48M", "cited": "90%", "grounded": "85%" },
+      "bad": ["chunks"],
+      "question": "Comparing every query against 48M vectors is too slow, and the fleet is short on RAM. Which index do you use?",
+      "choices": [
+        { "label": "Flat (brute force)", "sub": "100% recall", "why": "Exact, but too slow at tens of millions of vectors." },
+        { "label": "HNSW everywhere", "sub": "Fastest, highest recall", "why": "Great when memory is free; it keeps a big graph in RAM on every replica." },
+        { "label": "IVF + PQ", "sub": "Search a few clusters, compress the vectors", "correct": true, "why": "Cuts the search space and the memory, for a small recall cost. The usual default at this scale." }
+      ],
+      "scale": "6M pages"
+    },
+    {
+      "title": "Distracting chunks",
+      "fails": "llm",
+      "alert": { "name": "Right doc retrieved, wrong answer written" },
+      "metrics": { "pages": "6M", "chunks": "48M", "cited": "90%", "grounded": "85%" },
+      "bad": ["grounded"],
+      "after": { "grounded": "93%" },
+      "question": "Retrieval returns the right document plus look-alikes, and the LLM blends the look-alikes into its answer. Retrieval and prompts are already good. What now?",
+      "choices": [
+        { "label": "A bigger context window", "sub": "Give it more chunks", "why": "More chunks means more distractors, not fewer." },
+        { "label": "RAFT finetuning", "sub": "Train on question + golden doc + distractors together", "correct": true, "why": "The model practises ignoring distractors and answering from the right document." },
+        { "label": "Finetune on golden docs only", "sub": "Clean examples", "why": "It never sees a distractor in training, so it never learns to ignore one." }
+      ],
+      "scale": "6M pages"
+    },
+    {
+      "title": "Messy queries",
+      "fails": "safety",
+      "alert": { "name": "Typos miss chunks, harmful prompts get through" },
+      "metrics": { "pages": "6M", "chunks": "48M", "cited": "90%", "grounded": "93%" },
+      "bad": ["grounded"],
+      "after": { "grounded": "95%" },
+      "question": "Queries arrive with typos and narrow wording, and a few ask for harmful content. What sits in front of retrieval?",
+      "choices": [
+        { "label": "Send the raw query", "sub": "Keep it simple", "why": "Typos miss relevant chunks, and nothing screens harmful requests." },
+        { "label": "Safety filter + query expansion", "sub": "Fix and broaden the query; screen query and response", "correct": true, "why": "Retrieval sees a cleaner, wider query, and unsafe input and output are blocked." },
+        { "label": "Reject queries with typos", "sub": "Force clean input", "why": "Frustrates users without fixing recall." }
+      ],
+      "adds": ["safety"],
+      "scale": "6M pages"
+    },
+    {
+      "title": "Evaluating it",
+      "fails": "llm",
+      "alert": { "name": "Confident answer, wrong fact" },
+      "metrics": { "pages": "6M", "chunks": "48M", "cited": "90%", "grounded": "95%" },
+      "bad": ["grounded"],
+      "question": "The retrieved chunk says Marie Curie won Nobel Prizes in Physics and Chemistry. The answer says only Physics. Which part of the RAG triad failed?",
+      "choices": [
+        { "label": "Context relevance", "sub": "Did retrieval surface the right chunks?", "why": "Retrieval was fine; the right chunk was there." },
+        { "label": "Faithfulness", "sub": "Is the answer grounded in the retrieved context?", "correct": true, "why": "The answer contradicts its own context. Catch it with human review, Ragas/ARES or consistency checks." },
+        { "label": "Answer relevance", "sub": "Does it address the question?", "why": "It answers the question, it just gets the facts wrong." }
+      ],
+      "scale": "6M pages"
+    }
+  ]
+}

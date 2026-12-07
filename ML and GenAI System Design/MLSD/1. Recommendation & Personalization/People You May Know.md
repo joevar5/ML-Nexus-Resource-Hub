@@ -1,3 +1,16 @@
+---
+eyebrow: Case study · Recommendation
+hook: Who should 300M people connect with today?
+highlight: 300M people
+art: network
+level: Intermediate
+knows:
+  - binary classification and cross-entropy loss
+  - embeddings and dot-product similarity
+  - ROC-AUC and mAP
+game: system-design/people-you-may-know.game.json
+---
+
 # People You May Know (PYMK) System Design
 
 A large-scale friend/connection recommendation system (similar to LinkedIn) that recommends a ranked list of potential connections to a user based on their profile, social graph, and interaction history to help users discover and grow their network.

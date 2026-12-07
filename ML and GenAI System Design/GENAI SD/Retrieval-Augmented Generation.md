@@ -1,3 +1,16 @@
+---
+eyebrow: Case study · Generative AI
+hook: How do you answer from 5M pages and cite the source?
+highlight: 5M pages
+art: scatter
+level: Advanced
+knows:
+  - text embeddings and cosine similarity
+  - how an LLM generates text from a prompt
+  - precision and recall
+game: system-design/retrieval-augmented-generation.game.json
+---
+
 # Retrieval-Augmented Generation (RAG) System Design
 
 We design a **ChatPDF**-style system: employees ask questions in natural language and receive answers grounded in internal company documents (Wiki pages, forum posts) instead of digging through FAQs themselves. This document covers requirements, data preparation, model architecture, training, sampling, and evaluation for a production RAG system, based on the reference technical interview prep materials.

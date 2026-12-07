@@ -1,0 +1,153 @@
+{
+  "title": "Design it: People You May Know, from a pilot to 1B users",
+  "intro": "Grow a friend-recommendation system from a 10K-user pilot to a 1-billion-user network. Each stage breaks something new; pick the part that fixes it.",
+  "outro": "Edge prediction on the graph, clean affinity features, a GNN trained on t → t+1 snapshots, friends-of-friends candidates, batch pre-computation, and accepted requests as the metric: the design this lesson walks through.",
+  "start": ["user"],
+  "metrics": [
+    { "id": "users", "label": "Users" },
+    { "id": "pool", "label": "Candidates / user" },
+    { "id": "accepted", "label": "Requests accepted" },
+    { "id": "load", "label": "PYMK load time" }
+  ],
+  "nodes": [
+    { "id": "user", "label": "User opens PYMK", "icon": "person", "x": 0, "y": 0 },
+    { "id": "service", "label": "PYMK service", "icon": "dns", "x": 1, "y": 0 },
+    { "id": "store", "label": "Pre-computed lists", "icon": "database", "x": 2, "y": 0 },
+    { "id": "graph", "label": "Social graph", "icon": "share", "x": 0, "y": 1 },
+    { "id": "fof", "label": "FoF candidates", "icon": "group_add", "x": 1, "y": 1 },
+    { "id": "gnn", "label": "GNN scorer", "icon": "hub", "x": 2, "y": 1 },
+    { "id": "features", "label": "Node + edge features", "icon": "join_inner", "x": 1, "y": 2 },
+    { "id": "training", "label": "t → t+1 training", "icon": "autorenew", "x": 2, "y": 2 }
+  ],
+  "edges": [
+    ["user", "service"], ["service", "store"], ["graph", "fof"], ["fof", "gnn"],
+    ["graph", "features"], ["features", "gnn"], ["training", "gnn"], ["gnn", "store"]
+  ],
+  "steps": [
+    {
+      "title": "Framing the problem",
+      "fails": "graph",
+      "alert": { "name": "Same score for very different pairs" },
+      "metrics": { "users": "10K", "pool": "10K", "accepted": "4%", "load": "—" },
+      "bad": ["accepted"],
+      "after": { "accepted": "9%" },
+      "question": "In one case A and B share 4 friends who all know each other; in another they each have 2 friends with nothing in common. Your model scores both pairs the same. How do you frame the task?",
+      "choices": [
+        { "label": "Pairwise binary classifier", "sub": "Feed A's and B's profiles, predict connect / not", "why": "It only sees the two users, so both cases look identical. The signal is in how their friend circles overlap." },
+        { "label": "Edge prediction on the graph", "sub": "Users are nodes, connections are edges, predict new edges", "correct": true, "why": "The model can use each user's neighbourhood, so tight mutual-friend overlap scores much higher than isolated friends." },
+        { "label": "Rank by profile similarity", "sub": "Same school, same company, same city", "why": "Useful features, but it still ignores the social context that separates the two cases." }
+      ],
+      "adds": ["graph"],
+      "scale": "10K users"
+    },
+    {
+      "title": "Cleaning the data",
+      "fails": "features",
+      "alert": { "name": "CS and Computer Science treated as strangers" },
+      "metrics": { "users": "1M", "pool": "1M", "accepted": "9%", "load": "—" },
+      "bad": ["accepted"],
+      "after": { "accepted": "11%" },
+      "question": "'Computer Science' and 'CS' are the same major, but the model sees two unrelated categories, so 'same major' rarely fires. What do you do?",
+      "choices": [
+        { "label": "Drop the major feature", "sub": "Too messy to use", "why": "You lose a real signal: shared background drives connections." },
+        { "label": "Standardize the values", "sub": "Dropdowns, a synonym table, or embedding-based grouping", "correct": true, "why": "One spelling per meaning, so 'same major' and 'same school' features fire when they should." },
+        { "label": "Let the model figure it out", "sub": "It will learn they are the same", "why": "Two one-hot categories share nothing. The model has no way to know they match." }
+      ],
+      "adds": ["features"],
+      "scale": "1M users"
+    },
+    {
+      "title": "The strongest signals",
+      "fails": "features",
+      "alert": { "name": "Alumni 20 years apart keep matching" },
+      "metrics": { "users": "1M", "pool": "1M", "accepted": "11%", "load": "—" },
+      "bad": ["accepted"],
+      "after": { "accepted": "15%" },
+      "question": "Two Waterloo alumni who graduated 20 years apart keep getting recommended to each other, and old mutual connections count as much as new ones. Which affinity features fix it?",
+      "choices": [
+        { "label": "Schools in common", "sub": "Already in the model", "why": "That's the feature causing the match. It ignores when they were there." },
+        { "label": "Overlapping years + time-discounted mutuals", "sub": "Weight overlap in time and recent mutual connections", "correct": true, "why": "People who were there at the same time actually know each other, and a recently growing network means the user is in a connecting phase." },
+        { "label": "Account age", "sub": "Down-weight new accounts", "why": "Good for spam, but it doesn't separate alumni who overlapped from those who didn't." }
+      ],
+      "scale": "1M users"
+    },
+    {
+      "title": "Choosing the model",
+      "fails": "gnn",
+      "alert": { "name": "MLP can't read a friend web" },
+      "metrics": { "users": "100M", "pool": "100M", "accepted": "15%", "load": "—" },
+      "bad": ["accepted"],
+      "after": { "accepted": "21%" },
+      "question": "A normal network expects a fixed-size row of numbers. A user's web of friends has no fixed size. What model do you pick?",
+      "choices": [
+        { "label": "MLP on flattened features", "sub": "Hand-summarize the neighbourhood into a row", "why": "You'd hand-engineer the summary and lose structure. The model can't learn who-knows-whom." },
+        { "label": "Graph neural network", "sub": "Message passing builds one embedding per user, dot product scores a pair", "correct": true, "why": "Each user absorbs a summary of their friends, so A·B captures the overlap of their circles directly." },
+        { "label": "Logistic regression on mutual count", "sub": "The single strongest feature", "why": "A fine baseline, but it ignores everything else the graph and profiles tell you." }
+      ],
+      "adds": ["gnn"],
+      "scale": "100M users"
+    },
+    {
+      "title": "Making the labels",
+      "fails": "training",
+      "alert": { "name": "Model predicts the past" },
+      "metrics": { "users": "100M", "pool": "100M", "accepted": "21%", "load": "—" },
+      "bad": ["accepted"],
+      "after": { "accepted": "26%" },
+      "question": "The GNN needs examples of pairs that will connect. Where do the labels come from?",
+      "choices": [
+        { "label": "Requests sent = positive", "sub": "Lots of data, available now", "why": "A sent request isn't a connection. Many are never accepted." },
+        { "label": "Snapshot at t, label with t+1", "sub": "Unconnected at t, connected by t+1 = positive", "correct": true, "why": "The model sees the graph as it was and learns to predict who actually connected later, with no peeking at the answer." },
+        { "label": "Today's graph only", "sub": "Connected = 1, not connected = 0", "why": "The input already contains the edges you're trying to predict, so the model learns nothing useful about the future." }
+      ],
+      "adds": ["training"],
+      "scale": "100M users"
+    },
+    {
+      "title": "Scoring a billion users",
+      "fails": "fof",
+      "alert": { "name": "1B pairs per user, job never finishes" },
+      "metrics": { "users": "1B", "pool": "1B", "accepted": "26%", "load": "—" },
+      "bad": ["pool"],
+      "after": { "pool": "~1M" },
+      "question": "Scoring every user against all 1 billion others is far too slow. How do you shrink the candidate pool?",
+      "choices": [
+        { "label": "Random sample of 1M users", "sub": "Score a slice of the platform", "why": "Almost none of them are people the user knows. You throw away the good candidates." },
+        { "label": "Friends of friends", "sub": "1,000 friends × 1,000 each ≈ 1M candidates", "correct": true, "why": "A 1000x cut, and about 92% of new connections form through a friend of a friend, so you lose very little." },
+        { "label": "Only same-company users", "sub": "Coworkers connect most", "why": "Misses schools, mutual friends and everyone else." }
+      ],
+      "adds": ["fof"],
+      "scale": "1B users"
+    },
+    {
+      "title": "Serving 300M a day",
+      "fails": "store",
+      "alert": { "name": "PYMK page takes seconds to load" },
+      "metrics": { "users": "1B", "pool": "~1M", "accepted": "26%", "load": "4.2 s" },
+      "bad": ["load"],
+      "after": { "load": "40 ms" },
+      "question": "300M people open the app daily. Scoring a million candidates live on every page load is too slow. The graph barely changes hour to hour. What do you do?",
+      "choices": [
+        { "label": "Score online, add servers", "sub": "Fresh list on every request", "why": "Huge compute, wasted on users who never open the page, and still slow." },
+        { "label": "Batch pre-compute, look up at request time", "sub": "Every 7 days, daily for new users; compute on a cache miss", "correct": true, "why": "Serving becomes a fast lookup. The slow graph makes a week-old list still valid." },
+        { "label": "Pre-compute once a year", "sub": "Cheapest possible", "why": "New users and new connections never show up." }
+      ],
+      "adds": ["store", "service"],
+      "scale": "300M DAU"
+    },
+    {
+      "title": "Measuring success",
+      "fails": "service",
+      "alert": { "name": "Requests up 5%, networks not growing" },
+      "metrics": { "users": "1B", "pool": "~1M", "accepted": "26%", "load": "40 ms" },
+      "bad": ["accepted"],
+      "question": "After launch, connection requests sent are up 5%, but people's networks aren't growing. Which online metric do you trust?",
+      "choices": [
+        { "label": "Requests sent", "sub": "Easy to measure, went up", "why": "Bad recommendations can raise it too. A thousand ignored requests grow nothing." },
+        { "label": "Requests accepted", "sub": "A connection is only real once accepted", "correct": true, "why": "It measures what actually happened. Requests sent stays as a secondary signal." },
+        { "label": "ROC-AUC", "sub": "The model's offline score", "why": "That's an offline model metric. It can look great while the product fails." }
+      ],
+      "scale": "300M DAU"
+    }
+  ]
+}

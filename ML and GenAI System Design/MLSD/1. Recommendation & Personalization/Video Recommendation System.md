@@ -1,3 +1,16 @@
+---
+eyebrow: Case study · Recommendation
+hook: How do you pick a homepage from 10 billion videos in 200 ms?
+highlight: 10 billion videos
+art: bars
+level: Advanced
+knows:
+  - embeddings and nearest-neighbour search
+  - binary classification and cross-entropy loss
+  - precision@k and mAP
+game: system-design/video-recommendation-system.game.json
+---
+
 # Video Recommendation System System Design
 
 A large-scale video recommendation system (similar to YouTube) that personalizes the user's homepage feed based on their profile, historical interactions, and context to maximize long-term user engagement.

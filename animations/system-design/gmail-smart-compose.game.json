@@ -1,0 +1,153 @@
+{
+  "title": "Design it: Smart Compose, from a lab demo to 1.8B inboxes",
+  "intro": "Grow an email autocomplete from a demo to 1.8 billion users with a ~100 ms budget. Each stage breaks something new; pick the part that fixes it.",
+  "outro": "A decoder-only Transformer, scrubbed email data, BPE tokens, pretrain-then-finetune with thread context, a triggering service, beam search with filters and a bias/NSFW post-processor: the design this lesson walks through.",
+  "start": ["typing"],
+  "metrics": [
+    { "id": "users", "label": "Users" },
+    { "id": "latency", "label": "Latency (~100 ms)" },
+    { "id": "accept", "label": "Acceptance rate" },
+    { "id": "unsafe", "label": "Bad suggestions" }
+  ],
+  "nodes": [
+    { "id": "typing", "label": "User typing", "icon": "keyboard", "x": 0, "y": 0 },
+    { "id": "trigger", "label": "Triggering service", "icon": "bolt", "x": 1, "y": 0 },
+    { "id": "generator", "label": "Phrase generator", "icon": "auto_awesome", "x": 2, "y": 0 },
+    { "id": "model", "label": "Decoder-only model", "icon": "hub", "x": 1, "y": 1 },
+    { "id": "post", "label": "Post-processing", "icon": "shield", "x": 2, "y": 1 },
+    { "id": "data", "label": "Cleaned emails", "icon": "mail", "x": 0, "y": 2 },
+    { "id": "tokenizer", "label": "BPE tokenizer", "icon": "text_fields", "x": 1, "y": 2 }
+  ],
+  "edges": [
+    ["typing", "trigger"], ["trigger", "generator"], ["generator", "post"],
+    ["model", "generator"], ["tokenizer", "model"], ["data", "tokenizer"]
+  ],
+  "steps": [
+    {
+      "title": "Choosing the architecture",
+      "fails": "model",
+      "alert": { "name": "LSTM forgets the start of the email" },
+      "metrics": { "users": "1K", "latency": "—", "accept": "6%", "unsafe": "—" },
+      "bad": ["accept"],
+      "after": { "accept": "14%" },
+      "question": "The task is predicting the next words from what's been typed. Your LSTM trains slowly and loses context from long emails. Which model do you use?",
+      "choices": [
+        { "label": "Encoder-only (BERT)", "sub": "Reads the whole input at once", "why": "Built for understanding and classification, not generating new tokens." },
+        { "label": "Decoder-only Transformer", "sub": "GPT-style next-token prediction", "correct": true, "why": "Self-attention reaches any earlier token, trains in parallel, and generates one token at a time." },
+        { "label": "Encoder-decoder (T5)", "sub": "Input in, new sequence out", "why": "Made for transforming sequences, like translation. Completion is simpler." }
+      ],
+      "adds": ["model"],
+      "scale": "1K users"
+    },
+    {
+      "title": "Private data",
+      "fails": "data",
+      "alert": { "name": "Suggests a real phone number" },
+      "metrics": { "users": "10K", "latency": "—", "accept": "14%", "unsafe": "PII leak" },
+      "bad": ["unsafe"],
+      "after": { "unsafe": "0 PII" },
+      "question": "After 'call me at', the model completes a real person's phone number it memorized from training emails. How do you prepare the data?",
+      "choices": [
+        { "label": "Train on raw emails", "sub": "Most realistic data", "why": "The model memorizes names, addresses and numbers and can repeat them to anyone." },
+        { "label": "Scrub and clean", "sub": "Placeholders for names, emails, URLs, phones; dedupe; English only", "correct": true, "why": "Private details never reach the model, and duplicates don't skew it." },
+        { "label": "Public web text only", "sub": "No email at all", "why": "Safe, but it never learns how emails are written." }
+      ],
+      "adds": ["data"],
+      "scale": "10K users"
+    },
+    {
+      "title": "Tokenizing",
+      "fails": "tokenizer",
+      "alert": { "name": "Rare words become <UNK>" },
+      "metrics": { "users": "10K", "latency": "—", "accept": "14%", "unsafe": "0 PII" },
+      "bad": ["accept"],
+      "after": { "accept": "18%" },
+      "question": "Word-level tokens need millions of vocabulary entries and still turn rare words into <UNK>. Characters make sequences very long. What do you use?",
+      "choices": [
+        { "label": "Character-level", "sub": "Tiny vocabulary", "why": "Sequences get very long and each character carries little meaning." },
+        { "label": "Bigger word vocabulary", "sub": "Add every word you've seen", "why": "Huge embedding table, and new words still fall out." },
+        { "label": "Subword BPE", "sub": "Merge frequent pairs up to ~50K tokens", "correct": true, "why": "Common words stay whole, rare ones split into known pieces like 'unhappy' + 'ly'." }
+      ],
+      "adds": ["tokenizer"],
+      "scale": "10K users"
+    },
+    {
+      "title": "Training strategy",
+      "fails": "model",
+      "alert": { "name": "Overfits to the email set" },
+      "metrics": { "users": "1M", "latency": "—", "accept": "18%", "unsafe": "0 PII" },
+      "bad": ["accept"],
+      "after": { "accept": "24%" },
+      "question": "Training from scratch on 1B emails is expensive and the model overfits; it never really learns English. How do you train?",
+      "choices": [
+        { "label": "More epochs on emails", "sub": "Train longer", "why": "More overfitting, more cost." },
+        { "label": "Pretrain, then finetune", "sub": "General web text first, then 1B emails, both next-token prediction", "correct": true, "why": "Pretraining learns the language; finetuning learns email tone, format and vocabulary." },
+        { "label": "Prompt a general LLM", "sub": "No training", "why": "Too slow and too generic for ~100 ms inline suggestions." }
+      ],
+      "scale": "1M users"
+    },
+    {
+      "title": "Context beyond the body",
+      "fails": "model",
+      "alert": { "name": "'Dear ___' guesses the wrong name" },
+      "metrics": { "users": "1M", "latency": "—", "accept": "24%", "unsafe": "0 PII" },
+      "bad": ["accept"],
+      "after": { "accept": "29%" },
+      "question": "From the body alone, the model can't know that 'Dear' should be followed by 'John'. What do you feed it?",
+      "choices": [
+        { "label": "A bigger model", "sub": "More parameters", "why": "The name isn't in the input; no model size can recover it." },
+        { "label": "Tagged context", "sub": "[Subject], recipient, sender, [Recent Emails] in one sequence", "correct": true, "why": "The recipient and thread history are right there for the model to copy from." },
+        { "label": "A greeting rule", "sub": "Hard-code 'Dear <first name>'", "why": "Covers one pattern and breaks the rest." }
+      ],
+      "scale": "1M users"
+    },
+    {
+      "title": "When to suggest",
+      "fails": "trigger",
+      "alert": { "name": "Model called on every keystroke" },
+      "metrics": { "users": "1.8B", "latency": "340 ms", "accept": "29%", "unsafe": "0 PII" },
+      "bad": ["latency"],
+      "after": { "latency": "90 ms" },
+      "question": "1.8B users, up to 500 emails a day each. Calling the model on every keystroke overloads it, and 'I' alone gives useless suggestions. What do you add?",
+      "choices": [
+        { "label": "Call on every keystroke", "sub": "Always fresh", "why": "Wasted calls and latency spikes, and most suggestions have too little context." },
+        { "label": "A triggering service", "sub": "Fire only when context is enough, like 'I hope'", "correct": true, "why": "Fewer, better model calls, and suggestions appear when they can help." },
+        { "label": "Call every 5 seconds", "sub": "Timer-based", "why": "Suggestions arrive late, out of step with typing." }
+      ],
+      "adds": ["trigger"],
+      "scale": "1.8B users"
+    },
+    {
+      "title": "Generating the phrase",
+      "fails": "generator",
+      "alert": { "name": "Suggestions change on every try" },
+      "metrics": { "users": "1.8B", "latency": "90 ms", "accept": "29%", "unsafe": "rising" },
+      "bad": ["unsafe"],
+      "after": { "accept": "34%", "unsafe": "low" },
+      "question": "With random sampling, the same text gets different completions and occasionally odd ones. How do you decode?",
+      "choices": [
+        { "label": "Top-p sampling", "sub": "Diverse and creative", "why": "Randomness is wrong here: users expect consistency, and it raises unsafe output." },
+        { "label": "Greedy search", "sub": "Highest-probability token each step", "why": "Deterministic, but ignores alternatives and gets repetitive." },
+        { "label": "Beam search + filters", "sub": "Beam width 3, drop long and low-confidence completions", "correct": true, "why": "Deterministic and coherent; only short, confident suggestions are shown." }
+      ],
+      "adds": ["generator"],
+      "scale": "1.8B users"
+    },
+    {
+      "title": "Bias and safety",
+      "fails": "post",
+      "alert": { "name": "Suggests 'he' for an unknown engineer" },
+      "metrics": { "users": "1.8B", "latency": "90 ms", "accept": "34%", "unsafe": "bias" },
+      "bad": ["unsafe"],
+      "after": { "unsafe": "filtered" },
+      "question": "The model completes 'the engineer said' with 'he', and some candidates contain explicit language. What do you add before display?",
+      "choices": [
+        { "label": "Remove pronouns from the vocabulary", "sub": "Never generate them", "why": "Breaks ordinary sentences everywhere." },
+        { "label": "A post-processing service", "sub": "Pronouns → they, gender-neutral words, bias lexicon, NSFW blocklist", "correct": true, "why": "Catches biased or unsafe candidates before the user sees them." },
+        { "label": "Trust finetuning", "sub": "The data will fix it", "why": "The data contains the bias. The model learned it from there." }
+      ],
+      "adds": ["post"],
+      "scale": "1.8B users"
+    }
+  ]
+}

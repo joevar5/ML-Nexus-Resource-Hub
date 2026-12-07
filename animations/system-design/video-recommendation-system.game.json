@@ -1,0 +1,151 @@
+{
+  "title": "Design it: a video homepage, from 10K videos to 10 billion",
+  "intro": "Grow a YouTube-style homepage from a small catalog to 10 billion videos under a 200 ms budget. Each stage breaks something new; pick the part that fixes it.",
+  "outro": "Retrieval then ranking, a watch-based label, sampled negatives, a weighted MF loss, a two-tower model for cold start, an ANN index, a re-ranking pass and watch time as the north star: the design this lesson walks through.",
+  "start": ["request"],
+  "metrics": [
+    { "id": "catalog", "label": "Videos" },
+    { "id": "latency", "label": "Latency (≤200 ms)" },
+    { "id": "watch", "label": "Watch time / user" },
+    { "id": "fresh", "label": "New videos shown" }
+  ],
+  "nodes": [
+    { "id": "request", "label": "Homepage load", "icon": "smartphone", "x": 0, "y": 0 },
+    { "id": "retrieval", "label": "Candidate generation", "icon": "filter_alt", "x": 1, "y": 0 },
+    { "id": "ranker", "label": "Score & rank", "icon": "leaderboard", "x": 2, "y": 0 },
+    { "id": "vectordb", "label": "Vector DB (ANN)", "icon": "database", "x": 1, "y": 1 },
+    { "id": "rerank", "label": "Re-rank & filter", "icon": "tune", "x": 2, "y": 1 },
+    { "id": "logs", "label": "Interaction logs", "icon": "receipt_long", "x": 0, "y": 2 },
+    { "id": "model", "label": "Embedding model", "icon": "hub", "x": 1, "y": 2 }
+  ],
+  "edges": [
+    ["request", "retrieval"], ["retrieval", "ranker"], ["ranker", "rerank"],
+    ["vectordb", "retrieval"], ["model", "vectordb"], ["logs", "model"], ["model", "ranker"]
+  ],
+  "steps": [
+    {
+      "title": "Two stages",
+      "fails": "ranker",
+      "alert": { "name": "Ranker times out on the full catalog" },
+      "metrics": { "catalog": "10M", "latency": "9 s", "watch": "11 min", "fresh": "—" },
+      "bad": ["latency"],
+      "after": { "latency": "180 ms" },
+      "question": "Your heavy neural ranker scores every video for every homepage load. It took 9 seconds at 10M videos, and the target is 10 billion in 200 ms. What do you change?",
+      "choices": [
+        { "label": "Bigger GPUs", "sub": "Score the whole catalog faster", "why": "Scoring 10 billion videos per request is out of reach whatever the hardware." },
+        { "label": "Retrieve, then rank", "sub": "Cheap retrieval to ~1K candidates, heavy ranker on those", "correct": true, "why": "Retrieval is extreme multiclass over video IDs and fast; the expensive binary ranker only sees a thousand candidates." },
+        { "label": "Show trending to everyone", "sub": "One list, no model", "why": "Fast, but not personal. It's the fallback, not the design." }
+      ],
+      "adds": ["retrieval", "ranker"],
+      "scale": "10M videos"
+    },
+    {
+      "title": "What counts as positive",
+      "fails": "ranker",
+      "alert": { "name": "Clickbait wins, users bounce after 5 s" },
+      "metrics": { "catalog": "100M", "latency": "180 ms", "watch": "9 min", "fresh": "—" },
+      "bad": ["watch"],
+      "after": { "watch": "14 min" },
+      "question": "You trained on clicks. Clickbait thumbnails now dominate and watch time is falling. What label do you train on?",
+      "choices": [
+        { "label": "Clicked = 1", "sub": "Plenty of data", "why": "Exactly what clickbait games. A click isn't satisfaction." },
+        { "label": "Liked or watched ≥ 50%", "sub": "Skipped or disliked = 0", "correct": true, "why": "Ties the label to real engagement, which is the long-term goal." },
+        { "label": "Impression = 1", "sub": "Everything shown", "why": "Every shown video becomes positive; the model learns nothing." }
+      ],
+      "scale": "100M videos"
+    },
+    {
+      "title": "Too many negatives",
+      "fails": "logs",
+      "alert": { "name": "Model predicts 'no' for everything" },
+      "metrics": { "catalog": "1B", "latency": "180 ms", "watch": "14 min", "fresh": "—" },
+      "bad": ["watch"],
+      "after": { "watch": "17 min" },
+      "question": "Each user touches a tiny fraction of a billion videos, so negatives swamp the training set. How do you build it?",
+      "choices": [
+        { "label": "Use every impression as-is", "sub": "Real distribution", "why": "Positives are so rare the model learns to always say no." },
+        { "label": "Downsample negatives, keep all positives", "sub": "Mix disliked, shown-but-skipped and random videos", "correct": true, "why": "A balanced set, and random negatives teach retrieval what the user doesn't watch." },
+        { "label": "Drop negatives", "sub": "Train on positives only", "why": "Nothing to contrast against; every video looks relevant." }
+      ],
+      "adds": ["logs"],
+      "scale": "1B videos"
+    },
+    {
+      "title": "Matrix factorization loss",
+      "fails": "model",
+      "alert": { "name": "Every prediction is 1" },
+      "metrics": { "catalog": "1B", "latency": "180 ms", "watch": "17 min", "fresh": "—" },
+      "bad": ["watch"],
+      "after": { "watch": "20 min" },
+      "question": "You factor the user × video matrix into embeddings U and V, with the loss over observed pairs only. It learns an all-ones matrix. Which loss do you use?",
+      "choices": [
+        { "label": "Observed pairs only", "sub": "Squared error where we have feedback", "why": "No penalty for unobserved pairs, so predicting 1 everywhere is perfect." },
+        { "label": "All pairs equally", "sub": "Observed + every unobserved zero", "why": "The zeros dominate and pull every prediction toward 0." },
+        { "label": "Weighted: observed + W × unobserved", "sub": "Optimized with WALS", "correct": true, "why": "W scales down the unobserved pairs so they don't dominate, and WALS converges fast and parallelizes." }
+      ],
+      "adds": ["model"],
+      "scale": "1B videos"
+    },
+    {
+      "title": "Cold start",
+      "fails": "model",
+      "alert": { "name": "New uploads never get recommended" },
+      "metrics": { "catalog": "5B", "latency": "180 ms", "watch": "20 min", "fresh": "0%" },
+      "bad": ["fresh"],
+      "after": { "fresh": "12%" },
+      "question": "A brand-new video has no interactions, so matrix factorization has no embedding for it. How do you recommend it?",
+      "choices": [
+        { "label": "Wait until it has views", "sub": "Let MF pick it up later", "why": "It never gets views if it's never shown." },
+        { "label": "Two-tower network", "sub": "Video tower reads BERT title, CBOW tags, duration", "correct": true, "why": "The embedding comes from content and side features, so new videos and new users get one on day one." },
+        { "label": "Random embedding", "sub": "Initialize and hope", "why": "Random vectors give random recommendations." }
+      ],
+      "scale": "5B videos"
+    },
+    {
+      "title": "Retrieval at 10 billion",
+      "fails": "vectordb",
+      "alert": { "name": "Retrieval blows the 200 ms budget" },
+      "metrics": { "catalog": "10B", "latency": "1.4 s", "watch": "21 min", "fresh": "12%" },
+      "bad": ["latency"],
+      "after": { "latency": "160 ms" },
+      "question": "Retrieval compares the user embedding with 10 billion video embeddings on every load. How do you make it fast?",
+      "choices": [
+        { "label": "Exact scan on GPUs", "sub": "Dot product with every video", "why": "Exact, but 10B comparisons per request don't fit 200 ms." },
+        { "label": "Pre-compute video vectors into an ANN index", "sub": "HNSW / IVF-PQ in a vector DB", "correct": true, "why": "Video vectors are computed offline; an approximate nearest-neighbour lookup is sub-millisecond with tiny recall loss." },
+        { "label": "One cached feed per country", "sub": "Skip retrieval", "why": "Fast, but no longer personal." }
+      ],
+      "adds": ["vectordb"],
+      "scale": "10B videos"
+    },
+    {
+      "title": "Re-ranking",
+      "fails": "rerank",
+      "alert": { "name": "Feed is 10 near-identical videos" },
+      "metrics": { "catalog": "10B", "latency": "160 ms", "watch": "21 min", "fresh": "12%" },
+      "bad": ["watch"],
+      "after": { "watch": "24 min" },
+      "question": "The top 10 by score are re-uploads of the same clip plus one misinformation video. What do you add?",
+      "choices": [
+        { "label": "Lower the ranker's threshold", "sub": "Show more candidates", "why": "Duplicates and unsafe videos still score high." },
+        { "label": "Re-rank and filter", "sub": "Dedupe, clickbait and safety filters, region rules, category interleaving", "correct": true, "why": "Business and safety rules run after scoring and keep the feed diverse." },
+        { "label": "Top-K by score", "sub": "Trust the model", "why": "The model optimizes relevance per video, not a diverse, safe feed." }
+      ],
+      "adds": ["rerank"],
+      "scale": "10B videos"
+    },
+    {
+      "title": "The north-star metric",
+      "fails": "request",
+      "alert": { "name": "CTR up 4%, watch time down" },
+      "metrics": { "catalog": "10B", "latency": "160 ms", "watch": "24 min", "fresh": "12%" },
+      "bad": ["watch"],
+      "question": "An A/B test shows CTR up 4% but total watch time down. Which online metric decides the launch?",
+      "choices": [
+        { "label": "CTR", "sub": "Clicks / impressions", "why": "Prone to clickbait bias. Monitor it, don't ship on it." },
+        { "label": "Total watch time", "sub": "Plus completed videos and likes vs. dislikes", "correct": true, "why": "The goal is long-term engagement, and watch time measures it directly." },
+        { "label": "Precision@k", "sub": "Relevant videos in the top k", "why": "An offline metric. It can't tell you what users did in the test." }
+      ],
+      "scale": "10B videos"
+    }
+  ]
+}

@@ -2846,3 +2846,17 @@ html.dark .map-builds { color: #a3a3a3; }
 .sim-files-label { margin: 0 0 6px; }
 .sim.on-map .sp-explain { border-top: 1px solid var(--line); }
 @media (prefers-reduced-motion: reduce) { .map-node .map-bob, .map-road.fresh, .map-node.unlocking { animation: none !important; stroke-dashoffset: 0; } }
+
+/* Design it board: aligned architecture layout (columns shrink to the panel, edge-to-edge right-angle wires, empty slots for unbuilt parts) */
+.dz-nodes { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 26px 18px; }
+.dz-node { min-width: 0; align-self: stretch; box-shadow: 3px 3px 0 #404040; }
+.dz-label { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+.dz-node .material-symbols-outlined { flex: none; }
+.dz-slot { align-self: stretch; min-height: 50px; border: 1.5px dashed #d4d4d4; border-radius: 8px; background: rgba(255,255,255,.6); }
+html.dark .dz-slot { border-color: #404040; background: rgba(255,255,255,.03); }
+.dz-wires .w-ok, .dz-wires .w-bad { stroke-linejoin: round; }
+.dz-wires .w-head { fill: #0a0a0a; }
+html.dark .dz-wires .w-head { fill: #737373; }
+@media (max-width: 480px), (min-width: 1280px) { .dz-node { gap: 5px; padding: 8px 7px 12px; font-size: 11px; line-height: 13px; } .dz-node .material-symbols-outlined { font-size: 16px; } }
+.dz.is-expanded .dz-node { font-size: 13px; line-height: 16px; }
+#design-it-slot .dz > :not(.dz-body) { flex: none; } /* only the question area scrolls; the board never gets squashed under the legend */

@@ -1,3 +1,16 @@
+---
+eyebrow: Case study · Generative AI
+hook: How do you finish someone's sentence in 100 ms?
+highlight: 100 ms
+art: pipeline
+level: Intermediate
+knows:
+  - Transformers and self-attention
+  - next-token prediction and cross-entropy loss
+  - what a tokenizer does
+game: system-design/gmail-smart-compose.game.json
+---
+
 # Gmail Smart Compose System Design
 
 Gmail Smart Compose suggests sentence completions as users write emails. This document outlines the requirements, data preparation, model development, system architecture, and evaluation metrics for the system, based on the reference technical interview prep materials.
