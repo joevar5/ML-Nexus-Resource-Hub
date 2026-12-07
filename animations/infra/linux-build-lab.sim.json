@@ -1,0 +1,3685 @@
+{
+ "title": "Linux: run a GPU box like an engineer",
+ "note": "Sizes, times and versions are typical for a single-GPU Ubuntu training node, not measured.",
+ "levels": [
+  {
+   "id": "files",
+   "name": "Find your way",
+   "icon": "folder_open",
+   "color": "sky",
+   "goal": "get around `gpu-node-01`, keep its 500 GB disk from filling up and release models safely.",
+   "builds": "A tidy project layout, a cron-safe `train.sh`, a cleanup command, a `latest` symlink and compressed backups.",
+   "brief": "You just got SSH access to **gpu-node-01** (Ubuntu 22.04, 1 GPU, 500 GB disk). The sentiment model trains here and the API serves `models/latest.pt` from here. Nobody has cleaned it up in months.",
+   "requirements": [
+    "Scripts run from any directory",
+    "Disk stays under 80%",
+    "Releasing a model is one atomic switch",
+    "Backups are compressed and keep permissions"
+   ],
+   "counters": [
+    {
+     "id": "disk",
+     "label": "Disk used"
+    },
+    {
+     "id": "cron",
+     "label": "train.sh under cron"
+    },
+    {
+     "id": "latest",
+     "label": "latest.pt"
+    },
+    {
+     "id": "bak",
+     "label": "Backup size"
+    }
+   ],
+   "parts": [
+    {
+     "id": "you",
+     "label": "You",
+     "x": 90,
+     "y": 330,
+     "color": "slate",
+     "kind": "person",
+     "sub": "ssh alice@gpu-node-01"
+    },
+    {
+     "id": "sh",
+     "label": "bash",
+     "x": 340,
+     "y": 330,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "terminal",
+     "sub": "~/ml-project"
+    },
+    {
+     "id": "proj",
+     "label": "ml-project/",
+     "x": 620,
+     "y": 180,
+     "color": "violet",
+     "icon": "folder",
+     "sub": "code, models, logs"
+    },
+    {
+     "id": "data",
+     "label": "/data/shared",
+     "x": 620,
+     "y": 480,
+     "color": "teal",
+     "kind": "db",
+     "icon": "database",
+     "sub": "datasets, 120 GB"
+    },
+    {
+     "id": "disk",
+     "label": "Disk",
+     "x": 880,
+     "y": 330,
+     "color": "peach",
+     "icon": "hard_drive",
+     "sub": "500 GB"
+    }
+   ],
+   "links": [
+    [
+     "you",
+     "sh",
+     "ssh"
+    ],
+    [
+     "sh",
+     "proj"
+    ],
+    [
+     "sh",
+     "data"
+    ],
+    [
+     "proj",
+     "disk"
+    ],
+    [
+     "data",
+     "disk"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "you",
+     "sh"
+    ],
+    "counters": {
+     "disk": "97%",
+     "cron": "—",
+     "latest": "copy, 2.1 GB",
+     "bak": "—"
+    },
+    "caption": "`pwd`, `ls -lh`, `cd`: first, find out where things are."
+   },
+   "missions": [
+    {
+     "name": "Absolute paths",
+     "ask": "`./scripts/train.sh` works when you run it from `~/ml-project`. Cron runs it at 02:00 and it fails: `No such file: data/train.csv`. Why?",
+     "scene": {
+      "active": [
+       "sh",
+       "proj"
+      ],
+      "warn": [
+       "proj"
+      ],
+      "flows": [
+       {
+        "from": "sh",
+        "to": "proj",
+        "label": "cron: cwd = /"
+       },
+       {
+        "from": "proj",
+        "to": "sh",
+        "label": "data/train.csv?",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "proj",
+        "text": "No such file",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "cron": "fails"
+      },
+      "badCounters": [
+       "cron"
+      ],
+      "caption": "Relative paths are relative to wherever the script was started."
+     },
+     "files": {
+      "layout.txt": "/home/alice/ml-project/\n├── data/            -> /data/shared/reviews   (symlink)\n├── checkpoints/     epoch_*.pt, last 3 kept\n├── models/\n│   ├── v1.2.pt\n│   ├── v1.3.pt\n│   └── latest.pt    -> v1.3.pt   (symlink)\n├── experiments/\n├── scripts/train.sh\n└── logs/",
+      "scripts/train.sh": "#!/usr/bin/env bash\n# works from any directory, including cron's\ncd \"$(dirname \"$(readlink -f \"$0\")\")/..\"\npython train.py --data data/train.csv --out checkpoints/"
+     },
+     "decision": "Scripts anchor to their own folder or use absolute paths; never rely on the current directory.",
+     "choices": [
+      {
+       "label": "Run the cron job as root",
+       "why": "Root starts in `/` too. Now it fails with more privileges, and anything it writes is owned by root.",
+       "scene": {
+        "tags": [
+         {
+          "on": "proj",
+          "text": "still no such file",
+          "kind": "err"
+         }
+        ],
+        "caption": "More power, same wrong directory."
+       }
+      },
+      {
+       "label": "Make the script find its own folder: `cd \"$(dirname \"$(readlink -f \"$0\")\")/..\"`, or use absolute paths",
+       "why": "Right. Relative paths resolve against the current directory, which cron sets to `/` (or `$HOME`). Anchor the script to its own location and it works from anywhere.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "sh",
+          "to": "proj",
+          "label": "cd to script dir"
+         },
+         {
+          "from": "proj",
+          "to": "sh",
+          "label": "train.csv found",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "proj",
+          "text": "runs from anywhere",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "cron": "runs"
+        },
+        "caption": "Same script, any starting directory."
+       }
+      },
+      {
+       "label": "Copy `data/` to `/data` so the relative path works from `/`",
+       "why": "120 GB copied to satisfy one script, and it breaks again when cron starts in `$HOME`.",
+       "scene": {
+        "flows": [
+         {
+          "from": "data",
+          "to": "disk",
+          "label": "+120 GB",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "disk",
+          "text": "99%",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "disk": "99%"
+        },
+        "badCounters": [
+         "disk"
+        ],
+        "caption": "Moving data to fit a bug."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Disk full",
+     "ask": "Training crashes: `OSError: [Errno 28] No space left on device`. `df -h` says **97%**. `du -sh ~/ml-project/* | sort -h` shows `checkpoints/` at **310 GB**: 148 files named `epoch_*.pt`. What do you run?",
+     "scene": {
+      "active": [
+       "proj",
+       "disk"
+      ],
+      "warn": [
+       "disk"
+      ],
+      "flows": [
+       {
+        "from": "proj",
+        "to": "disk",
+        "label": "epoch_148.pt  2.1 GB",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "disk",
+        "text": "No space left",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "disk": "97%"
+      },
+      "badCounters": [
+       "disk"
+      ],
+      "caption": "Every epoch saved a 2.1 GB checkpoint. Nobody deleted any."
+     },
+     "files": {
+      "cleanup.sh": "# list first, delete second\nfind ~/ml-project/checkpoints -name 'epoch_*.pt' -mtime +7 -size +1G -print\n# keep the 3 newest checkpoints, delete the rest\nls -1t ~/ml-project/checkpoints/epoch_*.pt | tail -n +4 | xargs -r rm --"
+     },
+     "decision": "Find big files with `du`/`find`, print before deleting, keep the newest checkpoints.",
+     "choices": [
+      {
+       "label": "`sudo rm -rf /tmp/*`",
+       "why": "`/tmp` held 200 MB. The disk goes from 97% to 97%, and you deleted other users' temp files mid-job.",
+       "scene": {
+        "tags": [
+         {
+          "on": "disk",
+          "text": "still 97%",
+          "kind": "err"
+         }
+        ],
+        "caption": "Cleaning where the space isn't."
+       }
+      },
+      {
+       "label": "List first with `find … -name 'epoch_*.pt' -mtime +7 -size +1G -print`, then keep the 3 newest and delete the rest",
+       "why": "Right. `du` and `find` show what is big and old; printing before deleting lets you check. Keeping the last 3 checkpoints still lets training resume.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "proj",
+          "to": "disk",
+          "label": "−304 GB",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "disk",
+          "text": "41% used",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "disk": "41%"
+        },
+        "caption": "Measured, reviewed, then deleted."
+       }
+      },
+      {
+       "label": "`rm -rf ~/ml-project/checkpoints/*`",
+       "why": "Space is back, but so is epoch 1: the job can't resume and loses 3 days of training.",
+       "scene": {
+        "tags": [
+         {
+          "on": "proj",
+          "text": "nothing to resume from",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "disk": "38%"
+        },
+        "caption": "All of the space, and all of the progress."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Latest model",
+     "ask": "The API loads `models/latest.pt`. To release, you `cp v1.3.pt latest.pt`. The copy takes 20 s, and the API restarted mid-copy and loaded **half a file**. Better way?",
+     "scene": {
+      "active": [
+       "proj",
+       "sh"
+      ],
+      "warn": [
+       "proj"
+      ],
+      "flows": [
+       {
+        "from": "sh",
+        "to": "proj",
+        "label": "cp v1.3.pt latest.pt"
+       },
+       {
+        "from": "proj",
+        "to": "sh",
+        "label": "truncated .pt",
+        "kind": "err",
+        "delay": 0.6
+       }
+      ],
+      "tags": [
+       {
+        "on": "proj",
+        "text": "pickle: truncated",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "latest": "half-copied"
+      },
+      "badCounters": [
+       "latest"
+      ],
+      "caption": "A 2.1 GB copy is not instant."
+     },
+     "files": {
+      "release.sh": "# release v1.3: switch the pointer, not the file\nln -sfn v1.3.pt ~/ml-project/models/latest.pt\nreadlink ~/ml-project/models/latest.pt   # v1.3.pt\n# roll back = point it at v1.2.pt again"
+     },
+     "decision": "`models/latest.pt` is a symlink switched with `ln -sfn`; versions stay as separate files.",
+     "choices": [
+      {
+       "label": "A hard link: `ln v1.3.pt latest.pt`",
+       "why": "It's instant and saves space, but `ln` refuses to replace an existing `latest.pt`, and you can't tell which version it is from `ls -l`.",
+       "scene": {
+        "tags": [
+         {
+          "on": "proj",
+          "text": "File exists",
+          "kind": "err"
+         }
+        ],
+        "caption": "Fast, but not a switch you can flip and read."
+       }
+      },
+      {
+       "label": "Rename the file: `mv v1.3.pt latest.pt`",
+       "why": "Instant, but `v1.3.pt` is gone. Rolling back means finding which file was which.",
+       "scene": {
+        "tags": [
+         {
+          "on": "proj",
+          "text": "which version is this?",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "latest": "unknown version"
+        },
+        "caption": "Atomic, and amnesiac."
+       }
+      },
+      {
+       "label": "A symlink: `ln -sfn v1.3.pt models/latest.pt`",
+       "why": "Right. A symlink is a tiny pointer file, replaced in one step, so the API sees v1.2 or v1.3, never half. `ls -l` shows where it points, and rollback is one more `ln -sfn`.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "sh",
+          "to": "proj",
+          "label": "ln -sfn v1.3.pt latest.pt"
+         },
+         {
+          "from": "proj",
+          "to": "sh",
+          "label": "latest → v1.3.pt",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "proj",
+          "text": "latest → v1.3.pt",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "latest": "→ v1.3.pt"
+        },
+        "caption": "Releases and rollbacks are one command."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Back it up",
+     "ask": "`experiments/` holds **40 GB** of CSV logs and a few symlinks. You need a copy on `/backup` before cleaning it. How?",
+     "scene": {
+      "active": [
+       "proj",
+       "disk"
+      ],
+      "flows": [
+       {
+        "from": "proj",
+        "to": "disk",
+        "label": "40 GB of CSV"
+       }
+      ],
+      "counters": {
+       "bak": "—"
+      },
+      "caption": "Text compresses well. Permissions and links must survive."
+     },
+     "files": {
+      "backup-now.sh": "tar -czf /backup/experiments-$(date +%F).tar.gz -C ~/ml-project experiments/\ntar -tzf /backup/experiments-2026-12-07.tar.gz | head   # check before deleting"
+     },
+     "decision": "Archives are dated `tar.gz` files; list them with `tar -tzf` before deleting the source.",
+     "choices": [
+      {
+       "label": "`cp -r experiments/ /backup/`",
+       "why": "40 GB copied as-is, symlinks followed into whatever they point at, and no single file to move or check.",
+       "scene": {
+        "flows": [
+         {
+          "from": "proj",
+          "to": "disk",
+          "label": "40 GB",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "disk",
+          "text": "+40 GB",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "bak": "40 GB"
+        },
+        "badCounters": [
+         "bak"
+        ],
+        "caption": "A full-size copy that isn't quite the same."
+       }
+      },
+      {
+       "label": "`tar -czf /backup/experiments-$(date +%F).tar.gz -C ~/ml-project experiments/`, then `tar -tzf` to check",
+       "why": "Right. One dated file, gzip shrinks CSV about 5×, and tar keeps permissions, owners and symlinks as they were.",
+       "correct": true,
+       "scene": {
+        "flows": [
+         {
+          "from": "proj",
+          "to": "disk",
+          "label": "8 GB .tar.gz",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "disk",
+          "text": "8 GB, dated",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "bak": "8 GB"
+        },
+        "caption": "One compressed, dated, checkable archive."
+       }
+      },
+      {
+       "label": "`zip -r experiments.zip experiments/`",
+       "why": "Compressed, but zip doesn't keep Unix owners and groups, and by default stores the files a symlink points to instead of the link.",
+       "scene": {
+        "tags": [
+         {
+          "on": "disk",
+          "text": "owners lost",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "bak": "8.4 GB"
+        },
+        "caption": "Small, but restores wrong."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: you know where everything is, and the disk is at 41%.",
+    "active": [
+     "sh",
+     "proj",
+     "disk"
+    ],
+    "flows": [
+     {
+      "from": "sh",
+      "to": "proj",
+      "label": "train.sh from cron"
+     },
+     {
+      "from": "proj",
+      "to": "disk",
+      "label": "3 checkpoints",
+      "kind": "obs",
+      "delay": 0.5
+     }
+    ],
+    "tags": [
+     {
+      "on": "proj",
+      "text": "latest → v1.3.pt",
+      "kind": "ok"
+     }
+    ],
+    "counters": {
+     "disk": "41%",
+     "cron": "runs",
+     "latest": "→ v1.3.pt",
+     "bak": "8 GB"
+    },
+    "caption": "Next: a teammate joins and gets Permission denied."
+   }
+  },
+  {
+   "id": "perms",
+   "name": "Lock it down",
+   "icon": "lock",
+   "color": "violet",
+   "goal": "share datasets with the team while keeping secrets private.",
+   "builds": "A `mlteam` group, a setgid shared folder, a team umask, private secrets and a read-only ACL for a contractor.",
+   "brief": "Bob joins the team and Carol, a contractor, needs to read one dataset. Right now everything on the box is either open to everyone or closed to everyone.",
+   "requirements": [
+    "Secrets readable by their owner only",
+    "Teammates can write to /data/shared",
+    "Teammates can edit each other's files",
+    "Carol can read one dataset, nothing else"
+   ],
+   "counters": [
+    {
+     "id": "secret",
+     "label": ".env readable by"
+    },
+    {
+     "id": "bob",
+     "label": "Bob writes /data/shared"
+    },
+    {
+     "id": "edit",
+     "label": "Edit a teammate's file"
+    },
+    {
+     "id": "carol",
+     "label": "Carol's access"
+    }
+   ],
+   "parts": [
+    {
+     "id": "alice",
+     "label": "Alice",
+     "x": 90,
+     "y": 200,
+     "color": "slate",
+     "kind": "person",
+     "sub": "owner"
+    },
+    {
+     "id": "bob",
+     "label": "Bob",
+     "x": 90,
+     "y": 470,
+     "color": "slate",
+     "kind": "person",
+     "sub": "new teammate"
+    },
+    {
+     "id": "env",
+     "label": ".env",
+     "x": 420,
+     "y": 200,
+     "color": "peach",
+     "kind": "chip",
+     "icon": "key",
+     "sub": "S3 + DB keys"
+    },
+    {
+     "id": "shared",
+     "label": "/data/shared",
+     "x": 420,
+     "y": 470,
+     "color": "teal",
+     "kind": "db",
+     "icon": "database",
+     "sub": "datasets"
+    },
+    {
+     "id": "grp",
+     "label": "mlteam",
+     "x": 700,
+     "y": 470,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "group",
+     "sub": "alice, bob"
+    },
+    {
+     "id": "carol",
+     "label": "Carol",
+     "x": 920,
+     "y": 200,
+     "color": "sky",
+     "kind": "person",
+     "sub": "contractor"
+    }
+   ],
+   "links": [
+    [
+     "alice",
+     "env"
+    ],
+    [
+     "alice",
+     "shared"
+    ],
+    [
+     "bob",
+     "shared"
+    ],
+    [
+     "shared",
+     "grp"
+    ],
+    [
+     "carol",
+     "shared"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "alice",
+     "bob"
+    ],
+    "counters": {
+     "secret": "everyone",
+     "bob": "denied",
+     "edit": "denied",
+     "carol": "none"
+    },
+    "caption": "`ls -l` shows who may read, write and execute: owner, group, others."
+   },
+   "missions": [
+    {
+     "name": "Private secrets",
+     "ask": "`ls -l .env` shows `-rw-r--r-- alice alice`. It holds the S3 and database keys. What does that mean, and what do you set?",
+     "scene": {
+      "active": [
+       "env",
+       "alice"
+      ],
+      "warn": [
+       "env"
+      ],
+      "flows": [
+       {
+        "from": "bob",
+        "to": "env",
+        "label": "cat .env",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "env",
+        "text": "644: world-readable",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "secret": "everyone"
+      },
+      "badCounters": [
+       "secret"
+      ],
+      "caption": "r-- for others means every account on the box can read it."
+     },
+     "files": {
+      "permissions.sh": "chmod 600 ~/ml-project/.env          # rw------- owner only\nchmod 640 ~/ml-project/models/*.pt     # rw-r----- team reads"
+     },
+     "decision": "Secrets are 600; team-readable files are 640.",
+     "choices": [
+      {
+       "label": "`chmod 000 .env`",
+       "why": "Nobody can read it, including your API running as alice. It fails at startup with Permission denied.",
+       "scene": {
+        "tags": [
+         {
+          "on": "env",
+          "text": "API can't start",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "secret": "nobody"
+        },
+        "badCounters": [
+         "secret"
+        ],
+        "caption": "Locked so tight the owner is out."
+       }
+      },
+      {
+       "label": "`chmod 600 .env` (rw for the owner, nothing for group or others), and `chmod 640` for model files the team reads",
+       "why": "Right. 6 = read + write for the owner, 0 for everyone else. Secrets are 600; things the team only reads are 640.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "alice",
+          "to": "env",
+          "label": "read ✓"
+         },
+         {
+          "from": "bob",
+          "to": "env",
+          "label": "Permission denied",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "env",
+          "text": "600 · owner only",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "secret": "alice only"
+        },
+        "caption": "Only the owner can read the keys."
+       }
+      },
+      {
+       "label": "Move it to `/tmp/.env` where nobody looks",
+       "why": "`/tmp` is shared by every user, and the file keeps its 644 mode. Hidden isn't private.",
+       "scene": {
+        "tags": [
+         {
+          "on": "env",
+          "text": "still 644, now in /tmp",
+          "kind": "err"
+         }
+        ],
+        "caption": "Hiding isn't a permission."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Shared folder",
+     "ask": "Bob runs `cp reviews_v2.csv /data/shared/` and gets **Permission denied**. `ls -ld` shows `drwxr-xr-x alice alice /data/shared`. Fix?",
+     "scene": {
+      "active": [
+       "bob",
+       "shared"
+      ],
+      "warn": [
+       "shared"
+      ],
+      "flows": [
+       {
+        "from": "bob",
+        "to": "shared",
+        "label": "cp → Permission denied",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "shared",
+        "text": "755 alice:alice",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "bob": "denied"
+      },
+      "badCounters": [
+       "bob"
+      ],
+      "caption": "Only alice may write here."
+     },
+     "adds": [
+      "grp"
+     ],
+     "files": {
+      "permissions.sh": "chmod 600 ~/ml-project/.env          # rw------- owner only\nchmod 640 ~/ml-project/models/*.pt     # rw-r----- team reads\n\nsudo groupadd mlteam\nsudo usermod -aG mlteam alice && sudo usermod -aG mlteam bob\nsudo chgrp -R mlteam /data/shared\nsudo chmod 2775 /data/shared   # rwxrwsr-x: setgid, new files get group mlteam"
+     },
+     "decision": "Shared folders belong to a team group with mode 2775 (setgid).",
+     "choices": [
+      {
+       "label": "`sudo chmod -R 777 /data/shared`",
+       "why": "Bob can write, and so can every other account and every compromised service on the box, including deleting all the datasets.",
+       "scene": {
+        "tags": [
+         {
+          "on": "shared",
+          "text": "anyone can rm",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "bob": "works"
+        },
+        "caption": "Fixed by removing all protection."
+       }
+      },
+      {
+       "label": "Create group `mlteam`, `chgrp -R mlteam /data/shared`, then `chmod 2775` (setgid)",
+       "why": "Right. Group members get rwx; others can only read. The setgid bit (the 2) makes new files inherit group `mlteam` instead of the creator's own group.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "grp"
+        ],
+        "active": [
+         "bob",
+         "shared",
+         "grp"
+        ],
+        "warn": [],
+        "flows": [
+         {
+          "from": "bob",
+          "to": "shared",
+          "label": "cp ✓"
+         },
+         {
+          "from": "shared",
+          "to": "grp",
+          "label": "group: mlteam",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "shared",
+          "text": "2775 alice:mlteam",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "bob": "works"
+        },
+        "caption": "The team writes; everyone else reads."
+       }
+      },
+      {
+       "label": "Give Bob sudo",
+       "why": "Every write now needs `sudo`, files end up owned by root, and Bob can do anything on the box.",
+       "scene": {
+        "tags": [
+         {
+          "on": "bob",
+          "text": "root for a cp",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "bob": "with sudo"
+        },
+        "caption": "Admin rights to copy a file."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Team umask",
+     "ask": "Bob's new files come out `-rw-r--r-- bob mlteam`. Alice can't fix a typo in his `labels.csv`: **Permission denied**. Why, and what fixes it for every new file?",
+     "scene": {
+      "active": [
+       "alice",
+       "shared"
+      ],
+      "warn": [
+       "shared"
+      ],
+      "flows": [
+       {
+        "from": "alice",
+        "to": "shared",
+        "label": "edit labels.csv",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "shared",
+        "text": "644: group can't write",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "edit": "denied"
+      },
+      "badCounters": [
+       "edit"
+      ],
+      "caption": "The default umask 022 removes group write from every new file."
+     },
+     "files": {
+      "permissions.sh": "chmod 600 ~/ml-project/.env          # rw------- owner only\nchmod 640 ~/ml-project/models/*.pt     # rw-r----- team reads\n\nsudo groupadd mlteam\nsudo usermod -aG mlteam alice && sudo usermod -aG mlteam bob\nsudo chgrp -R mlteam /data/shared\nsudo chmod 2775 /data/shared   # rwxrwsr-x: setgid, new files get group mlteam\n\n# /etc/profile.d/mlteam.sh\numask 002   # new files 664, new dirs 775: the team can edit each other's work"
+     },
+     "decision": "The team uses `umask 002`, so new files are 664 and folders 775.",
+     "choices": [
+      {
+       "label": "A cron job that runs `chmod -R g+w /data/shared` every minute",
+       "why": "Up to a minute of Permission denied after each new file, and a recursive chmod over 120 GB every minute.",
+       "scene": {
+        "tags": [
+         {
+          "on": "shared",
+          "text": "fixed… eventually",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "edit": "after ≤ 60 s"
+        },
+        "caption": "Repairing the symptom forever."
+       }
+      },
+      {
+       "label": "Alice uses `sudo` to edit Bob's files",
+       "why": "It works, and now the file is owned by root, so Bob is locked out instead.",
+       "scene": {
+        "tags": [
+         {
+          "on": "shared",
+          "text": "now root-owned",
+          "kind": "err"
+         }
+        ],
+        "caption": "Swapping who's locked out."
+       }
+      },
+      {
+       "label": "Set `umask 002` for the team (`/etc/profile.d/mlteam.sh`)",
+       "why": "Right. umask removes bits from new files: 022 strips group write, 002 keeps it. New files come out 664 and folders 775.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "alice",
+          "to": "shared",
+          "label": "edit ✓"
+         }
+        ],
+        "tags": [
+         {
+          "on": "shared",
+          "text": "new files 664",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "edit": "works"
+        },
+        "caption": "Every new file is team-editable from the start."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Read-only guest",
+     "ask": "Carol, a contractor, must read `/data/shared/reviews` and nothing else. She is not in `mlteam`. How?",
+     "scene": {
+      "active": [
+       "carol",
+       "shared"
+      ],
+      "flows": [
+       {
+        "from": "carol",
+        "to": "shared",
+        "label": "ls reviews/",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "carol": "none"
+      },
+      "badCounters": [
+       "carol"
+      ],
+      "caption": "Owner, group, others: none of the three fits Carol."
+     },
+     "files": {
+      "permissions.sh": "chmod 600 ~/ml-project/.env          # rw------- owner only\nchmod 640 ~/ml-project/models/*.pt     # rw-r----- team reads\n\nsudo groupadd mlteam\nsudo usermod -aG mlteam alice && sudo usermod -aG mlteam bob\nsudo chgrp -R mlteam /data/shared\nsudo chmod 2775 /data/shared   # rwxrwsr-x: setgid, new files get group mlteam\n\n# /etc/profile.d/mlteam.sh\numask 002   # new files 664, new dirs 775: the team can edit each other's work\n\nsudo setfacl -m u:carol:rx /data/shared/reviews\nsudo setfacl -d -m u:carol:rx /data/shared/reviews   # also for new files\ngetfacl /data/shared/reviews"
+     },
+     "decision": "One-off access for one person is an ACL (`setfacl`), not a group change.",
+     "choices": [
+      {
+       "label": "Add Carol to `mlteam`",
+       "why": "She can now write to and delete every dataset, not just read one folder.",
+       "scene": {
+        "flows": [
+         {
+          "from": "carol",
+          "to": "grp",
+          "label": "joins mlteam",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "carol",
+          "text": "write access to all",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "carol": "read + write, all"
+        },
+        "caption": "Too much access."
+       }
+      },
+      {
+       "label": "An ACL: `setfacl -m u:carol:rx /data/shared/reviews` (plus `-d` so new files get it too)",
+       "why": "Right. ACLs add rules for one extra user or group on top of the normal bits. `getfacl` shows them, and a `+` appears in `ls -l`.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "carol",
+          "to": "shared",
+          "label": "read reviews/ ✓"
+         },
+         {
+          "from": "carol",
+          "to": "shared",
+          "label": "write → denied",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "carol",
+          "text": "rx on reviews/ only",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "carol": "read, 1 folder"
+        },
+        "caption": "Exactly the access she needs."
+       }
+      },
+      {
+       "label": "`chmod o+rx /data/shared/reviews`",
+       "why": "That grants read to every account on the machine, not just Carol.",
+       "scene": {
+        "tags": [
+         {
+          "on": "shared",
+          "text": "readable by all users",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "carol": "read (so can all)"
+        },
+        "caption": "One user's need, everyone's access."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: shared where it should be, private where it must be.",
+    "active": [
+     "alice",
+     "bob",
+     "shared",
+     "grp",
+     "carol"
+    ],
+    "flows": [
+     {
+      "from": "bob",
+      "to": "shared",
+      "label": "write ✓"
+     },
+     {
+      "from": "alice",
+      "to": "shared",
+      "label": "edit ✓",
+      "delay": 0.4
+     },
+     {
+      "from": "carol",
+      "to": "shared",
+      "label": "read only",
+      "kind": "obs",
+      "delay": 0.8
+     }
+    ],
+    "tags": [
+     {
+      "on": "env",
+      "text": "600",
+      "kind": "ok"
+     }
+    ],
+    "counters": {
+     "secret": "alice only",
+     "bob": "works",
+     "edit": "works",
+     "carol": "read, 1 folder"
+    },
+    "caption": "Next: keep a 3-day training run alive."
+   }
+  },
+  {
+   "id": "procs",
+   "name": "Keep it running",
+   "icon": "memory",
+   "color": "teal",
+   "goal": "run long training jobs that survive logouts, stop cleanly and don't starve the API.",
+   "builds": "A tmux workflow, a safe kill sequence, a systemd service with restart and memory limits, and nice'd batch jobs.",
+   "brief": "Training the sentiment model takes **50 epochs, about 3 days**. The model API runs on the same box and must stay under 100 ms.",
+   "requirements": [
+    "Training survives SSH disconnects",
+    "Stuck jobs release the GPU cleanly",
+    "Nightly training restarts on failure",
+    "Batch work doesn't slow the API"
+   ],
+   "counters": [
+    {
+     "id": "epoch",
+     "label": "Training"
+    },
+    {
+     "id": "gpu",
+     "label": "GPU memory free"
+    },
+    {
+     "id": "crash",
+     "label": "After a crash"
+    },
+    {
+     "id": "p95",
+     "label": "API p95"
+    }
+   ],
+   "parts": [
+    {
+     "id": "you",
+     "label": "You",
+     "x": 90,
+     "y": 200,
+     "color": "slate",
+     "kind": "person",
+     "sub": "laptop"
+    },
+    {
+     "id": "ssh",
+     "label": "SSH session",
+     "x": 340,
+     "y": 200,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "terminal",
+     "sub": "bash"
+    },
+    {
+     "id": "train",
+     "label": "train.py",
+     "x": 620,
+     "y": 200,
+     "color": "violet",
+     "icon": "model_training",
+     "sub": "50 epochs"
+    },
+    {
+     "id": "gpu",
+     "label": "GPU 0",
+     "x": 880,
+     "y": 200,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "developer_board",
+     "sub": "24 GB"
+    },
+    {
+     "id": "sysd",
+     "label": "systemd",
+     "x": 340,
+     "y": 470,
+     "color": "teal",
+     "kind": "tool",
+     "icon": "settings",
+     "sub": "PID 1"
+    },
+    {
+     "id": "api",
+     "label": "model API",
+     "x": 620,
+     "y": 470,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "api",
+     "sub": "uvicorn :8000"
+    }
+   ],
+   "links": [
+    [
+     "you",
+     "ssh",
+     "ssh"
+    ],
+    [
+     "ssh",
+     "train"
+    ],
+    [
+     "train",
+     "gpu"
+    ],
+    [
+     "sysd",
+     "api"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "ssh",
+     "train",
+     "gpu"
+    ],
+    "counters": {
+     "epoch": "running",
+     "gpu": "2 GB",
+     "crash": "—",
+     "p95": "40 ms"
+    },
+    "caption": "`ps`, `top`, `nvidia-smi`: see what's running and what it uses."
+   },
+   "missions": [
+    {
+     "name": "Survive logout",
+     "ask": "You start `python train.py` in your SSH session. At epoch 7/50 your laptop sleeps, the connection drops, and training **dies**. Why, and how do you run it?",
+     "scene": {
+      "active": [
+       "you",
+       "ssh",
+       "train"
+      ],
+      "warn": [
+       "train"
+      ],
+      "flows": [
+       {
+        "from": "you",
+        "to": "ssh",
+        "label": "connection lost",
+        "kind": "err"
+       },
+       {
+        "from": "ssh",
+        "to": "train",
+        "label": "SIGHUP",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "train",
+        "text": "killed at 7/50",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "epoch": "died at 7/50"
+      },
+      "badCounters": [
+       "epoch"
+      ],
+      "caption": "When the session ends, its child processes get SIGHUP."
+     },
+     "files": {
+      "run-training.sh": "tmux new -s train          # a session that lives on the server\npython train.py --epochs 50\n# Ctrl-b d  to detach; log out, close the laptop\ntmux attach -t train       # back later, same screen"
+     },
+     "decision": "Long jobs run in `tmux` (or under `nohup`/systemd), never tied to an SSH session.",
+     "choices": [
+      {
+       "label": "Add `&` at the end: `python train.py &`",
+       "why": "It runs in the background, but it's still a job of your shell, which sends it SIGHUP when the session dies.",
+       "scene": {
+        "tags": [
+         {
+          "on": "train",
+          "text": "killed at 7/50 again",
+          "kind": "err"
+         }
+        ],
+        "caption": "Background isn't detached."
+       }
+      },
+      {
+       "label": "Run it inside `tmux` (or `nohup … &`): detach, log out, `tmux attach` later",
+       "why": "Right. The tmux server runs on gpu-node-01, not in your SSH session, so the job keeps going and you get the same screen back.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "you",
+          "to": "ssh",
+          "label": "disconnect"
+         },
+         {
+          "from": "train",
+          "to": "gpu",
+          "label": "epoch 8, 9, 10…",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "train",
+          "text": "still running",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "epoch": "survives"
+        },
+        "caption": "Close the laptop; training doesn't notice."
+       }
+      },
+      {
+       "label": "Keep the laptop awake with `caffeinate` for 3 days",
+       "why": "Any Wi-Fi blip or VPN reconnect still drops SSH, and you're tethered to a laptop for 3 days.",
+       "scene": {
+        "tags": [
+         {
+          "on": "ssh",
+          "text": "Wi-Fi blip = dead job",
+          "kind": "err"
+         }
+        ],
+        "caption": "The job's life depends on your Wi-Fi."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Stuck job",
+     "ask": "A crashed experiment left **PID 4182** holding **22 GB** of GPU memory at 0% utilisation. Your new run fails with `CUDA out of memory`. What do you do?",
+     "scene": {
+      "active": [
+       "train",
+       "gpu"
+      ],
+      "warn": [
+       "gpu"
+      ],
+      "flows": [
+       {
+        "from": "train",
+        "to": "gpu",
+        "label": "allocate 20 GB",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "gpu",
+        "text": "PID 4182: 22 GB",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "gpu": "2 GB"
+      },
+      "badCounters": [
+       "gpu"
+      ],
+      "caption": "`nvidia-smi` shows who holds the memory."
+     },
+     "files": {
+      "free-gpu.sh": "nvidia-smi                 # PID 4182 holds 22 GB, 0% util\nps -o pid,stat,etime,cmd -p 4182\nkill 4182                  # SIGTERM: saves a checkpoint and exits\nsleep 30; kill -0 4182 2>/dev/null && kill -9 4182   # only if still there"
+     },
+     "decision": "Stop a process with `kill PID` (SIGTERM) first; `kill -9` only if it won't exit.",
+     "choices": [
+      {
+       "label": "`sudo reboot`",
+       "why": "The GPU is freed, along with Bob's 2-day job and the model API.",
+       "scene": {
+        "flows": [
+         {
+          "from": "sysd",
+          "to": "api",
+          "label": "down",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "down 4 min",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "p95": "down"
+        },
+        "badCounters": [
+         "p95"
+        ],
+        "caption": "Fixing one process by killing all of them."
+       }
+      },
+      {
+       "label": "`killall python`",
+       "why": "Kills every Python process you own: the API workers and your Jupyter too.",
+       "scene": {
+        "flows": [
+         {
+          "from": "sysd",
+          "to": "api",
+          "label": "killed",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "502",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "gpu": "24 GB",
+         "p95": "down"
+        },
+        "badCounters": [
+         "p95"
+        ],
+        "caption": "Too wide a net."
+       }
+      },
+      {
+       "label": "`kill 4182` (SIGTERM), wait 30 s, and only if it's still there `kill -9 4182`",
+       "why": "Right. SIGTERM lets the process clean up (save, release CUDA, delete temp files). SIGKILL can't be caught, so it's the last resort.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "train",
+          "to": "gpu",
+          "label": "allocate 20 GB ✓"
+         }
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "22 GB freed",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "gpu": "24 GB"
+        },
+        "caption": "One process, stopped politely."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Run as a service",
+     "ask": "Nightly training should start at boot, restart if it crashes, log somewhere searchable and never use more than **48 GB** of RAM. How do you run it?",
+     "scene": {
+      "active": [
+       "sysd",
+       "train"
+      ],
+      "flows": [
+       {
+        "from": "train",
+        "to": "gpu",
+        "label": "crash at 03:12",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "crash": "stays down"
+      },
+      "badCounters": [
+       "crash"
+      ],
+      "caption": "A crash at 3 a.m. should not wait for a human."
+     },
+     "files": {
+      "ml-training.service": "[Unit]\nDescription=Nightly sentiment model training\nAfter=network-online.target\n\n[Service]\nUser=mluser\nWorkingDirectory=/opt/ml/sentiment\nEnvironment=CUDA_VISIBLE_DEVICES=0\nExecStart=/opt/ml/venv/bin/python train.py --config configs/nightly.yaml\nRestart=on-failure\nRestartSec=60\nMemoryMax=48G\nNice=10\n\n[Install]\nWantedBy=multi-user.target"
+     },
+     "decision": "Long-lived jobs are systemd units with restart, user and resource limits.",
+     "choices": [
+      {
+       "label": "An `@reboot` line in crontab",
+       "why": "Starts once at boot. No restart after a crash, no memory cap, output goes nowhere unless you redirect it.",
+       "scene": {
+        "tags": [
+         {
+          "on": "train",
+          "text": "dead till morning",
+          "kind": "err"
+         }
+        ],
+        "caption": "Started once, then on its own."
+       }
+      },
+      {
+       "label": "A systemd unit: `Restart=on-failure`, `User=mluser`, `MemoryMax=48G`, logs in the journal",
+       "why": "Right. systemd restarts it, runs it as an unprivileged user, enforces the memory cap and keeps its output in `journalctl -u ml-training`.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "sysd",
+          "to": "train",
+          "label": "restart in 60 s"
+         },
+         {
+          "from": "train",
+          "to": "gpu",
+          "label": "resumes",
+          "kind": "obs",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "sysd",
+          "text": "Restart=on-failure",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "crash": "restarts in 60 s"
+        },
+        "caption": "Crashes heal themselves; logs stay searchable."
+       }
+      },
+      {
+       "label": "Start it from `~/.bashrc`",
+       "why": "It starts every time anyone opens a shell (several copies at once) and never when nobody logs in.",
+       "scene": {
+        "tags": [
+         {
+          "on": "train",
+          "text": "3 copies running",
+          "kind": "err"
+         }
+        ],
+        "caption": "Tied to logins, not to the machine."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Share the CPU",
+     "ask": "`preprocess.py --workers 16` uses all 16 cores for an hour. API p95 goes from **40 ms to 900 ms**. Both must run. What do you change?",
+     "scene": {
+      "active": [
+       "train",
+       "api"
+      ],
+      "warn": [
+       "api"
+      ],
+      "flows": [
+       {
+        "from": "train",
+        "to": "api",
+        "label": "16 cores busy",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "p95 900 ms",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "p95": "900 ms"
+      },
+      "badCounters": [
+       "p95"
+      ],
+      "caption": "The API waits for CPU time behind batch work."
+     },
+     "files": {
+      "ml-training.service": "[Unit]\nDescription=Nightly sentiment model training\nAfter=network-online.target\n\n[Service]\nUser=mluser\nWorkingDirectory=/opt/ml/sentiment\nEnvironment=CUDA_VISIBLE_DEVICES=0\nExecStart=/opt/ml/venv/bin/python train.py --config configs/nightly.yaml\nRestart=on-failure\nRestartSec=60\nMemoryMax=48G\nNice=10\n\n[Install]\nWantedBy=multi-user.target",
+      "preprocess.sh": "nice -n 10 python preprocess.py --workers 16   # batch work yields to the API\nrenice +10 -p $(pgrep -f preprocess.py)       # or after it started"
+     },
+     "decision": "Batch jobs run with `nice -n 10` so user-facing services keep their CPU.",
+     "choices": [
+      {
+       "label": "Lower the batch job's priority: `nice -n 10 python preprocess.py` (or `renice +10 -p PID`)",
+       "why": "Right. Niceness runs from -20 (greedy) to 19 (polite). The batch job still uses idle CPU but yields whenever the API needs it.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "api",
+          "to": "train",
+          "label": "API first",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "p95 45 ms",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "p95": "45 ms"
+        },
+        "caption": "Batch work fills the gaps; the API goes first."
+       }
+      },
+      {
+       "label": "`nice -n -10 python preprocess.py`",
+       "why": "Negative niceness means *higher* priority. Preprocessing now beats the API to the CPU even harder.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "p95 1.4 s",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "p95": "1.4 s"
+        },
+        "badCounters": [
+         "p95"
+        ],
+        "caption": "Backwards: the batch job gets greedier."
+       }
+      },
+      {
+       "label": "Stop the API while preprocessing runs",
+       "why": "Preprocessing finishes faster, and every user gets errors for an hour.",
+       "scene": {
+        "flows": [
+         {
+          "from": "sysd",
+          "to": "api",
+          "label": "stopped",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "down 1 h",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "p95": "down"
+        },
+        "badCounters": [
+         "p95"
+        ],
+        "caption": "Trading latency for an outage."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: jobs that survive you, and each other.",
+    "active": [
+     "sysd",
+     "train",
+     "gpu",
+     "api"
+    ],
+    "flows": [
+     {
+      "from": "sysd",
+      "to": "train",
+      "label": "Restart=on-failure"
+     },
+     {
+      "from": "train",
+      "to": "gpu",
+      "label": "epoch 50/50",
+      "kind": "obs",
+      "delay": 0.5
+     },
+     {
+      "from": "sysd",
+      "to": "api",
+      "label": "nice 0",
+      "delay": 0.9
+     }
+    ],
+    "tags": [
+     {
+      "on": "train",
+      "text": "done in 3 days",
+      "kind": "ok"
+     }
+    ],
+    "counters": {
+     "epoch": "50/50",
+     "gpu": "24 GB",
+     "crash": "restarts in 60 s",
+     "p95": "45 ms"
+    },
+    "caption": "Next: build a second GPU node from scratch."
+   }
+  },
+  {
+   "id": "pkgs",
+   "name": "Install the stack",
+   "icon": "inventory_2",
+   "color": "peach",
+   "goal": "install the GPU and Python stack so it works, stays working and can be rebuilt.",
+   "builds": "A `setup.sh` with apt packages, the right NVIDIA driver (held), a venv and pinned `requirements.txt`.",
+   "brief": "The team bought **gpu-node-02**. It needs the same stack as node 01: NVIDIA driver, Python 3.11, PyTorch with CUDA. Last time this took someone two days.",
+   "requirements": [
+    "System Python stays untouched",
+    "`torch.cuda.is_available()` is True",
+    "No surprise driver upgrades",
+    "A new node is one script away"
+   ],
+   "counters": [
+    {
+     "id": "sys",
+     "label": "System Python"
+    },
+    {
+     "id": "cuda",
+     "label": "torch.cuda.is_available()"
+    },
+    {
+     "id": "drift",
+     "label": "Surprise upgrades"
+    },
+    {
+     "id": "rebuild",
+     "label": "Rebuild a node"
+    }
+   ],
+   "parts": [
+    {
+     "id": "you",
+     "label": "You",
+     "x": 90,
+     "y": 330,
+     "color": "slate",
+     "kind": "person",
+     "sub": "sudo"
+    },
+    {
+     "id": "apt",
+     "label": "apt",
+     "x": 340,
+     "y": 200,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "inventory_2",
+     "sub": "system packages"
+    },
+    {
+     "id": "drv",
+     "label": "NVIDIA driver",
+     "x": 620,
+     "y": 200,
+     "color": "lime",
+     "kind": "chip",
+     "icon": "developer_board",
+     "sub": "kernel module"
+    },
+    {
+     "id": "gpu",
+     "label": "GPU 0",
+     "x": 880,
+     "y": 200,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "memory",
+     "sub": "A10G 24 GB"
+    },
+    {
+     "id": "venv",
+     "label": "venv",
+     "x": 340,
+     "y": 470,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "deployed_code",
+     "sub": "/opt/ml/venv"
+    },
+    {
+     "id": "torch",
+     "label": "torch 2.1",
+     "x": 620,
+     "y": 470,
+     "color": "violet",
+     "kind": "chip",
+     "icon": "neurology",
+     "sub": "cu121 wheel"
+    }
+   ],
+   "links": [
+    [
+     "you",
+     "apt"
+    ],
+    [
+     "you",
+     "venv"
+    ],
+    [
+     "apt",
+     "drv"
+    ],
+    [
+     "drv",
+     "gpu"
+    ],
+    [
+     "venv",
+     "torch"
+    ],
+    [
+     "torch",
+     "drv"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "you",
+     "apt"
+    ],
+    "counters": {
+     "sys": "ok",
+     "cuda": "—",
+     "drift": "unattended",
+     "rebuild": "2 days"
+    },
+    "caption": "apt for the system, pip in a venv for Python: two package managers, two jobs."
+   },
+   "missions": [
+    {
+     "name": "Where pip installs",
+     "ask": "`pip install torch` fails with `externally-managed-environment`. A wiki says `sudo pip install --break-system-packages torch`. What do you do?",
+     "scene": {
+      "active": [
+       "you",
+       "apt"
+      ],
+      "flows": [
+       {
+        "from": "you",
+        "to": "apt",
+        "label": "sudo pip install",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "apt",
+        "text": "externally managed",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "sys": "at risk"
+      },
+      "badCounters": [
+       "sys"
+      ],
+      "caption": "Ubuntu's own tools depend on the system Python's packages."
+     },
+     "files": {
+      "setup.sh": "#!/usr/bin/env bash\nset -euo pipefail\nsudo apt-get update\nsudo apt-get install -y python3.11 python3.11-venv build-essential\npython3.11 -m venv /opt/ml/venv\n/opt/ml/venv/bin/pip install -r requirements.txt"
+     },
+     "decision": "System packages come from apt; Python packages go into a venv.",
+     "choices": [
+      {
+       "label": "Follow the wiki: `sudo pip install --break-system-packages`",
+       "why": "pip overwrites packages apt installed. Next `apt upgrade` and `ubuntu-drivers` break with import errors.",
+       "scene": {
+        "tags": [
+         {
+          "on": "apt",
+          "text": "apt tools broken",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "sys": "broken"
+        },
+        "badCounters": [
+         "sys"
+        ],
+        "caption": "The flag's name was the warning."
+       }
+      },
+      {
+       "label": "Make a virtual environment: `python3.11 -m venv /opt/ml/venv`, then `/opt/ml/venv/bin/pip install …`",
+       "why": "Right. A venv is a private copy of site-packages: no sudo, no conflict with apt, and you can delete and rebuild it any time.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "active": [
+         "you",
+         "venv",
+         "torch"
+        ],
+        "flows": [
+         {
+          "from": "you",
+          "to": "venv",
+          "label": "pip install torch"
+         },
+         {
+          "from": "venv",
+          "to": "torch",
+          "label": "installed",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "venv",
+          "text": "isolated",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "sys": "untouched"
+        },
+        "caption": "Python packages live in the project, not the OS."
+       }
+      },
+      {
+       "label": "`pip install --user torch`",
+       "why": "No sudo, but every project of that user now shares one set of versions, and it still clashes with apt's packages on import.",
+       "scene": {
+        "tags": [
+         {
+          "on": "venv",
+          "text": "shared by every project",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "sys": "shadowed"
+        },
+        "caption": "Less dangerous, still tangled."
+       }
+      }
+     ]
+    },
+    {
+     "name": "CUDA mismatch",
+     "ask": "In the venv, `torch.cuda.is_available()` returns **False**. `nvidia-smi` shows **Driver 470, CUDA Version 11.4**. Your wheel is `torch 2.1 +cu121`. Fix?",
+     "scene": {
+      "active": [
+       "torch",
+       "drv",
+       "gpu"
+      ],
+      "warn": [
+       "drv"
+      ],
+      "flows": [
+       {
+        "from": "torch",
+        "to": "drv",
+        "label": "needs CUDA 12.1",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "drv",
+        "text": "470: up to CUDA 11.4",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "cuda": "False"
+      },
+      "badCounters": [
+       "cuda"
+      ],
+      "caption": "The driver sets the highest CUDA version anything can use."
+     },
+     "files": {
+      "setup.sh": "#!/usr/bin/env bash\nset -euo pipefail\nsudo apt-get update\nsudo apt-get install -y nvidia-driver-535 python3.11 python3.11-venv build-essential\npython3.11 -m venv /opt/ml/venv\n/opt/ml/venv/bin/pip install -r requirements.txt"
+     },
+     "decision": "Check `nvidia-smi` first: the driver must support the CUDA version your wheel was built for.",
+     "choices": [
+      {
+       "label": "`sudo apt install cuda-toolkit-12-2`",
+       "why": "The toolkit adds compilers and libraries, but the kernel driver is still 470. PyTorch wheels bring their own CUDA runtime anyway.",
+       "scene": {
+        "tags": [
+         {
+          "on": "drv",
+          "text": "still 470",
+          "kind": "err"
+         }
+        ],
+        "caption": "Toolkit installed, driver unchanged."
+       }
+      },
+      {
+       "label": "Install a newer driver: `sudo apt install nvidia-driver-535`, reboot, check `nvidia-smi`",
+       "why": "Right. Driver 535 supports CUDA up to 12.2, which covers the cu121 wheel. (Or install a wheel built for an older CUDA, if you can't touch the driver.)",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "apt",
+          "to": "drv",
+          "label": "535"
+         },
+         {
+          "from": "torch",
+          "to": "drv",
+          "label": "CUDA 12.1 ✓",
+          "kind": "obs",
+          "delay": 0.5
+         },
+         {
+          "from": "drv",
+          "to": "gpu",
+          "label": "ok",
+          "kind": "obs",
+          "delay": 0.9
+         }
+        ],
+        "tags": [
+         {
+          "on": "drv",
+          "text": "535 · CUDA ≤ 12.2",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "cuda": "True"
+        },
+        "caption": "Driver new enough for the wheel."
+       }
+      },
+      {
+       "label": "`export LD_LIBRARY_PATH=/usr/local/cuda/lib64`",
+       "why": "Pointing at libraries doesn't change what the kernel driver supports. Still False.",
+       "scene": {
+        "tags": [
+         {
+          "on": "torch",
+          "text": "still False",
+          "kind": "err"
+         }
+        ],
+        "caption": "Paths can't upgrade a driver."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Hold the driver",
+     "ask": "Monday 06:00, unattended-upgrades installed a newer driver package. Training fails: `Failed to initialize NVML: Driver/library version mismatch`. How do you stop this?",
+     "scene": {
+      "active": [
+       "apt",
+       "drv"
+      ],
+      "warn": [
+       "drv"
+      ],
+      "flows": [
+       {
+        "from": "apt",
+        "to": "drv",
+        "label": "auto-upgrade 06:00",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "drv",
+        "text": "version mismatch",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "drift": "unattended",
+       "cuda": "NVML error"
+      },
+      "badCounters": [
+       "drift",
+       "cuda"
+      ],
+      "caption": "New user-space libraries, old kernel module still loaded."
+     },
+     "files": {
+      "setup.sh": "#!/usr/bin/env bash\nset -euo pipefail\nDRIVER=nvidia-driver-535\nsudo apt-get update\nsudo apt-get install -y \"$DRIVER\" python3.11 python3.11-venv build-essential\npython3.11 -m venv /opt/ml/venv\n/opt/ml/venv/bin/pip install -r requirements.txt\nsudo apt-mark hold \"$DRIVER\""
+     },
+     "decision": "Hold the GPU driver with `apt-mark hold`; upgrade it deliberately.",
+     "choices": [
+      {
+       "label": "Turn off all automatic updates",
+       "why": "No more surprise drivers, and no more security patches for OpenSSH, the kernel or anything else.",
+       "scene": {
+        "tags": [
+         {
+          "on": "apt",
+          "text": "no security patches",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "drift": "none (and no patches)"
+        },
+        "caption": "Safe from one package, open to all others."
+       }
+      },
+      {
+       "label": "`sudo apt-mark hold nvidia-driver-535`, and upgrade it on purpose in a maintenance window (then reboot)",
+       "why": "Right. A held package is skipped by upgrades while everything else keeps getting patches. `apt-mark showhold` lists holds.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "apt",
+          "to": "drv",
+          "label": "held, skipped"
+         }
+        ],
+        "tags": [
+         {
+          "on": "drv",
+          "text": "held at 535",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "drift": "held",
+         "cuda": "True"
+        },
+        "caption": "Security updates continue; the driver changes only when you decide."
+       }
+      },
+      {
+       "label": "Reinstall the OS when it happens",
+       "why": "A day of downtime each time, and the same upgrade happens again next month.",
+       "scene": {
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "down a day",
+          "kind": "err"
+         }
+        ],
+        "caption": "Starting over instead of preventing it."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Rebuild it",
+     "ask": "gpu-node-03 arrives next month. Node 01 runs `numpy 1.26.4`; a fresh install pulls **numpy 2.0** and the model fails to load. How do you make new nodes identical?",
+     "scene": {
+      "active": [
+       "you",
+       "venv",
+       "torch"
+      ],
+      "warn": [
+       "torch"
+      ],
+      "flows": [
+       {
+        "from": "venv",
+        "to": "torch",
+        "label": "numpy 2.0",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "torch",
+        "text": "numpy ABI error",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "rebuild": "2 days"
+      },
+      "badCounters": [
+       "rebuild"
+      ],
+      "caption": "`pip install numpy` means 'latest', and latest changes."
+     },
+     "files": {
+      "setup.sh": "#!/usr/bin/env bash\nset -euo pipefail\nDRIVER=nvidia-driver-535\nsudo apt-get update\nsudo apt-get install -y \"$DRIVER\" python3.11 python3.11-venv build-essential\npython3.11 -m venv /opt/ml/venv\n/opt/ml/venv/bin/pip install -r requirements.txt\nsudo apt-mark hold \"$DRIVER\"",
+      "requirements.txt": "torch==2.1.2\ntorchvision==0.16.2\nnumpy==1.26.4\npandas==2.1.4\nfastapi==0.109.0\nuvicorn==0.27.0"
+     },
+     "decision": "Nodes are built by `setup.sh` plus a pinned `requirements.txt`, both in git.",
+     "choices": [
+      {
+       "label": "Follow the wiki page by hand",
+       "why": "That's the 2-day process. Each person skips a different step, and versions still float.",
+       "scene": {
+        "tags": [
+         {
+          "on": "you",
+          "text": "2 days, still different",
+          "kind": "err"
+         }
+        ],
+        "caption": "A checklist humans re-type."
+       }
+      },
+      {
+       "label": "`setup.sh` (apt packages, driver, venv) + `requirements.txt` with exact `==` pins from `pip freeze`",
+       "why": "Right. The script makes the system identical, the pins make Python identical, and both live in git.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "you",
+          "to": "apt",
+          "label": "./setup.sh"
+         },
+         {
+          "from": "venv",
+          "to": "torch",
+          "label": "numpy==1.26.4",
+          "kind": "obs",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "venv",
+          "text": "same versions",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "rebuild": "25 min"
+        },
+        "caption": "A new node is one script away."
+       }
+      },
+      {
+       "label": "Copy node 01's whole disk image",
+       "why": "It brings node 01's SSH host keys, secrets, old logs and hostname, and you still can't say what's installed.",
+       "scene": {
+        "tags": [
+         {
+          "on": "you",
+          "text": "cloned secrets",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "rebuild": "4 h"
+        },
+        "caption": "Identical, including what shouldn't be."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 4 done: the stack installs itself, the same way every time.",
+    "active": [
+     "apt",
+     "drv",
+     "gpu",
+     "venv",
+     "torch"
+    ],
+    "flows": [
+     {
+      "from": "you",
+      "to": "apt",
+      "label": "./setup.sh"
+     },
+     {
+      "from": "drv",
+      "to": "gpu",
+      "label": "535 held",
+      "kind": "obs",
+      "delay": 0.5
+     },
+     {
+      "from": "torch",
+      "to": "drv",
+      "label": "CUDA ✓",
+      "kind": "obs",
+      "delay": 0.9
+     }
+    ],
+    "tags": [
+     {
+      "on": "torch",
+      "text": "pinned",
+      "kind": "ok"
+     }
+    ],
+    "counters": {
+     "sys": "untouched",
+     "cuda": "True",
+     "drift": "held",
+     "rebuild": "25 min"
+    },
+    "caption": "Next: automate the boring jobs with bash."
+   }
+  },
+  {
+   "id": "script",
+   "name": "Automate it",
+   "icon": "schedule",
+   "color": "lime",
+   "goal": "write a nightly backup script that fails loudly, handles odd file names and never fills the disk with logs.",
+   "builds": "`backup.sh` with strict mode and quoting, a crontab line and a logrotate rule.",
+   "brief": "Every night the `models/` folder must be archived to `/backup`, keeping 14 days. Last month a backup quietly failed for 9 days and nobody knew.",
+   "requirements": [
+    "A failed step stops the script and says so",
+    "Names with spaces work; an empty variable can't delete /",
+    "Runs nightly with its output kept",
+    "Logs never fill the disk"
+   ],
+   "counters": [
+    {
+     "id": "good",
+     "label": "Last good backup"
+    },
+    {
+     "id": "fail",
+     "label": "Failures noticed"
+    },
+    {
+     "id": "logs",
+     "label": "Log size"
+    }
+   ],
+   "parts": [
+    {
+     "id": "cron",
+     "label": "cron",
+     "x": 100,
+     "y": 330,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "schedule",
+     "sub": "02:30 daily"
+    },
+    {
+     "id": "script",
+     "label": "backup.sh",
+     "x": 380,
+     "y": 330,
+     "color": "lime",
+     "icon": "description",
+     "sub": "bash"
+    },
+    {
+     "id": "models",
+     "label": "models/",
+     "x": 650,
+     "y": 180,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "folder",
+     "sub": "6 models"
+    },
+    {
+     "id": "bak",
+     "label": "/backup",
+     "x": 900,
+     "y": 330,
+     "color": "teal",
+     "kind": "db",
+     "icon": "database",
+     "sub": "14 days kept"
+    },
+    {
+     "id": "log",
+     "label": "/var/log/ml",
+     "x": 650,
+     "y": 500,
+     "color": "peach",
+     "kind": "chip",
+     "icon": "receipt_long",
+     "sub": "backup.log"
+    }
+   ],
+   "links": [
+    [
+     "cron",
+     "script"
+    ],
+    [
+     "script",
+     "models"
+    ],
+    [
+     "script",
+     "bak"
+    ],
+    [
+     "script",
+     "log"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "script",
+     "models",
+     "bak"
+    ],
+    "counters": {
+     "good": "9 days ago",
+     "fail": "never",
+     "logs": "18 GB"
+    },
+    "caption": "A script is a list of commands. The hard part is what happens when one fails."
+   },
+   "missions": [
+    {
+     "name": "Fail loudly",
+     "ask": "`/backup` was full. `tar` failed, but the script carried on, printed **backup OK** and then deleted the old archives. Fix?",
+     "scene": {
+      "active": [
+       "script",
+       "bak"
+      ],
+      "warn": [
+       "bak"
+      ],
+      "flows": [
+       {
+        "from": "script",
+        "to": "bak",
+        "label": "tar: No space",
+        "kind": "err"
+       },
+       {
+        "from": "script",
+        "to": "bak",
+        "label": "delete old",
+        "kind": "err",
+        "delay": 0.6
+       }
+      ],
+      "tags": [
+       {
+        "on": "bak",
+        "text": "0 good backups",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "good": "none",
+       "fail": "never"
+      },
+      "badCounters": [
+       "good",
+       "fail"
+      ],
+      "caption": "Bash keeps going after a failed command unless you tell it not to."
+     },
+     "files": {
+      "backup.sh": "#!/usr/bin/env bash\nset -euo pipefail\ntrap 'echo \"backup FAILED at line $LINENO\" >&2' ERR\n\nSRC=\"/home/alice/ml-project/models\"\nDEST=\"/backup/models\"\nSTAMP=\"$(date +%F)\"\n\ntar -czf \"$DEST/models-$STAMP.tar.gz\" -C \"$SRC\" .\nfind \"$DEST\" -name \"models-*.tar.gz\" -mtime +14 -delete\necho \"backup OK: models-$STAMP.tar.gz\""
+     },
+     "decision": "Every script starts with `set -euo pipefail` and an ERR trap.",
+     "choices": [
+      {
+       "label": "Start with `set -euo pipefail` and a `trap … ERR` that reports the failing line",
+       "why": "Right. `-e` stops at the first failing command, `-u` stops on unset variables, `pipefail` catches failures inside pipes. The trap prints where it died, and cron's exit status shows the failure.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "script",
+          "to": "bak",
+          "label": "tar fails → stop"
+         },
+         {
+          "from": "script",
+          "to": "log",
+          "label": "FAILED at line 9",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "bak",
+          "text": "old archives kept",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "good": "last night",
+         "fail": "same night"
+        },
+        "caption": "A failure stops everything after it."
+       }
+      },
+      {
+       "label": "Add `|| true` after each command so the script always finishes",
+       "why": "That's the bug, written on purpose: every failure is now ignored.",
+       "scene": {
+        "tags": [
+         {
+          "on": "bak",
+          "text": "deleted again",
+          "kind": "err"
+         }
+        ],
+        "caption": "Silencing the alarm."
+       }
+      },
+      {
+       "label": "Check `$?` once at the end",
+       "why": "`$?` only holds the last command's status (the `echo`), which succeeded. The delete already ran.",
+       "scene": {
+        "tags": [
+         {
+          "on": "bak",
+          "text": "deleted, then checked",
+          "kind": "err"
+         }
+        ],
+        "caption": "Checking after the damage."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Quote everything",
+     "ask": "A model folder is called `ResNet v2`. The script's `tar -czf $DEST/models.tar.gz $SRC` fails with `ResNet: No such file`. And one test run had `DEST` empty: `find $DEST -delete` started deleting from the **current directory**. Fix?",
+     "scene": {
+      "active": [
+       "script",
+       "models"
+      ],
+      "warn": [
+       "script"
+      ],
+      "flows": [
+       {
+        "from": "script",
+        "to": "models",
+        "label": "ResNet + v2 ?",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "script",
+        "text": "word splitting",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "good": "none"
+      },
+      "badCounters": [
+       "good"
+      ],
+      "caption": "Unquoted variables are split on spaces, and empty ones vanish."
+     },
+     "files": {
+      "backup.sh": "#!/usr/bin/env bash\nset -euo pipefail\ntrap 'echo \"backup FAILED at line $LINENO\" >&2' ERR\n\nSRC=\"/home/alice/ml-project/models\"\nDEST=\"/backup/models\"\nSTAMP=\"$(date +%F)\"\n\ntar -czf \"$DEST/models-$STAMP.tar.gz\" -C \"$SRC\" .\nfind \"${DEST:?}\" -name \"models-*.tar.gz\" -mtime +14 -delete   # ${DEST:?} stops on empty\necho \"backup OK: models-$STAMP.tar.gz\""
+     },
+     "decision": "Quote every `\"$var\"`; use `${var:?}` before anything destructive.",
+     "choices": [
+      {
+       "label": "Rename folders so nothing has spaces",
+       "why": "It fixes this folder only. The empty-variable case still deletes the wrong files.",
+       "scene": {
+        "tags": [
+         {
+          "on": "script",
+          "text": "DEST='' still deletes",
+          "kind": "err"
+         }
+        ],
+        "caption": "Fixing the data instead of the script."
+       }
+      },
+      {
+       "label": "Quote every expansion (`\"$SRC\"`), and use `\"${DEST:?}\"` where an empty value would be dangerous",
+       "why": "Right. Quotes keep `ResNet v2` as one argument. `${DEST:?}` stops the script with an error if `DEST` is empty or unset.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "script",
+          "to": "models",
+          "label": "\"ResNet v2\" ✓"
+         },
+         {
+          "from": "script",
+          "to": "bak",
+          "label": "archive",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "script",
+          "text": "quoted",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "good": "last night"
+        },
+        "caption": "Odd names work; empty variables stop the script."
+       }
+      },
+      {
+       "label": "Use `eval` to build the command string",
+       "why": "`eval` re-splits and runs whatever is in the variable, so a crafted file name becomes a command.",
+       "scene": {
+        "tags": [
+         {
+          "on": "script",
+          "text": "runs file names as code",
+          "kind": "err"
+         }
+        ],
+        "caption": "Worse quoting, plus injection."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Schedule it",
+     "ask": "You add `30 2 * * * backup.sh` to your crontab. It never runs. Running it by hand works. What should the line be?",
+     "scene": {
+      "active": [
+       "cron",
+       "script"
+      ],
+      "warn": [
+       "cron"
+      ],
+      "flows": [
+       {
+        "from": "cron",
+        "to": "script",
+        "label": "backup.sh: not found",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "cron",
+        "text": "PATH=/usr/bin:/bin",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "good": "none"
+      },
+      "badCounters": [
+       "good"
+      ],
+      "caption": "Cron runs with a tiny PATH and no terminal."
+     },
+     "files": {
+      "crontab": "# m  h dom mon dow  command\n30 2 * * *  /opt/ml/bin/backup.sh >> /var/log/ml/backup.log 2>&1"
+     },
+     "decision": "Cron lines use absolute paths and redirect output to a log.",
+     "choices": [
+      {
+       "label": "`while true; do ./backup.sh; sleep 86400; done` in tmux",
+       "why": "It drifts later each day, dies with the tmux session or a reboot, and nobody sees its output.",
+       "scene": {
+        "tags": [
+         {
+          "on": "script",
+          "text": "dies on reboot",
+          "kind": "err"
+         }
+        ],
+        "caption": "A home-made scheduler."
+       }
+      },
+      {
+       "label": "`30 2 * * * /opt/ml/bin/backup.sh >> /var/log/ml/backup.log 2>&1` (absolute path, output kept)",
+       "why": "Right. Absolute path because cron's PATH is minimal; `>> … 2>&1` keeps stdout and errors. (A systemd timer is the other good option.)",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "cron",
+          "to": "script",
+          "label": "02:30"
+         },
+         {
+          "from": "script",
+          "to": "log",
+          "label": "backup OK",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "cron",
+          "text": "runs nightly",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "good": "last night"
+        },
+        "caption": "Runs every night, and leaves a record."
+       }
+      },
+      {
+       "label": "`@hourly backup.sh` so a miss doesn't matter",
+       "why": "It still can't find `backup.sh`, now 24 times a day. And when fixed, it makes 24 archives a day.",
+       "scene": {
+        "tags": [
+         {
+          "on": "cron",
+          "text": "not found ×24",
+          "kind": "err"
+         }
+        ],
+        "caption": "Same bug, more often."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Rotate the logs",
+     "ask": "`/var/log/ml` is now **18 GB** (`api.log` and `backup.log` are never trimmed). The disk alarm fires every week. What do you set up?",
+     "scene": {
+      "active": [
+       "log",
+       "script"
+      ],
+      "warn": [
+       "log"
+      ],
+      "flows": [
+       {
+        "from": "script",
+        "to": "log",
+        "label": "+600 MB/day",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "log",
+        "text": "18 GB",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "logs": "18 GB"
+      },
+      "badCounters": [
+       "logs"
+      ],
+      "caption": "Logs only ever grow."
+     },
+     "files": {
+      "logrotate.d/ml": "/var/log/ml/*.log {\n    daily\n    rotate 14\n    compress\n    delaycompress\n    missingok\n    notifempty\n    copytruncate\n}"
+     },
+     "decision": "Every log directory gets a logrotate rule (daily, 14 kept, compressed).",
+     "choices": [
+      {
+       "label": "A weekly cron job: `rm /var/log/ml/*.log`",
+       "why": "The API keeps writing to the deleted file, so the space isn't freed (you'll meet this again), and you lose all history.",
+       "scene": {
+        "tags": [
+         {
+          "on": "log",
+          "text": "deleted, still 18 GB",
+          "kind": "err"
+         }
+        ],
+        "caption": "Deleted isn't freed."
+       }
+      },
+      {
+       "label": "A logrotate rule: `daily`, `rotate 14`, `compress`, `copytruncate`",
+       "why": "Right. logrotate runs daily from cron, keeps 14 compressed files and truncates the live file in place, so the running API keeps writing to the same file.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "script",
+          "to": "log",
+          "label": "logrotate: daily, gzip",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "log",
+          "text": "14 days, gzipped",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "logs": "1.3 GB"
+        },
+        "caption": "Two weeks of history, a fraction of the size."
+       }
+      },
+      {
+       "label": "Log less: set every service to ERROR only",
+       "why": "Smaller, but when something breaks you have no INFO lines to follow, and it still grows without limit.",
+       "scene": {
+        "tags": [
+         {
+          "on": "log",
+          "text": "blind, still growing",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "logs": "4 GB"
+        },
+        "caption": "Less evidence, same problem."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 5 done: a nightly job you can trust, and hear from when it fails.",
+    "active": [
+     "cron",
+     "script",
+     "models",
+     "bak",
+     "log"
+    ],
+    "flows": [
+     {
+      "from": "cron",
+      "to": "script",
+      "label": "02:30"
+     },
+     {
+      "from": "script",
+      "to": "bak",
+      "label": "models-2026-12-07.tar.gz",
+      "kind": "obs",
+      "delay": 0.5
+     },
+     {
+      "from": "script",
+      "to": "log",
+      "label": "backup OK",
+      "kind": "obs",
+      "delay": 0.9
+     }
+    ],
+    "tags": [
+     {
+      "on": "bak",
+      "text": "14 days",
+      "kind": "ok"
+     }
+    ],
+    "counters": {
+     "good": "last night",
+     "fail": "same night",
+     "logs": "1.3 GB"
+    },
+    "caption": "Next: things break. Find out why."
+   }
+  },
+  {
+   "id": "debug",
+   "name": "Troubleshoot it",
+   "icon": "troubleshoot",
+   "color": "slate",
+   "goal": "find the cause of real failures from logs, processes and the network, then fix it.",
+   "builds": "A troubleshooting toolkit: grep/awk log queries, `lsof`, `ss`, `ufw`, SSH tunnels and `dmesg`.",
+   "brief": "It's your on-call week for gpu-node-01. Five things go wrong. Each one has a clue in a log, a process table or a socket list.",
+   "requirements": [
+    "Answers come from logs, not guesses",
+    "Disk space is really freed",
+    "Teammates reach the API, strangers don't",
+    "Jupyter is never open to the internet",
+    "OOM kills are explained and prevented"
+   ],
+   "counters": [
+    {
+     "id": "ans",
+     "label": "Time to answer"
+    },
+    {
+     "id": "disk",
+     "label": "Disk used"
+    },
+    {
+     "id": "reach",
+     "label": "Teammate → API"
+    },
+    {
+     "id": "open",
+     "label": "Ports open to internet"
+    }
+   ],
+   "parts": [
+    {
+     "id": "you",
+     "label": "You",
+     "x": 90,
+     "y": 200,
+     "color": "slate",
+     "kind": "person",
+     "sub": "on call"
+    },
+    {
+     "id": "log",
+     "label": "train.log",
+     "x": 380,
+     "y": 200,
+     "color": "peach",
+     "kind": "chip",
+     "icon": "receipt_long",
+     "sub": "2 GB"
+    },
+    {
+     "id": "node",
+     "label": "gpu-node-01",
+     "x": 650,
+     "y": 330,
+     "color": "violet",
+     "icon": "dns",
+     "sub": "10.0.0.21"
+    },
+    {
+     "id": "api",
+     "label": "model API",
+     "x": 900,
+     "y": 200,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "api",
+     "sub": ":8000"
+    },
+    {
+     "id": "fw",
+     "label": "ufw",
+     "x": 380,
+     "y": 470,
+     "color": "teal",
+     "kind": "tool",
+     "icon": "shield",
+     "sub": "firewall"
+    },
+    {
+     "id": "bob",
+     "label": "Bob",
+     "x": 900,
+     "y": 480,
+     "color": "sky",
+     "kind": "person",
+     "sub": "10.0.0.37"
+    }
+   ],
+   "links": [
+    [
+     "you",
+     "log"
+    ],
+    [
+     "log",
+     "node"
+    ],
+    [
+     "node",
+     "api"
+    ],
+    [
+     "fw",
+     "node"
+    ],
+    [
+     "bob",
+     "fw"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "you",
+     "node"
+    ],
+    "counters": {
+     "ans": "—",
+     "disk": "64%",
+     "reach": "—",
+     "open": "1 (ssh)"
+    },
+    "caption": "Check, don't guess: logs, `ps`, `df`, `ss`, `dmesg`."
+   },
+   "missions": [
+    {
+     "name": "Read the log",
+     "ask": "Last night's run ended with garbage. `train.log` is **2 GB**. You need: the first epoch where loss became `nan`, and how many `CUDA out of memory` errors there were. How?",
+     "scene": {
+      "active": [
+       "you",
+       "log"
+      ],
+      "flows": [
+       {
+        "from": "you",
+        "to": "log",
+        "label": "where did it go wrong?"
+       }
+      ],
+      "counters": {
+       "ans": "?"
+      },
+      "caption": "2 GB is about 9 million lines."
+     },
+     "files": {
+      "diagnose/logs.sh": "grep -n -m1 'loss=nan' train.log            # first NaN: line 812044\ngrep -c 'CUDA out of memory' train.log          # 3\nawk -F'loss=' '/Epoch/ {split($2,a,\" \"); print $1, a[1]}' train.log | tail -5"
+     },
+     "decision": "Query logs with `grep` (find, count) and `awk` (extract fields); never scroll.",
+     "choices": [
+      {
+       "label": "`cat train.log` and scroll",
+       "why": "9 million lines through your terminal: minutes of scrolling and you'll miss it.",
+       "scene": {
+        "tags": [
+         {
+          "on": "log",
+          "text": "9M lines scrolling",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "ans": "an hour"
+        },
+        "badCounters": [
+         "ans"
+        ],
+        "caption": "Reading by eye doesn't scale."
+       }
+      },
+      {
+       "label": "`grep -n -m1 'loss=nan' train.log`, `grep -c 'CUDA out of memory'`, and `awk` to print loss per epoch",
+       "why": "Right. grep finds the first match and its line number instantly, `-c` counts, and awk pulls one field per line so you can see the loss climb before it blew up.",
+       "correct": true,
+       "scene": {
+        "flows": [
+         {
+          "from": "log",
+          "to": "you",
+          "label": "epoch 31, line 812044 · 3 OOMs",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "log",
+          "text": "nan from epoch 31",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "ans": "10 s"
+        },
+        "caption": "Answers in seconds, with line numbers."
+       }
+      },
+      {
+       "label": "Download it and open it in a spreadsheet",
+       "why": "20 minutes to copy, and spreadsheets stop at about 1 million rows.",
+       "scene": {
+        "tags": [
+         {
+          "on": "you",
+          "text": "row limit hit",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "ans": "30 min, partial"
+        },
+        "badCounters": [
+         "ans"
+        ],
+        "caption": "The wrong tool for logs."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Deleted but full",
+     "ask": "`df -h /` says **100%**. You deleted the 30 GB `api.log` an hour ago, and `du` only adds up to 190 GB of 500. Where is the space?",
+     "scene": {
+      "active": [
+       "node",
+       "api"
+      ],
+      "warn": [
+       "node"
+      ],
+      "flows": [
+       {
+        "from": "api",
+        "to": "node",
+        "label": "writing api.log (deleted)",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "node",
+        "text": "df 100% · du 38%",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "disk": "100%"
+      },
+      "badCounters": [
+       "disk"
+      ],
+      "caption": "A file isn't gone until the last process closes it."
+     },
+     "files": {
+      "diagnose/disk.sh": "df -h /         # 100% used\ndu -sh /* 2>/dev/null | sort -h | tail -3   # only 190 GB of 500?\nsudo lsof +L1   # uvicorn 2210 ... /var/log/ml/api.log (deleted) 30G\nsudo systemctl restart model-api   # releases the space"
+     },
+     "decision": "When `df` and `du` disagree, look for deleted-but-open files with `lsof +L1`.",
+     "choices": [
+      {
+       "label": "Run `fsck` on the disk",
+       "why": "The filesystem is fine. `fsck` on a mounted root disk can corrupt it.",
+       "scene": {
+        "tags": [
+         {
+          "on": "node",
+          "text": "risky, no change",
+          "kind": "err"
+         }
+        ],
+        "caption": "Repairing what isn't broken."
+       }
+      },
+      {
+       "label": "`sudo lsof +L1` shows the API still holds `api.log (deleted)`; restart the service to release it",
+       "why": "Right. Deleting removes the name, but the API's open file handle keeps the data. Restarting the API (or truncating `/proc/PID/fd/N`) frees it. That's why logrotate uses `copytruncate`.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "api",
+          "to": "node",
+          "label": "restart → handle closed",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "node",
+          "text": "30 GB freed",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "disk": "58%"
+        },
+        "caption": "The space returns when the handle closes."
+       }
+      },
+      {
+       "label": "Delete more files until `df` drops",
+       "why": "You delete real data to make room while the 30 GB ghost file keeps growing.",
+       "scene": {
+        "tags": [
+         {
+          "on": "node",
+          "text": "lost data, still full",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "disk": "97%"
+        },
+        "badCounters": [
+         "disk"
+        ],
+        "caption": "Deleting the wrong things."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Can't connect",
+     "ask": "Bob's notebook calls `http://gpu-node-01:8000/predict` and gets **connection refused**. On the node, `curl localhost:8000` works. `ss -tlnp` shows `127.0.0.1:8000`. Fix?",
+     "scene": {
+      "active": [
+       "bob",
+       "fw",
+       "node",
+       "api"
+      ],
+      "warn": [
+       "api"
+      ],
+      "flows": [
+       {
+        "from": "bob",
+        "to": "fw",
+        "label": "GET :8000"
+       },
+       {
+        "from": "fw",
+        "to": "bob",
+        "label": "refused",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "listening on 127.0.0.1",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "reach": "refused"
+      },
+      "badCounters": [
+       "reach"
+      ],
+      "caption": "127.0.0.1 only accepts connections from the same machine."
+     },
+     "files": {
+      "diagnose/network.sh": "ss -tlnp | grep 8000      # 127.0.0.1:8000  <- only reachable from this box\n# start with --host 0.0.0.0, then allow just the office subnet\nsudo ufw allow from 10.0.0.0/24 to any port 8000 proto tcp\nsudo ufw status numbered"
+     },
+     "decision": "Listen on `0.0.0.0` and let the firewall decide who gets in.",
+     "choices": [
+      {
+       "label": "`sudo ufw disable`",
+       "why": "Still refused: the API isn't listening on the network interface at all. And now every port on the box is open.",
+       "scene": {
+        "tags": [
+         {
+          "on": "fw",
+          "text": "all ports open",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "open": "all"
+        },
+        "badCounters": [
+         "open"
+        ],
+        "caption": "Wrong layer, new hole."
+       }
+      },
+      {
+       "label": "Start uvicorn with `--host 0.0.0.0`, then `ufw allow from 10.0.0.0/24 to any port 8000`",
+       "why": "Right. Two layers: the app must listen on the network (0.0.0.0), and the firewall should let in only the office subnet.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "bob",
+          "to": "fw",
+          "label": "10.0.0.37 → :8000"
+         },
+         {
+          "from": "fw",
+          "to": "node",
+          "label": "allowed",
+          "delay": 0.4
+         },
+         {
+          "from": "node",
+          "to": "api",
+          "label": "200 OK",
+          "kind": "obs",
+          "delay": 0.8
+         }
+        ],
+        "tags": [
+         {
+          "on": "fw",
+          "text": "10.0.0.0/24 → 8000",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "reach": "200 OK",
+         "open": "1 (ssh)"
+        },
+        "caption": "Reachable by the team, closed to everyone else."
+       }
+      },
+      {
+       "label": "Move the API to port 80",
+       "why": "The port isn't the problem; it would still listen only on 127.0.0.1, and port 80 needs root.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "127.0.0.1:80",
+          "kind": "err"
+         }
+        ],
+        "caption": "Different port, same address."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Jupyter safely",
+     "ask": "You want Jupyter on gpu-node-01 from your laptop at home. A teammate suggests `jupyter lab --ip 0.0.0.0` and `ufw allow 8888`. Better?",
+     "scene": {
+      "active": [
+       "you",
+       "fw",
+       "node"
+      ],
+      "flows": [
+       {
+        "from": "you",
+        "to": "fw",
+        "label": ":8888 from home?"
+       }
+      ],
+      "counters": {
+       "open": "1 (ssh)"
+      },
+      "caption": "Jupyter runs any code its users type."
+     },
+     "files": {
+      "diagnose/tunnel.sh": "# on your laptop\nssh -N -L 8888:localhost:8888 alice@gpu-node-01\n# then open http://localhost:8888 (Jupyter stays bound to 127.0.0.1)"
+     },
+     "decision": "Reach internal tools through SSH tunnels; don't open their ports.",
+     "choices": [
+      {
+       "label": "Do it, the token protects it",
+       "why": "Port 8888 is now scanned by bots within hours. A leaked token (it's in the URL and your browser history) gives a shell on the GPU node.",
+       "scene": {
+        "tags": [
+         {
+          "on": "fw",
+          "text": "8888 open to the world",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "open": "2"
+        },
+        "badCounters": [
+         "open"
+        ],
+        "caption": "A remote shell, one token away."
+       }
+      },
+      {
+       "label": "An SSH tunnel: `ssh -N -L 8888:localhost:8888 alice@gpu-node-01`, Jupyter stays on 127.0.0.1",
+       "why": "Right. Traffic rides the encrypted SSH connection you already have. Nothing new is exposed, and only people with SSH keys can reach it.",
+       "correct": true,
+       "scene": {
+        "flows": [
+         {
+          "from": "you",
+          "to": "fw",
+          "label": "ssh :22"
+         },
+         {
+          "from": "fw",
+          "to": "node",
+          "label": "tunnel → 127.0.0.1:8888",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "node",
+          "text": "8888 stays local",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "open": "1 (ssh)"
+        },
+        "caption": "Remote access without a new open port."
+       }
+      },
+      {
+       "label": "Open 8888 only to your home IP",
+       "why": "Home IPs change, so the rule breaks or ends up allowing someone else's address. Traffic is unencrypted HTTP too.",
+       "scene": {
+        "tags": [
+         {
+          "on": "fw",
+          "text": "stale IP rule",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "open": "2"
+        },
+        "badCounters": [
+         "open"
+        ],
+        "caption": "A hole that moves."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Killed",
+     "ask": "Training prints `Killed` and stops. No Python traceback. The machine has **64 GB** of RAM. Where do you look, and what do you fix?",
+     "scene": {
+      "active": [
+       "node",
+       "log"
+      ],
+      "warn": [
+       "node"
+      ],
+      "flows": [
+       {
+        "from": "node",
+        "to": "log",
+        "label": "Killed",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "log",
+        "text": "no traceback",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "ans": "?"
+      },
+      "caption": "Something outside Python ended the process."
+     },
+     "files": {
+      "diagnose/oom.sh": "dmesg -T | grep -i 'killed process'\n# Out of memory: Killed process 5120 (python) total-vm:71G anon-rss:61G\n# fix the cause: --num-workers 4 (was 16), and cap it in the unit:\n# MemoryMax=48G"
+     },
+     "decision": "`Killed` with no traceback means the OOM killer: check `dmesg`, then fix memory use.",
+     "choices": [
+      {
+       "label": "`dmesg -T | grep -i 'killed process'`: the kernel OOM killer took it at 61 GB; cut `--num-workers` from 16 to 4 and set `MemoryMax`",
+       "why": "Right. When RAM runs out the kernel kills the biggest process and logs it in `dmesg`. Each data-loader worker held a copy of the dataset; fewer workers fixes the cause, `MemoryMax` contains the next one.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "node",
+          "to": "you",
+          "label": "OOM: anon-rss 61G",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "node",
+          "text": "peak 22 GB",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "ans": "2 min"
+        },
+        "caption": "The kernel's log names the killer."
+       }
+      },
+      {
+       "label": "Add 64 GB of swap",
+       "why": "It stops getting killed, and runs 30× slower as the data loaders page to disk.",
+       "scene": {
+        "tags": [
+         {
+          "on": "node",
+          "text": "swapping, epoch 9 h",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "ans": "slower forever"
+        },
+        "badCounters": [
+         "ans"
+        ],
+        "caption": "Alive, but crawling."
+       }
+      },
+      {
+       "label": "Wrap the training loop in `try/except`",
+       "why": "SIGKILL can't be caught: Python never gets a chance to run your except block.",
+       "scene": {
+        "tags": [
+         {
+          "on": "log",
+          "text": "still just Killed",
+          "kind": "err"
+         }
+        ],
+        "caption": "You can't catch SIGKILL."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 6 done: Linux essentials complete.",
+    "active": [
+     "you",
+     "node",
+     "api",
+     "fw",
+     "bob"
+    ],
+    "flows": [
+     {
+      "from": "bob",
+      "to": "fw",
+      "label": ":8000"
+     },
+     {
+      "from": "node",
+      "to": "api",
+      "label": "200 OK",
+      "kind": "obs",
+      "delay": 0.4
+     },
+     {
+      "from": "you",
+      "to": "fw",
+      "label": "ssh tunnel",
+      "delay": 0.8
+     }
+    ],
+    "tags": [
+     {
+      "on": "node",
+      "text": "58% · healthy",
+      "kind": "ok"
+     }
+    ],
+    "counters": {
+     "ans": "2 min",
+     "disk": "58%",
+     "reach": "200 OK",
+     "open": "1 (ssh)"
+    },
+    "caption": "Module complete. Next: Monitoring, so the box tells you first."
+   }
+  }
+ ]
+}

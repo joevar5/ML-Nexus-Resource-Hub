@@ -1,0 +1,2410 @@
+{
+ "title": "Project 4 Arena: watch the model API in production",
+ "note": "Traffic, sizes and percentages are typical for a small image API, not measured",
+ "levels": [
+  {
+   "id": "instrument",
+   "name": "Instrument",
+   "icon": "insights",
+   "color": "sky",
+   "goal": "make the Project 1 image API expose request, latency and model metrics at `/metrics`.",
+   "builds": "`src/instrumentation.py`: HTTP counters and histograms, model inference and confidence metrics, `/metrics`.",
+   "brief": "NexusAI's image-tagging API (your Project 1) was **down 40 minutes** last week before anyone noticed. Then accuracy quietly fell from 92% to 78%. You're building the monitoring stack, starting inside the API.",
+   "requirements": [
+    "Every request is counted with its status",
+    "Latency is a histogram",
+    "Model time and confidence are tracked",
+    "Prometheus can read `/metrics`"
+   ],
+   "counters": [
+    {
+     "id": "http",
+     "label": "HTTP metrics"
+    },
+    {
+     "id": "ml",
+     "label": "ML metrics"
+    },
+    {
+     "id": "series",
+     "label": "Series"
+    }
+   ],
+   "parts": [
+    {
+     "id": "users",
+     "label": "Mobile app",
+     "x": 90,
+     "y": 330,
+     "color": "slate",
+     "kind": "person",
+     "sub": "120 req/s"
+    },
+    {
+     "id": "api",
+     "label": "model-api",
+     "x": 380,
+     "y": 330,
+     "color": "sky",
+     "icon": "api",
+     "sub": "FastAPI :5000"
+    },
+    {
+     "id": "model",
+     "label": "ResNet-50",
+     "x": 660,
+     "y": 180,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "neurology",
+     "sub": "top-5 labels"
+    },
+    {
+     "id": "met",
+     "label": "/metrics",
+     "x": 660,
+     "y": 480,
+     "color": "peach",
+     "kind": "chip",
+     "icon": "monitoring",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "users",
+     "api"
+    ],
+    [
+     "api",
+     "model"
+    ],
+    [
+     "api",
+     "met"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "users",
+     "api"
+    ],
+    "counters": {
+     "http": "none",
+     "ml": "none",
+     "series": "0"
+    },
+    "caption": "A busy API that reports nothing."
+   },
+   "missions": [
+    {
+     "name": "Count requests",
+     "ask": "You add one Counter, `http_requests_total`. Which labels?",
+     "scene": {
+      "active": [
+       "api"
+      ],
+      "flows": [
+       {
+        "from": "users",
+        "to": "api",
+        "label": "POST /predict"
+       }
+      ],
+      "caption": "Labels decide which questions you can ask later."
+     },
+     "adds": [
+      "met"
+     ],
+     "files": {
+      "src/instrumentation.py": "from prometheus_client import Counter, Histogram, Gauge, make_asgi_app\n\nREQUESTS = Counter(\"http_requests_total\", \"HTTP requests\", [\"method\", \"endpoint\", \"status\"])"
+     },
+     "decision": "`http_requests_total{method, endpoint, status}` with the route template, never raw paths or IPs.",
+     "choices": [
+      {
+       "label": "`endpoint` = the raw URL path, plus `client_ip`",
+       "why": "`/predict?id=…` and every IP become new series: millions of them, and Prometheus slows to a crawl.",
+       "scene": {
+        "show": [
+         "met"
+        ],
+        "tags": [
+         {
+          "on": "met",
+          "text": "1.4M series",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "series": "1,400,000"
+        },
+        "badCounters": [
+         "series"
+        ],
+        "caption": "Unbounded labels."
+       }
+      },
+      {
+       "label": "`method`, the route template as `endpoint` (`/predict`), and `status`",
+       "why": "Right. All three have a few fixed values, and together they give traffic and error rate per endpoint.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "met"
+        ],
+        "flows": [
+         {
+          "from": "api",
+          "to": "met",
+          "label": "method · endpoint · status",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "met",
+          "text": "~30 series",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "http": "requests",
+         "series": "~30"
+        },
+        "caption": "Small, fixed label sets."
+       }
+      },
+      {
+       "label": "No labels",
+       "why": "One number for everything: you can't tell a 500 from a 200 or `/health` from `/predict`.",
+       "scene": {
+        "show": [
+         "met"
+        ],
+        "tags": [
+         {
+          "on": "met",
+          "text": "errors invisible",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "series": "1"
+        },
+        "caption": "Cheap and blind."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Latency",
+     "ask": "The SLO is **p95 < 200 ms**. How do you record request time so p95 can be computed across 3 replicas?",
+     "scene": {
+      "active": [
+       "api",
+       "met"
+      ],
+      "caption": "Percentiles have to be aggregatable."
+     },
+     "files": {
+      "src/instrumentation.py": "from prometheus_client import Counter, Histogram, Gauge, make_asgi_app\n\nREQUESTS = Counter(\"http_requests_total\", \"HTTP requests\", [\"method\", \"endpoint\", \"status\"])\nLATENCY = Histogram(\"http_request_duration_seconds\", \"Request latency\", [\"endpoint\"],\n                    buckets=[.05, .1, .2, .3, .5, 1, 2, 5])"
+     },
+     "decision": "Request latency is a Histogram with buckets around the 200 ms SLO.",
+     "choices": [
+      {
+       "label": "A Summary with `quantile=0.95` per replica",
+       "why": "Each replica computes its own p95, and you can't average percentiles: the fleet's p95 is unknowable.",
+       "scene": {
+        "tags": [
+         {
+          "on": "met",
+          "text": "can't combine replicas",
+          "kind": "err"
+         }
+        ],
+        "caption": "Pre-computed quantiles don't add up."
+       }
+      },
+      {
+       "label": "A Histogram with buckets around 200 ms: `[.05, .1, .2, .3, .5, 1, 2, 5]`",
+       "why": "Right. Bucket counts add up across replicas; `histogram_quantile(0.95, sum by (le)(rate(..._bucket[5m])))` gives the fleet p95.",
+       "correct": true,
+       "scene": {
+        "flows": [
+         {
+          "from": "api",
+          "to": "met",
+          "label": "duration buckets",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "met",
+          "text": "p95 = 180 ms",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "http": "requests + latency",
+         "series": "~60"
+        },
+        "caption": "Any percentile, across all replicas."
+       }
+      },
+      {
+       "label": "A Gauge set to the last request's time",
+       "why": "A scrape every 15 s sees 1 of ~1,800 requests. Spikes vanish between scrapes.",
+       "scene": {
+        "tags": [
+         {
+          "on": "met",
+          "text": "1 in 1,800 sampled",
+          "kind": "err"
+         }
+        ],
+        "caption": "A random sample of one."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Model signals",
+     "ask": "Accuracy dropped for two weeks while HTTP metrics looked perfect. Ground-truth labels arrive weeks later. What can the API measure *today*?",
+     "scene": {
+      "active": [
+       "api",
+       "model",
+       "met"
+      ],
+      "caption": "Infra metrics can't see a wrong answer."
+     },
+     "files": {
+      "src/instrumentation.py": "from prometheus_client import Counter, Histogram, Gauge, make_asgi_app\n\nREQUESTS = Counter(\"http_requests_total\", \"HTTP requests\", [\"method\", \"endpoint\", \"status\"])\nLATENCY = Histogram(\"http_request_duration_seconds\", \"Request latency\", [\"endpoint\"],\n                    buckets=[.05, .1, .2, .3, .5, 1, 2, 5])\nINFER = Histogram(\"model_inference_duration_seconds\", \"Model forward pass\",\n                  buckets=[.01, .025, .05, .1, .25, .5])\nPREDICTIONS = Counter(\"model_predictions_total\", \"Predictions\", [\"predicted_class\"])\nCONFIDENCE = Histogram(\"model_prediction_confidence\", \"Top-1 confidence\",\n                       buckets=[.1, .3, .5, .7, .8, .9, .95, .99])\n\n@app.middleware(\"http\")\nasync def track(request, call_next):\n    endpoint = request.scope.get(\"route\").path if request.scope.get(\"route\") else \"unmatched\"\n    with LATENCY.labels(endpoint).time():\n        response = await call_next(request)\n    REQUESTS.labels(request.method, endpoint, str(response.status_code)).inc()\n    return response\n\napp.mount(\"/metrics\", make_asgi_app())"
+     },
+     "decision": "Track inference time, predictions per class and confidence as proxies until labels arrive.",
+     "choices": [
+      {
+       "label": "Inference time histogram, predictions per class, and a histogram of top-1 confidence",
+       "why": "Right. A shifting class mix or falling confidence shows up within hours, long before labels. Inference time separates model slowness from API slowness.",
+       "correct": true,
+       "scene": {
+        "flows": [
+         {
+          "from": "api",
+          "to": "model",
+          "label": "forward pass"
+         },
+         {
+          "from": "model",
+          "to": "met",
+          "label": "class · confidence · 40 ms",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "model",
+          "text": "confidence p50 0.91",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "ml": "time · class · confidence",
+         "series": "~110"
+        },
+        "caption": "Signals about the model, not just the server."
+       }
+      },
+      {
+       "label": "Log each prediction and compute accuracy monthly",
+       "why": "There are no labels to compute accuracy against yet, and monthly is weeks too late.",
+       "scene": {
+        "tags": [
+         {
+          "on": "model",
+          "text": "nothing for weeks",
+          "kind": "err"
+         }
+        ],
+        "caption": "Waiting for labels."
+       }
+      },
+      {
+       "label": "Track GPU utilisation only",
+       "why": "A model can be confidently wrong at 60% GPU, same as when it's right.",
+       "scene": {
+        "tags": [
+         {
+          "on": "model",
+          "text": "GPU fine, model wrong",
+          "kind": "err"
+         }
+        ],
+        "caption": "Hardware can't judge answers."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Milestone 1: the API reports on itself.",
+    "active": [
+     "users",
+     "api",
+     "model",
+     "met"
+    ],
+    "flows": [
+     {
+      "from": "users",
+      "to": "api",
+      "label": "120 req/s"
+     },
+     {
+      "from": "api",
+      "to": "model",
+      "label": "40 ms",
+      "delay": 0.4
+     },
+     {
+      "from": "api",
+      "to": "met",
+      "label": "~110 series",
+      "kind": "obs",
+      "delay": 0.8
+     }
+    ],
+    "counters": {
+     "http": "requests + latency",
+     "ml": "time · class · confidence",
+     "series": "~110"
+    },
+    "caption": "Next: collect it with Prometheus."
+   }
+  },
+  {
+   "id": "collect",
+   "name": "Collect",
+   "icon": "database",
+   "color": "violet",
+   "goal": "run Prometheus and Node Exporter in Docker Compose so every target is UP and history survives restarts.",
+   "builds": "`prometheus/prometheus.yml` and the Prometheus service in `docker/docker-compose.yml`.",
+   "brief": "Ports from the spec: Prometheus **9090**, Node Exporter **9100**, the API **5000**. Keep 15 days of history.",
+   "requirements": [
+    "model-api, node and Prometheus targets UP",
+    "History survives `docker compose down`",
+    "Alert rules are loaded"
+   ],
+   "counters": [
+    {
+     "id": "up",
+     "label": "Targets UP"
+    },
+    {
+     "id": "hist",
+     "label": "History after restart"
+    },
+    {
+     "id": "rules",
+     "label": "Rules loaded"
+    }
+   ],
+   "parts": [
+    {
+     "id": "prom",
+     "label": "Prometheus",
+     "x": 500,
+     "y": 330,
+     "color": "violet",
+     "icon": "database",
+     "sub": ":9090"
+    },
+    {
+     "id": "api",
+     "label": "model-api",
+     "x": 170,
+     "y": 180,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "api",
+     "sub": ":5000"
+    },
+    {
+     "id": "node",
+     "label": "node-exporter",
+     "x": 170,
+     "y": 480,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "dns",
+     "sub": ":9100"
+    },
+    {
+     "id": "disk",
+     "label": "prom-data",
+     "x": 830,
+     "y": 330,
+     "color": "teal",
+     "kind": "db",
+     "icon": "hard_drive",
+     "sub": "volume"
+    }
+   ],
+   "links": [
+    [
+     "prom",
+     "api",
+     "scrape"
+    ],
+    [
+     "prom",
+     "node",
+     "scrape"
+    ],
+    [
+     "prom",
+     "disk"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "prom"
+    ],
+    "counters": {
+     "up": "0/3",
+     "hist": "—",
+     "rules": "0"
+    },
+    "caption": "Prometheus pulls every 15 s."
+   },
+   "missions": [
+    {
+     "name": "Point at targets",
+     "ask": "Targets page: `model-api` **DOWN** (`localhost:5000: connection refused`), and `node` isn't listed at all. Fix?",
+     "scene": {
+      "active": [
+       "prom",
+       "api"
+      ],
+      "warn": [
+       "api"
+      ],
+      "flows": [
+       {
+        "from": "prom",
+        "to": "api",
+        "label": "localhost:5000",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "DOWN",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "up": "1/3"
+      },
+      "badCounters": [
+       "up"
+      ],
+      "caption": "localhost is Prometheus's own container."
+     },
+     "files": {
+      "prometheus/prometheus.yml": "global:\n  scrape_interval: 15s\n  evaluation_interval: 15s\n  external_labels: {cluster: nexus-prod}\n\nrule_files: [alerts.yml]\nalerting:\n  alertmanagers: [{static_configs: [{targets: [\"alertmanager:9093\"]}]}]\n\nscrape_configs:\n  - job_name: model-api\n    static_configs: [{targets: [\"model-api:5000\"]}]\n  - job_name: node\n    static_configs: [{targets: [\"node-exporter:9100\"]}]\n  - job_name: prometheus\n    static_configs: [{targets: [\"localhost:9090\"]}]"
+     },
+     "decision": "Scrape by compose service name; include Prometheus itself.",
+     "choices": [
+      {
+       "label": "Targets by compose service name (`model-api:5000`, `node-exporter:9100`), plus Prometheus itself",
+       "why": "Right. Compose DNS resolves service names on the shared network. Scraping Prometheus itself watches the watcher.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "prom",
+          "to": "api",
+          "label": "model-api:5000"
+         },
+         {
+          "from": "prom",
+          "to": "node",
+          "label": "node-exporter:9100",
+          "delay": 0.4
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "UP",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "up": "3/3"
+        },
+        "caption": "All targets UP."
+       }
+      },
+      {
+       "label": "Run Prometheus with `network_mode: host`",
+       "why": "It can reach `localhost:5000` now, but Compose DNS stops working for every other service, and the stack no longer runs the same on other machines.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "breaks service names",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "up": "2/3"
+        },
+        "caption": "Escaping the network instead of using it."
+       }
+      },
+      {
+       "label": "Hard-code the container IP `172.18.0.4:5000`",
+       "why": "Works until the next `docker compose up` hands out different IPs.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "DOWN after restart",
+          "kind": "err"
+         }
+        ],
+        "caption": "An address that moves."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Keep history",
+     "ask": "You run `docker compose down && up` to apply a config change. Every graph now starts **5 minutes ago**. Why?",
+     "scene": {
+      "active": [
+       "prom",
+       "disk"
+      ],
+      "warn": [
+       "prom"
+      ],
+      "tags": [
+       {
+        "on": "prom",
+        "text": "15 days → 5 min",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "hist": "lost"
+      },
+      "badCounters": [
+       "hist"
+      ],
+      "caption": "The TSDB lived inside the container."
+     },
+     "files": {
+      "docker/docker-compose.yml": "  prometheus:\n    image: prom/prometheus:v2.47.2\n    command:\n      - --config.file=/etc/prometheus/prometheus.yml\n      - --storage.tsdb.retention.time=15d\n    volumes:\n      - ../prometheus:/etc/prometheus:ro\n      - prom-data:/prometheus        # survives docker compose down/up\nvolumes:\n  prom-data:"
+     },
+     "decision": "Prometheus data lives on a named volume with 15-day retention.",
+     "choices": [
+      {
+       "label": "Never restart Prometheus",
+       "why": "Config changes, upgrades and host reboots all restart it.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "can't avoid restarts",
+          "kind": "err"
+         }
+        ],
+        "caption": "Not an option."
+       }
+      },
+      {
+       "label": "A named volume for `/prometheus`, `--storage.tsdb.retention.time=15d`, and reload config with `POST /-/reload`",
+       "why": "Right. Data outlives the container, retention matches the spec, and most config changes don't even need a restart.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "prom",
+          "to": "disk",
+          "label": "TSDB blocks",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "disk",
+          "text": "15 days kept",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "hist": "kept"
+        },
+        "caption": "Restarts no longer erase history."
+       }
+      },
+      {
+       "label": "Use `remote_write` to a cloud service for everything",
+       "why": "Possible later, but it adds cost and a dependency to fix a missing volume.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "new bill for a volume",
+          "kind": "err"
+         }
+        ],
+        "caption": "Too big a fix."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Load the rules",
+     "ask": "`prometheus/alerts.yml` exists, but **Status → Rules** is empty. What's missing?",
+     "scene": {
+      "active": [
+       "prom"
+      ],
+      "warn": [
+       "prom"
+      ],
+      "counters": {
+       "rules": "0"
+      },
+      "badCounters": [
+       "rules"
+      ],
+      "caption": "A file on disk isn't a loaded rule."
+     },
+     "files": {
+      "prometheus/prometheus.yml": "global:\n  scrape_interval: 15s\n  evaluation_interval: 15s\n  external_labels: {cluster: nexus-prod}\n\nrule_files: [alerts.yml]\nalerting:\n  alertmanagers: [{static_configs: [{targets: [\"alertmanager:9093\"]}]}]\n\nscrape_configs:\n  - job_name: model-api\n    static_configs: [{targets: [\"model-api:5000\"]}]\n  - job_name: node\n    static_configs: [{targets: [\"node-exporter:9100\"]}]\n  - job_name: prometheus\n    static_configs: [{targets: [\"localhost:9090\"]}]"
+     },
+     "decision": "Rules are listed in `rule_files` and checked with `promtool` before reload.",
+     "choices": [
+      {
+       "label": "Restart the container again",
+       "why": "Prometheus only loads files listed in its config. Restarting changes nothing.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "still 0 rules",
+          "kind": "err"
+         }
+        ],
+        "caption": "Same config, same result."
+       }
+      },
+      {
+       "label": "Paste the rules into Grafana instead",
+       "why": "Now your alerts depend on Grafana being up, and Alertmanager routing is bypassed.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "alerts split across tools",
+          "kind": "err"
+         }
+        ],
+        "caption": "Moving the problem."
+       }
+      },
+      {
+       "label": "`rule_files: [alerts.yml]` plus an `alerting:` block pointing at `alertmanager:9093`, checked with `promtool check config`",
+       "why": "Right. `rule_files` loads the rules; `alerting` says where firing alerts go. `promtool` catches YAML mistakes before reload.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "3 rules loaded",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "rules": "3"
+        },
+        "caption": "Rules evaluated every 15 s."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Milestone 2: metrics collected and kept.",
+    "active": [
+     "prom",
+     "api",
+     "node",
+     "disk"
+    ],
+    "flows": [
+     {
+      "from": "prom",
+      "to": "api",
+      "label": "scrape"
+     },
+     {
+      "from": "prom",
+      "to": "node",
+      "label": "scrape",
+      "delay": 0.4
+     },
+     {
+      "from": "prom",
+      "to": "disk",
+      "label": "15 d",
+      "kind": "obs",
+      "delay": 0.8
+     }
+    ],
+    "counters": {
+     "up": "3/3",
+     "hist": "kept",
+     "rules": "3"
+    },
+    "caption": "Next: dashboards in Grafana."
+   }
+  },
+  {
+   "id": "dash",
+   "name": "Dashboards",
+   "icon": "dashboard",
+   "color": "lime",
+   "goal": "build the SLI/SLO, ML overview and drift dashboards the spec asks for.",
+   "builds": "`grafana/datasources.yml` and three dashboards: `sli-slo.json`, `ml-overview.json`, `ml-drift.json`.",
+   "brief": "SLOs from the spec: **99.9% availability** (43.2 min of downtime a month), **p95 < 200 ms**, **errors < 1%**, model **accuracy > 90%**, drift score **< 0.5**.",
+   "requirements": [
+    "Availability and budget on one screen",
+    "Latency shown as p95 against 200 ms",
+    "Model behaviour has its own dashboard"
+   ],
+   "counters": [
+    {
+     "id": "slo",
+     "label": "SLO panels"
+    },
+    {
+     "id": "budget",
+     "label": "Budget left"
+    },
+    {
+     "id": "ml",
+     "label": "ML dashboards"
+    }
+   ],
+   "parts": [
+    {
+     "id": "oncall",
+     "label": "On-call",
+     "x": 100,
+     "y": 330,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "graf",
+     "label": "Grafana",
+     "x": 420,
+     "y": 330,
+     "color": "lime",
+     "icon": "dashboard",
+     "sub": ":3000"
+    },
+    {
+     "id": "prom",
+     "label": "Prometheus",
+     "x": 760,
+     "y": 180,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "database",
+     "sub": "datasource"
+    },
+    {
+     "id": "mlt",
+     "label": "ML team",
+     "x": 760,
+     "y": 480,
+     "color": "peach",
+     "kind": "person",
+     "sub": "drift owners"
+    }
+   ],
+   "links": [
+    [
+     "oncall",
+     "graf"
+    ],
+    [
+     "graf",
+     "prom"
+    ],
+    [
+     "mlt",
+     "graf"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "graf",
+     "prom"
+    ],
+    "counters": {
+     "slo": "0",
+     "budget": "?",
+     "ml": "0"
+    },
+    "caption": "Dashboards answer one audience's question."
+   },
+   "missions": [
+    {
+     "name": "Availability",
+     "ask": "The availability panel shows **99.4% today**. Is that OK, and what should the panel show instead?",
+     "scene": {
+      "active": [
+       "oncall",
+       "graf"
+      ],
+      "caption": "A daily number without a budget is hard to judge."
+     },
+     "files": {
+      "grafana/dashboards/PLAN.txt": "sli-slo.json\n  row 1  Availability (30d)   sum(rate(http_requests_total{status!~\"5..\"}[30d]))\n                              / sum(rate(http_requests_total[30d]))       target 99.9%\n         Error budget left    43.2 min/month minus downtime so far\n  row 2  p95 latency          histogram_quantile(0.95, ...)               target < 200 ms\n         Error rate           5xx / total                                 target < 1%\nml-overview.json\n  predictions/s by class · confidence heatmap · inference p95 < 100 ms\nml-drift.json\n  data_drift_score per feature · threshold 0.5"
+     },
+     "decision": "Availability is shown over 30 days against 99.9%, with error budget remaining.",
+     "choices": [
+      {
+       "label": "A big green 99.4% is fine: it rounds to 100",
+       "why": "99.4% for a whole month is ~4.3 hours down; the SLO allows 43 minutes. It's not fine.",
+       "scene": {
+        "tags": [
+         {
+          "on": "graf",
+          "text": "6× over budget pace",
+          "kind": "err"
+         }
+        ],
+        "caption": "Rounding hides the breach."
+       }
+      },
+      {
+       "label": "30-day availability against 99.9%, plus error budget remaining (43.2 min minus what's used)",
+       "why": "Right. The SLO is monthly, so the panel is too. \"Budget left: 31 of 43 minutes\" tells on-call how careful to be today.",
+       "correct": true,
+       "scene": {
+        "flows": [
+         {
+          "from": "graf",
+          "to": "prom",
+          "label": "30d ratio"
+         },
+         {
+          "from": "graf",
+          "to": "oncall",
+          "label": "99.95% · 31 min left",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "graf",
+          "text": "budget 72% left",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "slo": "availability",
+         "budget": "31 / 43 min"
+        },
+        "caption": "Measured the way it's promised."
+       }
+      },
+      {
+       "label": "Uptime of the container from `docker ps`",
+       "why": "The container can be up while every `/predict` returns 503.",
+       "scene": {
+        "tags": [
+         {
+          "on": "graf",
+          "text": "up ≠ working",
+          "kind": "err"
+         }
+        ],
+        "caption": "Process uptime isn't availability."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Latency panel",
+     "ask": "The spec says p95 < 200 ms. Which query belongs on the latency panel?",
+     "scene": {
+      "active": [
+       "graf",
+       "prom"
+      ],
+      "caption": "Pick the query that matches the SLO."
+     },
+     "files": {
+      "grafana/dashboards/PLAN.txt": "sli-slo.json\n  row 1  Availability (30d)   sum(rate(http_requests_total{status!~\"5..\"}[30d]))\n                              / sum(rate(http_requests_total[30d]))       target 99.9%\n         Error budget left    43.2 min/month minus downtime so far\n  row 2  p95 latency          histogram_quantile(0.95, ...)               target < 200 ms\n         Error rate           5xx / total                                 target < 1%\nml-overview.json\n  predictions/s by class · confidence heatmap · inference p95 < 100 ms\nml-drift.json\n  data_drift_score per feature · threshold 0.5"
+     },
+     "decision": "p95 comes from `histogram_quantile` over summed buckets, shown against 200 ms.",
+     "choices": [
+      {
+       "label": "`avg(rate(http_request_duration_seconds_sum[5m]) / rate(..._count[5m]))`",
+       "why": "That's the mean. It can sit at 90 ms while p95 is 600 ms.",
+       "scene": {
+        "tags": [
+         {
+          "on": "graf",
+          "text": "mean 90 ms",
+          "kind": "err"
+         }
+        ],
+        "caption": "The wrong statistic."
+       }
+      },
+      {
+       "label": "`max(http_request_duration_seconds_bucket)`",
+       "why": "That's the largest cumulative bucket count, not a time at all.",
+       "scene": {
+        "tags": [
+         {
+          "on": "graf",
+          "text": "a count, not ms",
+          "kind": "err"
+         }
+        ],
+        "caption": "Misreading the histogram."
+       }
+      },
+      {
+       "label": "`histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))` with a 200 ms threshold line",
+       "why": "Right. Sum buckets across replicas first, then take the quantile. The threshold line makes the SLO visible.",
+       "correct": true,
+       "scene": {
+        "flows": [
+         {
+          "from": "graf",
+          "to": "prom",
+          "label": "histogram_quantile 0.95",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "graf",
+          "text": "p95 180 ms",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "slo": "availability · p95 · errors"
+        },
+        "caption": "p95 against the 200 ms line."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Model dashboards",
+     "ask": "Where do confidence, class mix and drift go?",
+     "scene": {
+      "active": [
+       "graf",
+       "mlt"
+      ],
+      "caption": "Different audience, different questions."
+     },
+     "files": {
+      "grafana/dashboards/PLAN.txt": "sli-slo.json\n  row 1  Availability (30d)   sum(rate(http_requests_total{status!~\"5..\"}[30d]))\n                              / sum(rate(http_requests_total[30d]))       target 99.9%\n         Error budget left    43.2 min/month minus downtime so far\n  row 2  p95 latency          histogram_quantile(0.95, ...)               target < 200 ms\n         Error rate           5xx / total                                 target < 1%\nml-overview.json\n  predictions/s by class · confidence heatmap · inference p95 < 100 ms\nml-drift.json\n  data_drift_score per feature · threshold 0.5"
+     },
+     "decision": "Model behaviour gets its own dashboards for the ML team.",
+     "choices": [
+      {
+       "label": "Their own dashboards: `ml-overview` (predictions by class, confidence heatmap, inference p95) and `ml-drift` (drift score per feature vs 0.5)",
+       "why": "Right. The ML team watches model behaviour; on-call watches the service. Each dashboard stays small and readable.",
+       "correct": true,
+       "scene": {
+        "flows": [
+         {
+          "from": "mlt",
+          "to": "graf",
+          "label": "ml-drift"
+         },
+         {
+          "from": "graf",
+          "to": "prom",
+          "label": "data_drift_score",
+          "delay": 0.4
+         }
+        ],
+        "tags": [
+         {
+          "on": "mlt",
+          "text": "drift 0.12 / 0.5",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "ml": "2"
+        },
+        "caption": "Model health has an owner."
+       }
+      },
+      {
+       "label": "Add them as rows 5–9 of the SLO dashboard",
+       "why": "On-call scrolls past drift panels at 3 a.m., and the ML team digs through infra panels.",
+       "scene": {
+        "tags": [
+         {
+          "on": "graf",
+          "text": "40 panels again",
+          "kind": "err"
+         }
+        ],
+        "caption": "One dashboard for everyone serves no one."
+       }
+      },
+      {
+       "label": "Skip them until accuracy labels arrive",
+       "why": "That's how accuracy fell for two weeks unseen.",
+       "scene": {
+        "tags": [
+         {
+          "on": "mlt",
+          "text": "blind for weeks",
+          "kind": "err"
+         }
+        ],
+        "caption": "Waiting is the bug."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Milestone 3: three dashboards, three audiences.",
+    "active": [
+     "oncall",
+     "graf",
+     "prom",
+     "mlt"
+    ],
+    "flows": [
+     {
+      "from": "oncall",
+      "to": "graf",
+      "label": "sli-slo"
+     },
+     {
+      "from": "mlt",
+      "to": "graf",
+      "label": "ml-drift",
+      "delay": 0.4
+     },
+     {
+      "from": "graf",
+      "to": "prom",
+      "label": "queries",
+      "kind": "obs",
+      "delay": 0.8
+     }
+    ],
+    "counters": {
+     "slo": "availability · p95 · errors",
+     "budget": "31 / 43 min",
+     "ml": "2"
+    },
+    "caption": "Next: logs into the ELK stack."
+   }
+  },
+  {
+   "id": "logs",
+   "name": "Logs",
+   "icon": "receipt_long",
+   "color": "peach",
+   "goal": "ship the API's logs through Filebeat and Logstash into Elasticsearch and search them in Kibana.",
+   "builds": "`elasticsearch/logstash.conf` with JSON parsing, redaction, daily indices and a 30-day lifecycle.",
+   "brief": "The spec uses the **ELK stack**: Filebeat on the host → Logstash :5044 → Elasticsearch :9200 → Kibana :5601. About **1 GB of logs a day**.",
+   "requirements": [
+    "Fields are searchable, not one big message",
+    "No client IPs stored",
+    "Old logs deleted after 30 days"
+   ],
+   "counters": [
+    {
+     "id": "parse",
+     "label": "Fields parsed"
+    },
+    {
+     "id": "pii",
+     "label": "Client IPs stored"
+    },
+    {
+     "id": "disk",
+     "label": "ES disk"
+    }
+   ],
+   "parts": [
+    {
+     "id": "api",
+     "label": "model-api",
+     "x": 100,
+     "y": 330,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "api",
+     "sub": "JSON stdout"
+    },
+    {
+     "id": "fb",
+     "label": "Filebeat",
+     "x": 340,
+     "y": 330,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "local_shipping"
+    },
+    {
+     "id": "ls",
+     "label": "Logstash",
+     "x": 580,
+     "y": 330,
+     "color": "peach",
+     "icon": "filter_alt",
+     "sub": ":5044"
+    },
+    {
+     "id": "es",
+     "label": "Elasticsearch",
+     "x": 830,
+     "y": 180,
+     "color": "teal",
+     "kind": "db",
+     "icon": "database",
+     "sub": ":9200"
+    },
+    {
+     "id": "kb",
+     "label": "Kibana",
+     "x": 830,
+     "y": 480,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "search",
+     "sub": ":5601"
+    }
+   ],
+   "links": [
+    [
+     "api",
+     "fb"
+    ],
+    [
+     "fb",
+     "ls"
+    ],
+    [
+     "ls",
+     "es"
+    ],
+    [
+     "es",
+     "kb"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "api",
+     "fb",
+     "ls",
+     "es"
+    ],
+    "counters": {
+     "parse": "none",
+     "pii": "yes",
+     "disk": "growing"
+    },
+    "caption": "Logs flow left to right."
+   },
+   "missions": [
+    {
+     "name": "Parse it",
+     "ask": "In Kibana every event is one `message` string. You can't filter `status: 500` or sort by `latency_ms`. The API already logs JSON. What's missing?",
+     "scene": {
+      "active": [
+       "ls",
+       "es",
+       "kb"
+      ],
+      "warn": [
+       "kb"
+      ],
+      "tags": [
+       {
+        "on": "kb",
+        "text": "message: \"{...}\"",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "parse": "none"
+      },
+      "badCounters": [
+       "parse"
+      ],
+      "caption": "JSON stored as text is still text."
+     },
+     "files": {
+      "elasticsearch/logstash.conf": "input  { beats { port => 5044 } }\nfilter {\n  json { source => \"message\" }                       # the API logs JSON lines\n  date { match => [\"timestamp\", \"ISO8601\"] }\n}\noutput {\n  elasticsearch {\n    hosts => [\"http://elasticsearch:9200\"]\n    index => \"model-api-%{+YYYY.MM.dd}\"              # one index per day\n  }\n}"
+     },
+     "decision": "Logstash parses JSON into fields and uses the event timestamp.",
+     "choices": [
+      {
+       "label": "A grok pattern to parse it like an Apache log",
+       "why": "Grok is for free text. Writing regexes for JSON is fragile and slow.",
+       "scene": {
+        "tags": [
+         {
+          "on": "ls",
+          "text": "grok on JSON",
+          "kind": "err"
+         }
+        ],
+        "caption": "The wrong parser."
+       }
+      },
+      {
+       "label": "A `json { source => \"message\" }` filter and a `date` filter on `timestamp`",
+       "why": "Right. Each key becomes a real field, and `@timestamp` uses the event's own time, not arrival time.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "ls",
+          "to": "es",
+          "label": "status · latency_ms · model",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "kb",
+          "text": "status: 500 → 42 hits",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "parse": "all fields"
+        },
+        "caption": "Filter and sort on any field."
+       }
+      },
+      {
+       "label": "Search with wildcards: `message:*500*`",
+       "why": "Matches 500 ms latencies, IDs containing 500 and real errors alike.",
+       "scene": {
+        "tags": [
+         {
+          "on": "kb",
+          "text": "false matches",
+          "kind": "err"
+         }
+        ],
+        "caption": "Substring search on structure."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Privacy",
+     "ask": "Every event has `client_ip`. Legal asks why you're storing users' IP addresses for months. Fix?",
+     "scene": {
+      "active": [
+       "ls",
+       "es"
+      ],
+      "warn": [
+       "es"
+      ],
+      "tags": [
+       {
+        "on": "es",
+        "text": "client_ip stored",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "pii": "yes"
+      },
+      "badCounters": [
+       "pii"
+      ],
+      "caption": "Personal data you never use."
+     },
+     "files": {
+      "elasticsearch/logstash.conf": "input  { beats { port => 5044 } }\nfilter {\n  json { source => \"message\" }                       # the API logs JSON lines\n  date { match => [\"timestamp\", \"ISO8601\"] }\n  mutate { remove_field => [\"client_ip\"] }           # no personal data\n}\noutput {\n  elasticsearch {\n    hosts => [\"http://elasticsearch:9200\"]\n    index => \"model-api-%{+YYYY.MM.dd}\"              # one index per day\n  }\n}"
+     },
+     "decision": "Drop personal fields in Logstash before indexing.",
+     "choices": [
+      {
+       "label": "Drop it in Logstash: `mutate { remove_field => [\"client_ip\"] }`",
+       "why": "Right. Remove what you don't need before it's stored. (If you need rough location, store a country, not the IP.)",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "ls",
+          "to": "es",
+          "label": "no client_ip",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "es",
+          "text": "no IPs",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "pii": "no"
+        },
+        "caption": "Not stored means nothing to leak."
+       }
+      },
+      {
+       "label": "Restrict the Kibana index pattern",
+       "why": "The data is still in Elasticsearch and its snapshots.",
+       "scene": {
+        "tags": [
+         {
+          "on": "es",
+          "text": "still stored",
+          "kind": "err"
+         }
+        ],
+        "caption": "Hidden, not removed."
+       }
+      },
+      {
+       "label": "Hash the IP with MD5",
+       "why": "IPv4 has only 4 billion values: every hash can be reversed in minutes.",
+       "scene": {
+        "tags": [
+         {
+          "on": "es",
+          "text": "reversible",
+          "kind": "err"
+         }
+        ],
+        "caption": "A pseudonym that isn't."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Retention",
+     "ask": "Everything goes into one index, `model-api`. After 3 months it's **90 GB** and deleting old logs means a slow delete-by-query. Fix?",
+     "scene": {
+      "active": [
+       "es"
+      ],
+      "warn": [
+       "es"
+      ],
+      "tags": [
+       {
+        "on": "es",
+        "text": "1 index, 90 GB",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "disk": "90 GB"
+      },
+      "badCounters": [
+       "disk"
+      ],
+      "caption": "You can't cheaply delete part of an index."
+     },
+     "files": {
+      "elasticsearch/logstash.conf": "input  { beats { port => 5044 } }\nfilter {\n  json { source => \"message\" }                       # the API logs JSON lines\n  date { match => [\"timestamp\", \"ISO8601\"] }\n  mutate { remove_field => [\"client_ip\"] }           # no personal data\n}\noutput {\n  elasticsearch {\n    hosts => [\"http://elasticsearch:9200\"]\n    index => \"model-api-%{+YYYY.MM.dd}\"              # one index per day\n    ilm_policy => \"logs-30d\"                         # delete after 30 days\n  }\n}"
+     },
+     "decision": "Logs go to daily indices with a 30-day ILM delete policy.",
+     "choices": [
+      {
+       "label": "A nightly delete-by-query for docs older than 30 days",
+       "why": "It rewrites segments for hours, slows searches, and disk isn't freed until merges finish.",
+       "scene": {
+        "tags": [
+         {
+          "on": "es",
+          "text": "slow, still full",
+          "kind": "err"
+         }
+        ],
+        "caption": "Deleting row by row."
+       }
+      },
+      {
+       "label": "Daily indices (`model-api-%{+YYYY.MM.dd}`) with an ILM policy that deletes them after 30 days",
+       "why": "Right. Dropping a whole day's index is instant and frees disk at once. ILM does it automatically.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "es",
+          "text": "30 × ~1 GB",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "disk": "30 GB"
+        },
+        "caption": "Old days drop off whole."
+       }
+      },
+      {
+       "label": "Add a bigger disk every quarter",
+       "why": "Costs grow forever, and searches over one huge index get slower.",
+       "scene": {
+        "tags": [
+         {
+          "on": "es",
+          "text": "180 GB next quarter",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "disk": "180 GB"
+        },
+        "badCounters": [
+         "disk"
+        ],
+        "caption": "Paying to never delete."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Milestone 4: logs parsed, private and bounded.",
+    "active": [
+     "api",
+     "fb",
+     "ls",
+     "es",
+     "kb"
+    ],
+    "flows": [
+     {
+      "from": "api",
+      "to": "fb",
+      "label": "JSON"
+     },
+     {
+      "from": "fb",
+      "to": "ls",
+      "label": ":5044",
+      "delay": 0.3
+     },
+     {
+      "from": "ls",
+      "to": "es",
+      "label": "daily index",
+      "delay": 0.6
+     },
+     {
+      "from": "es",
+      "to": "kb",
+      "label": "search",
+      "kind": "obs",
+      "delay": 0.9
+     }
+    ],
+    "counters": {
+     "parse": "all fields",
+     "pii": "no",
+     "disk": "30 GB"
+    },
+    "caption": "Next: alerts and runbooks."
+   }
+  },
+  {
+   "id": "alerts",
+   "name": "Alerts",
+   "icon": "notifications_active",
+   "color": "teal",
+   "goal": "write alert rules for the SLOs, route them by severity and link a runbook to each.",
+   "builds": "`prometheus/alerts.yml`, `alertmanager/alertmanager.yml` and the `runbooks/` folder.",
+   "brief": "The spec asks for infrastructure, application and ML alerts, multi-channel notifications and **de-duplication**. The runbooks folder has stubs for high error rate, slow response, target down, drift and log lag.",
+   "requirements": [
+    "Error and latency alerts match the SLOs",
+    "Critical pages, warnings go to Slack, ML goes to the ML team",
+    "Every alert links a runbook"
+   ],
+   "counters": [
+    {
+     "id": "rules",
+     "label": "Alert rules"
+    },
+    {
+     "id": "route",
+     "label": "Routing"
+    },
+    {
+     "id": "rb",
+     "label": "Runbooks linked"
+    }
+   ],
+   "parts": [
+    {
+     "id": "prom",
+     "label": "Prometheus",
+     "x": 120,
+     "y": 330,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "database",
+     "sub": "alerts.yml"
+    },
+    {
+     "id": "am",
+     "label": "Alertmanager",
+     "x": 420,
+     "y": 330,
+     "color": "teal",
+     "icon": "notifications",
+     "sub": ":9093"
+    },
+    {
+     "id": "pd",
+     "label": "PagerDuty",
+     "x": 760,
+     "y": 160,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "phone_in_talk",
+     "sub": "critical"
+    },
+    {
+     "id": "sl",
+     "label": "Slack",
+     "x": 760,
+     "y": 330,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "chat",
+     "sub": "warnings"
+    },
+    {
+     "id": "ml",
+     "label": "ML team",
+     "x": 760,
+     "y": 500,
+     "color": "lime",
+     "kind": "person",
+     "sub": "email"
+    }
+   ],
+   "links": [
+    [
+     "prom",
+     "am"
+    ],
+    [
+     "am",
+     "pd"
+    ],
+    [
+     "am",
+     "sl"
+    ],
+    [
+     "am",
+     "ml"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "prom",
+     "am"
+    ],
+    "counters": {
+     "rules": "0",
+     "route": "none",
+     "rb": "0"
+    },
+    "caption": "Rules decide when; Alertmanager decides who."
+   },
+   "missions": [
+    {
+     "name": "Error alert",
+     "ask": "Write `HighErrorRate` for the SLO (errors < 1%). Which rule?",
+     "scene": {
+      "active": [
+       "prom"
+      ],
+      "caption": "Match the SLO, ignore blips."
+     },
+     "files": {
+      "prometheus/alerts.yml": "groups:\n  - name: model-api\n    rules:\n      - alert: HighErrorRate\n        expr: |\n          sum(rate(http_requests_total{status=~\"5..\"}[5m]))\n          / sum(rate(http_requests_total[5m])) > 0.01\n        for: 5m\n        labels: {severity: critical}\n        annotations:\n          summary: \"5xx rate {{ $value | humanizePercentage }} (SLO < 1%)\"\n          runbook_url: runbooks/high-error-rate.md\n      - alert: SlowResponse\n        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) > 0.2\n        for: 10m\n        labels: {severity: warning}\n        annotations: {runbook_url: runbooks/slow-response.md}\n      - alert: ModelDriftDetected\n        expr: max(data_drift_score) > 0.5\n        for: 1h\n        labels: {severity: warning, team: ml}\n        annotations: {runbook_url: runbooks/model-drift.md}"
+     },
+     "decision": "Error alerts use the 5xx ratio over 5 m against the 1% SLO, with `for` and a runbook.",
+     "choices": [
+      {
+       "label": "`http_requests_total{status=\"500\"} > 0`",
+       "why": "A counter is > 0 forever after the first error. It never stops firing, and misses 502/503.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "fires forever",
+          "kind": "err"
+         }
+        ],
+        "caption": "Raw counter, wrong codes."
+       }
+      },
+      {
+       "label": "5xx rate ÷ total rate over 5 m `> 0.01`, `for: 5m`, severity critical, with a `runbook_url`",
+       "why": "Right. A ratio matches the SLO, `5..` covers every server error, `for: 5m` ignores a single bad scrape.",
+       "correct": true,
+       "scene": {
+        "flows": [
+         {
+          "from": "prom",
+          "to": "am",
+          "label": "HighErrorRate"
+         }
+        ],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "ratio > 1% for 5m",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "rules": "3",
+         "rb": "3"
+        },
+        "caption": "Fires on sustained SLO breach only."
+       }
+      },
+      {
+       "label": "Any 5xx in the last minute, no `for`",
+       "why": "One failed request out of 7,000 pages someone.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "pages on 1 error",
+          "kind": "err"
+         }
+        ],
+        "caption": "Too sensitive."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Route it",
+     "ask": "All alerts go to one email list: critical, warnings and drift alike. What should `alertmanager.yml` do?",
+     "scene": {
+      "active": [
+       "am"
+      ],
+      "flows": [
+       {
+        "from": "prom",
+        "to": "am",
+        "label": "3 kinds of alert"
+       }
+      ],
+      "counters": {
+       "route": "one inbox"
+      },
+      "badCounters": [
+       "route"
+      ],
+      "caption": "Different urgency, different place."
+     },
+     "files": {
+      "alertmanager/alertmanager.yml": "route:\n  receiver: slack-warnings\n  group_by: [alertname, cluster]\n  group_wait: 30s\n  repeat_interval: 4h\n  routes:\n    - matchers: [severity=\"critical\"]\n      receiver: pagerduty\n    - matchers: [team=\"ml\"]\n      receiver: ml-team-email\ninhibit_rules:\n  - source_matchers: [alertname=\"TargetDown\"]\n    target_matchers: [severity=\"warning\"]\n    equal: [job]"
+     },
+     "decision": "Alertmanager routes by `severity` and `team` labels and groups bursts.",
+     "choices": [
+      {
+       "label": "Route on labels: `severity=critical` → PagerDuty, `team=ml` → ML team, the rest → Slack; `group_by: [alertname, cluster]`",
+       "why": "Right. Only critical wakes someone, ML alerts reach their owners, and grouping turns bursts into one message.",
+       "correct": true,
+       "scene": {
+        "flows": [
+         {
+          "from": "am",
+          "to": "pd",
+          "label": "critical"
+         },
+         {
+          "from": "am",
+          "to": "sl",
+          "label": "warning",
+          "delay": 0.3
+         },
+         {
+          "from": "am",
+          "to": "ml",
+          "label": "drift",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "am",
+          "text": "routed by label",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "route": "by severity + team"
+        },
+        "caption": "The right alert, to the right people."
+       }
+      },
+      {
+       "label": "Send everything to PagerDuty to be safe",
+       "why": "Drift warnings at 3 a.m. train people to ignore pages.",
+       "scene": {
+        "tags": [
+         {
+          "on": "pd",
+          "text": "alert fatigue",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "route": "all pages"
+        },
+        "badCounters": [
+         "route"
+        ],
+        "caption": "Everything urgent means nothing is."
+       }
+      },
+      {
+       "label": "Write a Python script that reads the Prometheus API and decides",
+       "why": "You rebuild grouping, silencing and retries that Alertmanager already does, and it becomes one more thing to monitor.",
+       "scene": {
+        "tags": [
+         {
+          "on": "am",
+          "text": "bypassed",
+          "kind": "err"
+         }
+        ],
+        "caption": "Reinventing Alertmanager."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Runbooks",
+     "ask": "`HighErrorRate` fires. `runbooks/high-error-rate.md` is a stub. What goes in it?",
+     "scene": {
+      "active": [
+       "pd"
+      ],
+      "flows": [
+       {
+        "from": "am",
+        "to": "pd",
+        "label": "HighErrorRate"
+       }
+      ],
+      "caption": "The page should come with a plan."
+     },
+     "files": {
+      "prometheus/alerts.yml": "groups:\n  - name: model-api\n    rules:\n      - alert: HighErrorRate\n        expr: |\n          sum(rate(http_requests_total{status=~\"5..\"}[5m]))\n          / sum(rate(http_requests_total[5m])) > 0.01\n        for: 5m\n        labels: {severity: critical}\n        annotations:\n          summary: \"5xx rate {{ $value | humanizePercentage }} (SLO < 1%)\"\n          runbook_url: runbooks/high-error-rate.md\n      - alert: SlowResponse\n        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) > 0.2\n        for: 10m\n        labels: {severity: warning}\n        annotations: {runbook_url: runbooks/slow-response.md}\n      - alert: ModelDriftDetected\n        expr: max(data_drift_score) > 0.5\n        for: 1h\n        labels: {severity: warning, team: ml}\n        annotations: {runbook_url: runbooks/model-drift.md}"
+     },
+     "decision": "Each runbook gives impact, ordered checks with commands, a fix and an escalation point.",
+     "choices": [
+      {
+       "label": "The alert's PromQL expression, explained",
+       "why": "Useful background, but at 3 a.m. on-call needs steps, not a lecture.",
+       "scene": {
+        "tags": [
+         {
+          "on": "pd",
+          "text": "what do I do?",
+          "kind": "err"
+         }
+        ],
+        "caption": "Theory instead of steps."
+       }
+      },
+      {
+       "label": "Impact, then ordered checks with exact commands: recent deploy? → `docker logs model-api` → model loaded? (`/health`) → roll back; and when to escalate",
+       "why": "Right. Steps you can follow half-asleep, with the commands to copy, and a clear point to hand off.",
+       "correct": true,
+       "scene": {
+        "tags": [
+         {
+          "on": "pd",
+          "text": "fixed in 9 min",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "rb": "5"
+        },
+        "caption": "A plan attached to the page."
+       }
+      },
+      {
+       "label": "\"Contact the API owner\"",
+       "why": "At 3 a.m. the owner is asleep too. A runbook should let anyone on call act.",
+       "scene": {
+        "tags": [
+         {
+          "on": "pd",
+          "text": "nobody answers",
+          "kind": "err"
+         }
+        ],
+        "caption": "Passing the page along."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Milestone 5: alerts that wake the right person with a plan.",
+    "active": [
+     "prom",
+     "am",
+     "pd",
+     "sl",
+     "ml"
+    ],
+    "flows": [
+     {
+      "from": "prom",
+      "to": "am",
+      "label": "3 rules"
+     },
+     {
+      "from": "am",
+      "to": "pd",
+      "label": "critical",
+      "delay": 0.3
+     },
+     {
+      "from": "am",
+      "to": "sl",
+      "label": "warning",
+      "delay": 0.6
+     },
+     {
+      "from": "am",
+      "to": "ml",
+      "label": "drift",
+      "delay": 0.9
+     }
+    ],
+    "counters": {
+     "rules": "3",
+     "route": "by severity + team",
+     "rb": "5"
+    },
+    "caption": "Next: your first night on call."
+   }
+  },
+  {
+   "id": "oncall",
+   "name": "On-call night",
+   "icon": "nightlight",
+   "color": "slate",
+   "goal": "get through one night on call with the stack you built. No hints about which milestone each incident comes from.",
+   "builds": "A stack that watches itself, keeps logging under pressure and turns drift into action.",
+   "brief": "Friday night. You're on call for the image API and its monitoring stack. Three things go wrong.",
+   "requirements": [
+    "You'd know if monitoring itself died",
+    "Logs keep flowing when disks fill",
+    "Drift leads to a fix, not just a graph"
+   ],
+   "counters": [
+    {
+     "id": "seen",
+     "label": "Incidents noticed"
+    },
+    {
+     "id": "logs",
+     "label": "Log ingestion"
+    },
+    {
+     "id": "acc",
+     "label": "Model accuracy"
+    }
+   ],
+   "parts": [
+    {
+     "id": "api",
+     "label": "model-api",
+     "x": 100,
+     "y": 330,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "api",
+     "sub": "120 req/s"
+    },
+    {
+     "id": "prom",
+     "label": "Prometheus",
+     "x": 380,
+     "y": 180,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "database"
+    },
+    {
+     "id": "am",
+     "label": "Alertmanager",
+     "x": 660,
+     "y": 180,
+     "color": "teal",
+     "kind": "tool",
+     "icon": "notifications"
+    },
+    {
+     "id": "you",
+     "label": "You",
+     "x": 920,
+     "y": 180,
+     "color": "slate",
+     "kind": "person",
+     "sub": "on call"
+    },
+    {
+     "id": "es",
+     "label": "Elasticsearch",
+     "x": 380,
+     "y": 480,
+     "color": "peach",
+     "kind": "db",
+     "icon": "database",
+     "sub": "disk 95%"
+    },
+    {
+     "id": "ml",
+     "label": "ML team",
+     "x": 660,
+     "y": 480,
+     "color": "lime",
+     "kind": "person",
+     "sub": "retrain"
+    }
+   ],
+   "links": [
+    [
+     "api",
+     "prom"
+    ],
+    [
+     "prom",
+     "am"
+    ],
+    [
+     "am",
+     "you"
+    ],
+    [
+     "api",
+     "es"
+    ],
+    [
+     "am",
+     "ml"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "api",
+     "prom",
+     "am"
+    ],
+    "counters": {
+     "seen": "0/3",
+     "logs": "flowing",
+     "acc": "91%"
+    },
+    "caption": "22:00. Quiet."
+   },
+   "missions": [
+    {
+     "name": "00:40 · Silence",
+     "ask": "Prometheus ran out of memory at 23:10 and stopped. No alerts fired all night, because **the thing that fires alerts was down**. At 07:00 you find the API was failing for an hour. How do you catch this?",
+     "scene": {
+      "active": [
+       "prom",
+       "am"
+      ],
+      "warn": [
+       "prom"
+      ],
+      "flows": [
+       {
+        "from": "api",
+        "to": "prom",
+        "label": "nobody scraping",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "prom",
+        "text": "down, silently",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "seen": "0/3"
+      },
+      "badCounters": [
+       "seen"
+      ],
+      "caption": "Who watches the watcher?"
+     },
+     "files": {
+      "prometheus/alerts.yml": "groups:\n  - name: model-api\n    rules:\n      - alert: HighErrorRate\n        expr: |\n          sum(rate(http_requests_total{status=~\"5..\"}[5m]))\n          / sum(rate(http_requests_total[5m])) > 0.01\n        for: 5m\n        labels: {severity: critical}\n        annotations:\n          summary: \"5xx rate {{ $value | humanizePercentage }} (SLO < 1%)\"\n          runbook_url: runbooks/high-error-rate.md\n      - alert: SlowResponse\n        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) > 0.2\n        for: 10m\n        labels: {severity: warning}\n        annotations: {runbook_url: runbooks/slow-response.md}\n      - alert: ModelDriftDetected\n        expr: max(data_drift_score) > 0.5\n        for: 1h\n        labels: {severity: warning, team: ml}\n        annotations: {runbook_url: runbooks/model-drift.md}\n      - alert: Watchdog            # always firing: proves the pipeline works\n        expr: vector(1)\n        labels: {severity: none}\n# alertmanager.yml: route Watchdog to a dead man's switch (e.g. healthchecks.io)\n# every 1 min. If the pings stop, *that* service pages you."
+     },
+     "decision": "An always-firing Watchdog alert feeds an external dead man's switch.",
+     "choices": [
+      {
+       "label": "Add an alert `up{job=\"prometheus\"} == 0`",
+       "why": "Prometheus would have to be running to evaluate that rule.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "can't alert on itself",
+          "kind": "err"
+         }
+        ],
+        "caption": "Asking the dead to report."
+       }
+      },
+      {
+       "label": "A Watchdog alert that always fires, routed to an external dead man's switch that pages when the pings **stop**",
+       "why": "Right. Silence becomes the signal. If Prometheus or Alertmanager dies, the outside service notices within minutes.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "am",
+          "to": "you",
+          "label": "Watchdog stopped → page",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "you",
+          "text": "paged at 23:14",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "seen": "1/3"
+        },
+        "caption": "A missing heartbeat pages you."
+       }
+      },
+      {
+       "label": "Run a second Prometheus that scrapes the first",
+       "why": "Better, but if they share the host or the Alertmanager, both go quiet together. You still need something outside.",
+       "scene": {
+        "tags": [
+         {
+          "on": "am",
+          "text": "shared failure",
+          "kind": "err"
+         }
+        ],
+        "caption": "Two watchers, one blind spot."
+       }
+      }
+     ]
+    },
+    {
+     "name": "02:15 · Logs stop",
+     "ask": "Kibana shows nothing after 01:50. Logstash logs `retrying failed action… index read-only / allow delete`. Elasticsearch's disk is at **95%**. Fix?",
+     "scene": {
+      "active": [
+       "api",
+       "es"
+      ],
+      "warn": [
+       "es"
+      ],
+      "flows": [
+       {
+        "from": "api",
+        "to": "es",
+        "label": "rejected",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "es",
+        "text": "flood stage: read-only",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "logs": "stopped"
+      },
+      "badCounters": [
+       "logs"
+      ],
+      "caption": "At 95% disk, Elasticsearch blocks writes to protect itself."
+     },
+     "files": {
+      "runbooks/log-ingestion-lag.md": "# Elasticsearch stopped writing: disk passed the 95% flood-stage watermark\ncurl -XGET es:9200/_cat/allocation?v\ncurl -XDELETE 'es:9200/model-api-2026.10.*'     # ILM should have done this\ncurl -XPUT es:9200/_all/_settings -H 'Content-Type: application/json' \\\n  -d '{\"index.blocks.read_only_allow_delete\": null}'\n# then: alert on node_filesystem_avail_bytes for the ES volume < 20%"
+     },
+     "decision": "Fix full log disks by dropping old indices, clearing the block and alerting at 80%.",
+     "choices": [
+      {
+       "label": "Free space by deleting the oldest daily indices (and fix the ILM policy that should have), clear the read-only block, then alert at 80% disk",
+       "why": "Right. Whole-index deletes free space instantly; removing the block resumes writes; Filebeat replays its backlog. The new disk alert prevents a repeat.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "api",
+          "to": "es",
+          "label": "backlog replayed",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "es",
+          "text": "disk 61%",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "logs": "flowing",
+         "seen": "2/3"
+        },
+        "caption": "Logs back, nothing lost."
+       }
+      },
+      {
+       "label": "Raise the flood-stage watermark to 99%",
+       "why": "Buys a few hours. At 100% Elasticsearch can corrupt shards.",
+       "scene": {
+        "tags": [
+         {
+          "on": "es",
+          "text": "99%… then 100%",
+          "kind": "err"
+         }
+        ],
+        "caption": "Moving the cliff edge."
+       }
+      },
+      {
+       "label": "Restart Elasticsearch",
+       "why": "It comes back with the same full disk and the same read-only block.",
+       "scene": {
+        "tags": [
+         {
+          "on": "es",
+          "text": "still read-only",
+          "kind": "err"
+         }
+        ],
+        "caption": "Same disk, same block."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Saturday · Drift",
+     "ask": "`ModelDriftDetected` fires: drift score **0.62** on `image_brightness`. A new phone camera launched; night photos are much darker. Accuracy on spot-checked samples: **81%**. Next step?",
+     "scene": {
+      "active": [
+       "am",
+       "ml"
+      ],
+      "warn": [
+       "ml"
+      ],
+      "flows": [
+       {
+        "from": "am",
+        "to": "ml",
+        "label": "ModelDriftDetected"
+       }
+      ],
+      "tags": [
+       {
+        "on": "ml",
+        "text": "drift 0.62 · acc 81%",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "acc": "81%"
+      },
+      "badCounters": [
+       "acc"
+      ],
+      "caption": "Infra is fine. The world changed."
+     },
+     "decision": "Drift alerts lead to a runbook: confirm with labels, retrain on new data, gate on the accuracy SLO.",
+     "choices": [
+      {
+       "label": "Raise the drift threshold to 0.8 so it stops firing",
+       "why": "The images are still darker and the model still worse; you just stopped looking.",
+       "scene": {
+        "tags": [
+         {
+          "on": "ml",
+          "text": "silenced, still 81%",
+          "kind": "err"
+         }
+        ],
+        "caption": "Turning off the smoke alarm."
+       }
+      },
+      {
+       "label": "Follow `runbooks/model-drift.md`: confirm on a labelled sample, collect new-camera images, retrain, and roll out after checking accuracy > 90%",
+       "why": "Right. Drift is the signal; a labelled sample confirms impact; new data fixes the cause. The SLO says > 90%, so that's the bar for rollout.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "ml",
+          "to": "am",
+          "label": "retrained v2 · 92%",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "ml",
+          "text": "accuracy 92%",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "acc": "92%",
+         "seen": "3/3"
+        },
+        "caption": "Detected in hours, fixed in days."
+       }
+      },
+      {
+       "label": "Roll back to the previous model version",
+       "why": "The old model never saw these photos either: it's just as wrong.",
+       "scene": {
+        "tags": [
+         {
+          "on": "ml",
+          "text": "still 80%",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "acc": "80%"
+        },
+        "badCounters": [
+         "acc"
+        ],
+        "caption": "An older model, same blind spot."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Night survived: Project 4 shipped.",
+    "active": [
+     "api",
+     "prom",
+     "am",
+     "you",
+     "es",
+     "ml"
+    ],
+    "flows": [
+     {
+      "from": "api",
+      "to": "prom",
+      "label": "scrape"
+     },
+     {
+      "from": "prom",
+      "to": "am",
+      "label": "Watchdog ♥",
+      "delay": 0.3
+     },
+     {
+      "from": "api",
+      "to": "es",
+      "label": "logs",
+      "kind": "obs",
+      "delay": 0.6
+     },
+     {
+      "from": "am",
+      "to": "ml",
+      "label": "drift → retrain",
+      "delay": 0.9
+     }
+    ],
+    "tags": [
+     {
+      "on": "you",
+      "text": "3/3 caught",
+      "kind": "ok"
+     }
+    ],
+    "counters": {
+     "seen": "3/3",
+     "logs": "flowing",
+     "acc": "92%"
+    },
+    "caption": "Mission 2 complete. Next: Mission 3, Kubernetes."
+   }
+  }
+ ]
+}

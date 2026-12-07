@@ -3,7 +3,7 @@ arena: infra/project-01.arena.json
 level: Beginner to Intermediate
 ---
 
-# Project 1 Arena
+# Project 1 Arena: Simple Model API
 
 **What you ship.** A FastAPI service that loads ResNet-50 once, takes an image on `POST /predict` and returns the top 5 labels, with `/health` and `/info`, packaged in a Docker container. Each Arena level is one milestone: play it, then build it for real in `src/`. The Arena's **Files** panel shows where every file ends up.
 

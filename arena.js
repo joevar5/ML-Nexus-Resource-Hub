@@ -250,7 +250,7 @@
             const nFiles = Object.keys(currentFiles()).length;
             hud.innerHTML = `<div class="ar-hud-l"><span class="ar-tag">Arena</span><b class="ar-where">${inLevel ? `L${run.li + 1} · ${esc(run.level.name)}${ch ? ` <em>${run.ch + 1}/${run.level.challenges.length}</em>` : ''}` : esc(d.title)}</b></div>
                 ${inLevel ? `<div class="ar-hud-c"><div class="ar-health ${run.health <= 30 ? 'low' : ''}" role="meter" aria-label="Service health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(run.health)}">
-                    ${icon('favorite')}<span class="ar-health-bar"><i style="width:${Math.max(0, run.health)}%"></i></span><b>${Math.max(0, Math.round(run.health))}</b></div>
+                    ${icon('favorite')}<span class="ar-health-bar"><i style="transform:scaleX(${Math.max(0, run.health) / 100})"></i></span><b>${Math.max(0, Math.round(run.health))}</b></div>
                     <span class="ar-stars" aria-label="${stars} of 3 stars">${starRow(stars)}</span></div>` : `<div class="ar-hud-c"><span class="ar-xp">${icon('military_tech')}${esc(logic.rank(prog.xp, d.ranks).name)} · ${prog.xp} XP</span></div>`}
                 <div class="ar-hud-r">
                     ${ch ? `<button type="button" class="ar-chip" data-ar="hint" ${hintsLeft ? '' : 'disabled'}>${icon('lightbulb')}Hint${hintsLeft ? ' <small>−1★</small>' : ''}</button>` : ''}
@@ -298,11 +298,11 @@
             const done = d.levels.filter(l => levelDone(l.id)).length;
             screen(`<div class="ar-splash"><div class="ar-splash-in">
                 <p class="ar-eyebrow">${icon('sports_esports')}${d.levels.length} levels · ${d.levels.reduce((s, l) => s + l.challenges.length, 0)} challenges · 1 launch day</p>
-                <h2>${esc(d.title)}</h2><p class="ar-lead">${md(d.tagline)}</p>
+                <h2>${esc(d.title.split(': ')[0])}</h2>${d.title.includes(': ') ? `<p class="ar-sub">${esc(d.title.split(': ').slice(1).join(': '))}</p>` : ''}<p class="ar-lead">${md(d.tagline)}</p>
                 <div class="ar-types">${[...new Set(d.levels.flatMap(l => l.challenges.map(c => c.type)))].map(t => `<span>${icon(TYPES[t][1])}${TYPES[t][0]}</span>`).join('')}</div>
                 <button type="button" class="ar-btn primary big pulse" data-ar="start">${done ? 'Continue' : 'Enter the arena'} ${icon('arrow_forward')}</button>
                 <button type="button" class="ar-link" data-ar="exit">Read the page instead</button></div></div>`);
-            $('.ar-splash .ar-btn').focus();
+            $('.ar-splash .ar-btn').focus({ preventScroll: true });
         }
 
         function map(fresh = []) {
@@ -342,7 +342,7 @@
                 <ol class="ar-chlist">${l.challenges.map((c, i) => `<li><span>${icon(TYPES[c.type][1])}</span><div><small>${TYPES[c.type][0]}</small><b>${esc(c.title)}</b></div></li>`).join('')}</ol>
                 <p class="ar-rules">${icon('favorite')}Mistakes cost health. At 0 the service goes down. ${icon('lightbulb')}Each hint costs a star.</p>
                 <button type="button" class="ar-btn primary big" id="ar-go">Start level ${li + 1} ${icon('play_arrow')}</button></div></div>`);
-            const go = $('#ar-go'); go.focus();
+            const go = $('#ar-go'); go.focus({ preventScroll: true });
             go.onclick = () => challenge(0);
         }
 
@@ -386,7 +386,7 @@
             run.health = Math.max(0, run.health - n);
             const bar = hud.querySelector('.ar-health');
             if (bar) {
-                bar.querySelector('i').style.width = run.health + '%';
+                bar.querySelector('i').style.transform = `scaleX(${run.health / 100})`;
                 bar.querySelector('b').textContent = Math.round(run.health);
                 bar.setAttribute('aria-valuenow', Math.round(run.health));
                 bar.classList.toggle('low', run.health <= 30);
@@ -458,7 +458,7 @@
                     <button type="button" class="ar-btn" data-ar="level" data-i="${li}">${icon('replay')}Replay for ${stars < 3 ? 'more stars' : 'fun'}</button>
                     ${last ? '' : `<button type="button" class="ar-link" data-ar="start">Back to the map</button>`}</div>
                 ${last ? `<p class="ar-lead">${md(d.outro)}</p>` : ''}</div></div>`);
-            body.querySelector('.ar-btn').focus();
+            body.querySelector('.ar-btn').focus({ preventScroll: true });
             celebrate(last ? 'Arena clear' : stars === 3 ? 'Perfect' : 'Level clear');
         }
         function celebrate(text) {
@@ -636,7 +636,7 @@
                     const it = ch.items[i];
                     slotEl.innerHTML = `<div class="ar-item">${icon(it.icon || 'image')}<div><b>${esc(it.name)}</b><span>${esc(it.meta)}</span></div><em>${i + 1}/${total}</em></div>`;
                     left = secs; busy = false; stamps.forEach(s => { s.disabled = false; });
-                    bar.style.width = '100%';
+                    bar.style.transform = 'scaleX(1)';
                 };
                 const decide = v => {
                     if (busy || !started || !A.alive()) return;
@@ -669,9 +669,9 @@
                 A.onKey(e => { const k = +e.key; if (k >= 1 && k <= ch.stamps.length && !e.metaKey && !e.ctrlKey) { e.preventDefault(); decide(ch.stamps[k - 1].v); } });
                 A.el.querySelector('#ar-run').onclick = e => { e.currentTarget.hidden = true; started = true; show(); };
                 A.every(100, () => {
-                    if (!started || busy || prog.relaxed || !A.alive()) { if (prog.relaxed) bar.style.width = '100%'; return; }
+                    if (!started || busy || prog.relaxed || !A.alive()) { if (prog.relaxed) bar.style.transform = 'scaleX(1)'; return; }
                     left -= 0.1;
-                    bar.style.width = Math.max(0, (left / secs) * 100) + '%';
+                    bar.style.transform = `scaleX(${Math.max(0, left / secs)})`;
                     bar.parentElement.classList.toggle('low', left < secs * 0.3);
                     if (left <= 0) decide('');
                 });
@@ -679,15 +679,15 @@
 
             pack(ch, A) {
                 const st = { groups: Object.fromEntries(ch.groups.map(g => [g.id, 0])), zones: Object.fromEntries(ch.items.map(it => [it.id, 'image'])) };
-                const gb = v => v >= 1 ? `${v.toFixed(2)} GB` : `${Math.round(v * 1000)} MB`;
+                const gb = v => v >= 1 ? `${v.toFixed(2)} GB` : v >= 0.001 ? `${Math.round(v * 1000)} MB` : '< 1 MB';
                 const item = it => `<button type="button" class="ar-pitem ${it.secret ? 'secret' : ''}" data-id="${esc(it.id)}">${icon(it.icon || 'folder')}<span><b>${esc(it.label)}</b><small>${it.size ? gb(it.size) : 'tiny'}</small></span>${icon('swap_horiz', 'ar-swap')}</button>`;
                 const draw = () => {
                     const size = logic.packSize(ch, st), max = Math.max(size, ch.target) * 1.08;
                     const secret = ch.items.some(it => it.secret && st.zones[it.id] === 'image');
                     A.el.innerHTML = `<div class="ar-groups">${ch.groups.map(g => `<div class="ar-group" role="radiogroup" aria-label="${esc(g.label)}"><p class="ar-label">${esc(g.label)}</p><div class="ar-seg">${g.options.map((o, k) =>
-                            `<button type="button" role="radio" aria-checked="${st.groups[g.id] === k}" data-g="${esc(g.id)}" data-k="${k}"><b>${esc(o.v)}</b><small>${o.size != null ? gb(o.size) : ''}</small></button>`).join('')}</div></div>`).join('')}</div>
+                            `<button type="button" role="radio" aria-checked="${st.groups[g.id] === k}" data-g="${esc(g.id)}" data-k="${k}"><b>${esc(o.v)}</b><small>${o.size ? gb(o.size) : 'no size change'}</small></button>`).join('')}</div></div>`).join('')}</div>
                         <div class="ar-meter ${size > ch.target ? 'over' : 'ok'}"><div class="ar-meter-top"><span>Image size</span><b>${gb(size)}</b><span class="ar-muted">budget ${ch.target} GB</span>${secret ? `<span class="ar-alarm">${icon('key')}secret inside</span>` : ''}</div>
-                            <div class="ar-meter-bar"><i style="width:${(size / max) * 100}%"></i><em style="left:${(ch.target / max) * 100}%"></em></div></div>
+                            <div class="ar-meter-bar"><i style="transform:scaleX(${size / max})"></i><em style="left:${(ch.target / max) * 100}%"></em></div></div>
                         <div class="ar-zones"><div class="ar-zone" data-drop="image"><p class="ar-label">${icon('deployed_code')}In the image</p>${ch.items.filter(it => st.zones[it.id] === 'image').map(item).join('') || '<span class="ar-muted">empty</span>'}</div>
                             <div class="ar-zone ignore" data-drop="ignore"><p class="ar-label">${icon('block')}.dockerignore</p>${ch.items.filter(it => st.zones[it.id] === 'ignore').map(item).join('') || '<span class="ar-muted">Drag or click files here to keep them out.</span>'}</div></div>
                         <div class="ar-actions"><span class="ar-muted">${icon('touch_app')}Click a file to move it. Pick one option per row.</span><button type="button" class="ar-btn primary" id="ar-run">${icon('rocket_launch')}Ship the image</button></div>`;
@@ -718,7 +718,7 @@
                     <div class="ar-charts">
                         <div class="ar-chart"><div class="ar-chart-h"><span>p95 latency</span><b class="ar-p95">—</b><em>SLO ${ch.slo.p95} ms</em></div><svg viewBox="0 0 300 80" preserveAspectRatio="none"><line class="lim" x1="0" x2="300"/><polyline class="ln p95"/></svg></div>
                         <div class="ar-chart"><div class="ar-chart-h"><span>Memory</span><b class="ar-mem">—</b><em>RAM ${ch.ram} GB</em></div><svg viewBox="0 0 300 80" preserveAspectRatio="none"><line class="lim" x1="0" x2="300"/><polyline class="ln mem"/></svg></div>
-                        <div class="ar-hold"><span>${icon('verified')}Stable</span><div class="ar-meter-bar"><i style="width:0%"></i></div><b class="ar-hold-n">0 / ${ch.hold} s</b></div>
+                        <div class="ar-hold"><span>${icon('verified')}Stable</span><div class="ar-meter-bar"><i style="transform:scaleX(0)"></i></div><b class="ar-hold-n">0 / ${ch.hold} s</b></div>
                     </div></div>
                     <div class="ar-actions"><span class="ar-muted ar-rps">${icon('speed')}idle</span><button type="button" class="ar-btn primary" id="ar-run">${icon('play_arrow')}Start load test</button></div>`;
                 const yP = v => 80 - Math.min(1, v / (ch.slo.p95 * 2.2)) * 76, yM = v => 80 - Math.min(1, v / (ch.ram * 1.3)) * 76;
@@ -759,7 +759,7 @@
                     if (t >= ch.traffic.rampSec && ok) green += 0.25; else if (t >= ch.traffic.rampSec) green = 0;
                     red = ok ? 0 : red + 0.25;
                     if (red >= 6) { red = 0; if (!A.damage(5, `Users are waiting: p95 is ${p95 >= 9999 ? 'timing out' : Math.round(p95) + ' ms'}. Requests queue when there aren't enough workers, or when workers × threads is more than the ${ch.vcpu} vCPUs.`)) return; }
-                    A.el.querySelector('.ar-hold i').style.width = Math.min(100, (green / ch.hold) * 100) + '%';
+                    A.el.querySelector('.ar-hold i').style.transform = `scaleX(${Math.min(1, green / ch.hold)})`;
                     A.el.querySelector('.ar-hold-n').textContent = `${Math.floor(green)} / ${ch.hold} s`;
                     if (green >= ch.hold) { running = false; btn.innerHTML = `${icon('check')}Stable`; A.say(`Stable at peak: ${p.workers} worker${p.workers > 1 ? 's' : ''} × ${p.threads} thread${p.threads > 1 ? 's' : ''}.`, 'good'); A.el.querySelectorAll('input').forEach(x => { x.disabled = true; }); A.solved(); }
                 });

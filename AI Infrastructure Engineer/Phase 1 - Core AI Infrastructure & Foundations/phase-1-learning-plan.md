@@ -58,7 +58,7 @@ Each mission is one **project**, plus the short **modules** that hand you the to
     <strong>Watch it in production</strong>
     <span class="cp-desc"><em>Install the smoke alarm.</em> Add metrics, dashboards, logs and alerts.</span>
     <span class="cp-mods">Learn: <a href="lessons/mod-002-linux-essentials/README.md">Linux</a> · <a href="lessons/mod-009-monitoring-basics/README.md">Monitoring</a></span>
-    <a class="cp-foot" href="projects/project-04-monitoring-alerting/4.0-README.md">Build: Monitoring &amp; Alerting <em>Open →</em></a>
+    <a class="cp-foot" href="projects/project-04-monitoring-alerting/arena.md">Build: Project 4 Arena <em>Play →</em></a>
   </div>
   <div class="course-phase">
     <span class="cp-num">Mission 3</span>

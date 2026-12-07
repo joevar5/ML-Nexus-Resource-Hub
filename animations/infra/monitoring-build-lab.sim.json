@@ -1,0 +1,3092 @@
+{
+ "title": "Monitoring: from blind to on-call ready",
+ "note": "Traffic, latencies and counts are typical for a small model API, not measured.",
+ "levels": [
+  {
+   "id": "instrument",
+   "name": "Instrument it",
+   "icon": "insights",
+   "color": "sky",
+   "goal": "make the inference gateway report how it's doing: the right signals, the right metric types, an SLO.",
+   "builds": "`app/metrics.py` (counter, histogram, gauge), an SLO with an error budget, and tracing.",
+   "brief": "The **inference-gateway** from Mission 1 serves the sentiment model at ~200 requests/s. Last Tuesday it was slow for 40 minutes and the only clue was users complaining. Today it reports nothing.",
+   "requirements": [
+    "Latency, traffic, errors and saturation are measured",
+    "Tail latency (p95, p99) is visible",
+    "Metrics stay cheap to store",
+    "There's a target to measure against",
+    "A slow request shows which hop was slow"
+   ],
+   "counters": [
+    {
+     "id": "sig",
+     "label": "Golden signals"
+    },
+    {
+     "id": "p99",
+     "label": "p99 visible"
+    },
+    {
+     "id": "series",
+     "label": "Time series"
+    },
+    {
+     "id": "slo",
+     "label": "SLO"
+    }
+   ],
+   "parts": [
+    {
+     "id": "users",
+     "label": "Users",
+     "x": 90,
+     "y": 330,
+     "color": "slate",
+     "kind": "person",
+     "sub": "~200 req/s"
+    },
+    {
+     "id": "gw",
+     "label": "inference-gateway",
+     "x": 380,
+     "y": 330,
+     "color": "sky",
+     "icon": "api",
+     "sub": "FastAPI"
+    },
+    {
+     "id": "feat",
+     "label": "feature-service",
+     "x": 650,
+     "y": 180,
+     "color": "teal",
+     "kind": "tool",
+     "icon": "hub",
+     "sub": "user features"
+    },
+    {
+     "id": "model",
+     "label": "sentiment model",
+     "x": 650,
+     "y": 480,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "neurology",
+     "sub": "v1.3.0"
+    },
+    {
+     "id": "met",
+     "label": "/metrics",
+     "x": 900,
+     "y": 330,
+     "color": "peach",
+     "kind": "chip",
+     "icon": "monitoring",
+     "sub": "Prometheus format"
+    }
+   ],
+   "links": [
+    [
+     "users",
+     "gw"
+    ],
+    [
+     "gw",
+     "feat"
+    ],
+    [
+     "gw",
+     "model"
+    ],
+    [
+     "gw",
+     "met"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "users",
+     "gw"
+    ],
+    "counters": {
+     "sig": "0/4",
+     "p99": "no",
+     "series": "0",
+     "slo": "none"
+    },
+    "caption": "Monitoring tells you something is wrong. Observability helps you find why."
+   },
+   "missions": [
+    {
+     "name": "What to measure",
+     "ask": "You have one afternoon to add metrics before the next incident. What do you measure first?",
+     "scene": {
+      "active": [
+       "gw",
+       "met"
+      ],
+      "flows": [
+       {
+        "from": "users",
+        "to": "gw",
+        "label": "200 req/s"
+       }
+      ],
+      "counters": {
+       "sig": "0/4"
+      },
+      "badCounters": [
+       "sig"
+      ],
+      "caption": "You can't measure everything. Start with what users feel."
+     },
+     "files": {
+      "app/metrics.py": "from prometheus_client import Counter, Gauge, Histogram\n\nREQUESTS = Counter(\"inference_requests_total\", \"Requests served\",\n                   [\"model\", \"version\", \"status\"])\nIN_FLIGHT = Gauge(\"inference_in_flight\", \"Requests being processed\")  # saturation"
+     },
+     "decision": "Start with the golden signals: latency, traffic, errors, saturation.",
+     "choices": [
+      {
+       "label": "CPU and memory of the host",
+       "why": "Useful later, but last Tuesday CPU was 40% while users waited 2 s: the slowness was downstream. Host metrics don't show what users feel.",
+       "scene": {
+        "tags": [
+         {
+          "on": "met",
+          "text": "CPU 40%… so?",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "sig": "1/4"
+        },
+        "badCounters": [
+         "sig"
+        ],
+        "caption": "Cause metrics before symptom metrics."
+       }
+      },
+      {
+       "label": "The four golden signals: latency, traffic, errors, saturation, labelled by model and version",
+       "why": "Right. These are what users experience (slow, failing) plus how full the service is. A request counter with a `status` label, a latency histogram and an in-flight gauge cover all four.",
+       "correct": true,
+       "scene": {
+        "flows": [
+         {
+          "from": "users",
+          "to": "gw",
+          "label": "200 req/s"
+         },
+         {
+          "from": "gw",
+          "to": "met",
+          "label": "requests · latency · in-flight",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "met",
+          "text": "golden signals",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "sig": "4/4",
+         "series": "~40"
+        },
+        "caption": "Four numbers that describe the user's experience."
+       }
+      },
+      {
+       "label": "Log every request and count lines later",
+       "why": "At 200 req/s that's 17 million lines a day to scan just to draw a latency graph.",
+       "scene": {
+        "tags": [
+         {
+          "on": "gw",
+          "text": "17M log lines/day",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "sig": "eventually"
+        },
+        "badCounters": [
+         "sig"
+        ],
+        "caption": "Metrics from logs: slow and expensive."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Metric type",
+     "ask": "For latency, a teammate sets a **Gauge** to the last request's duration. The graph looks calm at ~80 ms, but 1 request in 50 takes 2 s. Which type shows that?",
+     "scene": {
+      "active": [
+       "gw",
+       "met"
+      ],
+      "warn": [
+       "met"
+      ],
+      "flows": [
+       {
+        "from": "gw",
+        "to": "met",
+        "label": "last = 0.08 s",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "met",
+        "text": "p99 invisible",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "p99": "no"
+      },
+      "badCounters": [
+       "p99"
+      ],
+      "caption": "A gauge only remembers the latest value it was set to."
+     },
+     "files": {
+      "app/metrics.py": "from prometheus_client import Counter, Gauge, Histogram\n\nREQUESTS = Counter(\"inference_requests_total\", \"Requests served\",\n                   [\"model\", \"version\", \"status\"])\nLATENCY = Histogram(\"inference_latency_seconds\", \"End-to-end latency\",\n                    [\"model\", \"version\"],\n                    buckets=[.025, .05, .1, .2, .3, .5, 1, 2])  # 0.3 = the SLO line\nIN_FLIGHT = Gauge(\"inference_in_flight\", \"Requests being processed\")  # saturation"
+     },
+     "decision": "Latency is a Histogram with buckets around the SLO threshold.",
+     "choices": [
+      {
+       "label": "A Summary with only the average (`_sum / _count`)",
+       "why": "Average is ~120 ms: the 2-second requests disappear into it. Averages hide tails.",
+       "scene": {
+        "tags": [
+         {
+          "on": "met",
+          "text": "avg 120 ms",
+          "kind": "err"
+         }
+        ],
+        "caption": "The average user doesn't exist."
+       }
+      },
+      {
+       "label": "A Histogram with buckets around your SLO: `[.025, .05, .1, .2, .3, .5, 1, 2]`",
+       "why": "Right. Histograms count requests per bucket, so Prometheus can compute any percentile with `histogram_quantile`, and aggregate across replicas. The 0.3 bucket is your SLO line.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "gw",
+          "to": "met",
+          "label": "bucket counts",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "met",
+          "text": "p99 = 2.1 s",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "p99": "yes",
+         "series": "~360"
+        },
+        "caption": "Now the slow 2% shows up."
+       }
+      },
+      {
+       "label": "A Counter of total seconds spent",
+       "why": "It tells you total time, not how it's spread: 1,000 fast requests and 10 very slow ones can add up the same.",
+       "scene": {
+        "tags": [
+         {
+          "on": "met",
+          "text": "no distribution",
+          "kind": "err"
+         }
+        ],
+        "caption": "A sum hides the shape."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Labels",
+     "ask": "To debug one customer, someone adds a `user_id` label to `inference_requests_total`. Two days later Prometheus uses **14 GB** of RAM and dashboards time out. Why?",
+     "scene": {
+      "active": [
+       "met"
+      ],
+      "warn": [
+       "met"
+      ],
+      "flows": [
+       {
+        "from": "gw",
+        "to": "met",
+        "label": "user_id=… ×2M",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "met",
+        "text": "2M series",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "series": "2,000,000"
+      },
+      "badCounters": [
+       "series"
+      ],
+      "caption": "Every unique label combination is its own time series."
+     },
+     "files": {
+      "app/metrics.py": "from prometheus_client import Counter, Gauge, Histogram\n\nREQUESTS = Counter(\"inference_requests_total\", \"Requests served\",\n                   [\"model\", \"version\", \"status\"])\nLATENCY = Histogram(\"inference_latency_seconds\", \"End-to-end latency\",\n                    [\"model\", \"version\"],\n                    buckets=[.025, .05, .1, .2, .3, .5, 1, 2])  # 0.3 = the SLO line\nIN_FLIGHT = Gauge(\"inference_in_flight\", \"Requests being processed\")  # saturation\n\n# labels must be bounded: model, version, status. Never user_id or request_id."
+     },
+     "decision": "Metric labels are bounded (model, version, status); IDs go in logs and traces.",
+     "choices": [
+      {
+       "label": "Give Prometheus more RAM",
+       "why": "Every new user adds series. It grows until it falls over again.",
+       "scene": {
+        "tags": [
+         {
+          "on": "met",
+          "text": "OOM next week",
+          "kind": "err"
+         }
+        ],
+        "caption": "Paying for unbounded growth."
+       }
+      },
+      {
+       "label": "Remove all labels",
+       "why": "Series drop to 3, but now you can't tell v1.3 from v1.2 or 200 from 500.",
+       "scene": {
+        "tags": [
+         {
+          "on": "met",
+          "text": "can't split by version",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "series": "3"
+        },
+        "caption": "Cheap, and blind."
+       }
+      },
+      {
+       "label": "Keep labels bounded (model, version, status); put `user_id` in logs and traces, not metrics",
+       "why": "Right. A label is fine if it has a small, fixed set of values. Per-user detail belongs to logs and traces, which are made for high cardinality.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "gw",
+          "to": "met",
+          "label": "model · version · status",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "met",
+          "text": "~360 series",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "series": "~360"
+        },
+        "caption": "Small, fixed label sets keep metrics fast."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Set an SLO",
+     "ask": "Your manager asks: \"Is the gateway fast enough?\" What do you write down so that question has an answer?",
+     "scene": {
+      "active": [
+       "gw"
+      ],
+      "counters": {
+       "slo": "none"
+      },
+      "badCounters": [
+       "slo"
+      ],
+      "caption": "Without a target, every graph is just a graph."
+     },
+     "files": {
+      "SLO.md": "# inference-gateway SLOs (30-day rolling window)\n\n| SLI                                  | SLO    | Error budget        |\n|--------------------------------------|--------|---------------------|\n| Requests answered in < 300 ms        | 99%    | 1% = 7.2 h / 30 days |\n| Requests that don't return 5xx       | 99.9%  | 43 min / 30 days    |\n\nBurning budget faster than planned pages someone. Spending it slowly is fine."
+     },
+     "decision": "SLO: 99% of requests under 300 ms over 30 days; the 1% is the error budget.",
+     "choices": [
+      {
+       "label": "\"Average latency under 300 ms\"",
+       "why": "The average can be 120 ms while 5% of users wait seconds. It also gives no budget for deploys or failures.",
+       "scene": {
+        "tags": [
+         {
+          "on": "gw",
+          "text": "avg hides the tail",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "slo": "avg < 300 ms"
+        },
+        "badCounters": [
+         "slo"
+        ],
+        "caption": "A target the tail can hide under."
+       }
+      },
+      {
+       "label": "An SLI and SLO: \"99% of requests answered in under 300 ms over 30 days\", so the error budget is 1% (7.2 h)",
+       "why": "Right. The SLI is measurable from your histogram, the SLO is the target, and the 1% budget tells you how much risk (deploys, experiments) you can still take this month.",
+       "correct": true,
+       "scene": {
+        "tags": [
+         {
+          "on": "gw",
+          "text": "99% < 300 ms",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "slo": "99% < 300 ms"
+        },
+        "caption": "A target, and a budget for being imperfect."
+       }
+      },
+      {
+       "label": "\"100% of requests under 300 ms\"",
+       "why": "One garbage-collection pause breaks it. A 100% target means you can never deploy and always fail.",
+       "scene": {
+        "tags": [
+         {
+          "on": "gw",
+          "text": "broken in 4 minutes",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "slo": "100%"
+        },
+        "badCounters": [
+         "slo"
+        ],
+        "caption": "A promise nothing can keep."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Which hop?",
+     "ask": "p99 doubles to **1.8 s**. The histogram says *slow*; it doesn't say *where*: gateway code, feature-service or the model. How do you find out next time in one click?",
+     "scene": {
+      "active": [
+       "gw",
+       "feat",
+       "model"
+      ],
+      "warn": [
+       "gw"
+      ],
+      "flows": [
+       {
+        "from": "gw",
+        "to": "feat",
+        "label": "?"
+       },
+       {
+        "from": "gw",
+        "to": "model",
+        "label": "?",
+        "delay": 0.4
+       }
+      ],
+      "tags": [
+       {
+        "on": "gw",
+        "text": "p99 1.8 s",
+        "kind": "err"
+       }
+      ],
+      "caption": "Metrics say what; traces say where."
+     },
+     "files": {
+      "app/tracing.py": "from opentelemetry import trace\nfrom opentelemetry.instrumentation.fastapi import FastAPIInstrumentor\nfrom opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor\n\nFastAPIInstrumentor.instrument_app(app)   # one span per request\nHTTPXClientInstrumentor().instrument()    # child spans for calls to feature-service\n# every log line carries trace_id, so a slow trace leads to its logs"
+     },
+     "decision": "Traces (OpenTelemetry) show which hop is slow; logs carry the `trace_id`.",
+     "choices": [
+      {
+       "label": "Add `log.info` with timings around every call",
+       "why": "Helps one service, but you still have to stitch lines from three services together by timestamp.",
+       "scene": {
+        "tags": [
+         {
+          "on": "feat",
+          "text": "timestamps don't line up",
+          "kind": "err"
+         }
+        ],
+        "caption": "Manual tracing."
+       }
+      },
+      {
+       "label": "Distributed tracing with OpenTelemetry, and `trace_id` written into every log line",
+       "why": "Right. Each request becomes a trace with one span per hop. This one shows feature-service adding 300 ms after a config change disabled its cache.",
+       "correct": true,
+       "scene": {
+        "warn": [
+         "feat"
+        ],
+        "flows": [
+         {
+          "from": "gw",
+          "to": "feat",
+          "label": "span: 310 ms",
+          "kind": "err"
+         },
+         {
+          "from": "gw",
+          "to": "model",
+          "label": "span: 40 ms",
+          "kind": "obs",
+          "delay": 0.4
+         }
+        ],
+        "tags": [
+         {
+          "on": "feat",
+          "text": "+300 ms: cache off",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "p99": "yes"
+        },
+        "caption": "The trace points straight at the slow hop."
+       }
+      },
+      {
+       "label": "Restart all three services and watch",
+       "why": "If it gets better you learn nothing; if not you've added a restart to the outage.",
+       "scene": {
+        "tags": [
+         {
+          "on": "gw",
+          "text": "still 1.8 s",
+          "kind": "err"
+         }
+        ],
+        "caption": "Changing things before understanding them."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: the gateway describes itself.",
+    "active": [
+     "users",
+     "gw",
+     "feat",
+     "model",
+     "met"
+    ],
+    "flows": [
+     {
+      "from": "users",
+      "to": "gw",
+      "label": "200 req/s"
+     },
+     {
+      "from": "gw",
+      "to": "feat",
+      "label": "span",
+      "kind": "obs",
+      "delay": 0.4
+     },
+     {
+      "from": "gw",
+      "to": "model",
+      "label": "span",
+      "kind": "obs",
+      "delay": 0.6
+     },
+     {
+      "from": "gw",
+      "to": "met",
+      "label": "golden signals",
+      "kind": "obs",
+      "delay": 0.9
+     }
+    ],
+    "tags": [
+     {
+      "on": "met",
+      "text": "~360 series",
+      "kind": "ok"
+     }
+    ],
+    "counters": {
+     "sig": "4/4",
+     "p99": "yes",
+     "series": "~360",
+     "slo": "99% < 300 ms"
+    },
+    "caption": "Next: something has to collect those metrics."
+   }
+  },
+  {
+   "id": "scrape",
+   "name": "Collect it",
+   "icon": "database",
+   "color": "violet",
+   "goal": "run Prometheus so it scrapes every target, including hosts, GPUs and short batch jobs, and answers fast queries.",
+   "builds": "`prometheus.yml` with four jobs, a Pushgateway for batch jobs, PromQL you can trust and recording rules.",
+   "brief": "Prometheus runs next to the gateway in Docker Compose. It **pulls** `/metrics` from each target every 15 s and stores 15 days of history.",
+   "requirements": [
+    "Every target shows UP",
+    "Host and GPU metrics are collected",
+    "A 40-second batch job is never missed",
+    "Graphs show rates, not ever-growing totals",
+    "SLO queries load in under a second"
+   ],
+   "counters": [
+    {
+     "id": "up",
+     "label": "Targets UP"
+    },
+    {
+     "id": "batch",
+     "label": "Batch job seen"
+    },
+    {
+     "id": "load",
+     "label": "SLO panel load"
+    }
+   ],
+   "parts": [
+    {
+     "id": "prom",
+     "label": "Prometheus",
+     "x": 500,
+     "y": 330,
+     "color": "violet",
+     "icon": "database",
+     "sub": ":9090"
+    },
+    {
+     "id": "gw",
+     "label": "inference-gateway",
+     "x": 160,
+     "y": 180,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "api",
+     "sub": ":8000"
+    },
+    {
+     "id": "node",
+     "label": "node-exporter",
+     "x": 160,
+     "y": 480,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "dns",
+     "sub": ":9100",
+     "hidden": true
+    },
+    {
+     "id": "gpu",
+     "label": "dcgm-exporter",
+     "x": 840,
+     "y": 480,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "developer_board",
+     "sub": ":9400",
+     "hidden": true
+    },
+    {
+     "id": "push",
+     "label": "Pushgateway",
+     "x": 840,
+     "y": 180,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "upload",
+     "sub": ":9091",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "prom",
+     "gw",
+     "scrape"
+    ],
+    [
+     "prom",
+     "node"
+    ],
+    [
+     "prom",
+     "gpu"
+    ],
+    [
+     "prom",
+     "push"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "prom",
+     "gw"
+    ],
+    "counters": {
+     "up": "0/1",
+     "batch": "—",
+     "load": "—"
+    },
+    "caption": "Prometheus pulls. Targets just expose /metrics."
+   },
+   "missions": [
+    {
+     "name": "Target down",
+     "ask": "`prometheus.yml` has `targets: [\"localhost:8000\"]`. The gateway works in your browser at `localhost:8000`, but Prometheus shows the target **DOWN: connection refused**. Both run in Docker Compose. Fix?",
+     "scene": {
+      "active": [
+       "prom",
+       "gw"
+      ],
+      "warn": [
+       "gw"
+      ],
+      "flows": [
+       {
+        "from": "prom",
+        "to": "gw",
+        "label": "localhost:8000",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "gw",
+        "text": "DOWN",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "up": "0/1"
+      },
+      "badCounters": [
+       "up"
+      ],
+      "caption": "Inside a container, localhost is that container."
+     },
+     "files": {
+      "prometheus.yml": "global:\n  scrape_interval: 15s\n  evaluation_interval: 15s\n\nscrape_configs:\n  - job_name: inference-gateway\n    static_configs:\n      - targets: [\"inference-gateway:8000\"]   # compose service name"
+     },
+     "decision": "Scrape targets by compose service name, never `localhost`.",
+     "choices": [
+      {
+       "label": "Use the compose service name: `targets: [\"inference-gateway:8000\"]`",
+       "why": "Right. Compose gives each service a DNS name on the shared network. `localhost` inside the Prometheus container means Prometheus itself.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "prom",
+          "to": "gw",
+          "label": "inference-gateway:8000"
+         },
+         {
+          "from": "gw",
+          "to": "prom",
+          "label": "200 · 362 series",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "gw",
+          "text": "UP",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "up": "1/1"
+        },
+        "caption": "Scraped every 15 s."
+       }
+      },
+      {
+       "label": "Publish the gateway on `0.0.0.0:8000` for everyone",
+       "why": "Prometheus still looks inside its own container. And `/metrics` is now on the public internet.",
+       "scene": {
+        "tags": [
+         {
+          "on": "gw",
+          "text": "still DOWN, now public",
+          "kind": "err"
+         }
+        ],
+        "caption": "Exposed, and still unreachable."
+       }
+      },
+      {
+       "label": "Lower `scrape_interval` to 1 s so it retries more",
+       "why": "Retrying the wrong address faster is still the wrong address.",
+       "scene": {
+        "tags": [
+         {
+          "on": "gw",
+          "text": "DOWN ×15/s",
+          "kind": "err"
+         }
+        ],
+        "caption": "Faster failure."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Hosts and GPUs",
+     "ask": "The gateway's metrics are in. Now you need CPU, memory, disk and **GPU utilisation and memory** for the box it runs on. How?",
+     "scene": {
+      "active": [
+       "prom"
+      ],
+      "flows": [
+       {
+        "from": "prom",
+        "to": "gw",
+        "label": "scrape"
+       }
+      ],
+      "counters": {
+       "up": "1/1"
+      },
+      "caption": "Your app doesn't know about the hardware under it."
+     },
+     "adds": [
+      "node",
+      "gpu"
+     ],
+     "files": {
+      "prometheus.yml": "global:\n  scrape_interval: 15s\n  evaluation_interval: 15s\n\nscrape_configs:\n  - job_name: inference-gateway\n    static_configs:\n      - targets: [\"inference-gateway:8000\"]   # compose service name\n  - job_name: node\n    static_configs:\n      - targets: [\"node-exporter:9100\"]\n  - job_name: gpu\n    static_configs:\n      - targets: [\"dcgm-exporter:9400\"]"
+     },
+     "decision": "Host and GPU metrics come from exporters (node-exporter, dcgm-exporter).",
+     "choices": [
+      {
+       "label": "A cron script that parses `nvidia-smi` and `df` into a log",
+       "why": "Now the numbers live in a text file Prometheus can't scrape, at 1-minute resolution, with a parser to maintain.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "no GPU series",
+          "kind": "err"
+         }
+        ],
+        "caption": "A home-made exporter, without the exporter."
+       }
+      },
+      {
+       "label": "Run exporters: `node-exporter` (:9100) for the host, `dcgm-exporter` (:9400) for the GPU, and add both as scrape jobs",
+       "why": "Right. Exporters translate a system's stats into Prometheus format. `node_cpu_seconds_total`, `node_filesystem_avail_bytes` and `DCGM_FI_DEV_GPU_UTIL` appear in minutes.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "node",
+         "gpu"
+        ],
+        "active": [
+         "prom",
+         "node",
+         "gpu"
+        ],
+        "flows": [
+         {
+          "from": "prom",
+          "to": "node",
+          "label": "scrape"
+         },
+         {
+          "from": "prom",
+          "to": "gpu",
+          "label": "scrape",
+          "delay": 0.4
+         }
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "GPU util 63%",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "up": "3/3"
+        },
+        "caption": "Hardware metrics next to app metrics."
+       }
+      },
+      {
+       "label": "Have the gateway read `/proc` and the GPU itself",
+       "why": "Every service would duplicate this, and the numbers stop when the gateway crashes, exactly when you need them.",
+       "scene": {
+        "tags": [
+         {
+          "on": "gw",
+          "text": "metrics die with the app",
+          "kind": "err"
+         }
+        ],
+        "caption": "Mixing app and host concerns."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Batch jobs",
+     "ask": "The nightly scoring job runs for **40 s** and exits. With a 15 s scrape, its metrics show up some nights and not others; with `scrape_interval: 60s` on that job, never. Fix?",
+     "scene": {
+      "active": [
+       "prom"
+      ],
+      "warn": [
+       "prom"
+      ],
+      "counters": {
+       "batch": "some nights"
+      },
+      "badCounters": [
+       "batch"
+      ],
+      "caption": "You can't pull from a process that already exited."
+     },
+     "adds": [
+      "push"
+     ],
+     "files": {
+      "prometheus.yml": "global:\n  scrape_interval: 15s\n  evaluation_interval: 15s\n\nscrape_configs:\n  - job_name: inference-gateway\n    static_configs:\n      - targets: [\"inference-gateway:8000\"]   # compose service name\n  - job_name: node\n    static_configs:\n      - targets: [\"node-exporter:9100\"]\n  - job_name: gpu\n    static_configs:\n      - targets: [\"dcgm-exporter:9400\"]\n  - job_name: pushgateway\n    honor_labels: true   # keep the batch job's own labels\n    static_configs:\n      - targets: [\"pushgateway:9091\"]",
+      "jobs/push_metrics.py": "from prometheus_client import CollectorRegistry, Gauge, push_to_gateway\n\nreg = CollectorRegistry()\ndone = Gauge(\"batch_last_success_timestamp\", \"Last good run\", registry=reg)\nrows = Gauge(\"batch_rows_scored\", \"Rows scored\", registry=reg)\n\nscore_all()                     # 40 s of work\nrows.set(1_200_000)\ndone.set_to_current_time()\npush_to_gateway(\"pushgateway:9091\", job=\"nightly-scoring\", registry=reg)"
+     },
+     "decision": "Short-lived jobs push to the Pushgateway; long-lived services are scraped.",
+     "choices": [
+      {
+       "label": "Scrape every second",
+       "why": "15× more load on every target, and a job that exits between scrapes is still missed.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "15× load",
+          "kind": "err"
+         }
+        ],
+        "caption": "Polling harder at a moving target."
+       }
+      },
+      {
+       "label": "Push at the end of the job to a Pushgateway (`batch_last_success_timestamp`, rows scored), and scrape that",
+       "why": "Right. The Pushgateway holds the last values after the job exits. Then alert on `time() - batch_last_success_timestamp` being too large.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "push"
+        ],
+        "active": [
+         "prom",
+         "push"
+        ],
+        "warn": [],
+        "flows": [
+         {
+          "from": "push",
+          "to": "prom",
+          "label": "last run: 02:00:41",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "push",
+          "text": "1.2M rows · ok",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "batch": "every night",
+         "up": "4/4"
+        },
+        "caption": "Short jobs leave their numbers behind."
+       }
+      },
+      {
+       "label": "Add `sleep 120` at the end of the job",
+       "why": "Every job now wastes 2 minutes, and a crash before the sleep still leaves nothing.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "missing on crash",
+          "kind": "err"
+         }
+        ],
+        "caption": "Keeping a process alive to be watched."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Read the counter",
+     "ask": "A new panel plots `inference_requests_total`. It's a line going up and to the right, forever. It dips to zero after each deploy. What should the panel query be?",
+     "scene": {
+      "active": [
+       "prom",
+       "gw"
+      ],
+      "flows": [
+       {
+        "from": "prom",
+        "to": "gw",
+        "label": "total = 48,201,377"
+       }
+      ],
+      "counters": {
+       "load": "—"
+      },
+      "caption": "Counters only go up, and reset to 0 when the process restarts."
+     },
+     "files": {
+      "queries.promql": "# a counter only goes up; graph its rate, not its value\nsum by (status) (rate(inference_requests_total[5m]))\n\n# p95 latency from the histogram buckets\nhistogram_quantile(0.95,\n  sum by (le) (rate(inference_latency_seconds_bucket[5m])))"
+     },
+     "decision": "Counters are always read through `rate()` (or `increase()`).",
+     "choices": [
+      {
+       "label": "`inference_requests_total / 60`",
+       "why": "Still the running total, just divided. It still drops to zero after each deploy.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "still climbing",
+          "kind": "err"
+         }
+        ],
+        "caption": "Scaling the wrong thing."
+       }
+      },
+      {
+       "label": "`delta(inference_requests_total[5m])`",
+       "why": "`delta` is for gauges; on a counter it goes hugely negative after a restart.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "−48M after deploy",
+          "kind": "err"
+         }
+        ],
+        "caption": "Wrong function for counters."
+       }
+      },
+      {
+       "label": "`sum by (status) (rate(inference_requests_total[5m]))`, and `histogram_quantile(0.95, …rate(_bucket[5m]))` for p95",
+       "why": "Right. `rate()` gives per-second speed and handles counter resets. Sum by `status` and you see traffic and errors on one panel.",
+       "correct": true,
+       "scene": {
+        "flows": [
+         {
+          "from": "prom",
+          "to": "gw",
+          "label": "rate[5m]: 203 req/s",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "203 req/s · 0.4% 5xx",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Requests per second, not since forever."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Fast SLO queries",
+     "ask": "The SLO panel computes the 30-day ratio from raw histogram buckets. It takes **12 s** to load, and the alert and the dashboard use slightly different formulas. Fix?",
+     "scene": {
+      "active": [
+       "prom"
+      ],
+      "warn": [
+       "prom"
+      ],
+      "counters": {
+       "load": "12 s"
+      },
+      "badCounters": [
+       "load"
+      ],
+      "caption": "Every viewer re-computes the same expensive query."
+     },
+     "files": {
+      "prometheus.yml": "global:\n  scrape_interval: 15s\n  evaluation_interval: 15s\n\nrule_files:\n  - rules/*.yml\n\nscrape_configs:\n  - job_name: inference-gateway\n    static_configs:\n      - targets: [\"inference-gateway:8000\"]   # compose service name\n  - job_name: node\n    static_configs:\n      - targets: [\"node-exporter:9100\"]\n  - job_name: gpu\n    static_configs:\n      - targets: [\"dcgm-exporter:9400\"]\n  - job_name: pushgateway\n    honor_labels: true   # keep the batch job's own labels\n    static_configs:\n      - targets: [\"pushgateway:9091\"]",
+      "rules/slo.yml": "groups:\n  - name: inference_slo.rules\n    interval: 30s\n    rules:\n      - record: slo:inference_latency:ratio_rate5m\n        expr: |\n          sum(rate(inference_latency_seconds_bucket{le=\"0.3\"}[5m]))\n          / sum(rate(inference_latency_seconds_count[5m]))\n      - record: slo:inference_latency:burn_rate5m\n        expr: (1 - slo:inference_latency:ratio_rate5m) / (1 - 0.99)"
+     },
+     "decision": "SLO math lives in recording rules, shared by dashboards and alerts.",
+     "choices": [
+      {
+       "label": "Recording rules: precompute `slo:inference_latency:ratio_rate5m` and the burn rate every 30 s; dashboards and alerts both use them",
+       "why": "Right. Prometheus stores the result as a new, cheap series. One definition, used everywhere, loads in milliseconds.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "slo:* series",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "load": "0.3 s"
+        },
+        "caption": "Compute once, read many times."
+       }
+      },
+      {
+       "label": "Shorten the dashboard to the last 1 hour",
+       "why": "Faster, but a 30-day SLO can't be judged from 1 hour.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "wrong window",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "load": "1.5 s"
+        },
+        "caption": "Fast and meaningless."
+       }
+      },
+      {
+       "label": "Cache the panel in Grafana for 1 hour",
+       "why": "Loads fast but shows hour-old numbers during an incident, and alerts still use their own formula.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "stale in incidents",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "load": "0.2 s (stale)"
+        },
+        "caption": "Fast, but out of date."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: every target scraped, every query fast.",
+    "active": [
+     "prom",
+     "gw",
+     "node",
+     "gpu",
+     "push"
+    ],
+    "flows": [
+     {
+      "from": "prom",
+      "to": "gw",
+      "label": "scrape"
+     },
+     {
+      "from": "prom",
+      "to": "node",
+      "label": "scrape",
+      "delay": 0.3
+     },
+     {
+      "from": "prom",
+      "to": "gpu",
+      "label": "scrape",
+      "delay": 0.6
+     },
+     {
+      "from": "push",
+      "to": "prom",
+      "label": "batch",
+      "kind": "obs",
+      "delay": 0.9
+     }
+    ],
+    "tags": [
+     {
+      "on": "prom",
+      "text": "4/4 UP",
+      "kind": "ok"
+     }
+    ],
+    "counters": {
+     "up": "4/4",
+     "batch": "every night",
+     "load": "0.3 s"
+    },
+    "caption": "Next: turn numbers into a screen on-call can read at 3 a.m."
+   }
+  },
+  {
+   "id": "grafana",
+   "name": "See it",
+   "icon": "dashboard",
+   "color": "lime",
+   "goal": "build dashboards that answer \"is it OK, and if not, where?\" in seconds, and keep them in git.",
+   "builds": "An on-call dashboard layout, a `$model` variable, the right panel types and provisioning files.",
+   "brief": "Grafana reads from Prometheus. Today there's one dashboard with **48 panels** that someone built by hand. Last incident, on-call spent 9 minutes finding the right graph.",
+   "requirements": [
+    "On-call sees SLO status in 5 seconds",
+    "One dashboard serves every model",
+    "Latency panels show the tail",
+    "Dashboards are code and survive restarts"
+   ],
+   "counters": [
+    {
+     "id": "find",
+     "label": "Time to find the problem"
+    },
+    {
+     "id": "dash",
+     "label": "Dashboards to maintain"
+    },
+    {
+     "id": "drift",
+     "label": "Dashboard changes in git"
+    }
+   ],
+   "parts": [
+    {
+     "id": "oncall",
+     "label": "On-call",
+     "x": 90,
+     "y": 330,
+     "color": "slate",
+     "kind": "person",
+     "sub": "3 a.m."
+    },
+    {
+     "id": "graf",
+     "label": "Grafana",
+     "x": 400,
+     "y": 330,
+     "color": "lime",
+     "icon": "dashboard",
+     "sub": ":3000"
+    },
+    {
+     "id": "prom",
+     "label": "Prometheus",
+     "x": 700,
+     "y": 180,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "database",
+     "sub": "slo:* rules"
+    },
+    {
+     "id": "git",
+     "label": "git repo",
+     "x": 700,
+     "y": 480,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "commit",
+     "sub": "dashboards/*.json",
+     "hidden": true
+    },
+    {
+     "id": "lead",
+     "label": "Leadership",
+     "x": 920,
+     "y": 330,
+     "color": "peach",
+     "kind": "person",
+     "sub": "weekly review"
+    }
+   ],
+   "links": [
+    [
+     "oncall",
+     "graf"
+    ],
+    [
+     "graf",
+     "prom",
+     "PromQL"
+    ],
+    [
+     "graf",
+     "git"
+    ],
+    [
+     "lead",
+     "graf"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "oncall",
+     "graf"
+    ],
+    "counters": {
+     "find": "9 min",
+     "dash": "1 (48 panels)",
+     "drift": "never"
+    },
+    "caption": "A dashboard is for a person with a question."
+   },
+   "missions": [
+    {
+     "name": "Lay it out",
+     "ask": "On-call opens the 48-panel dashboard during an alert. CPU, GC pauses and queue depth are on top; latency is panel 31. How should the on-call dashboard be organised?",
+     "scene": {
+      "active": [
+       "oncall",
+       "graf"
+      ],
+      "warn": [
+       "graf"
+      ],
+      "flows": [
+       {
+        "from": "oncall",
+        "to": "graf",
+        "label": "scrolling…",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "graf",
+        "text": "48 panels, no order",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "find": "9 min"
+      },
+      "badCounters": [
+       "find"
+      ],
+      "caption": "Everything on one screen means nothing stands out."
+     },
+     "files": {
+      "dashboards/PLAN.txt": "inference-gateway (on-call)       row 1: SLO stat · error budget left\n                                  row 2: traffic · errors · p50/p95/p99 · saturation\n                                  row 3: per-model breakdown (collapsed)\nplatform (operators)              Prometheus health, node + GPU exporters\nslo-overview (leadership)         30-day SLO, budget burn, incidents"
+     },
+     "decision": "Dashboards go from summary (SLO) to golden signals to detail, one per audience.",
+     "choices": [
+      {
+       "label": "Sort the panels alphabetically",
+       "why": "Ordered, but \"CPU\" still comes before \"Latency\". Order should follow the question, not the name.",
+       "scene": {
+        "tags": [
+         {
+          "on": "graf",
+          "text": "still panel 22",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "find": "6 min"
+        },
+        "badCounters": [
+         "find"
+        ],
+        "caption": "Tidy, but not useful."
+       }
+      },
+      {
+       "label": "Top row: SLO status and error budget left. Row 2: traffic, errors, p50/p95/p99, saturation. Details collapsed below. Separate dashboards for platform and leadership",
+       "why": "Right. Read top to bottom: are we OK? → which signal? → which component? Each audience gets its own dashboard instead of sharing one huge one.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "oncall",
+          "to": "graf",
+          "label": "row 1: budget −8%"
+         },
+         {
+          "from": "graf",
+          "to": "prom",
+          "label": "slo:* rules",
+          "delay": 0.4
+         }
+        ],
+        "tags": [
+         {
+          "on": "graf",
+          "text": "answer in row 1",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "find": "20 s",
+         "dash": "3 (by audience)"
+        },
+        "caption": "Is it OK? Which signal? Which part?"
+       }
+      },
+      {
+       "label": "Make every panel smaller so all 48 fit on one screen",
+       "why": "Now they're all visible and all unreadable.",
+       "scene": {
+        "tags": [
+         {
+          "on": "graf",
+          "text": "48 tiny panels",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "find": "7 min"
+        },
+        "badCounters": [
+         "find"
+        ],
+        "caption": "More on screen, less understood."
+       }
+      }
+     ]
+    },
+    {
+     "name": "One per model?",
+     "ask": "There are now **12 models**. Someone copied the dashboard 12 times. A fix to one panel has to be made 12 times, and 5 copies are already out of date. Fix?",
+     "scene": {
+      "active": [
+       "graf"
+      ],
+      "warn": [
+       "graf"
+      ],
+      "counters": {
+       "dash": "12 copies"
+      },
+      "badCounters": [
+       "dash"
+      ],
+      "caption": "Copies drift apart."
+     },
+     "files": {
+      "dashboards/variables.yml": "templating:\n  - name: model\n    query: label_values(inference_requests_total, model)\n    multi: true\n    includeAll: true\n# panels use {model=~\"$model\"}; one row repeats per selected model"
+     },
+     "decision": "Use template variables (`$model`) instead of copying dashboards.",
+     "choices": [
+      {
+       "label": "One dashboard with a `$model` variable from `label_values(inference_requests_total, model)`, and rows that repeat per selected model",
+       "why": "Right. Panels use `{model=~\"$model\"}`. New models appear in the drop-down automatically, and a fix is made once.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "graf",
+          "to": "prom",
+          "label": "label_values(model)"
+         }
+        ],
+        "tags": [
+         {
+          "on": "graf",
+          "text": "$model: 12 options",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "dash": "1 (templated)"
+        },
+        "caption": "One dashboard, every model."
+       }
+      },
+      {
+       "label": "Put all 12 models' lines on every panel",
+       "why": "12 overlapping lines per graph; you can't see one model's problem.",
+       "scene": {
+        "tags": [
+         {
+          "on": "graf",
+          "text": "spaghetti graphs",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "dash": "1 (unreadable)"
+        },
+        "caption": "Fewer dashboards, no clarity."
+       }
+      },
+      {
+       "label": "Keep 12 copies and add a checklist for changes",
+       "why": "People skip checklists at 3 a.m. The copies drift again.",
+       "scene": {
+        "tags": [
+         {
+          "on": "graf",
+          "text": "5 stale copies",
+          "kind": "err"
+         }
+        ],
+        "caption": "Discipline instead of design."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Panel type",
+     "ask": "Which panel shows whether latency is getting worse for *some* users while most are fine?",
+     "scene": {
+      "active": [
+       "graf",
+       "prom"
+      ],
+      "flows": [
+       {
+        "from": "graf",
+        "to": "prom",
+        "label": "latency buckets"
+       }
+      ],
+      "caption": "The tail is where incidents start."
+     },
+     "files": {
+      "dashboards/latency-panels.txt": "p95 latency (time series):\n  histogram_quantile(0.95, sum by (le) (rate(inference_latency_seconds_bucket{model=~\"$model\"}[5m])))\nlatency distribution (heatmap):\n  sum by (le) (increase(inference_latency_seconds_bucket{model=~\"$model\"}[1m]))\nthreshold line at 0.3 s (the SLO)"
+     },
+     "decision": "Latency: percentile time series with an SLO threshold, plus a heatmap.",
+     "choices": [
+      {
+       "label": "A gauge with the average latency",
+       "why": "One number, averaged, at one moment. The slow 2% is invisible and there's no history.",
+       "scene": {
+        "tags": [
+         {
+          "on": "graf",
+          "text": "120 ms avg",
+          "kind": "err"
+         }
+        ],
+        "caption": "A speedometer for a distribution."
+       }
+      },
+      {
+       "label": "p50 / p95 / p99 time series with a threshold line at 0.3 s, plus a heatmap of the buckets",
+       "why": "Right. Percentile lines show the tail separating from the median; the heatmap shows the whole distribution over time, so a second band of slow requests stands out.",
+       "correct": true,
+       "scene": {
+        "flows": [
+         {
+          "from": "graf",
+          "to": "prom",
+          "label": "histogram_quantile 0.5/0.95/0.99",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "graf",
+          "text": "p99 crossing 0.3 s",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "find": "20 s"
+        },
+        "caption": "The tail, over time, against the SLO."
+       }
+      },
+      {
+       "label": "A pie chart of requests per latency bucket",
+       "why": "Pies hide time: you can't see when it got worse. And small slices like the slow 2% are unreadable.",
+       "scene": {
+        "tags": [
+         {
+          "on": "graf",
+          "text": "no time axis",
+          "kind": "err"
+         }
+        ],
+        "caption": "Proportions without a timeline."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Dashboards as code",
+     "ask": "Grafana's container was recreated during an upgrade. The dashboards someone built in the UI are **gone**, and nobody knows who changed the error panel last week. Fix?",
+     "scene": {
+      "active": [
+       "graf"
+      ],
+      "warn": [
+       "graf"
+      ],
+      "tags": [
+       {
+        "on": "graf",
+        "text": "dashboards lost",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "drift": "never"
+      },
+      "badCounters": [
+       "drift"
+      ],
+      "caption": "Click-built dashboards live only in Grafana's database."
+     },
+     "adds": [
+      "git"
+     ],
+     "files": {
+      "grafana/provisioning.yml": "# grafana/provisioning/dashboards/dashboards.yml\napiVersion: 1\nproviders:\n  - name: ml-platform\n    folder: ML Platform\n    type: file\n    allowUiUpdates: false        # change it in git, not in the UI\n    options:\n      path: /var/lib/grafana/dashboards   # JSON files from the repo\n\n# grafana/provisioning/datasources/prometheus.yml\napiVersion: 1\ndatasources:\n  - name: Prometheus\n    type: prometheus\n    url: http://prometheus:9090\n    isDefault: true"
+     },
+     "decision": "Dashboards and data sources are provisioned from files in git.",
+     "choices": [
+      {
+       "label": "Back up `grafana.db` nightly",
+       "why": "You can restore yesterday, but you still can't review, diff or explain changes, and any change since the backup is lost.",
+       "scene": {
+        "tags": [
+         {
+          "on": "graf",
+          "text": "restore, no history",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "drift": "nightly copy"
+        },
+        "caption": "A backup isn't a history."
+       }
+      },
+      {
+       "label": "Provisioning: dashboards as JSON in git, loaded by `provisioning/dashboards/*.yml`; data sources provisioned too",
+       "why": "Right. Grafana loads dashboards from files on start. Changes go through pull requests, so they're reviewed, versioned and come back after any rebuild.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "git"
+        ],
+        "active": [
+         "graf",
+         "git"
+        ],
+        "warn": [],
+        "flows": [
+         {
+          "from": "git",
+          "to": "graf",
+          "label": "provision on start",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "git",
+          "text": "reviewed in PRs",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "drift": "every change"
+        },
+        "caption": "Dashboards rebuild themselves from git."
+       }
+      },
+      {
+       "label": "Screenshot each dashboard weekly",
+       "why": "Pictures of dashboards can't be loaded back into Grafana.",
+       "scene": {
+        "tags": [
+         {
+          "on": "graf",
+          "text": "can't restore a PNG",
+          "kind": "err"
+         }
+        ],
+        "caption": "Evidence, not a backup."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: on-call finds the problem in 20 seconds.",
+    "active": [
+     "oncall",
+     "graf",
+     "prom",
+     "git",
+     "lead"
+    ],
+    "flows": [
+     {
+      "from": "git",
+      "to": "graf",
+      "label": "provisioned"
+     },
+     {
+      "from": "oncall",
+      "to": "graf",
+      "label": "row 1: OK",
+      "delay": 0.4
+     },
+     {
+      "from": "graf",
+      "to": "prom",
+      "label": "slo:*",
+      "delay": 0.7
+     },
+     {
+      "from": "lead",
+      "to": "graf",
+      "label": "30-day SLO",
+      "kind": "obs",
+      "delay": 1.0
+     }
+    ],
+    "tags": [
+     {
+      "on": "graf",
+      "text": "3 dashboards, all in git",
+      "kind": "ok"
+     }
+    ],
+    "counters": {
+     "find": "20 s",
+     "dash": "3 (by audience)",
+     "drift": "every change"
+    },
+    "caption": "Next: logs, for the why behind the graphs."
+   }
+  },
+  {
+   "id": "logs",
+   "name": "Log it",
+   "icon": "receipt_long",
+   "color": "peach",
+   "goal": "collect every container's logs in one place, structured, searchable, affordable and free of personal data.",
+   "builds": "JSON logs, a Promtail → Loki pipeline, cheap labels, LogQL queries, redaction and retention.",
+   "brief": "Logs are scattered across `docker logs` on three hosts. Last incident, someone SSH'd into each host and grepped for 25 minutes. The team picked **Grafana Loki**, which indexes labels and stores log lines compressed.",
+   "requirements": [
+    "Every log line is structured JSON",
+    "Logs from all hosts land in one place",
+    "Finding one request takes seconds",
+    "No personal data in logs; 30 days kept"
+   ],
+   "counters": [
+    {
+     "id": "find",
+     "label": "Find one request"
+    },
+    {
+     "id": "streams",
+     "label": "Loki streams"
+    },
+    {
+     "id": "pii",
+     "label": "Emails in logs"
+    }
+   ],
+   "parts": [
+    {
+     "id": "gw",
+     "label": "inference-gateway",
+     "x": 120,
+     "y": 330,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "api",
+     "sub": "3 hosts"
+    },
+    {
+     "id": "pt",
+     "label": "Promtail",
+     "x": 390,
+     "y": 330,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "local_shipping",
+     "sub": "on each host",
+     "hidden": true
+    },
+    {
+     "id": "loki",
+     "label": "Loki",
+     "x": 660,
+     "y": 330,
+     "color": "violet",
+     "kind": "db",
+     "icon": "database",
+     "sub": ":3100",
+     "hidden": true
+    },
+    {
+     "id": "graf",
+     "label": "Grafana",
+     "x": 900,
+     "y": 180,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "dashboard",
+     "sub": "Explore"
+    },
+    {
+     "id": "oncall",
+     "label": "On-call",
+     "x": 900,
+     "y": 480,
+     "color": "slate",
+     "kind": "person",
+     "sub": "searching"
+    }
+   ],
+   "links": [
+    [
+     "gw",
+     "pt"
+    ],
+    [
+     "pt",
+     "loki"
+    ],
+    [
+     "loki",
+     "graf"
+    ],
+    [
+     "oncall",
+     "graf"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "gw"
+    ],
+    "counters": {
+     "find": "25 min",
+     "streams": "—",
+     "pii": "yes"
+    },
+    "caption": "Metrics tell you that it broke. Logs tell you what happened."
+   },
+   "missions": [
+    {
+     "name": "Structure",
+     "ask": "A typical line: `WARNING 03:12:44 batch fell back to size 1 for req 9f2c (812ms)`. You want to filter by model version and latency. What should lines look like?",
+     "scene": {
+      "active": [
+       "gw"
+      ],
+      "warn": [
+       "gw"
+      ],
+      "tags": [
+       {
+        "on": "gw",
+        "text": "free text",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "find": "25 min"
+      },
+      "badCounters": [
+       "find"
+      ],
+      "caption": "Free text needs a regex for every question."
+     },
+     "files": {
+      "log-line.json": "{\"ts\": \"2026-12-07T03:12:44.120Z\", \"level\": \"warning\", \"service\": \"inference-gateway\",\n \"request_id\": \"9f2c…\", \"trace_id\": \"4bf9…\", \"model\": \"sentiment\", \"version\": \"1.3.0\",\n \"status\": 200, \"latency_ms\": 812, \"batch_size\": 1, \"msg\": \"batch fell back to size 1\"}"
+     },
+     "decision": "Logs are one JSON object per line with request_id, trace_id, model and version.",
+     "choices": [
+      {
+       "label": "Keep text, write regexes when needed",
+       "why": "Each format change breaks the regexes, and every service phrases things differently.",
+       "scene": {
+        "tags": [
+         {
+          "on": "gw",
+          "text": "regex per question",
+          "kind": "err"
+         }
+        ],
+        "caption": "Parsing English at 3 a.m."
+       }
+      },
+      {
+       "label": "One JSON object per line: `ts`, `level`, `service`, `request_id`, `trace_id`, `model`, `version`, `status`, `latency_ms`, `msg`",
+       "why": "Right. Fields are named and typed, so `| json | latency_ms > 500` just works, and `trace_id` links each line to its trace.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "gw",
+          "text": "JSON lines",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "find": "fields ready"
+        },
+        "caption": "Every line is a record you can filter."
+       }
+      },
+      {
+       "label": "Log at DEBUG so there's more context",
+       "why": "Ten times the lines, still free text.",
+       "scene": {
+        "tags": [
+         {
+          "on": "gw",
+          "text": "10× noise",
+          "kind": "err"
+         }
+        ],
+        "caption": "More text, same problem."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Ship it",
+     "ask": "Logs still sit in each host's Docker log files. How do they get to one place?",
+     "scene": {
+      "active": [
+       "gw"
+      ],
+      "counters": {
+       "find": "25 min"
+      },
+      "badCounters": [
+       "find"
+      ],
+      "caption": "Three hosts, and containers come and go."
+     },
+     "adds": [
+      "pt",
+      "loki"
+     ],
+     "files": {
+      "promtail.yml": "server:\n  http_listen_port: 9080\nclients:\n  - url: http://loki:3100/loki/api/v1/push\nscrape_configs:\n  - job_name: containers\n    docker_sd_configs:\n      - host: unix:///var/run/docker.sock\n    relabel_configs:\n      - source_labels: [__meta_docker_container_label_com_docker_compose_service]\n        target_label: service\n    pipeline_stages:\n      - json:\n          expressions: {level: level}\n      - labels:\n          level:            # low-cardinality labels only: service, level"
+     },
+     "decision": "Apps log to stdout; an agent (Promtail) ships to Loki.",
+     "choices": [
+      {
+       "label": "The app sends each log line to Loki over HTTP",
+       "why": "When Loki is slow or down, logging blocks requests or loses lines, exactly during an incident.",
+       "scene": {
+        "show": [
+         "loki"
+        ],
+        "flows": [
+         {
+          "from": "gw",
+          "to": "loki",
+          "label": "POST per line",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "gw",
+          "text": "blocked on Loki",
+          "kind": "err"
+         }
+        ],
+        "caption": "Your API now depends on your log store."
+       }
+      },
+      {
+       "label": "Apps write to stdout; a Promtail agent on each host tails container logs and ships them to Loki, labelled by `service` and `level`",
+       "why": "Right. The app stays simple, the agent buffers and retries if Loki is slow, and new containers are found through Docker service discovery.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "pt",
+         "loki"
+        ],
+        "active": [
+         "gw",
+         "pt",
+         "loki"
+        ],
+        "flows": [
+         {
+          "from": "gw",
+          "to": "pt",
+          "label": "stdout"
+         },
+         {
+          "from": "pt",
+          "to": "loki",
+          "label": "push, batched",
+          "delay": 0.5
+         },
+         {
+          "from": "loki",
+          "to": "graf",
+          "label": "query",
+          "kind": "obs",
+          "delay": 1.0
+         }
+        ],
+        "tags": [
+         {
+          "on": "loki",
+          "text": "3 hosts in",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "find": "1 min"
+        },
+        "caption": "One place for every host's logs."
+       }
+      },
+      {
+       "label": "A cron job that `scp`s log files every hour",
+       "why": "Up to an hour late, nothing from a host that just crashed, and duplicates when files rotate.",
+       "scene": {
+        "tags": [
+         {
+          "on": "gw",
+          "text": "1 h behind",
+          "kind": "err"
+         }
+        ],
+        "caption": "Batch copying a live stream."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Labels again",
+     "ask": "To search by request, someone adds `request_id` as a Loki **label**. Ingestion slows, Loki warns *too many streams*, and queries time out. Why, and how should you search for one request?",
+     "scene": {
+      "active": [
+       "pt",
+       "loki"
+      ],
+      "warn": [
+       "loki"
+      ],
+      "flows": [
+       {
+        "from": "pt",
+        "to": "loki",
+        "label": "17M streams/day",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "loki",
+        "text": "too many streams",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "streams": "17,000,000"
+      },
+      "badCounters": [
+       "streams"
+      ],
+      "caption": "Same rule as Prometheus: each label combination is a stream."
+     },
+     "files": {
+      "queries.logql": "# request_id stays in the JSON body, not a label\n{service=\"inference-gateway\"} | json | request_id=\"9f2c41e0\"\n\n# error rate by version straight from logs\nsum by (version) (count_over_time({service=\"inference-gateway\", level=\"error\"} | json [5m]))"
+     },
+     "decision": "Loki labels are few and bounded; IDs are searched with `| json` filters.",
+     "choices": [
+      {
+       "label": "Labels stay low-cardinality (`service`, `level`); search inside the line: `{service=\"inference-gateway\"} | json | request_id=\"9f2c…\"`",
+       "why": "Right. Loki indexes only labels; it scans the matching compressed chunks for the rest. A few streams with a line filter is fast and cheap.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "oncall",
+          "to": "graf",
+          "label": "request_id=9f2c"
+         },
+         {
+          "from": "graf",
+          "to": "loki",
+          "label": "| json | request_id",
+          "delay": 0.4
+         },
+         {
+          "from": "loki",
+          "to": "graf",
+          "label": "14 lines, 3 services",
+          "kind": "obs",
+          "delay": 0.8
+         }
+        ],
+        "tags": [
+         {
+          "on": "loki",
+          "text": "~12 streams",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "streams": "~12",
+         "find": "5 s"
+        },
+        "caption": "One request across every service, in seconds."
+       }
+      },
+      {
+       "label": "Switch to full-text indexing everything",
+       "why": "That's a different, much more expensive system; the index can end up larger than the logs.",
+       "scene": {
+        "tags": [
+         {
+          "on": "loki",
+          "text": "index > data",
+          "kind": "err"
+         }
+        ],
+        "caption": "Paying to index every word."
+       }
+      },
+      {
+       "label": "Keep the label, add more Loki memory",
+       "why": "Streams keep growing with traffic; it falls over again next week.",
+       "scene": {
+        "tags": [
+         {
+          "on": "loki",
+          "text": "OOM next week",
+          "kind": "err"
+         }
+        ],
+        "caption": "Feeding unbounded growth."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Personal data",
+     "ask": "A debug line logs the whole request body: review text and the customer's **email**. Logs are kept forever and 40 engineers can search them. What do you change?",
+     "scene": {
+      "active": [
+       "loki",
+       "graf"
+      ],
+      "warn": [
+       "loki"
+      ],
+      "tags": [
+       {
+        "on": "loki",
+        "text": "emails, forever",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "pii": "yes"
+      },
+      "badCounters": [
+       "pii"
+      ],
+      "caption": "Logs are a copy of your data nobody designed for privacy."
+     },
+     "files": {
+      "promtail.yml": "server:\n  http_listen_port: 9080\nclients:\n  - url: http://loki:3100/loki/api/v1/push\nscrape_configs:\n  - job_name: containers\n    docker_sd_configs:\n      - host: unix:///var/run/docker.sock\n    relabel_configs:\n      - source_labels: [__meta_docker_container_label_com_docker_compose_service]\n        target_label: service\n    pipeline_stages:\n      - json:\n          expressions: {level: level}\n      - labels:\n          level:            # low-cardinality labels only: service, level\n      - replace:            # promtail stage: mask emails before they leave the host\n          expression: '([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+)'\n          replace: '<email>'\n# app side: log text length, never the text\n# loki limits_config: retention_period: 720h (30 days)"
+     },
+     "decision": "No request bodies or personal data in logs; mask in the pipeline; 30-day retention.",
+     "choices": [
+      {
+       "label": "Restrict Grafana to 5 people",
+       "why": "The data is still there, kept forever, and in every backup. Fewer readers isn't no data.",
+       "scene": {
+        "tags": [
+         {
+          "on": "loki",
+          "text": "still stored",
+          "kind": "err"
+         }
+        ],
+        "caption": "Hiding it, not removing it."
+       }
+      },
+      {
+       "label": "Never log bodies (log text length instead), mask emails in the Promtail pipeline, set `retention_period: 720h`",
+       "why": "Right. Remove it at the source, catch leftovers in the pipeline, and keep logs only as long as you need them (30 days).",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "pt",
+          "to": "loki",
+          "label": "<email> masked",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "loki",
+          "text": "30 days, masked",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "pii": "no"
+        },
+        "caption": "Useful logs without personal data."
+       }
+      },
+      {
+       "label": "Encrypt the disk Loki writes to",
+       "why": "Good practice, but anyone who can query still reads the emails in plain text.",
+       "scene": {
+        "tags": [
+         {
+          "on": "graf",
+          "text": "readable in queries",
+          "kind": "err"
+         }
+        ],
+        "caption": "Encrypted at rest, exposed in use."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 4 done: every log line, one search away.",
+    "active": [
+     "gw",
+     "pt",
+     "loki",
+     "graf",
+     "oncall"
+    ],
+    "flows": [
+     {
+      "from": "gw",
+      "to": "pt",
+      "label": "JSON stdout"
+     },
+     {
+      "from": "pt",
+      "to": "loki",
+      "label": "masked, batched",
+      "delay": 0.4
+     },
+     {
+      "from": "oncall",
+      "to": "graf",
+      "label": "request_id",
+      "delay": 0.8
+     },
+     {
+      "from": "loki",
+      "to": "graf",
+      "label": "14 lines",
+      "kind": "obs",
+      "delay": 1.1
+     }
+    ],
+    "tags": [
+     {
+      "on": "loki",
+      "text": "~12 streams · 30 days",
+      "kind": "ok"
+     }
+    ],
+    "counters": {
+     "find": "5 s",
+     "streams": "~12",
+     "pii": "no"
+    },
+    "caption": "Next: let the system wake the right person, only when it matters."
+   }
+  },
+  {
+   "id": "alert",
+   "name": "Alert on it",
+   "icon": "notifications_active",
+   "color": "teal",
+   "goal": "page a human only for real user impact, route everything else, and catch the ML failures infra metrics miss.",
+   "builds": "SLO burn-rate alerts, Alertmanager routing and inhibition, a runbook, a drift alert and an Airflow freshness alert.",
+   "brief": "The team gets **500 alerts a week** and ignores them. Meanwhile model accuracy fell from 92% to 78% over two weeks and the nightly retraining job failed 5 nights in a row, with no alert at all.",
+   "requirements": [
+    "Pages mean users are affected",
+    "Each alert reaches the right place, once",
+    "Every page links a dashboard and runbook",
+    "Model drift is caught in hours",
+    "A failed retraining is caught the next morning"
+   ],
+   "counters": [
+    {
+     "id": "pages",
+     "label": "Pages / week"
+    },
+    {
+     "id": "act",
+     "label": "Actionable"
+    },
+    {
+     "id": "mttr",
+     "label": "Time to fix"
+    },
+    {
+     "id": "ml",
+     "label": "ML failures caught"
+    }
+   ],
+   "parts": [
+    {
+     "id": "prom",
+     "label": "Prometheus",
+     "x": 120,
+     "y": 330,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "database",
+     "sub": "alert rules"
+    },
+    {
+     "id": "am",
+     "label": "Alertmanager",
+     "x": 420,
+     "y": 330,
+     "color": "teal",
+     "icon": "notifications",
+     "sub": ":9093"
+    },
+    {
+     "id": "pd",
+     "label": "PagerDuty",
+     "x": 720,
+     "y": 180,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "phone_in_talk",
+     "sub": "page on-call"
+    },
+    {
+     "id": "slack",
+     "label": "Slack / Jira",
+     "x": 720,
+     "y": 480,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "chat",
+     "sub": "tickets"
+    },
+    {
+     "id": "oncall",
+     "label": "On-call",
+     "x": 930,
+     "y": 330,
+     "color": "slate",
+     "kind": "person",
+     "sub": "asleep"
+    },
+    {
+     "id": "af",
+     "label": "Airflow",
+     "x": 120,
+     "y": 560,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "account_tree",
+     "sub": "nightly_retrain",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "prom",
+     "am"
+    ],
+    [
+     "am",
+     "pd"
+    ],
+    [
+     "am",
+     "slack"
+    ],
+    [
+     "pd",
+     "oncall"
+    ],
+    [
+     "af",
+     "prom"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "prom",
+     "am"
+    ],
+    "counters": {
+     "pages": "500",
+     "act": "6%",
+     "mttr": "40 min",
+     "ml": "0/2"
+    },
+    "caption": "An alert should mean: a human must act, now."
+   },
+   "missions": [
+    {
+     "name": "Alert on symptoms",
+     "ask": "Most pages are `HighCPU > 80% for 1m`. On-call checks, sees users are fine, goes back to sleep. What should page?",
+     "scene": {
+      "active": [
+       "prom",
+       "am",
+       "pd",
+       "oncall"
+      ],
+      "warn": [
+       "oncall"
+      ],
+      "flows": [
+       {
+        "from": "prom",
+        "to": "am",
+        "label": "HighCPU ×38"
+       },
+       {
+        "from": "pd",
+        "to": "oncall",
+        "label": "page",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "oncall",
+        "text": "users fine, again",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "pages": "500",
+       "act": "6%"
+      },
+      "badCounters": [
+       "pages",
+       "act"
+      ],
+      "caption": "CPU is a cause. Pages should be about symptoms."
+     },
+     "files": {
+      "alerts.yml": "groups:\n  - name: inference-slo\n    rules:\n      - alert: InferenceLatencyBudgetBurn\n        expr: |\n          slo:inference_latency:burn_rate5m > 14.4\n          and slo:inference_latency:burn_rate1h > 14.4\n        for: 2m\n        labels:\n          severity: page\n        annotations:\n          summary: \"p99 SLO burning 14x: budget gone in ~2 days\""
+     },
+     "decision": "Page on SLO burn rate (multi-window), not on resource thresholds.",
+     "choices": [
+      {
+       "label": "Raise the threshold to 95% for 5m",
+       "why": "Fewer pages, still not about users. And a real latency problem with CPU at 60% still pages nobody.",
+       "scene": {
+        "tags": [
+         {
+          "on": "oncall",
+          "text": "still not about users",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "pages": "120"
+        },
+        "caption": "Quieter, still wrong."
+       }
+      },
+      {
+       "label": "Page on SLO burn rate: budget burning > 14.4× over both 5 m and 1 h; CPU becomes a dashboard panel",
+       "why": "Right. A 14.4× burn would spend the whole 30-day budget in ~2 days, so it's real user pain. Two windows catch it fast and ignore short blips.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "prom",
+          "to": "am",
+          "label": "budget burn 14.4×"
+         },
+         {
+          "from": "pd",
+          "to": "oncall",
+          "label": "page (real)",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "symptom-based",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "pages": "3",
+         "act": "100%"
+        },
+        "caption": "Pages only when users hurt."
+       }
+      },
+      {
+       "label": "Send every alert to email instead",
+       "why": "Nobody reads 500 emails either, and real problems are now buried in an inbox.",
+       "scene": {
+        "tags": [
+         {
+          "on": "slack",
+          "text": "500 unread",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "pages": "0 (all ignored)",
+         "act": "0%"
+        },
+        "badCounters": [
+         "act"
+        ],
+        "caption": "Moved the noise somewhere quieter."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Route and group",
+     "ask": "A host dies. On-call gets **61 pages**: NodeDown plus TargetDown, HighLatency and HighErrors for every service on it. Warnings go to the same pager. Fix?",
+     "scene": {
+      "active": [
+       "am",
+       "pd",
+       "oncall"
+      ],
+      "warn": [
+       "oncall"
+      ],
+      "flows": [
+       {
+        "from": "am",
+        "to": "pd",
+        "label": "61 alerts",
+        "kind": "err"
+       },
+       {
+        "from": "pd",
+        "to": "oncall",
+        "label": "61 pages",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "oncall",
+        "text": "61 pages, 1 cause",
+        "kind": "err"
+       }
+      ],
+      "caption": "One cause, many symptoms, one pager."
+     },
+     "files": {
+      "alertmanager.yml": "route:\n  receiver: slack-ml-alerts\n  group_by: [alertname, cluster]\n  group_wait: 30s\n  group_interval: 5m\n  repeat_interval: 4h\n  routes:\n    - matchers: [severity=\"page\"]\n      receiver: pagerduty-oncall\n    - matchers: [severity=\"ticket\"]\n      receiver: jira-ml-triage\n\ninhibit_rules:     # node down? don't also page for every service on it\n  - source_matchers: [alertname=\"NodeDown\"]\n    target_matchers: [severity=~\"page|warning\"]\n    equal: [instance]\n\nreceivers:\n  - name: pagerduty-oncall\n    pagerduty_configs: [{routing_key_file: /etc/alertmanager/pd_key}]\n  - name: slack-ml-alerts\n    slack_configs: [{channel: \"#ml-alerts\", send_resolved: true}]\n  - name: jira-ml-triage\n    webhook_configs: [{url: \"http://jira-bridge:8080/ml\"}]"
+     },
+     "decision": "Alertmanager routes by severity, groups bursts and inhibits symptoms of known causes.",
+     "choices": [
+      {
+       "label": "Have on-call mute the pager for an hour",
+       "why": "The next real page in that hour is missed.",
+       "scene": {
+        "tags": [
+         {
+          "on": "oncall",
+          "text": "muted",
+          "kind": "err"
+         }
+        ],
+        "caption": "Silence instead of design."
+       }
+      },
+      {
+       "label": "Alertmanager: route by `severity` (page → PagerDuty, ticket → Jira/Slack), `group_by: [alertname, cluster]`, and an inhibit rule so NodeDown mutes alerts from that instance",
+       "why": "Right. Grouping turns a burst into one notification, inhibition hides symptoms of a known cause, and routing sends non-urgent alerts to a queue for working hours.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "am",
+          "to": "pd",
+          "label": "1 page: NodeDown"
+         },
+         {
+          "from": "am",
+          "to": "slack",
+          "label": "2 tickets",
+          "delay": 0.4
+         }
+        ],
+        "tags": [
+         {
+          "on": "am",
+          "text": "grouped + inhibited",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "pages": "3"
+        },
+        "caption": "One page for one problem."
+       }
+      },
+      {
+       "label": "Delete the TargetDown and HighErrors alerts",
+       "why": "Next time a service fails on a healthy host, nothing fires.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "blind to service failures",
+          "kind": "err"
+         }
+        ],
+        "caption": "Removing coverage to remove noise."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Make it actionable",
+     "ask": "A page arrives: **InferenceLatencyBudgetBurn**. Nothing else. On-call spends 25 minutes finding the dashboard and guessing what to check. Fix?",
+     "scene": {
+      "active": [
+       "pd",
+       "oncall"
+      ],
+      "warn": [
+       "oncall"
+      ],
+      "flows": [
+       {
+        "from": "pd",
+        "to": "oncall",
+        "label": "InferenceLatencyBudgetBurn"
+       }
+      ],
+      "tags": [
+       {
+        "on": "oncall",
+        "text": "now what?",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "mttr": "40 min"
+      },
+      "badCounters": [
+       "mttr"
+      ],
+      "caption": "An alert name isn't a plan."
+     },
+     "files": {
+      "alerts.yml": "groups:\n  - name: inference-slo\n    rules:\n      - alert: InferenceLatencyBudgetBurn\n        expr: |\n          slo:inference_latency:burn_rate5m > 14.4\n          and slo:inference_latency:burn_rate1h > 14.4\n        for: 2m\n        labels:\n          severity: page\n        annotations:\n          summary: \"{{ $labels.model }} latency SLO burning {{ $value | humanize }}x\"\n          description: \"{{ $value | humanize }}x burn. Users see slow predictions.\"\n          dashboard: \"https://grafana/d/inference?var-model={{ $labels.model }}\"\n          runbook_url: \"https://runbooks/inference-latency\"",
+      "runbooks/inference-latency.md": "# InferenceLatencyBudgetBurn\n\n**Impact:** users wait > 300 ms for predictions.\n1. Open the dashboard link in the alert. Which model and version?\n2. Did something deploy in the last hour? (annotation on the graph) → roll back.\n3. GPU saturated (`DCGM_FI_DEV_GPU_UTIL` > 95%)? → scale out.\n4. Slow span in the trace? → page the owning team.\n5. Still unclear after 15 min → escalate to the incident commander."
+     },
+     "decision": "Every alert carries context, a dashboard link and a runbook link.",
+     "choices": [
+      {
+       "label": "Write the steps in a wiki page somewhere",
+       "why": "Good content, but at 3 a.m. nobody finds a page the alert doesn't link to.",
+       "scene": {
+        "tags": [
+         {
+          "on": "oncall",
+          "text": "which wiki page?",
+          "kind": "err"
+         }
+        ],
+        "caption": "A runbook nobody can find."
+       }
+      },
+      {
+       "label": "Annotations with the model, the burn rate, a dashboard link pre-filtered to that model and a `runbook_url`; the runbook lists checks in order",
+       "why": "Right. The page says what's wrong and how bad, links straight to the right graph, and the runbook says: recent deploy? → GPU saturated? → slow span? → escalate.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "pd",
+          "to": "oncall",
+          "label": "sentiment: 16× burn · runbook"
+         },
+         {
+          "from": "oncall",
+          "to": "pd",
+          "label": "rolled back v1.3.1",
+          "kind": "obs",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "oncall",
+          "text": "fixed in 8 min",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "mttr": "8 min"
+        },
+        "caption": "From page to fix without guessing."
+       }
+      },
+      {
+       "label": "Add more alerts so the cause is obvious",
+       "why": "More pages during one incident is the noise you just removed.",
+       "scene": {
+        "tags": [
+         {
+          "on": "oncall",
+          "text": "12 pages",
+          "kind": "err"
+         }
+        ],
+        "caption": "More alerts, less clarity."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Model drift",
+     "ask": "Accuracy slid from **92% to 78%** over two weeks. Latency, errors and CPU were green the whole time. Labels arrive 2 weeks late. How do you catch this sooner?",
+     "scene": {
+      "active": [
+       "prom"
+      ],
+      "warn": [
+       "prom"
+      ],
+      "tags": [
+       {
+        "on": "prom",
+        "text": "all green, model wrong",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "ml": "0/2"
+      },
+      "badCounters": [
+       "ml"
+      ],
+      "caption": "A model can fail without any infrastructure failing."
+     },
+     "files": {
+      "alerts.yml": "groups:\n  - name: inference-slo\n    rules:\n      - alert: InferenceLatencyBudgetBurn\n        expr: |\n          slo:inference_latency:burn_rate5m > 14.4\n          and slo:inference_latency:burn_rate1h > 14.4\n        for: 2m\n        labels:\n          severity: page\n        annotations:\n          summary: \"{{ $labels.model }} latency SLO burning {{ $value | humanize }}x\"\n          description: \"{{ $value | humanize }}x burn. Users see slow predictions.\"\n          dashboard: \"https://grafana/d/inference?var-model={{ $labels.model }}\"\n          runbook_url: \"https://runbooks/inference-latency\"\n      - alert: FeatureDriftHigh\n        expr: max by (model, feature) (feature_psi) > 0.2\n        for: 6h\n        labels:\n          severity: ticket\n          team: ml\n        annotations:\n          summary: \"{{ $labels.feature }} drifted (PSI {{ $value }}) for {{ $labels.model }}\""
+     },
+     "decision": "Monitor input drift (PSI) as a metric; drift opens a ticket for the ML team.",
+     "choices": [
+      {
+       "label": "Alert on any change in prediction counts",
+       "why": "Traffic changes every hour of every day. This pages constantly and says nothing about the model.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "pages hourly",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "pages": "70"
+        },
+        "badCounters": [
+         "pages"
+        ],
+        "caption": "Noise dressed as ML monitoring."
+       }
+      },
+      {
+       "label": "Wait for the labels and check accuracy monthly",
+       "why": "Two weeks of label delay plus up to a month of waiting: six weeks of wrong predictions.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "6 weeks late",
+          "kind": "err"
+         }
+        ],
+        "caption": "Correct, eventually."
+       }
+      },
+      {
+       "label": "Export per-feature drift (PSI against the training data) as a metric; ticket the ML team when PSI > 0.2 for 6 h",
+       "why": "Right. Input drift shows up immediately, long before labels. `for: 6h` ignores blips, and it's a ticket for the ML team, not a 3 a.m. page.",
+       "correct": true,
+       "scene": {
+        "flows": [
+         {
+          "from": "prom",
+          "to": "am",
+          "label": "FeatureDriftHigh"
+         },
+         {
+          "from": "am",
+          "to": "slack",
+          "label": "ticket → ML team",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "review_length PSI 0.31",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "ml": "1/2"
+        },
+        "caption": "Drift caught on day 2, not week 6."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Pipelines too",
+     "ask": "The Airflow DAG `nightly_retrain` failed **5 nights in a row** (a schema change). The model kept serving week-old weights and nobody knew. What catches it?",
+     "scene": {
+      "show": [
+       "af"
+      ],
+      "active": [
+       "af",
+       "prom"
+      ],
+      "warn": [
+       "af"
+      ],
+      "flows": [
+       {
+        "from": "af",
+        "to": "prom",
+        "label": "no metrics",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "af",
+        "text": "failed ×5",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "ml": "1/2"
+      },
+      "badCounters": [
+       "ml"
+      ],
+      "caption": "A job that doesn't run produces no errors to alert on."
+     },
+     "adds": [
+      "af"
+     ],
+     "files": {
+      "alerts.yml": "groups:\n  - name: inference-slo\n    rules:\n      - alert: InferenceLatencyBudgetBurn\n        expr: |\n          slo:inference_latency:burn_rate5m > 14.4\n          and slo:inference_latency:burn_rate1h > 14.4\n        for: 2m\n        labels:\n          severity: page\n        annotations:\n          summary: \"{{ $labels.model }} latency SLO burning {{ $value | humanize }}x\"\n          description: \"{{ $value | humanize }}x burn. Users see slow predictions.\"\n          dashboard: \"https://grafana/d/inference?var-model={{ $labels.model }}\"\n          runbook_url: \"https://runbooks/inference-latency\"\n      - alert: FeatureDriftHigh\n        expr: max by (model, feature) (feature_psi) > 0.2\n        for: 6h\n        labels:\n          severity: ticket\n          team: ml\n        annotations:\n          summary: \"{{ $labels.feature }} drifted (PSI {{ $value }}) for {{ $labels.model }}\"\n      - alert: RetrainingStale\n        expr: time() - airflow_dag_last_success_timestamp{dag_id=\"nightly_retrain\"} > 26 * 3600\n        labels:\n          severity: ticket\n        annotations:\n          summary: \"nightly_retrain hasn't succeeded in 26 h\"",
+      "airflow.cfg": "# airflow.cfg\n[metrics]\nstatsd_on = True\nstatsd_host = statsd-exporter      # → Prometheus on :9102\nstatsd_port = 9125\nstatsd_prefix = airflow\n\n# dag file\ndefault_args = {\"retries\": 2, \"on_failure_callback\": notify_slack}"
+     },
+     "decision": "Pipelines are monitored by freshness: alert when the last success is too old.",
+     "choices": [
+      {
+       "label": "Check the Airflow UI every morning",
+       "why": "Works until the morning someone is on holiday.",
+       "scene": {
+        "tags": [
+         {
+          "on": "af",
+          "text": "missed on holiday",
+          "kind": "err"
+         }
+        ],
+        "caption": "A human cron job."
+       }
+      },
+      {
+       "label": "Airflow statsd metrics → Prometheus, alert when `time() - last_success > 26h`; plus `retries` and an `on_failure_callback`",
+       "why": "Right. Alerting on *freshness* catches failed, stuck and never-started runs alike. Retries absorb flakes; the callback posts the failing task.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "af",
+          "to": "prom",
+          "label": "statsd → last_success"
+         },
+         {
+          "from": "prom",
+          "to": "am",
+          "label": "RetrainingStale",
+          "delay": 0.5
+         },
+         {
+          "from": "am",
+          "to": "slack",
+          "label": "ticket at 08:00",
+          "delay": 0.9
+         }
+        ],
+        "tags": [
+         {
+          "on": "af",
+          "text": "stale > 26 h → ticket",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "ml": "2/2"
+        },
+        "caption": "A missing success is an alert too."
+       }
+      },
+      {
+       "label": "Alert on every task failure",
+       "why": "Flaky tasks that succeed on retry page people nightly, and a DAG that never starts raises no failure at all.",
+       "scene": {
+        "tags": [
+         {
+          "on": "af",
+          "text": "never-started = silent",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "pages": "20"
+        },
+        "badCounters": [
+         "pages"
+        ],
+        "caption": "Noisy, and still blind."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 5 done: monitoring and observability complete.",
+    "active": [
+     "prom",
+     "am",
+     "pd",
+     "slack",
+     "oncall",
+     "af"
+    ],
+    "flows": [
+     {
+      "from": "af",
+      "to": "prom",
+      "label": "fresh"
+     },
+     {
+      "from": "prom",
+      "to": "am",
+      "label": "SLO burn",
+      "delay": 0.3
+     },
+     {
+      "from": "am",
+      "to": "pd",
+      "label": "1 page",
+      "delay": 0.6
+     },
+     {
+      "from": "pd",
+      "to": "oncall",
+      "label": "runbook",
+      "kind": "obs",
+      "delay": 0.9
+     },
+     {
+      "from": "am",
+      "to": "slack",
+      "label": "drift ticket",
+      "delay": 1.1
+     }
+    ],
+    "tags": [
+     {
+      "on": "oncall",
+      "text": "3 pages/week, all real",
+      "kind": "ok"
+     }
+    ],
+    "counters": {
+     "pages": "3",
+     "act": "100%",
+     "mttr": "8 min",
+     "ml": "2/2"
+    },
+    "caption": "Module complete. Next: the Project 4 Arena."
+   }
+  }
+ ]
+}
