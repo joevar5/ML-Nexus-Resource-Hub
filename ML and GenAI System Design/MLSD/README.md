@@ -1,38 +1,48 @@
+---
+level: Intermediate
+read: 2
+scenes: system-design/mlsd-overview.scenes.json
+knows:
+  - binary classification and cross-entropy loss
+  - embeddings and similarity search
+  - precision, recall and ranking metrics like nDCG
+---
+
 # Machine Learning System Design (MLSD)
 
-A structured collection of real-world Machine Learning System Design questions, templates, and frameworks.
+**Why this track.** Recommendation, search, ads and moderation systems all share one shape: narrow a huge pool fast, score what's left carefully, and measure the result against a business goal. Each case study here works through that shape with real numbers and the trade-off every number forces.
+
+**By the end you can:**
+
+- Turn a vague product ask into an ML objective, inputs and outputs
+- Pick a two-stage design when the catalog is too big to score per request
+- Choose between batch and online prediction from the latency budget
+- Pick offline and online metrics that match the business goal
 
 ---
 
-## The Story Behind This Repository
+## 1. The framework
 
-Let’s be honest: preparing for Machine Learning System Design (MLSD) interviews or designing enterprise-scale ML systems is highly challenging. 
-
-Most online resources are either **overly simplistic baselines** or **shrouded behind expensive paywalls**. I wanted a better, more practical way to learn. I built this repository to systematically break down and categorize real-world MLSD questions. By collaborating with AI assistants, I've synthesized, structured, and open-sourced end-to-end templates for the most common design challenges. It serves as my personal study manual and a structured roadmap for anyone looking to build real-world ML engineering confidence.
-
----
-
-## The Core Blueprint
-
-Before jumping into individual system designs, familiarize yourself with the standard framework:
-
-> **[ML System Design Framework](0.%20Foundations/ML%20System%20Design%20Framework.md)**
-> Learn the **7-Step End-to-End Blueprint** used to design robust, scalable, and production-ready machine learning architectures from requirement gathering to real-time monitoring.
+<ol class="step-list">
+  <li><a href="0.%20Foundations/ML%20System%20Design%20Framework.md"><b>ML System Design Framework</b><span>The seven steps every case study below follows, from requirements to monitoring.</span><em>Watch it</em></a></li>
+</ol>
 
 ---
 
-## System Design Curated Questions
+## 2. Case studies
 
-Select a topic below to explore or write its system design. Each document is pre-populated with a premium architectural outline.
+Each page ends with a **Design it** game: grow the system from a pilot to full scale and pick the part that fixes each break.
 
-### 1. Recommendation & Personalization
-*Systems designed to understand user preferences and deliver highly personalized item discovery.*
-
-*   [Video Recommendation System](1.%20Recommendation%20&%20Personalization/Video%20Recommendation%20System.md)
-*   [People You May Know](1.%20Recommendation%20&%20Personalization/People%20You%20May%20Know.md)
-
-More categories — Search & Retrieval, Ranking & Prediction, Trust & Safety, Computer Vision, and Forecasting & Time Series — are in progress and will be published here as they're finished.
+<ol class="step-list">
+  <li><a href="1.%20Recommendation%20&%20Personalization/Video%20Recommendation%20System.md"><b>Video Recommendation System Design</b><span>10 billion videos to one homepage in 200 ms: retrieval, ranking, two-tower cold start, watch time.</span><em>Design it</em></a></li>
+  <li><a href="1.%20Recommendation%20&%20Personalization/People%20You%20May%20Know.md"><b>People You May Know (PYMK) System Design</b><span>Edge prediction on a 1B-user graph, friends-of-friends candidates, nightly GNN scoring.</span><em>Design it</em></a></li>
+  <li><a href="4.%20Trust%20&%20Safety/Harmful%20Content%20Detection.md"><b>Harmful Content Detection System Design</b><span>500M posts a day: one multi-task model, per-class thresholds, human review for the unsure middle.</span><em>Design it</em></a></li>
+</ol>
 
 ---
 
-Looking for LLM-powered systems (RAG, personalized generation, etc.) instead? Head to **[GenAI System Design](../GENAI%20SD/README.md)**.
+## Coming next
+
+YouTube video search, ads ranking, fraud detection, object detection and demand forecasting are in progress and will be listed here when they're finished.
+
+Looking for LLM-powered systems instead? Go to **[GenAI System Design](../GENAI%20SD/README.md)**.

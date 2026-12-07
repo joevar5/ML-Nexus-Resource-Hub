@@ -1186,9 +1186,11 @@ async function renderMissionOutline(phaseNode, container, phasePath) {
     const titles = steps.titles || [];
     const bare = n => prettyLesson(n).replace(/^\d+ · /, '');
     const projectName = n => n.replace(/^\d+\.\d+:\s*(README\s*-\s*)?/i, '').replace(/^Project \d+:\s*/i, '');
+    // an Arena-only project names itself after its folder: project-01-simple-model-api → Simple Model API
+    const folderName = m => m.replace(/^project-\d+-/, '').split('-').map(w => /^(api|ml|llm|sql|gpu)$/.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).join(' ');
     const page = (s, i) => ({ type: 'file', path: s.path, name:
         s.kind === 'Module' ? 'Overview' : s.kind === 'Quiz' ? 'Quiz' : s.kind === 'Primer' ? bare(s.name)
-        : s.kind === 'Project' ? (i === 0 ? 'Brief' : projectName(s.name)) : `${s.kind}${s.of > 1 ? ' ' + s.n : ''} · ${bare(s.name)}` });
+        : s.kind === 'Project' ? (i === 0 && s.of > 1 ? 'Brief' : projectName(s.name)) : `${s.kind}${s.of > 1 ? ' ' + s.n : ''} · ${bare(s.name)}` });
     const child = (dir, names) => names.reduce((n, name) => n?.children?.find(c => c.name === name), dir);
     const missions = [];
     for (const s of steps) {
@@ -1210,7 +1212,7 @@ async function renderMissionOutline(phaseNode, container, phasePath) {
             const code = isProject && child(phaseNode, ['projects', g.module])?.children.filter(c => c.type === 'directory');
             if (code?.length) kids.push({ type: 'directory', name: 'code', label: 'Code & configs', icon: 'code', children: code });
             return { type: 'directory', name: g.module, icon: isProject ? 'construction' : 'folder', files: g.steps.map(s => s.path),
-                label: isProject ? `Project · ${projectName(g.steps[0].name)}` : `${++moduleNo} · ${prettyModule(g.module).replace(/^\d+ · /, '')}`, children: kids };
+                label: isProject ? `Project · ${/arena/i.test(g.steps[0].name) ? folderName(g.module) : projectName(g.steps[0].name)}` : `${++moduleNo} · ${prettyModule(g.module).replace(/^\d+ · /, '')}`, children: kids };
         })
     }));
     const extras = [['assessments', 'Exams & rubrics', 'fact_check'], ['resources', 'Cheat sheets & reading', 'menu_book']];

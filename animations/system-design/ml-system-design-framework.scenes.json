@@ -1,0 +1,938 @@
+{
+ "title": "ML System Design Framework",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "ask",
+   "label": "Product ask",
+   "sub": "\"recommend videos\"",
+   "icon": "campaign",
+   "x": 110,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "you",
+   "label": "You",
+   "sub": "the ML engineer",
+   "icon": "person",
+   "x": 360,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "pm",
+   "label": "Product manager",
+   "sub": "owns the goal",
+   "icon": "person",
+   "x": 110,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "biz",
+   "label": "Business goal",
+   "sub": "more engagement",
+   "icon": "trending_up",
+   "x": 110,
+   "y": 200,
+   "color": "peach",
+   "hidden": true
+  },
+  {
+   "id": "obj",
+   "label": "ML objective",
+   "sub": "max watch time",
+   "icon": "target",
+   "x": 360,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "io",
+   "label": "Model I/O",
+   "sub": "user → ranked videos",
+   "icon": "swap_horiz",
+   "x": 610,
+   "y": 200,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "cat",
+   "label": "Supervised",
+   "sub": "learning to rank",
+   "icon": "category",
+   "x": 870,
+   "y": 200,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "logs",
+   "label": "Interaction logs",
+   "sub": "system-generated",
+   "icon": "receipt_long",
+   "x": 110,
+   "y": 200,
+   "color": "slate",
+   "hidden": true
+  },
+  {
+   "id": "etl",
+   "label": "ETL",
+   "sub": "clean · join · encode",
+   "icon": "construction",
+   "x": 360,
+   "y": 200,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "wh",
+   "label": "Warehouse",
+   "sub": "columnar store",
+   "icon": "database",
+   "x": 610,
+   "y": 200,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "feat",
+   "label": "Training table",
+   "sub": "features + labels",
+   "icon": "table",
+   "x": 870,
+   "y": 200,
+   "color": "lime",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "base",
+   "label": "Baseline",
+   "sub": "most popular videos",
+   "icon": "leaderboard",
+   "x": 110,
+   "y": 200,
+   "color": "slate",
+   "hidden": true
+  },
+  {
+   "id": "lr",
+   "label": "Simple model",
+   "sub": "logistic regression",
+   "icon": "functions",
+   "x": 360,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "tt",
+   "label": "Two-tower network",
+   "sub": "user · video vectors",
+   "icon": "hub",
+   "x": 610,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "ens",
+   "label": "Ensemble",
+   "sub": "only if still short",
+   "icon": "stacks",
+   "x": 870,
+   "y": 200,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "cand",
+   "label": "Candidate model",
+   "sub": "two-tower v2",
+   "icon": "hub",
+   "x": 110,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "off",
+   "label": "Offline eval",
+   "sub": "held-out logs",
+   "icon": "fact_check",
+   "x": 360,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "ab",
+   "label": "A/B test",
+   "sub": "control vs new",
+   "icon": "call_split",
+   "x": 610,
+   "y": 200,
+   "color": "sky",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "aud",
+   "label": "Real users",
+   "sub": "live traffic",
+   "icon": "groups",
+   "x": 870,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "req",
+   "label": "Homepage load",
+   "sub": "one user",
+   "icon": "person",
+   "x": 110,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "ret",
+   "label": "Candidate generation",
+   "sub": "10B → ~1K",
+   "icon": "filter_alt",
+   "x": 360,
+   "y": 200,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "rank",
+   "label": "Ranker",
+   "sub": "~1K → ~100",
+   "icon": "sort",
+   "x": 610,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "page",
+   "label": "Homepage",
+   "sub": "top videos",
+   "icon": "smart_display",
+   "x": 870,
+   "y": 200,
+   "color": "lime",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "vec",
+   "label": "Video vectors",
+   "sub": "batch pre-computed",
+   "icon": "scatter_plot",
+   "x": 360,
+   "y": 410,
+   "color": "peach",
+   "hidden": true
+  },
+  {
+   "id": "shadow",
+   "label": "Shadow ranker",
+   "sub": "new model, answer dropped",
+   "icon": "visibility_off",
+   "x": 610,
+   "y": 410,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "live",
+   "label": "Ranker",
+   "sub": "in production",
+   "icon": "sort",
+   "x": 360,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "mon",
+   "label": "Monitoring",
+   "sub": "ops + ML metrics",
+   "icon": "monitoring",
+   "x": 610,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "retr",
+   "label": "Retraining",
+   "sub": "fresh logs",
+   "icon": "autorenew",
+   "x": 870,
+   "y": 200,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "fb",
+   "label": "Fallback",
+   "sub": "cached popular videos",
+   "icon": "shield",
+   "x": 360,
+   "y": 410,
+   "color": "slate",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "ask",
+   "you"
+  ],
+  [
+   "pm",
+   "you"
+  ],
+  [
+   "biz",
+   "obj"
+  ],
+  [
+   "obj",
+   "io"
+  ],
+  [
+   "io",
+   "cat"
+  ],
+  [
+   "logs",
+   "etl"
+  ],
+  [
+   "etl",
+   "wh"
+  ],
+  [
+   "wh",
+   "feat"
+  ],
+  [
+   "base",
+   "lr"
+  ],
+  [
+   "lr",
+   "tt"
+  ],
+  [
+   "tt",
+   "ens"
+  ],
+  [
+   "cand",
+   "off"
+  ],
+  [
+   "off",
+   "ab"
+  ],
+  [
+   "ab",
+   "aud"
+  ],
+  [
+   "req",
+   "ret"
+  ],
+  [
+   "ret",
+   "rank"
+  ],
+  [
+   "rank",
+   "page"
+  ],
+  [
+   "vec",
+   "ret"
+  ],
+  [
+   "rank",
+   "shadow"
+  ],
+  [
+   "live",
+   "mon"
+  ],
+  [
+   "mon",
+   "retr"
+  ],
+  [
+   "retr",
+   "live"
+  ],
+  [
+   "live",
+   "fb"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "step",
+   "label": "Step"
+  },
+  {
+   "id": "goal",
+   "label": "Optimise for"
+  },
+  {
+   "id": "scale",
+   "label": "Scale"
+  },
+  {
+   "id": "lat",
+   "label": "Latency"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "ML System Design Framework: seven steps",
+   "show": [
+    "ask",
+    "you"
+   ],
+   "active": [
+    "ask",
+    "you"
+   ],
+   "flows": [
+    {
+     "from": "ask",
+     "to": "you",
+     "label": "design this",
+     "delay": 0,
+     "dur": 3
+    }
+   ],
+   "caption": "One fuzzy ask. Seven steps turn it into a system that ships.",
+   "explain": [
+    "Every scene designs one system: a **YouTube-style homepage** that picks videos for each user. The numbers come from the **Video Recommendation** case study.",
+    "Watch the counters fill in: by step 7 you know the goal, the scale and the latency budget, and every part has a reason."
+   ],
+   "counters": {
+    "step": "0/7",
+    "goal": "—",
+    "scale": "—",
+    "lat": "—"
+   }
+  },
+  {
+   "name": "Step 1",
+   "icon": "help",
+   "title": "Step 1 · Requirement Clarification",
+   "show": [
+    "pm",
+    "you"
+   ],
+   "active": [
+    "pm",
+    "you"
+   ],
+   "flows": [
+    {
+     "from": "you",
+     "to": "pm",
+     "label": "how many videos?",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "pm",
+     "to": "you",
+     "label": "10 billion",
+     "delay": 0.9,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "you",
+     "to": "pm",
+     "label": "latency?",
+     "delay": 1.8,
+     "dur": 3
+    },
+    {
+     "from": "pm",
+     "to": "you",
+     "label": "≤ 200 ms",
+     "delay": 2.7,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Ask before you draw. Each answer removes a whole family of designs.",
+   "explain": [
+    "The question is open on purpose. Cover six areas: **business goal, features, data, constraints, scale, performance**.",
+    "\"10 billion videos\" and \"200 ms\" alone rule out scoring every video per request. That forces the two-stage design you will see in step 6."
+   ],
+   "counters": {
+    "step": "1/7",
+    "goal": "—",
+    "scale": "10B videos",
+    "lat": "≤ 200 ms"
+   },
+   "callouts": [
+    {
+     "on": "you",
+     "title": "Requirements",
+     "code": "Business   more time watched\nFeatures   like · hide · click\nData       watch logs, no hand labels\nConstraint cloud serving, global users\nScale/perf 10B videos · ≤ 200 ms",
+     "width": 340,
+     "dy": 329,
+     "dx": -170
+    }
+   ]
+  },
+  {
+   "name": "Step 2",
+   "icon": "target",
+   "title": "Step 2 · Problem Formulation",
+   "show": [
+    "biz",
+    "obj",
+    "io",
+    "cat"
+   ],
+   "active": [
+    "biz",
+    "obj",
+    "io",
+    "cat"
+   ],
+   "flows": [
+    {
+     "from": "biz",
+     "to": "obj",
+     "label": "translate",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "obj",
+     "to": "io",
+     "label": "define I/O",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "io",
+     "to": "cat",
+     "label": "pick category",
+     "delay": 2,
+     "dur": 3
+    }
+   ],
+   "caption": "Turn \"more engagement\" into a number a model can maximise.",
+   "explain": [
+    "A business goal is not trainable. **Maximise watch time** is: the model predicts how likely a user is to watch each video.",
+    "Pin the input and output, then the category. Here it is **supervised ranking**; content moderation would be classification."
+   ],
+   "counters": {
+    "step": "2/7",
+    "goal": "watch time",
+    "scale": "10B videos",
+    "lat": "≤ 200 ms"
+   },
+   "callouts": [
+    {
+     "on": "io",
+     "title": "Inputs and outputs",
+     "code": "Input   user id, watch history, context\nOutput  videos ranked by P(watch)\nType    supervised, learning to rank",
+     "width": 330,
+     "dy": 291,
+     "dx": -165
+    }
+   ]
+  },
+  {
+   "name": "Step 3",
+   "icon": "database",
+   "title": "Step 3 · Data Preparation",
+   "show": [
+    "logs",
+    "etl",
+    "wh",
+    "feat"
+   ],
+   "active": [
+    "logs",
+    "etl",
+    "wh",
+    "feat"
+   ],
+   "flows": [
+    {
+     "from": "logs",
+     "to": "etl",
+     "label": "extract",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "etl",
+     "to": "wh",
+     "label": "load",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "wh",
+     "to": "feat",
+     "label": "features",
+     "delay": 2,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Raw logs in, a clean training table out.",
+   "explain": [
+    "Watch logs are **system-generated**: structured and reliable. Comments and titles are user-generated and noisier.",
+    "Each raw column gets the operation that fits it: embeddings for huge ID spaces, buckets for age, log scaling for heavy-tailed counts."
+   ],
+   "counters": {
+    "step": "3/7",
+    "goal": "watch time",
+    "scale": "10B videos",
+    "lat": "≤ 200 ms"
+   },
+   "callouts": [
+    {
+     "on": "etl",
+     "title": "Feature engineering",
+     "code": "user_id  → embedding (billions of ids)\nage      → bucket 18-24, 25-34\nviews    → log scale (heavy tail)\ngenre    → one-hot (a few values)\nmissing  → median fill",
+     "width": 340,
+     "dy": 329,
+     "dx": -170
+    }
+   ]
+  },
+  {
+   "name": "Step 4",
+   "icon": "model_training",
+   "title": "Step 4 · Model Development",
+   "show": [
+    "base",
+    "lr",
+    "tt",
+    "ens"
+   ],
+   "active": [
+    "base",
+    "lr",
+    "tt",
+    "ens"
+   ],
+   "flows": [
+    {
+     "from": "base",
+     "to": "lr",
+     "label": "beat this",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "lr",
+     "to": "tt",
+     "label": "hit a ceiling",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "tt",
+     "to": "ens",
+     "label": "still short?",
+     "delay": 2,
+     "dur": 3
+    }
+   ],
+   "caption": "Start with \"most popular\". Add complexity only when it pays.",
+   "explain": [
+    "The **baseline** sets the bar any model must beat. Then a simple, readable model, then a network, and an ensemble last.",
+    "Labels come free from behaviour: **watched ≥ 50% or liked** is a positive. Negatives vastly outnumber them, so downsample them."
+   ],
+   "counters": {
+    "step": "4/7",
+    "goal": "P(watch)",
+    "scale": "10B videos",
+    "lat": "≤ 200 ms"
+   },
+   "callouts": [
+    {
+     "on": "tt",
+     "title": "Training data",
+     "code": "1 = watched ≥ 50% or liked\n0 = shown, not watched\ndownsample 0s, keep every 1\nsplit → train · val · test",
+     "width": 300,
+     "dy": 310,
+     "dx": -150
+    }
+   ]
+  },
+  {
+   "name": "Step 5",
+   "icon": "fact_check",
+   "title": "Step 5 · System Evaluation",
+   "show": [
+    "cand",
+    "off",
+    "ab",
+    "aud"
+   ],
+   "active": [
+    "cand",
+    "off",
+    "ab",
+    "aud"
+   ],
+   "flows": [
+    {
+     "from": "cand",
+     "to": "off",
+     "label": "score logs",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "off",
+     "to": "ab",
+     "label": "nDCG ↑",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "ab",
+     "to": "aud",
+     "label": "split traffic",
+     "delay": 2,
+     "dur": 3
+    },
+    {
+     "from": "aud",
+     "to": "ab",
+     "label": "watch time",
+     "delay": 3,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Pass offline first, then prove it on live traffic.",
+   "explain": [
+    "**Offline**: ranking metrics on held-out logs, quick and free. They decide which model is worth testing.",
+    "**Online**: an A/B test splits real users. Only the business metric, total watch time, decides the launch."
+   ],
+   "counters": {
+    "step": "5/7",
+    "goal": "watch time",
+    "scale": "10B videos",
+    "lat": "≤ 200 ms"
+   },
+   "callouts": [
+    {
+     "on": "off",
+     "title": "Metrics",
+     "code": "offline  precision@k · nDCG · mAP\nonline   CTR = clicks / impressions\ndecides  total watch time",
+     "width": 320,
+     "dy": 291,
+     "dx": -160
+    }
+   ]
+  },
+  {
+   "name": "Step 6",
+   "icon": "rocket_launch",
+   "title": "Step 6 · Deployment and Serving",
+   "show": [
+    "req",
+    "ret",
+    "rank",
+    "page",
+    "vec",
+    "shadow"
+   ],
+   "active": [
+    "req",
+    "ret",
+    "rank",
+    "page",
+    "vec",
+    "shadow"
+   ],
+   "flows": [
+    {
+     "from": "req",
+     "to": "ret",
+     "label": "user vector",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "vec",
+     "to": "ret",
+     "label": "ANN lookup",
+     "delay": 0.6,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "ret",
+     "to": "rank",
+     "label": "~1K",
+     "delay": 1.4,
+     "dur": 3
+    },
+    {
+     "from": "rank",
+     "to": "page",
+     "label": "~100",
+     "delay": 2.2,
+     "dur": 3
+    },
+    {
+     "from": "rank",
+     "to": "shadow",
+     "label": "copy",
+     "delay": 2.2,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "10B → ~1K → ~100 videos inside 200 ms.",
+   "explain": [
+    "Video vectors are **batch-computed** ahead of time; the ANN lookup is fast. The ranker runs **online**, per request, with fresh context.",
+    "A new ranker goes in as a **shadow** first: it sees real traffic, but its answers are thrown away until they look right."
+   ],
+   "counters": {
+    "step": "6/7",
+    "goal": "watch time",
+    "scale": "10B → ~100",
+    "lat": "≤ 200 ms"
+   },
+   "tags": [
+    {
+     "on": "page",
+     "text": "≤ 200 ms",
+     "kind": "ok"
+    }
+   ]
+  },
+  {
+   "name": "Step 7",
+   "icon": "monitoring",
+   "title": "Step 7 · Monitoring and Infrastructure",
+   "show": [
+    "live",
+    "mon",
+    "retr",
+    "fb"
+   ],
+   "active": [
+    "live",
+    "mon",
+    "retr",
+    "fb"
+   ],
+   "flows": [
+    {
+     "from": "live",
+     "to": "mon",
+     "label": "p99 · drift",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "mon",
+     "to": "retr",
+     "label": "drift alert",
+     "delay": 1,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "retr",
+     "to": "live",
+     "label": "new model",
+     "delay": 2,
+     "dur": 3
+    },
+    {
+     "from": "live",
+     "to": "fb",
+     "label": "on error",
+     "delay": 3,
+     "dur": 3,
+     "kind": "err"
+    }
+   ],
+   "caption": "The world drifts. Watch for it, retrain, and fail safely.",
+   "explain": [
+    "A new trend changes what users watch: **data drift**. The model is unchanged, but its inputs are not the ones it learned from.",
+    "Track ops metrics and ML metrics together. When the ranker fails, serve **cached popular videos** so the page never goes blank."
+   ],
+   "counters": {
+    "step": "7/7",
+    "goal": "watch time",
+    "scale": "10B videos",
+    "lat": "≤ 200 ms"
+   },
+   "warn": [
+    "mon"
+   ],
+   "tags": [
+    {
+     "on": "mon",
+     "text": "feature drift",
+     "kind": "err"
+    }
+   ],
+   "callouts": [
+    {
+     "on": "mon",
+     "title": "What to watch",
+     "code": "ops  p99 latency · QPS · GPU use\nML   input drift · score drift\nfix  retrain on fresh logs",
+     "width": 300,
+     "dy": 291,
+     "dx": -150
+    }
+   ]
+  }
+ ]
+}

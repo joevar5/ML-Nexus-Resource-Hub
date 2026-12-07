@@ -11,7 +11,7 @@ knows:
 game: system-design/video-recommendation-system.game.json
 ---
 
-# Video Recommendation System System Design
+# Video Recommendation System Design
 
 A large-scale video recommendation system (similar to YouTube) that personalizes the user's homepage feed based on their profile, historical interactions, and context to maximize long-term user engagement.
 

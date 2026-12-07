@@ -60,4 +60,4 @@ One lab, six levels, played on a map: **Run it → Build it → Connect it → P
 
 ## What this module unlocks
 
-Docker is the last of four modules for **Mission 1**, after [Python](../mod-001-python-fundamentals/README.md), [ML basics](../mod-004-ml-basics/README.md) and [APIs](../mod-007-apis-web-services/README.md). Together they prepare you for the mission project: [**Simple Model API**](../../projects/project-01-simple-model-api/1.0-README.md), where you serve a real model from a container.
+Docker is the last of four modules for **Mission 1**, after [Python](../mod-001-python-fundamentals/README.md), [ML basics](../mod-004-ml-basics/README.md) and [APIs](../mod-007-apis-web-services/README.md). Together they prepare you for the mission project: [**Simple Model API**](../../projects/project-01-simple-model-api/arena.md), where you serve a real model from a container.

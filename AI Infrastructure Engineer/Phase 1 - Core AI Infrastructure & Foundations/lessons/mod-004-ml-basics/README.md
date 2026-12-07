@@ -34,16 +34,12 @@ Read these in order. Each one is split into short sections, so you see one idea 
 
 ---
 
-## 2. Exercises
+## 2. Build Lab
 
-Hands-on, in your own terminal.
+One lab, five levels, played on a map: **Load it → Switch frameworks → Convert it → Generate text → Use the GPU**. Each level asks you to make the decisions real inference code needs, and shows what breaks when you get one wrong.
 
 <ol class="step-list">
-  <li><a href="exercises/exercise-01-pytorch-inference.md"><b>PyTorch inference</b><span>Load a model and run it on CPU and GPU.</span></a></li>
-  <li><a href="exercises/exercise-02-tensorflow-inference.md"><b>TensorFlow inference</b><span>Run a SavedModel and call it through TF Serving.</span></a></li>
-  <li><a href="exercises/exercise-03-model-conversion.md"><b>Model conversion</b><span>Convert models to ONNX and compare speed.</span></a></li>
-  <li><a href="exercises/exercise-04-llm-basics.md"><b>LLM basics</b><span>Run a small language model and see what it needs.</span></a></li>
-  <li><a href="exercises/exercise-05-gpu-basics.md"><b>GPU basics</b><span>Check GPU memory and see how batch size and precision change it.</span><em>Build Lab</em></a></li>
+  <li><a href="build-lab/ml-basics-build-lab.md"><b>ML Basics Build Lab: from model file to fast inference</b><span>PyTorch, TensorFlow, ONNX, an LLM endpoint and GPU tuning, one level at a time.</span><em>5 levels · ~35 min</em></a></li>
 </ol>
 
 ---
@@ -58,4 +54,4 @@ Hands-on, in your own terminal.
 
 ## What this module unlocks
 
-ML basics is the second of four modules for **Mission 1**, after [Python](../mod-001-python-fundamentals/README.md) and before [APIs](../mod-007-apis-web-services/README.md) and [Docker](../mod-005-docker-containers/README.md). Together they prepare you for [**Simple Model API**](../../projects/project-01-simple-model-api/1.0-README.md).
+ML basics is the second of four modules for **Mission 1**, after [Python](../mod-001-python-fundamentals/README.md) and before [APIs](../mod-007-apis-web-services/README.md) and [Docker](../mod-005-docker-containers/README.md). Together they prepare you for [**Simple Model API**](../../projects/project-01-simple-model-api/arena.md).

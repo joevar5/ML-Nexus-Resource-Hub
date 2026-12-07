@@ -35,18 +35,12 @@ Read these in order. Each one is split into short sections, so you see one idea 
 
 ---
 
-## 2. Exercises
+## 2. Build Lab
 
-Hands-on, in your own terminal.
+One lab, six levels, played on a map: **Set it up → Shape the data → Make it reusable → Load it safely → Go concurrent → Prove it works**. Each level asks you to make the decisions real ML code needs, and shows what breaks when you get one wrong.
 
 <ol class="step-list">
-  <li><a href="exercises/exercise-01-environment-setup.md"><b>Environment setup</b><span>Create and manage isolated environments.</span></a></li>
-  <li><a href="exercises/exercise-02-data-structures.md"><b>Data structures</b><span>Lists, dicts and sets for real data.</span></a></li>
-  <li><a href="exercises/exercise-03-functions-modules.md"><b>Functions and modules</b><span>Organise code into reusable pieces.</span></a></li>
-  <li><a href="exercises/exercise-04-file-io.md"><b>File I/O</b><span>Read and write files, JSON and YAML.</span></a></li>
-  <li><a href="exercises/exercise-05-error-handling.md"><b>Error handling</b><span>Catch failures and recover safely.</span></a></li>
-  <li><a href="exercises/exercise-06-async-programming.md"><b>Async programming</b><span>Concurrent requests with <code>asyncio</code>.</span></a></li>
-  <li><a href="exercises/exercise-07-testing.md"><b>Unit testing</b><span>Write tests with <code>pytest</code>.</span></a></li>
+  <li><a href="build-lab/python-build-lab.md"><b>Python Build Lab: from script to production code</b><span>Environments, data structures, packages, safe file I/O, asyncio and pytest, one level at a time.</span><em>6 levels · ~45 min</em></a></li>
 </ol>
 
 ---
@@ -61,4 +55,4 @@ Hands-on, in your own terminal.
 
 ## What this module unlocks
 
-Python is the first of four modules for **Mission 1**, followed by [ML basics](../mod-004-ml-basics/README.md), [APIs](../mod-007-apis-web-services/README.md) and [Docker](../mod-005-docker-containers/README.md). Together they prepare you for [**Simple Model API**](../../projects/project-01-simple-model-api/1.0-README.md).
+Python is the first of four modules for **Mission 1**, followed by [ML basics](../mod-004-ml-basics/README.md), [APIs](../mod-007-apis-web-services/README.md) and [Docker](../mod-005-docker-containers/README.md). Together they prepare you for [**Simple Model API**](../../projects/project-01-simple-model-api/arena.md).

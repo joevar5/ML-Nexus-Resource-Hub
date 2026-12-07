@@ -1,0 +1,4445 @@
+{
+ "title": "Python: from script to production code",
+ "note": "Times and sizes are typical for a laptop and a small ML project, not measured.",
+ "levels": [
+  {
+   "id": "setup",
+   "name": "Set it up",
+   "icon": "terminal",
+   "color": "sky",
+   "goal": "make `sentiment-classifier` install and run the same way on every laptop.",
+   "builds": "A `.venv`, pinned requirements, a git-ignored `.env` and a one-command `setup.sh`.",
+   "brief": "You trained a sentiment model in `train.py`. It works on your laptop. Now a teammate needs to run it, and CI after them.",
+   "requirements": [
+    "Each project has its own packages",
+    "All 5 dependencies are pinned",
+    "No secrets in git",
+    "A new laptop is ready in one command"
+   ],
+   "counters": [
+    {
+     "id": "env",
+     "label": "Packages install to"
+    },
+    {
+     "id": "pins",
+     "label": "Pinned versions"
+    },
+    {
+     "id": "secrets",
+     "label": "Secrets in git"
+    },
+    {
+     "id": "setup",
+     "label": "New laptop setup"
+    }
+   ],
+   "parts": [
+    {
+     "id": "mate",
+     "label": "Teammate",
+     "x": 90,
+     "y": 180,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "you",
+     "label": "You",
+     "x": 90,
+     "y": 420,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "repo",
+     "label": "GitHub repo",
+     "x": 340,
+     "y": 180,
+     "color": "peach",
+     "kind": "db",
+     "icon": "source",
+     "sub": "sentiment-classifier"
+    },
+    {
+     "id": "pypi",
+     "label": "PyPI",
+     "x": 340,
+     "y": 600,
+     "color": "teal",
+     "kind": "db",
+     "icon": "cloud",
+     "sub": "pip packages"
+    },
+    {
+     "id": "setup",
+     "label": "setup.sh",
+     "x": 600,
+     "y": 180,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "bolt",
+     "sub": "one command",
+     "hidden": true
+    },
+    {
+     "id": "venv",
+     "label": ".venv",
+     "x": 600,
+     "y": 400,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "inventory_2",
+     "sub": "this project only",
+     "hidden": true
+    },
+    {
+     "id": "sys",
+     "label": "System Python",
+     "x": 600,
+     "y": 600,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "terminal",
+     "sub": "shared by everything"
+    },
+    {
+     "id": "env",
+     "label": ".env",
+     "x": 860,
+     "y": 400,
+     "color": "violet",
+     "kind": "chip",
+     "icon": "key",
+     "sub": "never committed",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "mate",
+     "repo"
+    ],
+    [
+     "you",
+     "repo"
+    ],
+    [
+     "repo",
+     "setup"
+    ],
+    [
+     "setup",
+     "venv"
+    ],
+    [
+     "pypi",
+     "venv"
+    ],
+    [
+     "pypi",
+     "sys"
+    ],
+    [
+     "env",
+     "venv"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "you"
+    ],
+    "tags": [
+     {
+      "on": "you",
+      "text": "works on my machine"
+     }
+    ],
+    "caption": "One laptop, one Python, every package installed globally."
+   },
+   "missions": [
+    {
+     "name": "Isolate it",
+     "ask": "Your teammate clones the repo and gets `ModuleNotFoundError: transformers`. The same day, upgrading numpy for this project broke another project on your laptop. What's the fix?",
+     "scene": {
+      "active": [
+       "mate",
+       "repo"
+      ],
+      "warn": [
+       "sys"
+      ],
+      "flows": [
+       {
+        "from": "mate",
+        "to": "repo",
+        "label": "git clone"
+       },
+       {
+        "from": "pypi",
+        "to": "sys",
+        "label": "numpy 2.0",
+        "kind": "err",
+        "delay": 0.6
+       }
+      ],
+      "tags": [
+       {
+        "on": "mate",
+        "text": "ModuleNotFoundError",
+        "kind": "err"
+       },
+       {
+        "on": "sys",
+        "text": "project B broke",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "env": "global",
+       "pins": "0 / 5",
+       "setup": "40 min"
+      },
+      "badCounters": [
+       "env"
+      ],
+      "caption": "Every project shares one Python, so their packages collide."
+     },
+     "adds": [
+      "venv"
+     ],
+     "files": {
+      ".gitignore": ".venv/\n__pycache__/\n*.pyc"
+     },
+     "decision": "One `.venv` per project (`python3 -m venv .venv`), ignored by git.",
+     "choices": [
+      {
+       "label": "Install everything globally with `sudo pip install -r requirements.txt`",
+       "why": "That's the setup that's breaking: every project shares one set of packages, so one project's numpy breaks another's. `sudo pip` can also break tools your OS relies on.",
+       "scene": {
+        "flows": [
+         {
+          "from": "pypi",
+          "to": "sys",
+          "label": "numpy 1.24 over 2.0",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "sys",
+          "text": "now project B breaks",
+          "kind": "err"
+         }
+        ],
+        "caption": "Whichever project installed last wins."
+       }
+      },
+      {
+       "label": "One virtual environment per project: `python3 -m venv .venv`, then activate it",
+       "why": "Right. Each `.venv` holds its own packages, so projects can't break each other. Add `.venv/` to `.gitignore`: every machine builds its own.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "venv"
+        ],
+        "active": [
+         "venv"
+        ],
+        "warn": [],
+        "flows": [
+         {
+          "from": "pypi",
+          "to": "venv",
+          "label": "pip install"
+         }
+        ],
+        "tags": [
+         {
+          "on": "venv",
+          "text": ".venv/ isolated",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "env": ".venv"
+        },
+        "caption": "Packages land in this project's .venv and nowhere else."
+       }
+      },
+      {
+       "label": "Tell your teammate to `pip install` each missing module as errors appear",
+       "why": "Whack-a-mole: they get whatever version is newest today, so their setup quietly differs from yours, and project B still breaks.",
+       "scene": {
+        "warn": [
+         "mate",
+         "sys"
+        ],
+        "flows": [
+         {
+          "from": "mate",
+          "to": "repo",
+          "label": "error, install, repeat ×4",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "mate",
+          "text": "4 errors later…",
+          "kind": "err"
+         }
+        ],
+        "caption": "It runs eventually, with different versions than yours."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Pin it",
+     "ask": "`requirements.txt` lists `torch` and `transformers` with no versions. A month later CI installs transformers 4.40 and the tokenizer import fails. What should the file say?",
+     "scene": {
+      "active": [
+       "pypi",
+       "venv"
+      ],
+      "warn": [
+       "venv"
+      ],
+      "flows": [
+       {
+        "from": "pypi",
+        "to": "venv",
+        "label": "transformers 4.40",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "venv",
+        "text": "ImportError: tokenizer",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "pins": "0 / 5"
+      },
+      "badCounters": [
+       "pins"
+      ],
+      "caption": "Same requirements.txt, different packages a month later."
+     },
+     "files": {
+      "requirements.txt": "numpy==1.24.3\npandas==2.1.0\ntorch==2.1.0\ntransformers==4.35.0\npython-dotenv==1.0.0",
+      "requirements-dev.txt": "-r requirements.txt\npytest==7.4.3\nblack==23.11.0\nmypy==1.7.0"
+     },
+     "decision": "Pin exact versions with `==`; `requirements-dev.txt` adds the test tools with `-r requirements.txt`.",
+     "choices": [
+      {
+       "label": "Minimums like `transformers>=4.35`, so you get bug fixes",
+       "why": "4.40 satisfies `>=4.35`, so CI installs the same breaking version. A minimum only rules out *older* releases.",
+       "scene": {
+        "flows": [
+         {
+          "from": "pypi",
+          "to": "venv",
+          "label": "4.40 satisfies >=4.35",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "venv",
+          "text": "same ImportError",
+          "kind": "err"
+         }
+        ],
+        "caption": "Unpinned in disguise: newer releases still slip in."
+       }
+      },
+      {
+       "label": "Exact pins (`torch==2.1.0`), with test tools in a separate `requirements-dev.txt`",
+       "why": "Right. `==` gives every machine the same versions. Production installs `requirements.txt`; developers install `requirements-dev.txt`, which includes it with `-r` and adds pytest, black and mypy.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "pypi",
+          "to": "venv",
+          "label": "exact versions",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "venv",
+          "text": "same versions everywhere",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "pins": "5 / 5"
+        },
+        "caption": "CI, your laptop and your teammate install identical packages."
+       }
+      },
+      {
+       "label": "Commit the `.venv` folder so everyone gets your exact packages",
+       "why": "A venv is about 2.3 GB of platform-specific binaries with your laptop's paths baked in. Your macOS wheels won't run on Linux CI.",
+       "scene": {
+        "warn": [
+         "repo"
+        ],
+        "flows": [
+         {
+          "from": "venv",
+          "to": "repo",
+          "label": "git push 2.3 GB",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "repo",
+          "text": "push rejected: file > 100 MB",
+          "kind": "err"
+         }
+        ],
+        "caption": "Too big for git, and wrong for any other OS."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Keep secrets out",
+     "ask": "GitHub emails you: *secret detected in `train.py`*. Your Hugging Face token was hardcoded and pushed. How should secrets and settings live from now on?",
+     "scene": {
+      "active": [
+       "you",
+       "repo"
+      ],
+      "warn": [
+       "repo"
+      ],
+      "flows": [
+       {
+        "from": "you",
+        "to": "repo",
+        "label": "git push"
+       }
+      ],
+      "tags": [
+       {
+        "on": "repo",
+        "text": "HF_TOKEN=hf_… is public",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "secrets": "1 token"
+      },
+      "badCounters": [
+       "secrets"
+      ],
+      "caption": "Anyone with access to the repo can now use your token."
+     },
+     "adds": [
+      "env"
+     ],
+     "files": {
+      ".gitignore": ".venv/\n__pycache__/\n*.pyc\n.env\n*.pt\ndata/\n*.log",
+      ".env.example": "MODEL_NAME=bert-base-uncased\nBATCH_SIZE=32\nDEVICE=cpu\nLOG_LEVEL=INFO\nHF_TOKEN=",
+      "src/config.py": "import os\nfrom dotenv import load_dotenv\n\nload_dotenv()  # reads .env into os.environ\n\nMODEL_NAME = os.getenv(\"MODEL_NAME\", \"bert-base-uncased\")\nBATCH_SIZE = os.getenv(\"BATCH_SIZE\", \"16\")\nHF_TOKEN = os.environ[\"HF_TOKEN\"]  # fail fast if missing"
+     },
+     "decision": "Secrets and settings come from `.env` (git-ignored); `.env.example` documents the keys. Revoke anything that leaked.",
+     "choices": [
+      {
+       "label": "Delete the line in a new commit",
+       "why": "Git keeps every commit. `git log -p` still shows the token, and bots scan public history within minutes.",
+       "scene": {
+        "flows": [
+         {
+          "from": "you",
+          "to": "repo",
+          "label": "commit: remove token"
+         }
+        ],
+        "tags": [
+         {
+          "on": "repo",
+          "text": "still in git log -p",
+          "kind": "err"
+         }
+        ],
+        "caption": "Deleted from the file, still in the history."
+       }
+      },
+      {
+       "label": "Move it to `config.py` and import it from there",
+       "why": "A different file, still committed. Anything in the repo is visible to everyone who can clone it.",
+       "scene": {
+        "flows": [
+         {
+          "from": "you",
+          "to": "repo",
+          "label": "git push config.py"
+         }
+        ],
+        "tags": [
+         {
+          "on": "repo",
+          "text": "config.py: HF_TOKEN=…",
+          "kind": "err"
+         }
+        ],
+        "caption": "The secret just moved to another tracked file."
+       }
+      },
+      {
+       "label": "Revoke the token. Then read settings from environment variables: a git-ignored `.env`, plus a committed `.env.example`",
+       "why": "Right. The leaked token is in history, so revoke it. From now on each machine keeps its own `.env`; `.env.example` lists the keys with no real values.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "env"
+        ],
+        "active": [
+         "env",
+         "venv"
+        ],
+        "warn": [],
+        "flows": [
+         {
+          "from": "env",
+          "to": "venv",
+          "label": "load_dotenv()",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "env",
+          "text": "git-ignored",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "secrets": "0"
+        },
+        "caption": "Secrets stay on each machine. The repo only has the template."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Read it right",
+     "ask": "`.env` has `BATCH_SIZE=32`. In `train.py`, `config.BATCH_SIZE * 2` gives `3232` instead of 64. Why?",
+     "scene": {
+      "active": [
+       "env",
+       "venv"
+      ],
+      "warn": [
+       "venv"
+      ],
+      "flows": [
+       {
+        "from": "env",
+        "to": "venv",
+        "label": "BATCH_SIZE=32"
+       }
+      ],
+      "tags": [
+       {
+        "on": "venv",
+        "text": "BATCH_SIZE * 2 = 3232",
+        "kind": "err"
+       }
+      ],
+      "caption": "The value arrived, but not as a number."
+     },
+     "files": {
+      "src/config.py": "import os\nfrom dotenv import load_dotenv\n\nload_dotenv()  # reads .env into os.environ\n\nMODEL_NAME = os.getenv(\"MODEL_NAME\", \"bert-base-uncased\")\nBATCH_SIZE = int(os.getenv(\"BATCH_SIZE\", \"16\"))  # env vars are strings\nHF_TOKEN = os.environ[\"HF_TOKEN\"]  # fail fast if missing"
+     },
+     "decision": "Convert environment variables once in `config.py` (`int(...)` with a default).",
+     "choices": [
+      {
+       "label": "`.env` wasn't loaded",
+       "why": "It was: the 32 came from it. What arrived is the *string* `\"32\"`, and `\"32\" * 2` repeats the string.",
+       "scene": {
+        "tags": [
+         {
+          "on": "venv",
+          "text": "\"32\" * 2 == \"3232\"",
+          "kind": "err"
+         }
+        ],
+        "caption": "Loaded fine. The type is the problem."
+       }
+      },
+      {
+       "label": "Environment variables are always strings. Convert once in `config.py`: `int(os.getenv(\"BATCH_SIZE\", \"16\"))`",
+       "why": "Right. The OS stores every environment variable as text. Convert in one place, with a default, and the rest of the code gets a real `int`.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "env",
+          "to": "venv",
+          "label": "\"32\" → int 32",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "venv",
+          "text": "BATCH_SIZE * 2 = 64",
+          "kind": "ok"
+         }
+        ],
+        "caption": "config.py converts once; every script gets an int."
+       }
+      },
+      {
+       "label": "Put quotes around it in `.env`: `BATCH_SIZE=\"32\"`",
+       "why": "python-dotenv strips the quotes and you still get the string `\"32\"`. Only `int()` makes it a number.",
+       "scene": {
+        "tags": [
+         {
+          "on": "venv",
+          "text": "still 3232",
+          "kind": "err"
+         }
+        ],
+        "caption": "Quotes in .env change nothing."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Automate it",
+     "ask": "A new teammate follows a 9-step README: create the venv, activate it, upgrade pip, install the dev requirements, copy `.env`… It takes 40 minutes and they skip 2 steps. Fix?",
+     "scene": {
+      "active": [
+       "mate",
+       "repo"
+      ],
+      "warn": [
+       "mate"
+      ],
+      "flows": [
+       {
+        "from": "mate",
+        "to": "repo",
+        "label": "git clone"
+       }
+      ],
+      "tags": [
+       {
+        "on": "mate",
+        "text": "40 min · 2 steps missed",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "setup": "40 min"
+      },
+      "badCounters": [
+       "setup"
+      ],
+      "caption": "Every manual step is a chance to get it wrong."
+     },
+     "adds": [
+      "setup"
+     ],
+     "files": {
+      "setup.sh": "#!/bin/bash\nset -e  # stop at the first failing command\n\n[ -d .venv ] || python3 -m venv .venv\nsource .venv/bin/activate\npip install --upgrade pip\npip install -r requirements-dev.txt\n[ -f .env ] || cp .env.example .env\n\necho \"Setup complete. Run: source .venv/bin/activate\""
+     },
+     "decision": "`./setup.sh` (with `set -e`) sets up any laptop in one command and is safe to re-run.",
+     "choices": [
+      {
+       "label": "A longer, more detailed README",
+       "why": "Still manual. People still skip steps, and the README goes stale the next time a step changes.",
+       "scene": {
+        "tags": [
+         {
+          "on": "mate",
+          "text": "45 min · 1 step missed",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "setup": "45 min"
+        },
+        "caption": "More reading, same mistakes."
+       }
+      },
+      {
+       "label": "A `setup.sh` with `set -e`: create the venv if it's missing, install pinned dev deps, copy `.env.example` to `.env`",
+       "why": "Right. One command does every step in order. `set -e` stops at the first failure, and the `[ -d .venv ] ||` checks make it safe to run twice.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "setup"
+        ],
+        "active": [
+         "setup",
+         "venv"
+        ],
+        "warn": [],
+        "flows": [
+         {
+          "from": "repo",
+          "to": "setup",
+          "label": "./setup.sh"
+         },
+         {
+          "from": "setup",
+          "to": "venv",
+          "label": "pip install -r requirements-dev.txt",
+          "kind": "obs",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "setup",
+          "text": "ready in 2 min",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "setup": "2 min"
+        },
+        "caption": "Clone, run one script, start working."
+       }
+      },
+      {
+       "label": "The same script, without `set -e`",
+       "why": "When `pip install` fails, the script carries on and prints *Setup complete*. Your teammate finds out an hour later.",
+       "scene": {
+        "show": [
+         "setup"
+        ],
+        "warn": [
+         "setup"
+        ],
+        "flows": [
+         {
+          "from": "repo",
+          "to": "setup",
+          "label": "./setup.sh"
+         },
+         {
+          "from": "setup",
+          "to": "venv",
+          "label": "pip install failed",
+          "kind": "err",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "setup",
+          "text": "\"Setup complete\" (it wasn't)",
+          "kind": "err"
+         }
+        ],
+        "caption": "A script that hides its own failures."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: one command, the same environment everywhere.",
+    "active": [
+     "setup",
+     "venv",
+     "env"
+    ],
+    "flows": [
+     {
+      "from": "mate",
+      "to": "repo",
+      "label": "git clone"
+     },
+     {
+      "from": "repo",
+      "to": "setup",
+      "label": "./setup.sh",
+      "delay": 0.5
+     },
+     {
+      "from": "setup",
+      "to": "venv",
+      "label": "5 pinned packages",
+      "kind": "obs",
+      "delay": 1.0
+     },
+     {
+      "from": "env",
+      "to": "venv",
+      "label": "settings",
+      "kind": "obs",
+      "delay": 1.4
+     }
+    ],
+    "tags": [
+     {
+      "on": "venv",
+      "text": "isolated · pinned",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Next: shape the training data."
+   }
+  },
+  {
+   "id": "data",
+   "name": "Shape the data",
+   "icon": "dataset",
+   "color": "peach",
+   "goal": "turn 10,000 labelled photos into clean batches and leak-free splits.",
+   "builds": "`dataset_manager.py`: batching, run selection, leakage checks and fast dedupe.",
+   "brief": "Your sentiment project grew an image side: 10,000 product photos, three experiment runs, and a validation score that looks too good.",
+   "requirements": [
+    "Every image lands in a batch",
+    "The best *completed* run is deployed",
+    "No ID is in both train and val",
+    "1M filenames dedupe in under a second"
+   ],
+   "counters": [
+    {
+     "id": "drop",
+     "label": "Images dropped"
+    },
+    {
+     "id": "best",
+     "label": "Deployed run"
+    },
+    {
+     "id": "leak",
+     "label": "Leaked IDs"
+    },
+    {
+     "id": "dedupe",
+     "label": "Dedupe 1M files"
+    }
+   ],
+   "parts": [
+    {
+     "id": "raw",
+     "label": "images/",
+     "x": 110,
+     "y": 180,
+     "color": "peach",
+     "kind": "db",
+     "icon": "photo_library",
+     "sub": "10,000 photos"
+    },
+    {
+     "id": "runs",
+     "label": "Experiment runs",
+     "x": 110,
+     "y": 580,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "science",
+     "sub": "run_1 … run_3"
+    },
+    {
+     "id": "dm",
+     "label": "dataset_manager.py",
+     "x": 380,
+     "y": 330,
+     "color": "violet",
+     "icon": "account_tree",
+     "sub": "lists · dicts · sets"
+    },
+    {
+     "id": "batch",
+     "label": "Batches",
+     "x": 640,
+     "y": 180,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "view_module",
+     "sub": "32 images each"
+    },
+    {
+     "id": "model",
+     "label": "Model",
+     "x": 880,
+     "y": 330,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "model_training",
+     "sub": "EfficientNet-B0"
+    },
+    {
+     "id": "train",
+     "label": "train set",
+     "x": 640,
+     "y": 580,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "dataset",
+     "sub": "train_ids"
+    },
+    {
+     "id": "val",
+     "label": "val set",
+     "x": 880,
+     "y": 580,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "fact_check",
+     "sub": "val_ids"
+    }
+   ],
+   "links": [
+    [
+     "raw",
+     "dm",
+     "load"
+    ],
+    [
+     "runs",
+     "dm"
+    ],
+    [
+     "dm",
+     "batch"
+    ],
+    [
+     "batch",
+     "model"
+    ],
+    [
+     "dm",
+     "model"
+    ],
+    [
+     "dm",
+     "train"
+    ],
+    [
+     "train",
+     "val"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "raw",
+     "dm"
+    ],
+    "caption": "Raw files in; batches, splits and a model out."
+   },
+   "missions": [
+    {
+     "name": "Batch it",
+     "ask": "You batch 10,000 image paths in 32s with `for b in range(len(images) // 32)`. Training logs say **312 batches, 9,984 images**. Where did 16 go?",
+     "scene": {
+      "active": [
+       "raw",
+       "dm",
+       "batch"
+      ],
+      "warn": [
+       "batch"
+      ],
+      "flows": [
+       {
+        "from": "raw",
+        "to": "dm",
+        "label": "10,000 paths"
+       },
+       {
+        "from": "dm",
+        "to": "batch",
+        "label": "312 batches",
+        "delay": 0.6
+       }
+      ],
+      "tags": [
+       {
+        "on": "batch",
+        "text": "9,984 images",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "drop": "16"
+      },
+      "badCounters": [
+       "drop"
+      ],
+      "caption": "The last few images never reach the model."
+     },
+     "files": {
+      "src/dataset_manager.py": "from typing import List\n\ndef make_batches(items: List[str], size: int = 32) -> List[List[str]]:\n    # slicing past the end is safe: the last batch is just smaller\n    return [items[i:i + size] for i in range(0, len(items), size)]\n"
+     },
+     "decision": "`[items[i:i + size] for i in range(0, len(items), size)]` keeps the last partial batch.",
+     "choices": [
+      {
+       "label": "Slicing past the end raised an `IndexError`, so the loop stopped early",
+       "why": "Slicing never raises: `images[9984:10016]` simply returns the 16 that are left. The loop stopped because `10000 // 32` rounds down to 312.",
+       "scene": {
+        "tags": [
+         {
+          "on": "batch",
+          "text": "no error, still 9,984",
+          "kind": "err"
+         }
+        ],
+        "caption": "No exception anywhere. The loop count is short."
+       }
+      },
+      {
+       "label": "`//` drops the partial batch. Step through with `range(0, len(images), 32)` and slice `images[i:i + 32]`",
+       "why": "Right. Stepping by the batch size visits every start index, and the last slice is just shorter: 313 batches, the last one with 16 images.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "dm",
+          "to": "batch",
+          "label": "313 batches",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "batch",
+          "text": "last batch: 16",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "drop": "0"
+        },
+        "caption": "Every image is used; the final batch is smaller."
+       }
+      },
+      {
+       "label": "Pad the list with duplicates until it divides by 32",
+       "why": "Now 16 images appear twice per epoch, which biases training, and you still need the slicing fix the next time the size changes.",
+       "scene": {
+        "tags": [
+         {
+          "on": "batch",
+          "text": "16 duplicates",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "drop": "0"
+        },
+        "caption": "Nothing dropped, but the data is now skewed."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Pick the best run",
+     "ask": "`max(runs.items(), key=lambda r: r[1]['acc'])` picks `run_3` (ViT, 0.95). You deploy it, but run_3 **crashed with OOM** at epoch 12. What went wrong?",
+     "scene": {
+      "active": [
+       "runs",
+       "dm",
+       "model"
+      ],
+      "warn": [
+       "model"
+      ],
+      "flows": [
+       {
+        "from": "runs",
+        "to": "dm",
+        "label": "max(acc)"
+       },
+       {
+        "from": "dm",
+        "to": "model",
+        "label": "deploy run_3",
+        "kind": "err",
+        "delay": 0.6
+       }
+      ],
+      "tags": [
+       {
+        "on": "model",
+        "text": "half-trained checkpoint",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "best": "run_3 · failed"
+      },
+      "badCounters": [
+       "best"
+      ],
+      "caption": "The highest number came from a run that never finished."
+     },
+     "files": {
+      "src/dataset_manager.py": "from typing import List\n\ndef make_batches(items: List[str], size: int = 32) -> List[List[str]]:\n    # slicing past the end is safe: the last batch is just smaller\n    return [items[i:i + size] for i in range(0, len(items), size)]\n\ndef best_completed(runs: dict) -> tuple:\n    done = {k: v for k, v in runs.items() if v[\"status\"] == \"completed\"}\n    return max(done.items(), key=lambda r: r[1][\"acc\"])\n"
+     },
+     "decision": "Filter runs with a dict comprehension, then `max(..., key=...)` on accuracy.",
+     "choices": [
+      {
+       "label": "Dicts aren't ordered, so `max` saw the runs in random order",
+       "why": "Dicts keep insertion order (since Python 3.7), and `max` checks every item anyway. The problem is which runs you let it compare.",
+       "scene": {
+        "tags": [
+         {
+          "on": "model",
+          "text": "still run_3",
+          "kind": "err"
+         }
+        ],
+        "caption": "Order was never the issue."
+       }
+      },
+      {
+       "label": "Deploy `runs['run_1']`, the first one",
+       "why": "Hardcoding works today and silently picks a worse model the day run_4 finishes.",
+       "scene": {
+        "flows": [
+         {
+          "from": "runs",
+          "to": "dm",
+          "label": "runs['run_1']"
+         },
+         {
+          "from": "dm",
+          "to": "model",
+          "label": "deploy run_1",
+          "kind": "obs",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "model",
+          "text": "right today, wrong tomorrow",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "best": "run_1 (hardcoded)"
+        },
+        "caption": "Correct by accident."
+       }
+      },
+      {
+       "label": "Filter first: `{k: v for k, v in runs.items() if v['status'] == 'completed'}`, then take the `max`",
+       "why": "Right. A dict comprehension keeps only completed runs; `max` with a `key` then compares accuracy. run_1 (ResNet-50, 0.92) wins.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "runs",
+          "to": "dm",
+          "label": "completed only"
+         },
+         {
+          "from": "dm",
+          "to": "model",
+          "label": "deploy run_1",
+          "kind": "obs",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "model",
+          "text": "run_1 · 0.92",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "best": "run_1 · 0.92"
+        },
+        "caption": "Only finished runs compete for deployment."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Catch leakage",
+     "ask": "Validation accuracy is **99.1%**, but the model scores 81% on new photos. `train_ids` and `val_ids` were built by two different scripts. How do you check them?",
+     "scene": {
+      "active": [
+       "train",
+       "val"
+      ],
+      "warn": [
+       "val"
+      ],
+      "flows": [
+       {
+        "from": "dm",
+        "to": "train",
+        "label": "split"
+       },
+       {
+        "from": "train",
+        "to": "val",
+        "label": "overlap?",
+        "delay": 0.6
+       }
+      ],
+      "tags": [
+       {
+        "on": "val",
+        "text": "99.1% val accuracy",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "leak": "?"
+      },
+      "badCounters": [
+       "leak"
+      ],
+      "caption": "A validation score this good usually means it saw training data."
+     },
+     "files": {
+      "src/dataset_manager.py": "from typing import List\n\ndef make_batches(items: List[str], size: int = 32) -> List[List[str]]:\n    # slicing past the end is safe: the last batch is just smaller\n    return [items[i:i + size] for i in range(0, len(items), size)]\n\ndef best_completed(runs: dict) -> tuple:\n    done = {k: v for k, v in runs.items() if v[\"status\"] == \"completed\"}\n    return max(done.items(), key=lambda r: r[1][\"acc\"])\n\ndef check_leakage(train_ids: set, val_ids: set) -> None:\n    leaked = train_ids & val_ids\n    if leaked:\n        raise ValueError(f\"{len(leaked)} IDs in both splits: {sorted(leaked)[:5]}\")\n"
+     },
+     "decision": "Check leakage with `train_ids & val_ids` (and `isdisjoint` for a yes/no).",
+     "choices": [
+      {
+       "label": "Loop over the train list and check `if i in val_list` for each ID",
+       "why": "It finds the overlap eventually, but `in` on a list scans every element: 8,000 × 2,000 = 16 million comparisons here, and hours on a real dataset.",
+       "scene": {
+        "flows": [
+         {
+          "from": "train",
+          "to": "val",
+          "label": "16M comparisons",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "val",
+          "text": "still scanning…",
+          "kind": "err"
+         }
+        ],
+        "caption": "Correct answer, wrong data structure."
+       }
+      },
+      {
+       "label": "Turn both into sets and intersect them: `train_ids & val_ids`",
+       "why": "Right. Set lookups are O(1), so the intersection is instant. It finds IDs 106 and 107 in both splits; remove them from val and accuracy drops to an honest 91.2%.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "train",
+          "to": "val",
+          "label": "train_ids & val_ids",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "val",
+          "text": "found {106, 107} → 91.2%",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "leak": "0"
+        },
+        "caption": "Two leaked IDs explained the fake 99%."
+       }
+      },
+      {
+       "label": "Reshuffle both lists with a new random seed",
+       "why": "Shuffling changes the order, not the contents. IDs that are in both lists stay in both lists.",
+       "scene": {
+        "flows": [
+         {
+          "from": "dm",
+          "to": "train",
+          "label": "shuffle(seed=7)"
+         }
+        ],
+        "tags": [
+         {
+          "on": "val",
+          "text": "still 99.1%",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "leak": "2 (unseen)"
+        },
+        "caption": "Same IDs, new order, same leak."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Dedupe fast",
+     "ask": "A crawl gave you 1,000,000 filenames with duplicates. `if f not in seen_list: seen_list.append(f)` has been running for **40 minutes**. The order must match `labels.csv`. Fix?",
+     "scene": {
+      "active": [
+       "raw",
+       "dm"
+      ],
+      "warn": [
+       "dm"
+      ],
+      "flows": [
+       {
+        "from": "raw",
+        "to": "dm",
+        "label": "1,000,000 names"
+       }
+      ],
+      "tags": [
+       {
+        "on": "dm",
+        "text": "40 min and counting",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "dedupe": "40 min+"
+      },
+      "badCounters": [
+       "dedupe"
+      ],
+      "caption": "Each `in` check walks the whole list again."
+     },
+     "files": {
+      "src/dataset_manager.py": "from typing import List\n\ndef make_batches(items: List[str], size: int = 32) -> List[List[str]]:\n    # slicing past the end is safe: the last batch is just smaller\n    return [items[i:i + size] for i in range(0, len(items), size)]\n\ndef best_completed(runs: dict) -> tuple:\n    done = {k: v for k, v in runs.items() if v[\"status\"] == \"completed\"}\n    return max(done.items(), key=lambda r: r[1][\"acc\"])\n\ndef check_leakage(train_ids: set, val_ids: set) -> None:\n    leaked = train_ids & val_ids\n    if leaked:\n        raise ValueError(f\"{len(leaked)} IDs in both splits: {sorted(leaked)[:5]}\")\n\ndef dedupe(files: List[str]) -> List[str]:\n    seen, out = set(), []  # set: O(1) lookups; list: keeps the order\n    for f in files:\n        if f not in seen:\n            seen.add(f)\n            out.append(f)\n    return out\n"
+     },
+     "decision": "Dedupe with a `seen` set plus an output list: O(1) lookups, original order kept.",
+     "choices": [
+      {
+       "label": "`list(set(files))`",
+       "why": "Fast, but a set has no order. The filenames no longer line up with `labels.csv`, so every label after the first duplicate is wrong.",
+       "scene": {
+        "tags": [
+         {
+          "on": "dm",
+          "text": "0.1 s, labels misaligned",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "dedupe": "0.1 s"
+        },
+        "caption": "Quick, and quietly wrong."
+       }
+      },
+      {
+       "label": "Keep the list for order, and track what you've seen in a `set`",
+       "why": "Right. `f not in seen` is O(1) on a set, so 1M names take about 0.2 s, and appending to `out` keeps the original order.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "raw",
+          "to": "dm",
+          "label": "1,000,000 names"
+         }
+        ],
+        "tags": [
+         {
+          "on": "dm",
+          "text": "order kept",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "dedupe": "0.2 s"
+        },
+        "caption": "Set for lookups, list for order."
+       }
+      },
+      {
+       "label": "Store `seen` as a tuple: tuples are faster than lists",
+       "why": "Tuples are slightly smaller, but `in` still scans every element. And you'd rebuild the tuple on every add.",
+       "scene": {
+        "tags": [
+         {
+          "on": "dm",
+          "text": "still 40 min+",
+          "kind": "err"
+         }
+        ],
+        "caption": "Same linear scan in a different container."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Lock the shape",
+     "ask": "A preview helper does `shape[2] = 1` to make greyscale thumbnails. From then on the model gets 224×224×1 inputs and crashes. `shape` was a shared list. How do you stop this?",
+     "scene": {
+      "active": [
+       "dm",
+       "model"
+      ],
+      "warn": [
+       "model"
+      ],
+      "flows": [
+       {
+        "from": "dm",
+        "to": "model",
+        "label": "input 224×224×1",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "model",
+        "text": "expected 3 channels",
+        "kind": "err"
+       }
+      ],
+      "caption": "One helper changed a value everyone else relies on."
+     },
+     "files": {
+      "src/dataset_manager.py": "from collections import namedtuple\nfrom typing import List\n\ndef make_batches(items: List[str], size: int = 32) -> List[List[str]]:\n    # slicing past the end is safe: the last batch is just smaller\n    return [items[i:i + size] for i in range(0, len(items), size)]\n\ndef best_completed(runs: dict) -> tuple:\n    done = {k: v for k, v in runs.items() if v[\"status\"] == \"completed\"}\n    return max(done.items(), key=lambda r: r[1][\"acc\"])\n\ndef check_leakage(train_ids: set, val_ids: set) -> None:\n    leaked = train_ids & val_ids\n    if leaked:\n        raise ValueError(f\"{len(leaked)} IDs in both splits: {sorted(leaked)[:5]}\")\n\ndef dedupe(files: List[str]) -> List[str]:\n    seen, out = set(), []  # set: O(1) lookups; list: keeps the order\n    for f in files:\n        if f not in seen:\n            seen.add(f)\n            out.append(f)\n    return out\n\nModelInfo = namedtuple(\"ModelInfo\", [\"name\", \"version\", \"input_shape\"])\nMODEL = ModelInfo(\"EfficientNet-B0\", \"v2.1\", (224, 224, 3))\n"
+     },
+     "decision": "Fixed metadata lives in tuples and namedtuples: immutable and readable.",
+     "choices": [
+      {
+       "label": "Copy the list everywhere it's used: `shape = MODEL_SHAPE.copy()`",
+       "why": "Works until someone forgets one `.copy()`. Nothing stops the next accidental change.",
+       "scene": {
+        "tags": [
+         {
+          "on": "model",
+          "text": "until someone forgets",
+          "kind": "err"
+         }
+        ],
+        "caption": "Safe only if every caller remembers."
+       }
+      },
+      {
+       "label": "Store it in a dict: `{'h': 224, 'w': 224, 'c': 3}`",
+       "why": "Dicts are mutable too: `shape['c'] = 1` breaks the model the same way.",
+       "scene": {
+        "tags": [
+         {
+          "on": "model",
+          "text": "shape['c'] = 1 still works",
+          "kind": "err"
+         }
+        ],
+        "caption": "Different container, same problem."
+       }
+      },
+      {
+       "label": "Make it a tuple, ideally in a namedtuple: `ModelInfo(name, version, input_shape=(224, 224, 3))`",
+       "why": "Right. Tuples can't be changed, so `shape[2] = 1` raises `TypeError` at the line that tried. `MODEL.input_shape` also reads better than `info[2]`.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "dm",
+          "to": "model",
+          "label": "input (224, 224, 3)",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "model",
+          "text": "shape can't change",
+          "kind": "ok"
+         }
+        ],
+        "caption": "The bad line now fails loudly, where it's written."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: clean batches, honest splits, fast dedupe.",
+    "active": [
+     "dm",
+     "train",
+     "val",
+     "model"
+    ],
+    "files": {
+     "src/dataset_manager.py": "import random\nfrom collections import namedtuple\nfrom typing import Dict, List, Set\n\ndef make_batches(items: List[str], size: int = 32) -> List[List[str]]:\n    # slicing past the end is safe: the last batch is just smaller\n    return [items[i:i + size] for i in range(0, len(items), size)]\n\ndef best_completed(runs: dict) -> tuple:\n    done = {k: v for k, v in runs.items() if v[\"status\"] == \"completed\"}\n    return max(done.items(), key=lambda r: r[1][\"acc\"])\n\ndef check_leakage(train_ids: set, val_ids: set) -> None:\n    leaked = train_ids & val_ids\n    if leaked:\n        raise ValueError(f\"{len(leaked)} IDs in both splits: {sorted(leaked)[:5]}\")\n\ndef dedupe(files: List[str]) -> List[str]:\n    seen, out = set(), []  # set: O(1) lookups; list: keeps the order\n    for f in files:\n        if f not in seen:\n            seen.add(f)\n            out.append(f)\n    return out\n\nModelInfo = namedtuple(\"ModelInfo\", [\"name\", \"version\", \"input_shape\"])\nMODEL = ModelInfo(\"EfficientNet-B0\", \"v2.1\", (224, 224, 3))\n\n\nclass MLDatasetManager:\n    def __init__(self) -> None:\n        self.samples: Dict[int, Dict[str, str]] = {}\n        self.train_ids: Set[int] = set()\n        self.val_ids: Set[int] = set()\n\n    def add_sample(self, sample_id: int, path: str, label: str) -> None:\n        self.samples.setdefault(sample_id, {\"path\": path, \"label\": label})\n\n    def split(self, train_ratio: float = 0.8, seed: int = 42) -> None:\n        ids = list(self.samples)\n        random.Random(seed).shuffle(ids)\n        cut = int(len(ids) * train_ratio)\n        self.train_ids, self.val_ids = set(ids[:cut]), set(ids[cut:])\n\n    def verify(self) -> bool:\n        return (self.train_ids.isdisjoint(self.val_ids)\n                and self.train_ids | self.val_ids == set(self.samples))\n"
+    },
+    "flows": [
+     {
+      "from": "raw",
+      "to": "dm",
+      "label": "10,000 photos"
+     },
+     {
+      "from": "dm",
+      "to": "train",
+      "label": "split(0.8)",
+      "delay": 0.5
+     },
+     {
+      "from": "dm",
+      "to": "batch",
+      "label": "313 batches",
+      "delay": 0.9
+     },
+     {
+      "from": "batch",
+      "to": "model",
+      "label": "fit",
+      "kind": "obs",
+      "delay": 1.3
+     }
+    ],
+    "tags": [
+     {
+      "on": "val",
+      "text": "verify() passed",
+      "kind": "ok"
+     }
+    ],
+    "callouts": [
+     {
+      "on": "dm",
+      "title": "MLDatasetManager",
+      "code": "add_sample(id, path, label)\nsplit(train_ratio=0.8)\nverify()  # no leakage",
+      "width": 220,
+      "dx": -40,
+      "dy": -230
+     }
+    ],
+    "caption": "Next: turn these helpers into a package you can reuse."
+   }
+  },
+  {
+   "id": "reuse",
+   "name": "Make it reusable",
+   "icon": "extension",
+   "color": "violet",
+   "goal": "replace copy-pasted helpers with one typed, importable package.",
+   "builds": "An `ml_utils` package with metrics, a validated `split_data`, and `@memoize` / `@time_it` decorators.",
+   "brief": "Three scripts (`train.py`, `evaluate.py`, `serve.py`) each carry their own copy of the same helpers. Time to stop that.",
+   "requirements": [
+    "One copy of each helper",
+    "Bad arguments fail at the call",
+    "Repeated work is cached",
+    "Logs show real function names"
+   ],
+   "counters": [
+    {
+     "id": "copies",
+     "label": "Copies of accuracy()"
+    },
+    {
+     "id": "ratio",
+     "label": "split_data(train_ratio=80)"
+    },
+    {
+     "id": "calls",
+     "label": "50 feature calls"
+    },
+    {
+     "id": "names",
+     "label": "Timing log says"
+    }
+   ],
+   "parts": [
+    {
+     "id": "s1",
+     "label": "train.py",
+     "x": 110,
+     "y": 170,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "description"
+    },
+    {
+     "id": "s2",
+     "label": "evaluate.py",
+     "x": 110,
+     "y": 370,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "description",
+     "sub": "scripts/"
+    },
+    {
+     "id": "s3",
+     "label": "serve.py",
+     "x": 110,
+     "y": 570,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "description"
+    },
+    {
+     "id": "pkg",
+     "label": "ml_utils/",
+     "x": 400,
+     "y": 370,
+     "color": "violet",
+     "icon": "inventory_2",
+     "sub": "shared helpers",
+     "hidden": true
+    },
+    {
+     "id": "feat",
+     "label": "heavy_feature_calc()",
+     "x": 680,
+     "y": 200,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "calculate",
+     "sub": "1 s per call"
+    },
+    {
+     "id": "cache",
+     "label": "cache",
+     "x": 680,
+     "y": 500,
+     "color": "teal",
+     "kind": "chip",
+     "icon": "cached",
+     "sub": "@memoize",
+     "hidden": true
+    },
+    {
+     "id": "logs",
+     "label": "Logs",
+     "x": 900,
+     "y": 370,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "receipt_long",
+     "sub": "@time_it output"
+    }
+   ],
+   "links": [
+    [
+     "s1",
+     "pkg"
+    ],
+    [
+     "s2",
+     "pkg",
+     "import"
+    ],
+    [
+     "s3",
+     "pkg"
+    ],
+    [
+     "pkg",
+     "feat"
+    ],
+    [
+     "feat",
+     "cache"
+    ],
+    [
+     "feat",
+     "logs"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "s1",
+     "s2",
+     "s3"
+    ],
+    "tags": [
+     {
+      "on": "s1",
+      "text": "accuracy() copy"
+     },
+     {
+      "on": "s3",
+      "text": "accuracy() copy"
+     }
+    ],
+    "caption": "Three scripts, three copies of every helper."
+   },
+   "missions": [
+    {
+     "name": "Share it",
+     "ask": "`accuracy()` is pasted into 4 scripts. You fixed a divide-by-zero on empty batches in one of them; the other 3 still crash. What's the fix?",
+     "scene": {
+      "active": [
+       "s1",
+       "s2",
+       "s3"
+      ],
+      "warn": [
+       "s2",
+       "s3"
+      ],
+      "tags": [
+       {
+        "on": "s1",
+        "text": "fixed",
+        "kind": "ok"
+       },
+       {
+        "on": "s2",
+        "text": "ZeroDivisionError",
+        "kind": "err"
+       },
+       {
+        "on": "s3",
+        "text": "ZeroDivisionError",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "copies": "4",
+       "calls": "50 s"
+      },
+      "badCounters": [
+       "copies"
+      ],
+      "caption": "A fix in one copy doesn't reach the others."
+     },
+     "adds": [
+      "pkg"
+     ],
+     "files": {
+      "ml_utils/__init__.py": "from .metrics import accuracy, precision\n\n__all__ = [\"accuracy\", \"precision\"]",
+      "ml_utils/metrics.py": "from typing import List\n\ndef accuracy(y_true: List[int], y_pred: List[int]) -> float:\n    if not y_true or len(y_true) != len(y_pred):\n        return 0.0\n    return sum(t == p for t, p in zip(y_true, y_pred)) / len(y_true)\n\ndef precision(y_true: List[int], y_pred: List[int]) -> float:\n    tp = sum(1 for t, p in zip(y_true, y_pred) if t == p == 1)\n    return tp / sum(y_pred) if sum(y_pred) else 0.0"
+     },
+     "decision": "Shared helpers live in the `ml_utils` package; scripts import them.",
+     "choices": [
+      {
+       "label": "Apply the same fix to the other 3 copies",
+       "why": "Fixed today, and the next fix needs 4 edits again. Copies drift apart the moment someone forgets one.",
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "s1",
+          "text": "fixed"
+         },
+         {
+          "on": "s2",
+          "text": "fixed"
+         },
+         {
+          "on": "s3",
+          "text": "fixed"
+         }
+        ],
+        "counters": {
+         "copies": "4"
+        },
+        "caption": "Four copies to keep in sync, forever."
+       }
+      },
+      {
+       "label": "Move it into a package: `ml_utils/metrics.py` plus an `__init__.py` that exports it. Every script does `from ml_utils import accuracy`",
+       "why": "Right. One definition, imported everywhere: fix it once and every script gets the fix. `__init__.py` makes the folder a package and `__all__` says what it exports.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "pkg"
+        ],
+        "active": [
+         "pkg",
+         "s1",
+         "s2",
+         "s3"
+        ],
+        "warn": [],
+        "flows": [
+         {
+          "from": "s1",
+          "to": "pkg",
+          "label": "import"
+         },
+         {
+          "from": "s2",
+          "to": "pkg",
+          "label": "import",
+          "delay": 0.3
+         },
+         {
+          "from": "s3",
+          "to": "pkg",
+          "label": "import",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "pkg",
+          "text": "one accuracy()",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "copies": "1"
+        },
+        "caption": "One copy, imported by every script."
+       }
+      },
+      {
+       "label": "Merge all the scripts into one 2,000-line file",
+       "why": "No more copies, but every change now touches one giant file: merge conflicts, slow reviews and nothing reusable by the next project.",
+       "scene": {
+        "warn": [
+         "s1"
+        ],
+        "tags": [
+         {
+          "on": "s1",
+          "text": "2,000 lines",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "copies": "1"
+        },
+        "caption": "One copy, inside a file nobody wants to edit."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Import it",
+     "ask": "`python scripts/evaluate.py` fails with `ModuleNotFoundError: No module named 'ml_utils'`, though `ml_utils/` sits in the project root. Why?",
+     "scene": {
+      "active": [
+       "s2",
+       "pkg"
+      ],
+      "warn": [
+       "s2"
+      ],
+      "flows": [
+       {
+        "from": "s2",
+        "to": "pkg",
+        "label": "import ml_utils",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "s2",
+        "text": "ModuleNotFoundError",
+        "kind": "err"
+       }
+      ],
+      "caption": "The package exists. Python isn't looking where it is."
+     },
+     "files": {
+      "scripts/evaluate.py": "# run from the project root:  python -m scripts.evaluate\nfrom ml_utils import accuracy\n\ny_true = [1, 0, 1, 1]\nprobs = [0.91, 0.12, 0.45, 0.78]\ny_pred = list(map(lambda p: 1 if p >= 0.5 else 0, probs))\nprint(f\"accuracy={accuracy(y_true, y_pred):.2f}\")"
+     },
+     "decision": "Run scripts from the project root with `python -m scripts.evaluate`, so `ml_utils` is on `sys.path`.",
+     "choices": [
+      {
+       "label": "Python searches `sys.path`, which starts at the script's folder (`scripts/`). Run it from the root as a module: `python -m scripts.evaluate`",
+       "why": "Right. `python path/to/file.py` puts that file's folder first on `sys.path`; `python -m` from the root puts the root there, so `ml_utils` is found. (`pip install -e .` also works.)",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "s2",
+          "to": "pkg",
+          "label": "import ml_utils",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "s2",
+          "text": "python -m scripts.evaluate",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Run from the project root and imports resolve."
+       }
+      },
+      {
+       "label": "Copy `ml_utils/` into `scripts/` as well",
+       "why": "It imports, and you're back to two copies of every helper.",
+       "scene": {
+        "tags": [
+         {
+          "on": "s2",
+          "text": "two copies again",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "copies": "2"
+        },
+        "badCounters": [
+         "copies"
+        ],
+        "caption": "The import works; the package idea is gone."
+       }
+      },
+      {
+       "label": "Add `sys.path.append('/Users/you/sentiment-classifier')` at the top",
+       "why": "Works on your laptop only. Every other machine and CI has a different path.",
+       "scene": {
+        "tags": [
+         {
+          "on": "s2",
+          "text": "fails on CI",
+          "kind": "err"
+         }
+        ],
+        "caption": "A hardcoded path is a bug on every other machine."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Validate inputs",
+     "ask": "`split_data(data, train_ratio=80)` runs without an error and returns an **empty** validation set. Training goes ahead. How do you catch this early?",
+     "scene": {
+      "active": [
+       "s1",
+       "pkg"
+      ],
+      "warn": [
+       "pkg"
+      ],
+      "flows": [
+       {
+        "from": "s1",
+        "to": "pkg",
+        "label": "split_data(train_ratio=80)"
+       }
+      ],
+      "tags": [
+       {
+        "on": "pkg",
+        "text": "val set: 0 rows",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "ratio": "silent"
+      },
+      "badCounters": [
+       "ratio"
+      ],
+      "caption": "A typo became a model with no validation."
+     },
+     "files": {
+      "ml_utils/__init__.py": "from .data import split_data\nfrom .metrics import accuracy, precision\n\n__all__ = [\"accuracy\", \"precision\", \"split_data\"]",
+      "ml_utils/data.py": "import random\nfrom typing import Any, List, Optional, Tuple\n\ndef split_data(data: List[Any], train_ratio: float = 0.8,\n               seed: Optional[int] = None) -> Tuple[List[Any], List[Any]]:\n    if not 0.0 < train_ratio < 1.0:\n        raise ValueError(f\"train_ratio must be between 0 and 1, got {train_ratio}\")\n    items = data.copy()\n    random.Random(seed).shuffle(items)\n    cut = int(len(items) * train_ratio)\n    return items[:cut], items[cut:]"
+     },
+     "decision": "Type-hint signatures and validate argument values at the top of the function.",
+     "choices": [
+      {
+       "label": "Add type hints: `train_ratio: float`",
+       "why": "Hints document intent and let mypy catch a `str`, but Python doesn't enforce them at runtime, and `80` is a perfectly valid number.",
+       "scene": {
+        "tags": [
+         {
+          "on": "pkg",
+          "text": "80 passes the hint",
+          "kind": "err"
+         }
+        ],
+        "caption": "Type hints can't check a value's range."
+       }
+      },
+      {
+       "label": "Type hints *and* a check at the top: `if not 0 < train_ratio < 1: raise ValueError(...)`",
+       "why": "Right. Hints catch wrong types before you run (mypy); the check catches wrong values at the call, with a message that names the problem.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "s1",
+          "to": "pkg",
+          "label": "split_data(train_ratio=80)",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "pkg",
+          "text": "ValueError: must be 0–1, got 80",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "ratio": "ValueError"
+        },
+        "caption": "The bad call fails immediately, with a clear reason."
+       }
+      },
+      {
+       "label": "Wrap the call in `try/except` in `train.py`",
+       "why": "Nothing raises, so there's nothing to catch. The empty split sails through.",
+       "scene": {
+        "tags": [
+         {
+          "on": "pkg",
+          "text": "no exception to catch",
+          "kind": "err"
+         }
+        ],
+        "caption": "You can't catch an error nobody raises."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cache it",
+     "ask": "`heavy_feature_calc(100_000)` takes 1 s. Evaluation calls it 50 times with the same input: **50 s**. What's the smallest fix?",
+     "scene": {
+      "active": [
+       "pkg",
+       "feat"
+      ],
+      "warn": [
+       "feat"
+      ],
+      "flows": [
+       {
+        "from": "pkg",
+        "to": "feat",
+        "label": "×50 same input"
+       },
+       {
+        "from": "feat",
+        "to": "logs",
+        "label": "50.0 s",
+        "kind": "err",
+        "delay": 0.6
+       }
+      ],
+      "tags": [
+       {
+        "on": "feat",
+        "text": "recomputed 50×",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "calls": "50 s"
+      },
+      "badCounters": [
+       "calls"
+      ],
+      "caption": "The same answer, computed 50 times."
+     },
+     "adds": [
+      "cache"
+     ],
+     "files": {
+      "ml_utils/decorators.py": "from typing import Any, Callable\n\ndef memoize(func: Callable[..., Any]) -> Callable[..., Any]:\n    cache: dict = {}\n    def wrapper(*args: Any, **kwargs: Any) -> Any:\n        key = (args, tuple(sorted(kwargs.items())))\n        if key not in cache:\n            cache[key] = func(*args, **kwargs)\n        return cache[key]\n    return wrapper"
+     },
+     "decision": "Wrap expensive pure functions in `@memoize` (or `functools.lru_cache`).",
+     "choices": [
+      {
+       "label": "Run the 50 calls in threads",
+       "why": "It's CPU-bound pure Python, so the GIL lets one thread run at a time: still about 50 s, plus threading code to maintain.",
+       "scene": {
+        "tags": [
+         {
+          "on": "feat",
+          "text": "GIL: still ~50 s",
+          "kind": "err"
+         }
+        ],
+        "caption": "Threads don't speed up pure-Python math."
+       }
+      },
+      {
+       "label": "A `@memoize` decorator that caches results by arguments",
+       "why": "Right. The first call computes; the next 49 are dictionary lookups. A decorator adds this without touching the function body (`functools.lru_cache` does the same).",
+       "correct": true,
+       "scene": {
+        "show": [
+         "cache"
+        ],
+        "active": [
+         "feat",
+         "cache"
+        ],
+        "warn": [],
+        "flows": [
+         {
+          "from": "pkg",
+          "to": "feat",
+          "label": "×50 same input"
+         },
+         {
+          "from": "feat",
+          "to": "cache",
+          "label": "1 miss, 49 hits",
+          "kind": "obs",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "cache",
+          "text": "49 hits",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "calls": "1.0 s"
+        },
+        "caption": "Compute once, reuse the answer."
+       }
+      },
+      {
+       "label": "Save the result in a global variable the first time",
+       "why": "Fast for one input, and silently wrong for any other: call it with 50,000 and you get the result for 100,000.",
+       "scene": {
+        "tags": [
+         {
+          "on": "feat",
+          "text": "n=50,000 → stale result",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "calls": "1.0 s"
+        },
+        "caption": "Fast, but returns the wrong answer for new inputs."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Keep the name",
+     "ask": "You add a `@time_it` decorator. Now every log line reads `wrapper took 1.0021s`, and `help(heavy_feature_calc)` shows no docstring. Fix?",
+     "scene": {
+      "active": [
+       "feat",
+       "logs"
+      ],
+      "warn": [
+       "logs"
+      ],
+      "flows": [
+       {
+        "from": "feat",
+        "to": "logs",
+        "label": "wrapper took 1.0021s"
+       }
+      ],
+      "tags": [
+       {
+        "on": "logs",
+        "text": "which function?",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "names": "wrapper"
+      },
+      "badCounters": [
+       "names"
+      ],
+      "caption": "Every decorated function now calls itself `wrapper`."
+     },
+     "files": {
+      "ml_utils/decorators.py": "import functools\nimport time\nfrom typing import Any, Callable\n\ndef memoize(func: Callable[..., Any]) -> Callable[..., Any]:\n    cache: dict = {}\n    @functools.wraps(func)\n    def wrapper(*args: Any, **kwargs: Any) -> Any:\n        key = (args, tuple(sorted(kwargs.items())))\n        if key not in cache:\n            cache[key] = func(*args, **kwargs)\n        return cache[key]\n    return wrapper\n\ndef time_it(func: Callable[..., Any]) -> Callable[..., Any]:\n    @functools.wraps(func)  # keeps __name__ and __doc__\n    def wrapper(*args: Any, **kwargs: Any) -> Any:\n        start = time.perf_counter()\n        result = func(*args, **kwargs)\n        print(f\"{func.__name__} took {time.perf_counter() - start:.4f}s\")\n        return result\n    return wrapper"
+     },
+     "decision": "Every decorator uses `@functools.wraps(func)` and passes `*args, **kwargs` through.",
+     "choices": [
+      {
+       "label": "Print `func.__name__` inside the wrapper instead",
+       "why": "The log line improves, but the decorated function still *is* `wrapper`: no docstring, wrong `__name__` in tracebacks, mocks and pickling.",
+       "scene": {
+        "flows": [
+         {
+          "from": "feat",
+          "to": "logs",
+          "label": "heavy_feature_calc took…"
+         }
+        ],
+        "tags": [
+         {
+          "on": "logs",
+          "text": "help() still says wrapper",
+          "kind": "err"
+         }
+        ],
+        "caption": "Fixed one symptom, not the function."
+       }
+      },
+      {
+       "label": "Decorate the inner function with `@functools.wraps(func)`",
+       "why": "Right. `wraps` copies `__name__`, `__doc__` and more from the original onto the wrapper, so the function keeps its identity. `*args, **kwargs` passes any signature through.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "feat",
+          "to": "logs",
+          "label": "heavy_feature_calc took 1.0021s",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "logs",
+          "text": "real names",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "names": "real name"
+        },
+        "caption": "Decorated functions keep their name and docstring."
+       }
+      },
+      {
+       "label": "Drop the decorator and time each call by hand",
+       "why": "Accurate, but the same 4 timing lines get pasted into every function: the copy-paste problem from mission 1.",
+       "scene": {
+        "tags": [
+         {
+          "on": "logs",
+          "text": "timing code ×12",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "names": "real name"
+        },
+        "caption": "Correct output, duplicated code."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: one package, typed, cached and timed.",
+    "active": [
+     "pkg",
+     "feat",
+     "cache",
+     "logs"
+    ],
+    "files": {
+     "ml_utils/__init__.py": "from .data import split_data\nfrom .decorators import memoize, time_it\nfrom .metrics import accuracy, precision\n\n__all__ = [\"accuracy\", \"precision\", \"split_data\", \"memoize\", \"time_it\"]",
+     "scripts/evaluate.py": "# run from the project root:  python -m scripts.evaluate\nfrom ml_utils import accuracy, time_it\n\n@time_it\ndef evaluate(y_true: list, probs: list, threshold: float = 0.5) -> float:\n    y_pred = list(map(lambda p: 1 if p >= threshold else 0, probs))\n    return accuracy(y_true, y_pred)\n\nprint(f\"accuracy={evaluate([1, 0, 1, 1], [0.91, 0.12, 0.45, 0.78]):.2f}\")"
+    },
+    "flows": [
+     {
+      "from": "s1",
+      "to": "pkg",
+      "label": "import"
+     },
+     {
+      "from": "s2",
+      "to": "pkg",
+      "label": "import",
+      "delay": 0.2
+     },
+     {
+      "from": "s3",
+      "to": "pkg",
+      "label": "import",
+      "delay": 0.4
+     },
+     {
+      "from": "pkg",
+      "to": "feat",
+      "label": "@memoize",
+      "delay": 0.8
+     },
+     {
+      "from": "feat",
+      "to": "logs",
+      "label": "@time_it",
+      "kind": "obs",
+      "delay": 1.2
+     }
+    ],
+    "tags": [
+     {
+      "on": "pkg",
+      "text": "1 copy of everything",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Next: load and save data without crashing."
+   }
+  },
+  {
+   "id": "load",
+   "name": "Load it safely",
+   "icon": "shield",
+   "color": "teal",
+   "goal": "read and write big, messy and untrusted files without crashing or getting hacked.",
+   "builds": "`file_manager.py` (streaming, safe config loading) and `resilience.py` (retries, cleanup, clear errors).",
+   "brief": "Nightly job: download `reviews.csv` (20 GB) from S3 and score every row on the GPU. It must survive bad rows, flaky networks and crashes.",
+   "requirements": [
+    "Peak memory stays under 1 GB",
+    "Downloaded files can't run code",
+    "One bad row doesn't stop the run",
+    "Flaky downloads retry, then fail loudly",
+    "GPU memory is freed after a crash"
+   ],
+   "counters": [
+    {
+     "id": "mem",
+     "label": "Peak memory"
+    },
+    {
+     "id": "rows",
+     "label": "Rows scored"
+    },
+    {
+     "id": "dl",
+     "label": "S3 download"
+    },
+    {
+     "id": "gpu",
+     "label": "GPU memory after crash"
+    }
+   ],
+   "parts": [
+    {
+     "id": "s3",
+     "label": "S3 bucket",
+     "x": 110,
+     "y": 330,
+     "color": "teal",
+     "kind": "db",
+     "icon": "cloud",
+     "sub": "reviews.csv · 20 GB"
+    },
+    {
+     "id": "inbox",
+     "label": "Downloaded files",
+     "x": 640,
+     "y": 140,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "attach_file",
+     "sub": "config.yaml · .pkl"
+    },
+    {
+     "id": "loader",
+     "label": "file_manager.py",
+     "x": 380,
+     "y": 330,
+     "color": "violet",
+     "icon": "download",
+     "sub": "load + stream"
+    },
+    {
+     "id": "ram",
+     "label": "RAM",
+     "x": 380,
+     "y": 590,
+     "color": "peach",
+     "kind": "chip",
+     "icon": "memory",
+     "sub": "16 GB laptop"
+    },
+    {
+     "id": "job",
+     "label": "score.py",
+     "x": 640,
+     "y": 420,
+     "color": "lime",
+     "icon": "model_training",
+     "sub": "6-hour scoring run"
+    },
+    {
+     "id": "gpu",
+     "label": "GPU 0",
+     "x": 890,
+     "y": 300,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "developer_board",
+     "sub": "24 GB"
+    },
+    {
+     "id": "errs",
+     "label": "skipped rows",
+     "x": 890,
+     "y": 560,
+     "color": "peach",
+     "kind": "chip",
+     "icon": "report",
+     "sub": "row + reason",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "s3",
+     "loader",
+     "download"
+    ],
+    [
+     "loader",
+     "ram"
+    ],
+    [
+     "inbox",
+     "loader"
+    ],
+    [
+     "loader",
+     "job"
+    ],
+    [
+     "job",
+     "gpu"
+    ],
+    [
+     "job",
+     "errs"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "s3",
+     "loader"
+    ],
+    "caption": "20 GB of reviews, a 16 GB laptop and a 24 GB GPU."
+   },
+   "missions": [
+    {
+     "name": "Stream it",
+     "ask": "`pd.read_csv('reviews.csv')` on the 20 GB file: your 16 GB laptop freezes, then the process is **Killed**. Fix?",
+     "scene": {
+      "active": [
+       "s3",
+       "loader",
+       "ram"
+      ],
+      "warn": [
+       "ram"
+      ],
+      "flows": [
+       {
+        "from": "s3",
+        "to": "loader",
+        "label": "20 GB"
+       },
+       {
+        "from": "loader",
+        "to": "ram",
+        "label": "all 20 GB at once",
+        "kind": "err",
+        "delay": 0.6
+       }
+      ],
+      "tags": [
+       {
+        "on": "ram",
+        "text": "Killed (out of memory)",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "mem": "16 GB+"
+      },
+      "badCounters": [
+       "mem"
+      ],
+      "caption": "The whole file can't fit in memory at once."
+     },
+     "files": {
+      "src/file_manager.py": "import csv\nfrom pathlib import Path\nfrom typing import Dict, Iterator\n\ndef stream_rows(path: Path) -> Iterator[Dict[str, str]]:\n    \"\"\"Yield one row at a time: memory stays flat at any file size.\"\"\"\n    with open(path, newline=\"\", encoding=\"utf-8\") as f:\n        for row in csv.DictReader(f):\n            yield row\n"
+     },
+     "decision": "Stream big files with a generator (`yield` per row) inside `with open(...)`.",
+     "choices": [
+      {
+       "label": "Read it with `f.readlines()` instead of pandas",
+       "why": "`readlines()` builds a list of every line: still the whole file in memory, plus Python string overhead.",
+       "scene": {
+        "tags": [
+         {
+          "on": "ram",
+          "text": "still Killed",
+          "kind": "err"
+         }
+        ],
+        "caption": "A different reader, the same full load."
+       }
+      },
+      {
+       "label": "A generator: open the file `with open(...)`, loop `csv.DictReader`, and `yield` one row at a time",
+       "why": "Right. A generator only holds the current row, so memory stays flat at any file size. `with` closes the file even if the loop stops early.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "s3",
+          "to": "loader",
+          "label": "20 GB"
+         },
+         {
+          "from": "loader",
+          "to": "job",
+          "label": "one row at a time",
+          "kind": "obs",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "ram",
+          "text": "flat at ~40 MB",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "mem": "40 MB"
+        },
+        "caption": "Rows flow through; the file never sits in memory."
+       }
+      },
+      {
+       "label": "Use a machine with 64 GB of RAM",
+       "why": "Works until next quarter's file is 80 GB. Memory has to stay flat as the data grows.",
+       "scene": {
+        "tags": [
+         {
+          "on": "ram",
+          "text": "fine until 80 GB",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "mem": "20 GB"
+        },
+        "caption": "A bigger box postpones the crash."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Trust nothing",
+     "ask": "A colleague sends `config.yaml` and `tokenizer.pkl` they found on a forum. How do you load them?",
+     "scene": {
+      "active": [
+       "inbox",
+       "loader"
+      ],
+      "warn": [
+       "inbox"
+      ],
+      "flows": [
+       {
+        "from": "inbox",
+        "to": "loader",
+        "label": "config.yaml + .pkl"
+       }
+      ],
+      "tags": [
+       {
+        "on": "inbox",
+        "text": "source unknown",
+        "kind": "err"
+       }
+      ],
+      "caption": "Two files from a stranger, about to be loaded."
+     },
+     "files": {
+      "src/file_manager.py": "import csv\nfrom pathlib import Path\nfrom typing import Dict, Iterator\n\nimport yaml\n\ndef stream_rows(path: Path) -> Iterator[Dict[str, str]]:\n    \"\"\"Yield one row at a time: memory stays flat at any file size.\"\"\"\n    with open(path, newline=\"\", encoding=\"utf-8\") as f:\n        for row in csv.DictReader(f):\n            yield row\n\ndef load_config(path: Path) -> dict:\n    with open(path, encoding=\"utf-8\") as f:\n        return yaml.safe_load(f)  # plain data only, never yaml.load\n\n# Never pickle.load a file you didn't create: loading it can run code.\n",
+      "requirements.txt": "numpy==1.24.3\npandas==2.1.0\ntorch==2.1.0\ntransformers==4.35.0\npython-dotenv==1.0.0\npyyaml==6.0.1"
+     },
+     "decision": "`yaml.safe_load` for configs; never `pickle.load` a file you didn't create.",
+     "choices": [
+      {
+       "label": "`yaml.load(f)` and `pickle.load(f)`: they're just data files",
+       "why": "Both formats can build arbitrary Python objects. A crafted `.pkl` runs code the moment you load it, with your permissions and your keys.",
+       "scene": {
+        "warn": [
+         "inbox",
+         "loader"
+        ],
+        "flows": [
+         {
+          "from": "inbox",
+          "to": "loader",
+          "label": "pickle.load",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "loader",
+          "text": "os.system('curl … | sh')",
+          "kind": "err"
+         }
+        ],
+        "caption": "Loading the file ran the attacker's code."
+       }
+      },
+      {
+       "label": "`yaml.safe_load` for the config. Don't unpickle the `.pkl` at all: ask for JSON or safetensors",
+       "why": "Right. `safe_load` only builds plain data (dicts, lists, strings, numbers). Pickle has no safe mode, so only unpickle files you created yourself.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "inbox",
+          "to": "loader",
+          "label": "yaml.safe_load",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "loader",
+          "text": "plain data only",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Config loaded as data; the pickle never runs."
+       }
+      },
+      {
+       "label": "Load them inside a `try/except`",
+       "why": "The malicious code runs *during* the load and succeeds. There's no exception to catch.",
+       "scene": {
+        "warn": [
+         "loader"
+        ],
+        "flows": [
+         {
+          "from": "inbox",
+          "to": "loader",
+          "label": "try: pickle.load",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "loader",
+          "text": "code ran, no error",
+          "kind": "err"
+         }
+        ],
+        "caption": "try/except can't undo code that already ran."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Survive bad rows",
+     "ask": "Hour 5 of the 6-hour run: row 1,048,211 has `\"N/A\"` as its rating. `float(\"N/A\")` raises `ValueError` and the whole run dies. Fix?",
+     "scene": {
+      "active": [
+       "loader",
+       "job"
+      ],
+      "warn": [
+       "job"
+      ],
+      "flows": [
+       {
+        "from": "loader",
+        "to": "job",
+        "label": "row 1,048,211"
+       },
+       {
+        "from": "job",
+        "to": "gpu",
+        "label": "crash",
+        "kind": "err",
+        "delay": 0.6
+       }
+      ],
+      "tags": [
+       {
+        "on": "job",
+        "text": "ValueError: 'N/A'",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "rows": "1.05M · died"
+      },
+      "badCounters": [
+       "rows"
+      ],
+      "caption": "One bad value threw away five hours of work."
+     },
+     "adds": [
+      "errs"
+     ],
+     "files": {
+      "src/score.py": "import logging\nfrom pathlib import Path\n\nfrom src.file_manager import stream_rows\n\nlog = logging.getLogger(\"score\")\n\ndef score_file(path: Path) -> tuple:\n    done, errors = 0, []\n    try:\n        for i, row in enumerate(stream_rows(path)):\n            try:\n                rating = float(row[\"rating\"])\n            except (KeyError, ValueError) as e:\n                errors.append((i, str(e)))  # skip this row, keep going\n                continue\n            done += 1  # model.predict(rating) goes here\n    finally:\n        log.info(\"scored %d rows, skipped %d\", done, len(errors))\n    return done, errors"
+     },
+     "decision": "Catch specific exceptions around the smallest unit of work; log and skip, never bare `except:`.",
+     "choices": [
+      {
+       "label": "Wrap the whole job in `try: … except: pass`",
+       "why": "A bare `except` swallows *everything*: this row, a typo in your code, even Ctrl-C. The run stops early and exits as if it succeeded.",
+       "scene": {
+        "flows": [
+         {
+          "from": "loader",
+          "to": "job",
+          "label": "row 1,048,211"
+         }
+        ],
+        "tags": [
+         {
+          "on": "job",
+          "text": "exit 0, no output, no clue",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "rows": "1.05M · silent"
+        },
+        "caption": "The error is gone, and so is the information."
+       }
+      },
+      {
+       "label": "Catch the specific error per row: `except (KeyError, ValueError)`, record the row and reason, `continue`; log a summary in `finally`",
+       "why": "Right. Only the errors you expect are caught, and only around the one row. Everything else still crashes loudly, and you get a list of what was skipped.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "errs"
+        ],
+        "warn": [],
+        "active": [
+         "job",
+         "errs"
+        ],
+        "flows": [
+         {
+          "from": "loader",
+          "to": "job",
+          "label": "row 1,048,211"
+         },
+         {
+          "from": "job",
+          "to": "errs",
+          "label": "row + reason",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "errs",
+          "text": "3 rows skipped",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "rows": "1.2M · 3 skipped"
+        },
+        "caption": "Bad rows are set aside; the run finishes."
+       }
+      },
+      {
+       "label": "Fix the CSV by hand and rerun",
+       "why": "Six more hours, and tomorrow's file has its own bad rows.",
+       "scene": {
+        "tags": [
+         {
+          "on": "job",
+          "text": "rerun: 6 h",
+          "kind": "err"
+         }
+        ],
+        "caption": "A manual fix for an automatic problem."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Retry it",
+     "ask": "The S3 download fails about **1 time in 3** with `ConnectionError: timeout`. Running it again by hand always works. Fix?",
+     "scene": {
+      "active": [
+       "s3",
+       "loader"
+      ],
+      "warn": [
+       "s3"
+      ],
+      "flows": [
+       {
+        "from": "s3",
+        "to": "loader",
+        "label": "timeout",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "s3",
+        "text": "ConnectionError",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "dl": "fails 1 in 3"
+      },
+      "badCounters": [
+       "dl"
+      ],
+      "caption": "A transient error that a second try fixes."
+     },
+     "files": {
+      "src/resilience.py": "import functools\nimport time\n\ndef retry_backoff(max_retries=3, initial_delay=0.5, factor=2.0,\n                  retry_on=(ConnectionError, TimeoutError)):\n    def decorator(func):\n        @functools.wraps(func)\n        def wrapper(*args, **kwargs):\n            delay = initial_delay\n            for attempt in range(max_retries + 1):\n                try:\n                    return func(*args, **kwargs)\n                except retry_on:\n                    if attempt == max_retries:\n                        raise  # give up loudly\n                    time.sleep(delay)  # 0.5 s, 1 s, 2 s\n                    delay *= factor\n        return wrapper\n    return decorator"
+     },
+     "decision": "Transient I/O gets `@retry_backoff`: specific exceptions, growing delays, a retry limit, then re-raise.",
+     "choices": [
+      {
+       "label": "Retry in a `while True` loop until it works",
+       "why": "No pause between tries hammers S3 and can get you throttled, and if the bucket is really gone it loops forever.",
+       "scene": {
+        "flows": [
+         {
+          "from": "loader",
+          "to": "s3",
+          "label": "retry ×1,000/s",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "s3",
+          "text": "429 Too Many Requests",
+          "kind": "err"
+         }
+        ],
+        "caption": "Endless, instant retries make things worse."
+       }
+      },
+      {
+       "label": "A `@retry_backoff` decorator: retry only `ConnectionError`/`TimeoutError`, wait 0.5 s, 1 s, 2 s, then re-raise",
+       "why": "Right. Backoff gives the network time to recover, retrying only transient errors leaves real bugs alone, and after 3 retries it fails loudly.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "loader",
+          "to": "s3",
+          "label": "retry in 0.5 s"
+         },
+         {
+          "from": "s3",
+          "to": "loader",
+          "label": "20 GB",
+          "kind": "obs",
+          "delay": 0.7
+         }
+        ],
+        "tags": [
+         {
+          "on": "loader",
+          "text": "ok on 2nd try",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "dl": "ok after retry"
+        },
+        "caption": "Transient failures heal themselves; real ones still surface."
+       }
+      },
+      {
+       "label": "Catch `Exception` and return `None`",
+       "why": "The download 'succeeds' with `None`, and the run fails later with `TypeError: 'NoneType' is not iterable`, far from the cause.",
+       "scene": {
+        "flows": [
+         {
+          "from": "loader",
+          "to": "job",
+          "label": "None",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "job",
+          "text": "TypeError: NoneType",
+          "kind": "err"
+         }
+        ],
+        "caption": "The error moved somewhere harder to debug."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Clean up",
+     "ask": "Batch size 2048 crashes with CUDA out of memory. You retry at 64 in the same process, and it **still** fails: the crashed run is holding 22 GB. Fix?",
+     "scene": {
+      "active": [
+       "job",
+       "gpu"
+      ],
+      "warn": [
+       "gpu"
+      ],
+      "flows": [
+       {
+        "from": "job",
+        "to": "gpu",
+        "label": "batch 64",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "gpu",
+        "text": "22 GB held by dead run",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "gpu": "22 GB held"
+      },
+      "badCounters": [
+       "gpu"
+      ],
+      "caption": "The crash skipped the code that frees memory."
+     },
+     "files": {
+      "src/resilience.py": "import functools\nimport time\n\nimport torch\n\ndef retry_backoff(max_retries=3, initial_delay=0.5, factor=2.0,\n                  retry_on=(ConnectionError, TimeoutError)):\n    def decorator(func):\n        @functools.wraps(func)\n        def wrapper(*args, **kwargs):\n            delay = initial_delay\n            for attempt in range(max_retries + 1):\n                try:\n                    return func(*args, **kwargs)\n                except retry_on:\n                    if attempt == max_retries:\n                        raise  # give up loudly\n                    time.sleep(delay)  # 0.5 s, 1 s, 2 s\n                    delay *= factor\n        return wrapper\n    return decorator\n\n\nclass MLException(Exception):\n    \"\"\"Base class for our pipeline's errors.\"\"\"\n\nclass GPUOutOfMemory(MLException):\n    def __init__(self, batch_size: int, device: int):\n        super().__init__(f\"CUDA OOM on GPU:{device} at batch_size={batch_size}\")\n        self.batch_size, self.device = batch_size, device\n\nclass GPUContext:\n    def __init__(self, device: int = 0):\n        self.device = device\n\n    def __enter__(self):\n        return self\n\n    def __exit__(self, exc_type, exc, tb):\n        torch.cuda.empty_cache()  # runs even when the block raised\n        return False  # re-raise: never hide the error"
+     },
+     "decision": "Guaranteed cleanup goes in a context manager's `__exit__` (return `False`); failures raise named exceptions.",
+     "choices": [
+      {
+       "label": "Call `torch.cuda.empty_cache()` at the end of the function",
+       "why": "The exception jumps straight past that line. Cleanup at the end only runs when nothing went wrong.",
+       "scene": {
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "cleanup never ran",
+          "kind": "err"
+         }
+        ],
+        "caption": "End-of-function cleanup is skipped by errors."
+       }
+      },
+      {
+       "label": "A context manager: `with GPUContext(0):`, whose `__exit__` frees the cache and returns `False`. Raise a clear `GPUOutOfMemory(batch_size, device)`",
+       "why": "Right. `__exit__` runs whether the block succeeds or raises; returning `False` lets the error propagate. A custom exception says exactly what failed.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "job",
+          "to": "gpu",
+          "label": "with GPUContext(0)"
+         },
+         {
+          "from": "gpu",
+          "to": "job",
+          "label": "freed on exit",
+          "kind": "obs",
+          "delay": 0.7
+         }
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "0 GB held",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "gpu": "0 GB"
+        },
+        "caption": "Memory is released on every exit path."
+       }
+      },
+      {
+       "label": "The same context manager, but `__exit__` returns `True`",
+       "why": "Returning `True` *swallows* the exception: memory is freed, but the run reports success with no output.",
+       "scene": {
+        "flows": [
+         {
+          "from": "job",
+          "to": "gpu",
+          "label": "with GPUContext(0)"
+         }
+        ],
+        "tags": [
+         {
+          "on": "job",
+          "text": "\"success\", 0 rows",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "gpu": "0 GB"
+        },
+        "caption": "Cleaned up, and the error vanished with it."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 4 done: big, messy, untrusted files handled safely.",
+    "active": [
+     "loader",
+     "job",
+     "gpu"
+    ],
+    "flows": [
+     {
+      "from": "s3",
+      "to": "loader",
+      "label": "retry + backoff"
+     },
+     {
+      "from": "loader",
+      "to": "job",
+      "label": "streamed rows",
+      "delay": 0.5
+     },
+     {
+      "from": "job",
+      "to": "errs",
+      "label": "3 skipped",
+      "kind": "obs",
+      "delay": 0.9
+     },
+     {
+      "from": "job",
+      "to": "gpu",
+      "label": "with GPUContext",
+      "delay": 1.2
+     }
+    ],
+    "tags": [
+     {
+      "on": "job",
+      "text": "1.2M rows scored",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Next: make network calls concurrently."
+   }
+  },
+  {
+   "id": "async",
+   "name": "Go concurrent",
+   "icon": "bolt",
+   "color": "lime",
+   "goal": "fetch from several model servers at once without one slow or broken server stalling the rest.",
+   "builds": "`fetch_configs.py`: `asyncio.gather` with per-call timeouts, error capture and a process pool for CPU work.",
+   "brief": "Before each run you fetch metadata for 3 models from the Hugging Face API. Each call spends ~1.5 s waiting on the network.",
+   "requirements": [
+    "3 fetches finish in about 1.5 s",
+    "One failure doesn't lose the other results",
+    "No call waits more than 2 s",
+    "CPU work doesn't freeze the event loop"
+   ],
+   "counters": [
+    {
+     "id": "time",
+     "label": "Total time"
+    },
+    {
+     "id": "got",
+     "label": "Results"
+    },
+    {
+     "id": "stall",
+     "label": "Event-loop freeze"
+    }
+   ],
+   "parts": [
+    {
+     "id": "you",
+     "label": "You",
+     "x": 90,
+     "y": 370,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "app",
+     "label": "fetch_configs.py",
+     "x": 340,
+     "y": 370,
+     "color": "violet",
+     "icon": "bolt",
+     "sub": "one event loop"
+    },
+    {
+     "id": "pool",
+     "label": "Process pool",
+     "x": 340,
+     "y": 610,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "memory",
+     "sub": "4 CPU cores",
+     "hidden": true
+    },
+    {
+     "id": "h1",
+     "label": "bert-base-uncased",
+     "x": 720,
+     "y": 140,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "cloud",
+     "sub": "huggingface.co"
+    },
+    {
+     "id": "h2",
+     "label": "gpt2",
+     "x": 720,
+     "y": 370,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "cloud",
+     "sub": "huggingface.co"
+    },
+    {
+     "id": "h3",
+     "label": "distilbert",
+     "x": 720,
+     "y": 600,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "cloud",
+     "sub": "huggingface.co"
+    }
+   ],
+   "links": [
+    [
+     "you",
+     "app"
+    ],
+    [
+     "app",
+     "h1"
+    ],
+    [
+     "app",
+     "h2"
+    ],
+    [
+     "app",
+     "h3"
+    ],
+    [
+     "app",
+     "pool"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "app"
+    ],
+    "caption": "Three slow network calls. Most of the time is spent waiting."
+   },
+   "missions": [
+    {
+     "name": "Run them together",
+     "ask": "Your `async def` fetches 3 model configs with `await fetch(a)`, then `await fetch(b)`, then `await fetch(c)`. It takes **4.5 s**. Why no speed-up?",
+     "scene": {
+      "active": [
+       "app",
+       "h1",
+       "h2",
+       "h3"
+      ],
+      "warn": [
+       "app"
+      ],
+      "flows": [
+       {
+        "from": "app",
+        "to": "h1",
+        "label": "1.5 s"
+       },
+       {
+        "from": "app",
+        "to": "h2",
+        "label": "1.5 s",
+        "delay": 1.0
+       },
+       {
+        "from": "app",
+        "to": "h3",
+        "label": "1.5 s",
+        "delay": 2.0
+       }
+      ],
+      "tags": [
+       {
+        "on": "app",
+        "text": "one at a time",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "time": "4.5 s",
+       "got": "3 / 3",
+       "stall": "0 s"
+      },
+      "badCounters": [
+       "time"
+      ],
+      "caption": "Each await finishes before the next call starts."
+     },
+     "files": {
+      "src/fetch_configs.py": "import asyncio\n\nimport aiohttp\n\nMODELS = [\"bert-base-uncased\", \"gpt2\", \"distilbert-base-uncased\"]\n\nasync def fetch(session: aiohttp.ClientSession, model_id: str) -> dict:\n    url = f\"https://huggingface.co/api/models/{model_id}\"\n    async with session.get(url) as r:\n        r.raise_for_status()\n        return await r.json()\n\nasync def main() -> None:\n    async with aiohttp.ClientSession() as session:\n        results = await asyncio.gather(*(fetch(session, m) for m in MODELS))\n    print(results)\n\nasyncio.run(main())",
+      "requirements.txt": "numpy==1.24.3\npandas==2.1.0\ntorch==2.1.0\ntransformers==4.35.0\npython-dotenv==1.0.0\npyyaml==6.0.1\naiohttp==3.9.1"
+     },
+     "decision": "Independent I/O calls start together with `asyncio.gather(*tasks)`.",
+     "choices": [
+      {
+       "label": "Async needs more CPU cores to run in parallel",
+       "why": "asyncio runs on one thread. It overlaps *waiting*, not computing, and these calls are almost all waiting.",
+       "scene": {
+        "tags": [
+         {
+          "on": "app",
+          "text": "cores aren't the limit",
+          "kind": "err"
+         }
+        ],
+        "caption": "The CPU is idle the whole time."
+       }
+      },
+      {
+       "label": "`await` one by one runs them in order. Start all three together: `await asyncio.gather(*tasks)`",
+       "why": "Right. `gather` schedules every coroutine first, so all three wait on the network at the same time. Total ≈ the slowest call.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "app",
+          "to": "h1",
+          "label": "1.5 s"
+         },
+         {
+          "from": "app",
+          "to": "h2",
+          "label": "1.5 s"
+         },
+         {
+          "from": "app",
+          "to": "h3",
+          "label": "1.5 s"
+         }
+        ],
+        "tags": [
+         {
+          "on": "app",
+          "text": "asyncio.gather",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "time": "1.5 s"
+        },
+        "caption": "Three waits overlap into one."
+       }
+      },
+      {
+       "label": "Call them without `await`: `fetch(a); fetch(b); fetch(c)`",
+       "why": "Calling an `async def` only creates a coroutine object. Without `await` (or `gather`) it never runs: *coroutine was never awaited*.",
+       "scene": {
+        "flows": [],
+        "tags": [
+         {
+          "on": "app",
+          "text": "RuntimeWarning: never awaited",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "time": "0 s",
+         "got": "0 / 3"
+        },
+        "badCounters": [
+         "got"
+        ],
+        "caption": "Instant, because nothing actually ran."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Keep the rest",
+     "ask": "gpt2's server returns HTTP 503. `asyncio.gather` raises it, and you lose the bert and distilbert results that came back fine. Fix?",
+     "scene": {
+      "active": [
+       "app",
+       "h2"
+      ],
+      "warn": [
+       "h2"
+      ],
+      "flows": [
+       {
+        "from": "app",
+        "to": "h1",
+        "label": "ok",
+        "kind": "obs"
+       },
+       {
+        "from": "h2",
+        "to": "app",
+        "label": "503",
+        "kind": "err"
+       },
+       {
+        "from": "app",
+        "to": "h3",
+        "label": "ok",
+        "kind": "obs"
+       }
+      ],
+      "tags": [
+       {
+        "on": "h2",
+        "text": "503 Service Unavailable",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "got": "0 / 3"
+      },
+      "badCounters": [
+       "got"
+      ],
+      "caption": "One failure throws away all three results."
+     },
+     "files": {
+      "src/fetch_configs.py": "import asyncio\n\nimport aiohttp\n\nMODELS = [\"bert-base-uncased\", \"gpt2\", \"distilbert-base-uncased\"]\n\nasync def fetch(session: aiohttp.ClientSession, model_id: str) -> dict:\n    url = f\"https://huggingface.co/api/models/{model_id}\"\n    async with session.get(url) as r:\n        r.raise_for_status()\n        return await r.json()\n\nasync def main() -> None:\n    async with aiohttp.ClientSession() as session:\n        results = await asyncio.gather(\n            *(fetch(session, m) for m in MODELS), return_exceptions=True)\n    for model, r in zip(MODELS, results):\n        print(model, \"FAILED: \" + repr(r) if isinstance(r, Exception) else \"ok\")\n\nasyncio.run(main())"
+     },
+     "decision": "`return_exceptions=True` keeps every result; handle failures per item.",
+     "choices": [
+      {
+       "label": "`asyncio.gather(*tasks, return_exceptions=True)`, then check each result with `isinstance(r, Exception)`",
+       "why": "Right. Each failure comes back as a value in its slot, so you keep the two good results and can log or retry the bad one.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "h1",
+          "to": "app",
+          "label": "config",
+          "kind": "obs"
+         },
+         {
+          "from": "h2",
+          "to": "app",
+          "label": "503 as a value"
+         },
+         {
+          "from": "h3",
+          "to": "app",
+          "label": "config",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "h2",
+          "text": "logged, others kept",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "got": "2 / 3 + 1 error"
+        },
+        "caption": "Failures become results you can inspect."
+       }
+      },
+      {
+       "label": "Wrap the `gather` in `try/except`",
+       "why": "You catch the 503, but `gather` never returned, so the two good results are still lost.",
+       "scene": {
+        "tags": [
+         {
+          "on": "app",
+          "text": "caught, 0 results",
+          "kind": "err"
+         }
+        ],
+        "caption": "The error is handled; the data is still gone."
+       }
+      },
+      {
+       "label": "Retry the whole batch until all three succeed",
+       "why": "If gpt2 is down for an hour, you loop for an hour, refetching the two that already worked.",
+       "scene": {
+        "flows": [
+         {
+          "from": "app",
+          "to": "h2",
+          "label": "retry ×40",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "h2",
+          "text": "still 503",
+          "kind": "err"
+         }
+        ],
+        "caption": "All-or-nothing turns one outage into a total one."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cap the wait",
+     "ask": "Next day, distilbert's server accepts the connection but **never answers**. Your script hangs forever. Fix?",
+     "scene": {
+      "active": [
+       "app",
+       "h3"
+      ],
+      "warn": [
+       "h3"
+      ],
+      "flows": [
+       {
+        "from": "app",
+        "to": "h3",
+        "label": "waiting…"
+       }
+      ],
+      "tags": [
+       {
+        "on": "h3",
+        "text": "no response",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "time": "∞"
+      },
+      "badCounters": [
+       "time"
+      ],
+      "caption": "One silent server holds up the whole run."
+     },
+     "files": {
+      "src/fetch_configs.py": "import asyncio\n\nimport aiohttp\n\nMODELS = [\"bert-base-uncased\", \"gpt2\", \"distilbert-base-uncased\"]\n\nasync def fetch(session: aiohttp.ClientSession, model_id: str) -> dict:\n    url = f\"https://huggingface.co/api/models/{model_id}\"\n    async with session.get(url) as r:\n        r.raise_for_status()\n        return await r.json()\n\nasync def main() -> None:\n    async with aiohttp.ClientSession() as session:\n        results = await asyncio.gather(\n            *(asyncio.wait_for(fetch(session, m), timeout=2.0) for m in MODELS),\n            return_exceptions=True)\n    for model, r in zip(MODELS, results):\n        print(model, \"FAILED: \" + repr(r) if isinstance(r, Exception) else \"ok\")\n\nasyncio.run(main())"
+     },
+     "decision": "Every network call gets its own `asyncio.wait_for(..., timeout=2.0)`.",
+     "choices": [
+      {
+       "label": "Wrap the whole `gather` in one 2 s timeout",
+       "why": "When it fires it cancels *everything*, including the calls that already finished: you get nothing back.",
+       "scene": {
+        "flows": [
+         {
+          "from": "app",
+          "to": "h3",
+          "label": "cancelled",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "app",
+          "text": "TimeoutError, 0 results",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "time": "2.0 s",
+         "got": "0 / 3"
+        },
+        "badCounters": [
+         "got"
+        ],
+        "caption": "One timeout for all means one failure for all."
+       }
+      },
+      {
+       "label": "Give each call its own limit: `asyncio.wait_for(fetch(m), timeout=2.0)` inside the `gather`",
+       "why": "Right. The hung call raises `TimeoutError` after 2 s, which `return_exceptions=True` turns into one failed result. The others are unaffected.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "h1",
+          "to": "app",
+          "label": "config",
+          "kind": "obs"
+         },
+         {
+          "from": "h2",
+          "to": "app",
+          "label": "config",
+          "kind": "obs"
+         },
+         {
+          "from": "app",
+          "to": "h3",
+          "label": "timeout at 2 s"
+         }
+        ],
+        "tags": [
+         {
+          "on": "h3",
+          "text": "TimeoutError → logged",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "time": "2.0 s",
+         "got": "2 / 3 + 1 timeout"
+        },
+        "caption": "The slow server costs 2 s, not forever."
+       }
+      },
+      {
+       "label": "`time.sleep(2)`, then check whether it answered",
+       "why": "`time.sleep` blocks the event loop itself: nothing runs during those 2 s, and the hung call is still waiting afterwards.",
+       "scene": {
+        "tags": [
+         {
+          "on": "app",
+          "text": "loop blocked, still hung",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "stall": "2 s"
+        },
+        "badCounters": [
+         "stall",
+         "time"
+        ],
+        "caption": "A blocking sleep freezes every task."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Offload the CPU",
+     "ask": "After fetching, you tokenize 50,000 reviews inside an `async def`. For **8 s**, no other request makes any progress. Why?",
+     "scene": {
+      "active": [
+       "app"
+      ],
+      "warn": [
+       "app"
+      ],
+      "flows": [
+       {
+        "from": "app",
+        "to": "h1",
+        "label": "frozen",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "app",
+        "text": "tokenizing… 8 s",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "stall": "8 s"
+      },
+      "badCounters": [
+       "stall"
+      ],
+      "caption": "The event loop is busy computing, so nothing else runs."
+     },
+     "adds": [
+      "pool"
+     ],
+     "files": {
+      "src/fetch_configs.py": "import asyncio\nfrom concurrent.futures import ProcessPoolExecutor\n\nimport aiohttp\n\nMODELS = [\"bert-base-uncased\", \"gpt2\", \"distilbert-base-uncased\"]\n\nasync def fetch(session: aiohttp.ClientSession, model_id: str) -> dict:\n    url = f\"https://huggingface.co/api/models/{model_id}\"\n    async with session.get(url) as r:\n        r.raise_for_status()\n        return await r.json()\n\ndef tokenize(texts: list) -> list:\n    return [t.lower().split() for t in texts]  # CPU-bound: no awaits\n\nasync def main(reviews: list) -> None:\n    async with aiohttp.ClientSession() as session:\n        results = await asyncio.gather(\n            *(asyncio.wait_for(fetch(session, m), timeout=2.0) for m in MODELS),\n            return_exceptions=True)\n    for model, r in zip(MODELS, results):\n        print(model, \"FAILED: \" + repr(r) if isinstance(r, Exception) else \"ok\")\n    loop = asyncio.get_running_loop()\n    with ProcessPoolExecutor() as pool:  # other cores; the loop stays free\n        tokens = await loop.run_in_executor(pool, tokenize, reviews)\n    print(len(tokens), \"reviews tokenized\")\n\nif __name__ == \"__main__\":\n    asyncio.run(main([\"Great model!\", \"Too slow.\"] * 25_000))"
+     },
+     "decision": "asyncio for I/O; CPU-bound work goes to a `ProcessPoolExecutor` via `run_in_executor`.",
+     "choices": [
+      {
+       "label": "Make `tokenize` an `async def` too",
+       "why": "`async` doesn't make code concurrent. Without an `await` inside, it still runs start to finish and holds the loop for 8 s.",
+       "scene": {
+        "tags": [
+         {
+          "on": "app",
+          "text": "still frozen 8 s",
+          "kind": "err"
+         }
+        ],
+        "caption": "Async without awaits is just sync."
+       }
+      },
+      {
+       "label": "Add `await asyncio.sleep(0)` before tokenizing",
+       "why": "That yields once, then the 8 s of computing holds the loop just the same.",
+       "scene": {
+        "tags": [
+         {
+          "on": "app",
+          "text": "frozen 8 s, minus 0",
+          "kind": "err"
+         }
+        ],
+        "caption": "One yield doesn't break up 8 s of work."
+       }
+      },
+      {
+       "label": "It's CPU-bound, and the loop is a single thread. Send it to a process pool: `loop.run_in_executor(ProcessPoolExecutor(), tokenize, reviews)`",
+       "why": "Right. asyncio is for waiting. CPU work goes to other processes (other cores, no GIL), while the loop keeps serving requests.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "pool"
+        ],
+        "active": [
+         "app",
+         "pool"
+        ],
+        "warn": [],
+        "flows": [
+         {
+          "from": "app",
+          "to": "pool",
+          "label": "tokenize 50,000"
+         },
+         {
+          "from": "app",
+          "to": "h1",
+          "label": "still serving",
+          "kind": "obs",
+          "delay": 0.4
+         },
+         {
+          "from": "pool",
+          "to": "app",
+          "label": "tokens",
+          "kind": "obs",
+          "delay": 1.2
+         }
+        ],
+        "tags": [
+         {
+          "on": "pool",
+          "text": "4 cores busy",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "stall": "0 s"
+        },
+        "caption": "Computing happens elsewhere; the loop stays responsive."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 5 done: concurrent, bounded and fault-tolerant.",
+    "active": [
+     "app",
+     "h1",
+     "h2",
+     "h3",
+     "pool"
+    ],
+    "flows": [
+     {
+      "from": "app",
+      "to": "h1",
+      "label": "≤ 2 s"
+     },
+     {
+      "from": "app",
+      "to": "h2",
+      "label": "≤ 2 s"
+     },
+     {
+      "from": "app",
+      "to": "h3",
+      "label": "≤ 2 s"
+     },
+     {
+      "from": "app",
+      "to": "pool",
+      "label": "CPU work",
+      "delay": 0.8
+     }
+    ],
+    "tags": [
+     {
+      "on": "app",
+      "text": "gather + wait_for",
+      "kind": "ok"
+     }
+    ],
+    "callouts": [
+     {
+      "on": "app",
+      "title": "Which tool when",
+      "code": "waiting on I/O → asyncio\nlegacy blocking → threads\nheavy compute → processes",
+      "width": 220,
+      "dx": -150,
+      "dy": -250
+     }
+    ],
+    "caption": "Next: prove all of it works, automatically."
+   }
+  },
+  {
+   "id": "test",
+   "name": "Prove it works",
+   "icon": "verified",
+   "color": "slate",
+   "goal": "write a fast, reliable `pytest` suite for everything you built.",
+   "builds": "`tests/` with fixtures, parametrized leakage tests, mocked HTTP, `tmp_path` and async tests.",
+   "brief": "Your helpers work. Now make sure they keep working: every change runs a suite that's fast, isolated and offline.",
+   "requirements": [
+    "Tests don't depend on each other",
+    "Every split ratio is tested",
+    "No network calls in unit tests",
+    "Tests leave the repo clean",
+    "Async code is actually tested"
+   ],
+   "counters": [
+    {
+     "id": "pass",
+     "label": "Tests"
+    },
+    {
+     "id": "time",
+     "label": "Suite time"
+    },
+    {
+     "id": "net",
+     "label": "Network calls"
+    },
+    {
+     "id": "repo",
+     "label": "Repo after tests"
+    }
+   ],
+   "parts": [
+    {
+     "id": "dev",
+     "label": "You",
+     "x": 90,
+     "y": 370,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "pt",
+     "label": "pytest",
+     "x": 340,
+     "y": 370,
+     "color": "lime",
+     "icon": "science",
+     "sub": "tests/"
+    },
+    {
+     "id": "code",
+     "label": "src/",
+     "x": 620,
+     "y": 160,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "code",
+     "sub": "your functions"
+    },
+    {
+     "id": "api",
+     "label": "Model status API",
+     "x": 890,
+     "y": 160,
+     "color": "teal",
+     "kind": "db",
+     "icon": "cloud",
+     "sub": "real network"
+    },
+    {
+     "id": "mock",
+     "label": "Mock",
+     "x": 890,
+     "y": 370,
+     "color": "slate",
+     "kind": "chip",
+     "icon": "theater_comedy",
+     "sub": "fake requests.get",
+     "hidden": true
+    },
+    {
+     "id": "repo",
+     "label": "Repo folder",
+     "x": 620,
+     "y": 590,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "folder",
+     "sub": "git status"
+    },
+    {
+     "id": "tmp",
+     "label": "tmp_path",
+     "x": 890,
+     "y": 590,
+     "color": "sky",
+     "kind": "chip",
+     "icon": "auto_delete",
+     "sub": "fresh per test",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "dev",
+     "pt",
+     "pytest -v"
+    ],
+    [
+     "pt",
+     "code"
+    ],
+    [
+     "code",
+     "api"
+    ],
+    [
+     "code",
+     "mock"
+    ],
+    [
+     "pt",
+     "repo"
+    ],
+    [
+     "repo",
+     "tmp"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "dev",
+     "pt"
+    ],
+    "caption": "pytest runs every test_ function it finds in tests/."
+   },
+   "missions": [
+    {
+     "name": "Isolate tests",
+     "ask": "Your tests share one module-level `manager = MLDatasetManager()`. Each passes alone, but run together `test_counts` fails, because another test called `.split()` first. Fix?",
+     "scene": {
+      "active": [
+       "pt",
+       "code"
+      ],
+      "warn": [
+       "pt"
+      ],
+      "flows": [
+       {
+        "from": "dev",
+        "to": "pt",
+        "label": "pytest -v"
+       },
+       {
+        "from": "pt",
+        "to": "code",
+        "label": "shared manager",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "pt",
+        "text": "passes alone, fails together",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "pass": "9 passed · 1 failed",
+       "time": "38 s",
+       "net": "6",
+       "repo": "1 stray file"
+      },
+      "badCounters": [
+       "pass"
+      ],
+      "caption": "Tests leak state into each other through a shared object."
+     },
+     "files": {
+      "tests/conftest.py": "import pytest\n\nfrom src.dataset_manager import MLDatasetManager\n\n@pytest.fixture\ndef manager():\n    m = MLDatasetManager()  # a fresh one for every test\n    for i in range(10):\n        m.add_sample(i, f\"data/img_{i}.png\", \"cat\" if i % 2 == 0 else \"dog\")\n    return m"
+     },
+     "decision": "Shared setup goes in `@pytest.fixture`s (in `conftest.py`): fresh state per test.",
+     "choices": [
+      {
+       "label": "Run the tests in a fixed order",
+       "why": "That hides the coupling. `pytest -k`, parallel runs or one new test reorders them and the failure is back.",
+       "scene": {
+        "tags": [
+         {
+          "on": "pt",
+          "text": "breaks with pytest -k",
+          "kind": "err"
+         }
+        ],
+        "caption": "Order-dependent tests fail when the order changes."
+       }
+      },
+      {
+       "label": "A `@pytest.fixture` that builds a fresh manager; each test takes `manager` as a parameter",
+       "why": "Right. pytest calls the fixture for every test, so each one gets its own clean object. Put it in `conftest.py` and every test file can use it.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "dev",
+          "to": "pt",
+          "label": "pytest -v"
+         },
+         {
+          "from": "pt",
+          "to": "code",
+          "label": "fresh manager per test",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "pt",
+          "text": "independent tests",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "pass": "10 passed"
+        },
+        "caption": "Every test starts from the same clean state."
+       }
+      },
+      {
+       "label": "Reset the manager at the end of each test",
+       "why": "When a test fails halfway, its reset line never runs, and the *next* test inherits the mess.",
+       "scene": {
+        "tags": [
+         {
+          "on": "pt",
+          "text": "one failure → three",
+          "kind": "err"
+         }
+        ],
+        "caption": "Cleanup after an assert is skipped when it fails."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cover the cases",
+     "ask": "You need the leakage test for split ratios 0.7, 0.8 and 0.9. Last month someone fixed the check in `test_split_07` but not in its copies `_08` and `_09`. What's the clean way?",
+     "scene": {
+      "active": [
+       "pt"
+      ],
+      "warn": [
+       "pt"
+      ],
+      "tags": [
+       {
+        "on": "pt",
+        "text": "3 copies, 1 fixed",
+        "kind": "err"
+       }
+      ],
+      "caption": "Copy-pasted tests drift apart just like copy-pasted code."
+     },
+     "files": {
+      "tests/test_dataset_manager.py": "import pytest\n\n@pytest.mark.parametrize(\"ratio\", [0.7, 0.8, 0.9])\ndef test_split_has_no_leakage(manager, ratio):\n    manager.split(train_ratio=ratio)\n    assert manager.train_ids.isdisjoint(manager.val_ids)\n    assert len(manager.train_ids) == int(10 * ratio)\n    assert manager.verify()"
+     },
+     "decision": "Repeat a test over inputs with `@pytest.mark.parametrize`.",
+     "choices": [
+      {
+       "label": "A `for ratio in [0.7, 0.8, 0.9]` loop inside one test",
+       "why": "It's one test: the first failing ratio stops the loop, and the report never tells you whether the others pass.",
+       "scene": {
+        "tags": [
+         {
+          "on": "pt",
+          "text": "FAILED (which ratio?)",
+          "kind": "err"
+         }
+        ],
+        "caption": "One test, three cases, one blurry result."
+       }
+      },
+      {
+       "label": "`@pytest.mark.parametrize(\"ratio\", [0.7, 0.8, 0.9])` on a single test function",
+       "why": "Right. pytest generates one test per value, `test_split[0.7]` and so on, each passing or failing on its own, from one body.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "pt",
+          "to": "code",
+          "label": "ratio=0.7 · 0.8 · 0.9"
+         }
+        ],
+        "tags": [
+         {
+          "on": "pt",
+          "text": "3 tests, 1 body",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "pass": "12 passed"
+        },
+        "caption": "One test body, a separate result for each ratio."
+       }
+      },
+      {
+       "label": "Keep three separate test functions",
+       "why": "That's the setup that drifted. Every future fix needs three edits.",
+       "scene": {
+        "tags": [
+         {
+          "on": "pt",
+          "text": "3 copies to sync",
+          "kind": "err"
+         }
+        ],
+        "caption": "Three copies, three chances to forget one."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Fake the network",
+     "ask": "`test_fetch_model_status` calls the real model status API. CI fails twice a week with timeouts, and the suite takes **38 s**. Fix?",
+     "scene": {
+      "active": [
+       "code",
+       "api"
+      ],
+      "warn": [
+       "api"
+      ],
+      "flows": [
+       {
+        "from": "pt",
+        "to": "code",
+        "label": "test_fetch_model_status"
+       },
+       {
+        "from": "code",
+        "to": "api",
+        "label": "GET /status/bert-v2",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "timeout (2× a week)",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "pass": "12 passed · 1 flaky"
+      },
+      "badCounters": [
+       "net",
+       "time"
+      ],
+      "caption": "The test depends on someone else's server."
+     },
+     "adds": [
+      "mock"
+     ],
+     "files": {
+      "src/status.py": "import requests\n\ndef fetch_model_status(model_id: str) -> dict:\n    response = requests.get(f\"https://api.models/status/{model_id}\", timeout=5)\n    return response.json()",
+      "tests/test_status.py": "from unittest.mock import Mock, patch\n\nfrom src.status import fetch_model_status\n\n@patch(\"src.status.requests.get\")  # patch where it's looked up\ndef test_fetch_model_status(mock_get):\n    mock_get.return_value = Mock(**{\"json.return_value\": {\"status\": \"active\"}})\n    assert fetch_model_status(\"bert-v2\")[\"status\"] == \"active\"\n    mock_get.assert_called_once_with(\"https://api.models/status/bert-v2\", timeout=5)",
+      "requirements.txt": "numpy==1.24.3\npandas==2.1.0\ntorch==2.1.0\ntransformers==4.35.0\npython-dotenv==1.0.0\npyyaml==6.0.1\naiohttp==3.9.1\nrequests==2.31.0"
+     },
+     "decision": "Unit tests mock external calls (`unittest.mock.patch`) and assert how they were called.",
+     "choices": [
+      {
+       "label": "Mark it `@pytest.mark.skip`",
+       "why": "CI goes green, and the code path is never tested again. Bugs in it ship.",
+       "scene": {
+        "flows": [],
+        "tags": [
+         {
+          "on": "pt",
+          "text": "1 skipped forever",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "pass": "12 passed · 1 skipped"
+        },
+        "caption": "Skipping isn't testing."
+       }
+      },
+      {
+       "label": "`@patch(\"src.status.requests.get\")`: return a `Mock` whose `.json()` gives the payload, then `assert_called_once_with` the URL",
+       "why": "Right. The test checks *your* code (the URL it builds, how it reads the response) without the network. Patch the name where your module looks it up.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "mock"
+        ],
+        "active": [
+         "code",
+         "mock"
+        ],
+        "warn": [],
+        "flows": [
+         {
+          "from": "pt",
+          "to": "code",
+          "label": "test_fetch_model_status"
+         },
+         {
+          "from": "code",
+          "to": "mock",
+          "label": "GET (faked)",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "mock",
+          "text": "{status: active}",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "pass": "13 passed",
+         "time": "0.9 s",
+         "net": "0"
+        },
+        "caption": "No network: fast, and the same result every run."
+       }
+      },
+      {
+       "label": "Add retries to the test",
+       "why": "Slower, still flaky when the API is down, and still not something a unit test should depend on.",
+       "scene": {
+        "flows": [
+         {
+          "from": "code",
+          "to": "api",
+          "label": "retry ×3",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "still down sometimes",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "time": "52 s"
+        },
+        "caption": "More waiting, same dependency."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Clean up files",
+     "ask": "`test_stream_rows` writes `test_reviews.csv` into your repo. It shows up in `git status`, and the test still passes when writing is broken, because the old file is still there. Fix?",
+     "scene": {
+      "active": [
+       "pt",
+       "repo"
+      ],
+      "warn": [
+       "repo"
+      ],
+      "flows": [
+       {
+        "from": "pt",
+        "to": "repo",
+        "label": "write test_reviews.csv"
+       }
+      ],
+      "tags": [
+       {
+        "on": "repo",
+        "text": "untracked: test_reviews.csv",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "repo": "1 stray file"
+      },
+      "badCounters": [
+       "repo"
+      ],
+      "caption": "Tests that write to the repo leave junk and stale state."
+     },
+     "adds": [
+      "tmp"
+     ],
+     "files": {
+      "tests/test_io.py": "from src.file_manager import stream_rows\n\ndef test_stream_rows(tmp_path):\n    csv_file = tmp_path / \"reviews.csv\"  # a fresh folder per test\n    csv_file.write_text(\"id,rating\\n1,4.5\\n2,N/A\\n\")\n    rows = list(stream_rows(csv_file))\n    assert [r[\"rating\"] for r in rows] == [\"4.5\", \"N/A\"]"
+     },
+     "decision": "File-writing tests use the `tmp_path` fixture.",
+     "choices": [
+      {
+       "label": "Delete the file at the end of the test",
+       "why": "If an assert fails first, the delete never runs, and the stale file makes the next run pass.",
+       "scene": {
+        "tags": [
+         {
+          "on": "repo",
+          "text": "left behind on failure",
+          "kind": "err"
+         }
+        ],
+        "caption": "Cleanup after an assert is skipped when it fails."
+       }
+      },
+      {
+       "label": "Take pytest's `tmp_path` fixture and write there",
+       "why": "Right. Each test gets its own empty temporary folder as a `pathlib.Path`, and pytest cleans it up. No stale files and nothing in `git status`.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "tmp"
+        ],
+        "active": [
+         "pt",
+         "tmp"
+        ],
+        "warn": [],
+        "flows": [
+         {
+          "from": "pt",
+          "to": "repo",
+          "label": "write via tmp_path"
+         },
+         {
+          "from": "repo",
+          "to": "tmp",
+          "label": "redirected",
+          "kind": "obs",
+          "delay": 0.4
+         }
+        ],
+        "tags": [
+         {
+          "on": "tmp",
+          "text": "fresh, then deleted",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "pass": "14 passed",
+         "repo": "clean"
+        },
+        "caption": "Each test writes to its own throwaway folder."
+       }
+      },
+      {
+       "label": "Add `test_reviews.csv` to `.gitignore`",
+       "why": "Git stops showing it, but the stale file is still there, so the test still passes when writing is broken.",
+       "scene": {
+        "tags": [
+         {
+          "on": "repo",
+          "text": "hidden, still stale",
+          "kind": "err"
+         }
+        ],
+        "caption": "Out of sight, still breaking the test."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Test async code",
+     "ask": "`async def test_fetch_prediction()` never fails, even when you change the expected value to `0.0`. pytest prints *async def functions are not natively supported* and skips it. Fix?",
+     "scene": {
+      "active": [
+       "pt"
+      ],
+      "warn": [
+       "pt"
+      ],
+      "tags": [
+       {
+        "on": "pt",
+        "text": "1 skipped (not run)",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "pass": "14 passed · 1 skipped"
+      },
+      "badCounters": [
+       "pass"
+      ],
+      "caption": "Plain pytest doesn't know how to run a coroutine."
+     },
+     "files": {
+      "tests/test_async.py": "import asyncio\n\nimport pytest\n\nasync def fetch_prediction(sample_id: int) -> float:\n    await asyncio.sleep(0.1)  # stands in for an API call\n    return 0.95\n\n@pytest.mark.asyncio\nasync def test_fetch_prediction():\n    assert await fetch_prediction(42) == 0.95",
+      "requirements-dev.txt": "-r requirements.txt\npytest==7.4.3\nblack==23.11.0\nmypy==1.7.0\npytest-asyncio==0.21.1"
+     },
+     "decision": "Async tests use `pytest-asyncio` and `@pytest.mark.asyncio`.",
+     "choices": [
+      {
+       "label": "Drop the `await`: `pred = fetch_prediction(42)`",
+       "why": "Now `pred` is a coroutine object that never runs, and `assert pred == 0.95` compares a coroutine to a float.",
+       "scene": {
+        "tags": [
+         {
+          "on": "pt",
+          "text": "never awaited",
+          "kind": "err"
+         }
+        ],
+        "caption": "The function still never runs."
+       }
+      },
+      {
+       "label": "Add `pytest-asyncio` to `requirements-dev.txt` and mark the test `@pytest.mark.asyncio`",
+       "why": "Right. The plugin runs each marked test inside an event loop, so the `await` really happens and the assert really checks the value.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "pt",
+          "to": "code",
+          "label": "await fetch_prediction(42)",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "pt",
+          "text": "really awaited",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "pass": "15 passed"
+        },
+        "caption": "The async test now runs, and can fail."
+       }
+      },
+      {
+       "label": "Add `time.sleep(0.1)` so the coroutine has time to finish",
+       "why": "The coroutine was never started, so there's nothing to wait for. And `time.sleep` blocks the loop anyway.",
+       "scene": {
+        "tags": [
+         {
+          "on": "pt",
+          "text": "still skipped",
+          "kind": "err"
+         }
+        ],
+        "caption": "Waiting doesn't start a coroutine."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 6 done: a fast, offline, reliable test suite.",
+    "active": [
+     "pt",
+     "code",
+     "mock",
+     "tmp"
+    ],
+    "flows": [
+     {
+      "from": "dev",
+      "to": "pt",
+      "label": "pytest --cov=src -v"
+     },
+     {
+      "from": "pt",
+      "to": "code",
+      "label": "15 tests",
+      "delay": 0.5
+     },
+     {
+      "from": "code",
+      "to": "mock",
+      "label": "no network",
+      "kind": "obs",
+      "delay": 0.9
+     },
+     {
+      "from": "repo",
+      "to": "tmp",
+      "label": "no stray files",
+      "kind": "obs",
+      "delay": 1.2
+     }
+    ],
+    "tags": [
+     {
+      "on": "pt",
+      "text": "15 passed in 0.9 s",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Module complete: your Python is ready for the APIs module."
+   }
+  }
+ ]
+}

@@ -1,62 +1,59 @@
-# ML & GenAI System Design Repository
+---
+level: Intermediate
+read: 2
+eyebrow: Start here
+hook: Turn "we should use ML for this" into a system that ships.
+highlight: a system that ships
+art: pipeline
+scenes: system-design/ml-genai-system-design.scenes.json
+knows:
+  - what training, a model and a prediction are
+  - basic metrics: precision, recall, accuracy
+---
 
-Welcome! If you've ever frozen in an interview trying to whiteboard "design YouTube's recommendation system" or "design a RAG pipeline for enterprise search," you're in the right place.
+# ML & GenAI System Design
+
+**What this track is.** Free, end-to-end system designs for the questions you get in ML interviews: "design YouTube's homepage", "design a RAG bot over our docs". Every design follows the same framework and ends with a **Design it** game where you build the architecture yourself.
+
+**Why it matters.** Most prep material is either a shallow blog post that skips the trade-offs or locked behind a paywall. These designs spell out the numbers (10 billion videos, a 200 ms budget, 5M pages) and the decision each number forces.
 
 ---
 
-## What is ML/GenAI System Design?
+## 1. Learn the framework
 
-**Machine Learning & GenAI System Design** is the discipline of translating a fuzzy product requirement ("recommend videos," "answer questions over our docs") into a concrete, production-grade architecture — covering problem framing, data pipelines, model choice, training, evaluation, and low-latency serving at scale.
+Read this first. Every case study below walks the same seven steps, from requirements to monitoring.
 
-Simply put: **It bridges the gap between "we should use ML for this" and a system that actually ships, scales, and gets evaluated correctly in a production interview or a real product.**
-
----
-
-## The Story Behind This Repository
-
-Let's be honest: most ML/GenAI system design prep material is either a **shallow blog post** that skips the hard tradeoffs, or **locked behind expensive interview-prep paywalls**. I wanted a better way. I built this repository by collaborating with AI assistants — burning my own API tokens to synthesize, structure, and document deep, end-to-end system designs. It serves as both my personal interview-prep study manual and a practical reference for anyone learning how real recommendation, search, and LLM-powered systems are built.
-
-## The Two Learning Tracks
-
-This repository is organized into two complementary tracks — one for classic ML systems, one for LLM/GenAI-powered systems:
-
-*   **Track 1: MLSD — Classic ML System Design:** Recommendation, search & retrieval, ranking, trust & safety, computer vision, and forecasting systems, all built on the same 7-step design framework.
-
-    <div style="text-align: center; font-size: 26px; margin: 18px 0; color: var(--color-primary); text-shadow: 0 0 8px var(--color-primary), 0 0 15px var(--color-primary); line-height: 1; font-weight: bold;">↓</div>
-
-*   **Track 2: GenAI SD — LLM-Powered System Design:** Systems built around large language models — retrieval-augmented generation, personalized text generation, and other LLM-native product architectures.
+<ol class="step-list">
+  <li><a href="MLSD/0.%20Foundations/ML%20System%20Design%20Framework.md"><b>ML System Design Framework</b><span>Seven steps, one example: a video homepage from "recommend videos" to a monitored system.</span><em>Watch it</em></a></li>
+</ol>
 
 ---
 
-## Track 1: MLSD — Machine Learning System Design
+## 2. Track 1: MLSD, classic ML systems
 
-A structured collection of real-world ML System Design questions, organized by product category, each following the same rigorous end-to-end blueprint.
+Models that predict a score, then rank or filter by it.
 
-**[Start Learning: MLSD Overview](MLSD/README.md)**
-
-**Framework:** Learn the **7-Step End-to-End Blueprint** — from requirement gathering to real-time monitoring — in [ML System Design Framework](MLSD/0.%20Foundations/ML%20System%20Design%20Framework.md).
-
-**Explore by Category:**
-
-| # | Category | System Designs |
-|---|----------|-----------------|
-| 1 | Recommendation & Personalization | [Video Recommendation System](MLSD/1.%20Recommendation%20&%20Personalization/Video%20Recommendation%20System.md) · [People You May Know](MLSD/1.%20Recommendation%20&%20Personalization/People%20You%20May%20Know.md) |
-| 2 | Search & Retrieval | *in progress* |
-| 3 | Ranking & Prediction | *in progress* |
-| 4 | Trust & Safety | *in progress* |
-| 5 | Computer Vision | *in progress* |
-| 6 | Forecasting & Time Series | *in progress* |
+<ol class="step-list">
+  <li><a href="MLSD/README.md"><b>MLSD overview</b><span>How the case studies are organised, and what each one teaches.</span><em>Watch it</em></a></li>
+  <li><a href="MLSD/1.%20Recommendation%20&%20Personalization/Video%20Recommendation%20System.md"><b>Video Recommendation System</b><span>10 billion videos to one homepage in 200 ms.</span><em>Design it</em></a></li>
+  <li><a href="MLSD/1.%20Recommendation%20&%20Personalization/People%20You%20May%20Know.md"><b>People You May Know</b><span>Friend suggestions for 300M daily users, scored overnight.</span><em>Design it</em></a></li>
+  <li><a href="MLSD/4.%20Trust%20&%20Safety/Harmful%20Content%20Detection.md"><b>Harmful Content Detection</b><span>Catch harm in 500M posts a day without removing good ones.</span><em>Design it</em></a></li>
+</ol>
 
 ---
 
-## Track 2: GenAI SD — GenAI System Design
+## 3. Track 2: GenAI SD, LLM-powered systems
 
-Systems built around large language models — from grounding responses in external knowledge to generating personalized, context-aware text.
+Models that generate text, so they must be grounded, fast and safe.
 
-**[Start Learning: GenAI SD Overview](GENAI%20SD/README.md)**
+<ol class="step-list">
+  <li><a href="GENAI%20SD/README.md"><b>GenAI SD overview</b><span>What changes when the model writes the answer.</span><em>Watch it</em></a></li>
+  <li><a href="GENAI%20SD/Retrieval-Augmented%20Generation.md"><b>Retrieval-Augmented Generation (RAG)</b><span>Answer from 5M PDF pages and cite the source.</span><em>Design it</em></a></li>
+  <li><a href="GENAI%20SD/Gmail%20Smart%20Compose.md"><b>Gmail Smart Compose</b><span>Finish the sentence for 1.8B users in ~100 ms.</span><em>Design it</em></a></li>
+</ol>
 
-| # | System Design |
-|---|----------------|
-| 1 | [Retrieval-Augmented Generation (RAG) System Design](GENAI%20SD/Retrieval-Augmented%20Generation.md) |
-| 2 | [Gmail Smart Compose System Design](GENAI%20SD/Gmail%20Smart%20Compose.md) |
-| 3 | *more in progress* |
+---
+
+## Coming next
+
+Search & retrieval, ads ranking, fraud detection, computer vision and forecasting designs are in progress and will appear here when they're finished.

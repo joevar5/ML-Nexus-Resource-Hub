@@ -1,0 +1,475 @@
+{
+ "title": "Machine Learning System Design (MLSD)",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "req",
+   "label": "Users",
+   "sub": "request a result",
+   "icon": "person",
+   "x": 110,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "api",
+   "label": "Serving service",
+   "sub": "API · fetch features",
+   "icon": "dns",
+   "x": 360,
+   "y": 200,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "model",
+   "label": "Deployed model",
+   "sub": "scores the request",
+   "icon": "hub",
+   "x": 610,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "out",
+   "label": "Prediction",
+   "sub": "score · rank · label",
+   "icon": "insights",
+   "x": 870,
+   "y": 200,
+   "color": "lime",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "data",
+   "label": "Data + labels",
+   "sub": "logs · databases",
+   "icon": "database",
+   "x": 110,
+   "y": 410,
+   "color": "slate",
+   "hidden": true
+  },
+  {
+   "id": "feat",
+   "label": "Feature pipeline",
+   "sub": "clean · encode · store",
+   "icon": "construction",
+   "x": 360,
+   "y": 410,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "train",
+   "label": "Train + evaluate",
+   "sub": "baseline → best model",
+   "icon": "model_training",
+   "x": 610,
+   "y": 410,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "mon",
+   "label": "Monitoring",
+   "sub": "latency · drift · metric",
+   "icon": "monitoring",
+   "x": 870,
+   "y": 410,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  }
+ ],
+ "links": [
+  [
+   "req",
+   "api"
+  ],
+  [
+   "api",
+   "model"
+  ],
+  [
+   "model",
+   "out"
+  ],
+  [
+   "req",
+   "data"
+  ],
+  [
+   "data",
+   "feat"
+  ],
+  [
+   "feat",
+   "train"
+  ],
+  [
+   "train",
+   "model"
+  ],
+  [
+   "feat",
+   "api"
+  ],
+  [
+   "out",
+   "mon"
+  ],
+  [
+   "mon",
+   "train"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "path",
+   "label": "Path"
+  },
+  {
+   "id": "when",
+   "label": "Runs"
+  },
+  {
+   "id": "watch",
+   "label": "Judged by"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "What is an ML system?",
+   "show": [
+    "model"
+   ],
+   "active": [
+    "model"
+   ],
+   "flows": [],
+   "caption": "A trained model is one box. The system is everything around it.",
+   "explain": [
+    "A notebook model answers one question for one person. A **system** answers millions, stays fast, and keeps getting better.",
+    "The same shape fits a video feed, a spam filter, a fraud check or a demand forecast. Only the data and the model change."
+   ],
+   "counters": {
+    "path": "—",
+    "when": "—",
+    "watch": "—"
+   },
+   "tags": [
+    {
+     "on": "model",
+     "text": "works in a notebook"
+    }
+   ]
+  },
+  {
+   "name": "Online",
+   "icon": "bolt",
+   "title": "The online path: answer a request",
+   "show": [
+    "req",
+    "api",
+    "model",
+    "out"
+   ],
+   "active": [
+    "req",
+    "api",
+    "model",
+    "out"
+   ],
+   "flows": [
+    {
+     "from": "req",
+     "to": "api",
+     "label": "request",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "api",
+     "to": "model",
+     "label": "features",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "model",
+     "to": "out",
+     "label": "score",
+     "delay": 2,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Request in, prediction out, usually in a few hundred ms.",
+   "explain": [
+    "A user does something: opens a page, sends a payment, uploads a post. The **serving service** gathers that user's features and calls the model.",
+    "The model returns a **score**: probability of a click, of fraud, of harm. The product turns it into a ranked list, a block or a label."
+   ],
+   "counters": {
+    "path": "online",
+    "when": "per request",
+    "watch": "latency"
+   }
+  },
+  {
+   "name": "Offline",
+   "icon": "database",
+   "title": "The offline path: learn from data",
+   "show": [
+    "req",
+    "data",
+    "feat",
+    "train"
+   ],
+   "active": [
+    "req",
+    "data",
+    "feat",
+    "train"
+   ],
+   "flows": [
+    {
+     "from": "req",
+     "to": "data",
+     "label": "logs",
+     "delay": 0,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "data",
+     "to": "feat",
+     "label": "raw rows",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "feat",
+     "to": "train",
+     "label": "features + labels",
+     "delay": 2,
+     "dur": 3
+    }
+   ],
+   "caption": "What users do today becomes tomorrow's training data.",
+   "explain": [
+    "Every click, purchase or report is logged. Those logs become **labels**: \"clicked = 1, ignored = 0\" costs nothing to collect.",
+    "The **feature pipeline** cleans and encodes raw data. Training starts from a simple baseline and keeps a model only if it beats it offline."
+   ],
+   "counters": {
+    "path": "offline",
+    "when": "hourly · daily",
+    "watch": "offline metric"
+   }
+  },
+  {
+   "name": "Deploy",
+   "icon": "rocket_launch",
+   "title": "Deploy: the two paths meet",
+   "show": [
+    "req",
+    "api",
+    "model",
+    "out",
+    "data",
+    "feat",
+    "train"
+   ],
+   "active": [
+    "req",
+    "api",
+    "model",
+    "out",
+    "data",
+    "feat",
+    "train"
+   ],
+   "flows": [
+    {
+     "from": "train",
+     "to": "model",
+     "label": "deploy",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "feat",
+     "to": "api",
+     "label": "same features",
+     "delay": 0.8,
+     "dur": 3
+    },
+    {
+     "from": "req",
+     "to": "api",
+     "label": "request",
+     "delay": 1.6,
+     "dur": 3
+    },
+    {
+     "from": "api",
+     "to": "model",
+     "label": "call",
+     "delay": 2.2,
+     "dur": 3
+    },
+    {
+     "from": "model",
+     "to": "out",
+     "label": "score",
+     "delay": 2.8,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Training ships a model; serving reuses the same features.",
+   "explain": [
+    "The best model is **deployed** behind the serving service, often to a slice of traffic first (shadow or A/B test).",
+    "Serving and training must compute features **the same way**. If they drift apart, a model that scored well offline fails live."
+   ],
+   "counters": {
+    "path": "both",
+    "when": "on release",
+    "watch": "A/B result"
+   }
+  },
+  {
+   "name": "Monitor",
+   "icon": "monitoring",
+   "title": "Monitor and retrain: close the loop",
+   "show": [
+    "req",
+    "api",
+    "model",
+    "out",
+    "data",
+    "feat",
+    "train",
+    "mon"
+   ],
+   "active": [
+    "req",
+    "api",
+    "model",
+    "out",
+    "data",
+    "feat",
+    "train",
+    "mon"
+   ],
+   "flows": [
+    {
+     "from": "out",
+     "to": "mon",
+     "label": "logged predictions",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "mon",
+     "to": "train",
+     "label": "retrain",
+     "delay": 1.2,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "train",
+     "to": "model",
+     "label": "new version",
+     "delay": 2.2,
+     "dur": 3
+    }
+   ],
+   "caption": "The world changes. Monitoring notices; retraining catches up.",
+   "explain": [
+    "Users change what they want, fraudsters change tactics. The inputs **drift** away from the training data and quality slips quietly.",
+    "Monitoring watches system health (latency, errors) and model health (drift, the business metric), then triggers **retraining**."
+   ],
+   "counters": {
+    "path": "loop",
+    "when": "continuous",
+    "watch": "drift · business metric"
+   },
+   "warn": [
+    "mon"
+   ],
+   "tags": [
+    {
+     "on": "mon",
+     "text": "drift detected",
+     "kind": "err"
+    }
+   ]
+  },
+  {
+   "name": "7 steps",
+   "icon": "format_list_numbered",
+   "title": "The 7 steps map onto this picture",
+   "show": [
+    "req",
+    "api",
+    "model",
+    "out",
+    "data",
+    "feat",
+    "train",
+    "mon"
+   ],
+   "active": [
+    "req",
+    "api",
+    "model",
+    "out",
+    "data",
+    "feat",
+    "train",
+    "mon"
+   ],
+   "flows": [],
+   "caption": "Every interview answer walks this same picture, step by step.",
+   "explain": [
+    "**1-2** clarify the product and frame it as a prediction. **3** data and features. **4** the model. **5** offline and online metrics. **6** serving. **7** monitoring.",
+    "Each case study below fills in these same boxes for one product, with its own numbers."
+   ],
+   "counters": {
+    "path": "both",
+    "when": "always",
+    "watch": "the business goal"
+   },
+   "tags": [
+    {
+     "on": "req",
+     "text": "1-2 requirements"
+    },
+    {
+     "on": "api",
+     "text": "3 data · 6 serving"
+    },
+    {
+     "on": "model",
+     "text": "4-5 model + eval"
+    },
+    {
+     "on": "out",
+     "text": "7 monitoring"
+    }
+   ]
+  }
+ ]
+}

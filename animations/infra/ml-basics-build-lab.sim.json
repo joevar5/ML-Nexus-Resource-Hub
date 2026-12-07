@@ -1,0 +1,3160 @@
+{
+ "title": "ML Basics: from model file to fast inference",
+ "note": "Latencies and sizes are typical for ResNet-50, MobileNetV2 and GPT-2 on a laptop CPU and a T4-class GPU, not measured.",
+ "levels": [
+  {
+   "id": "pytorch",
+   "name": "Load it",
+   "icon": "image",
+   "color": "sky",
+   "goal": "turn a pretrained PyTorch model and a photo into a correct top-5 answer.",
+   "builds": "`infer.py`: ResNet-50 in eval mode, ImageNet preprocessing, top-5 labels with probabilities.",
+   "brief": "Your API will classify product photos with a pretrained **ResNet-50** (25.6M parameters, 1,000 ImageNet classes). First, get one photo right on your laptop.",
+   "requirements": [
+    "Same photo → same answer every time",
+    "No gradient bookkeeping at inference",
+    "`cat.jpg` comes back as a cat",
+    "Output is labels with probabilities"
+   ],
+   "counters": [
+    {
+     "id": "same",
+     "label": "cat.jpg, 3 runs"
+    },
+    {
+     "id": "mem",
+     "label": "Memory per call"
+    },
+    {
+     "id": "top1",
+     "label": "Top-1 answer"
+    },
+    {
+     "id": "lat",
+     "label": "CPU latency"
+    }
+   ],
+   "parts": [
+    {
+     "id": "you",
+     "label": "You",
+     "x": 110,
+     "y": 450,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "img",
+     "label": "cat.jpg",
+     "x": 110,
+     "y": 200,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "image",
+     "sub": "a user's photo"
+    },
+    {
+     "id": "pre",
+     "label": "preprocess",
+     "x": 380,
+     "y": 200,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "tune",
+     "sub": "resize, crop, scale"
+    },
+    {
+     "id": "model",
+     "label": "ResNet-50",
+     "x": 640,
+     "y": 370,
+     "color": "lime",
+     "icon": "neurology",
+     "sub": "25.6M parameters"
+    },
+    {
+     "id": "out",
+     "label": "Top-5",
+     "x": 900,
+     "y": 370,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "leaderboard",
+     "sub": "label + probability"
+    },
+    {
+     "id": "ram",
+     "label": "Memory",
+     "x": 640,
+     "y": 610,
+     "color": "slate",
+     "kind": "chip",
+     "icon": "memory",
+     "sub": "activations"
+    }
+   ],
+   "links": [
+    [
+     "you",
+     "img"
+    ],
+    [
+     "img",
+     "pre"
+    ],
+    [
+     "pre",
+     "model",
+     "tensor"
+    ],
+    [
+     "model",
+     "out"
+    ],
+    [
+     "model",
+     "ram"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "img",
+     "model"
+    ],
+    "caption": "A pretrained model and one photo. Get the answer right."
+   },
+   "missions": [
+    {
+     "name": "Eval mode",
+     "ask": "You load `resnet50(weights=\"IMAGENET1K_V2\")` and classify the same cat photo 3 times. You get *tabby*, *tiger cat*, *Egyptian cat*, with different scores. Why?",
+     "scene": {
+      "active": [
+       "pre",
+       "model",
+       "out"
+      ],
+      "warn": [
+       "model"
+      ],
+      "flows": [
+       {
+        "from": "pre",
+        "to": "model",
+        "label": "same tensor ×3"
+       },
+       {
+        "from": "model",
+        "to": "out",
+        "label": "3 different answers",
+        "kind": "err",
+        "delay": 0.6
+       }
+      ],
+      "tags": [
+       {
+        "on": "out",
+        "text": "tabby · tiger · Egyptian",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "same": "3 answers",
+       "mem": "410 MB",
+       "lat": "31 ms"
+      },
+      "badCounters": [
+       "same"
+      ],
+      "caption": "The model is still in training mode."
+     },
+     "files": {
+      "infer.py": "import torch\nfrom PIL import Image\nfrom torchvision import transforms\nfrom torchvision.models import ResNet50_Weights, resnet50\n\nweights = ResNet50_Weights.IMAGENET1K_V2\nmodel = resnet50(weights=weights)\nmodel.eval()  # BatchNorm uses learned stats, dropout off\n\npreprocess = transforms.Compose([transforms.Resize((224, 224)), transforms.ToTensor()])\n\ndef predict(path: str, k: int = 5) -> list:\n    x = preprocess(Image.open(path).convert(\"RGB\"))\n    logits = model(x)\n    return logits\n\nprint(predict(\"cat.jpg\"))"
+     },
+     "decision": "Always `model.eval()` after loading a model for inference.",
+     "choices": [
+      {
+       "label": "Set a random seed: `torch.manual_seed(0)`",
+       "why": "Now it's *consistently* wrong. In training mode BatchNorm normalizes with this one image's statistics instead of the learned ones, and updates its running stats on every call.",
+       "scene": {
+        "tags": [
+         {
+          "on": "out",
+          "text": "same answer, still wrong",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "same": "1 (wrong)"
+        },
+        "caption": "Repeatable is not the same as right."
+       }
+      },
+      {
+       "label": "Call `model.eval()` before inference",
+       "why": "Right. `eval()` switches BatchNorm to its learned statistics and turns dropout off, so the same input always gives the same, correct output.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "pre",
+          "to": "model",
+          "label": "same tensor ×3"
+         },
+         {
+          "from": "model",
+          "to": "out",
+          "label": "tabby ×3",
+          "kind": "obs",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "model",
+          "text": "model.eval()",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "same": "1 answer"
+        },
+        "caption": "Inference mode: learned statistics, no dropout."
+       }
+      },
+      {
+       "label": "Average the three runs",
+       "why": "You'd average three answers computed with the wrong statistics, and the model keeps changing its running stats each call.",
+       "scene": {
+        "tags": [
+         {
+          "on": "out",
+          "text": "averaged noise",
+          "kind": "err"
+         }
+        ],
+        "caption": "Averaging doesn't fix the mode."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Skip the gradients",
+     "ask": "Each prediction uses **410 MB** and takes 31 ms. PyTorch is recording every operation for a backward pass you'll never run. Fix?",
+     "scene": {
+      "active": [
+       "model",
+       "ram"
+      ],
+      "warn": [
+       "ram"
+      ],
+      "flows": [
+       {
+        "from": "model",
+        "to": "ram",
+        "label": "saving activations for backward",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "ram",
+        "text": "autograd graph",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "mem": "410 MB"
+      },
+      "badCounters": [
+       "mem"
+      ],
+      "caption": "Training bookkeeping, paid on every request."
+     },
+     "files": {
+      "infer.py": "import torch\nfrom PIL import Image\nfrom torchvision import transforms\nfrom torchvision.models import ResNet50_Weights, resnet50\n\nweights = ResNet50_Weights.IMAGENET1K_V2\nmodel = resnet50(weights=weights)\nmodel.eval()  # BatchNorm uses learned stats, dropout off\n\npreprocess = transforms.Compose([transforms.Resize((224, 224)), transforms.ToTensor()])\n\ndef predict(path: str, k: int = 5) -> list:\n    x = preprocess(Image.open(path).convert(\"RGB\"))\n    with torch.inference_mode():  # no autograd bookkeeping\n        logits = model(x)\n    return logits\n\nprint(predict(\"cat.jpg\"))"
+     },
+     "decision": "Run inference inside `torch.inference_mode()`.",
+     "choices": [
+      {
+       "label": "`model.eval()` already turned that off",
+       "why": "`eval()` only changes BatchNorm and dropout. Gradient tracking is a separate switch.",
+       "scene": {
+        "tags": [
+         {
+          "on": "ram",
+          "text": "still 410 MB",
+          "kind": "err"
+         }
+        ],
+        "caption": "eval() and no-grad are two different things."
+       }
+      },
+      {
+       "label": "Wrap the call in `with torch.inference_mode():` (or `torch.no_grad()`)",
+       "why": "Right. No graph is recorded and intermediate activations are freed as soon as they're used: less memory and less time.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "model",
+          "to": "ram",
+          "label": "no graph kept",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "ram",
+          "text": "freed as it goes",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "mem": "120 MB",
+         "lat": "24 ms"
+        },
+        "caption": "Inference only: nothing kept for a backward pass."
+       }
+      },
+      {
+       "label": "Call `.detach()` on the output",
+       "why": "Too late: the graph was built during the forward pass. Detaching the result doesn't free what was recorded.",
+       "scene": {
+        "tags": [
+         {
+          "on": "ram",
+          "text": "graph already built",
+          "kind": "err"
+         }
+        ],
+        "caption": "Detaching afterwards saves nothing."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Preprocess right",
+     "ask": "Every photo now comes back as *tench* or *jigsaw puzzle* at under 5%. Your preprocessing is `Resize((224, 224))` then `ToTensor()`. What's missing?",
+     "scene": {
+      "active": [
+       "img",
+       "pre"
+      ],
+      "warn": [
+       "pre"
+      ],
+      "flows": [
+       {
+        "from": "img",
+        "to": "pre",
+        "label": "cat.jpg"
+       },
+       {
+        "from": "pre",
+        "to": "model",
+        "label": "0–1 pixels",
+        "delay": 0.5
+       },
+       {
+        "from": "model",
+        "to": "out",
+        "label": "tench 4%",
+        "kind": "err",
+        "delay": 1.0
+       }
+      ],
+      "tags": [
+       {
+        "on": "out",
+        "text": "tench 4%",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "top1": "tench 4%"
+      },
+      "badCounters": [
+       "top1"
+      ],
+      "caption": "The pixels don't look like what the model was trained on."
+     },
+     "files": {
+      "infer.py": "import torch\nfrom PIL import Image\nfrom torchvision import transforms\nfrom torchvision.models import ResNet50_Weights, resnet50\n\nweights = ResNet50_Weights.IMAGENET1K_V2\nmodel = resnet50(weights=weights)\nmodel.eval()  # BatchNorm uses learned stats, dropout off\n\npreprocess = transforms.Compose([\n    transforms.Resize(256),\n    transforms.CenterCrop(224),\n    transforms.ToTensor(),  # HWC 0-255 -> CHW 0-1\n    transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),\n])\n\ndef predict(path: str, k: int = 5) -> list:\n    x = preprocess(Image.open(path).convert(\"RGB\"))\n    with torch.inference_mode():  # no autograd bookkeeping\n        logits = model(x)\n    return logits\n\nprint(predict(\"cat.jpg\"))"
+     },
+     "decision": "Preprocess exactly like training: resize 256, crop 224, ImageNet mean/std.",
+     "choices": [
+      {
+       "label": "Bigger images: resize to 512×512",
+       "why": "The network was trained on 224×224 crops; bigger inputs change what each filter sees. The real gap is the pixel *values*.",
+       "scene": {
+        "tags": [
+         {
+          "on": "out",
+          "text": "jigsaw puzzle 6%",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "top1": "jigsaw 6%"
+        },
+        "caption": "Wrong size and still the wrong scale."
+       }
+      },
+      {
+       "label": "Match training: `Resize(256)`, `CenterCrop(224)`, `ToTensor()`, then `Normalize` with the ImageNet mean and std",
+       "why": "Right. The weights were trained on images normalized with mean `[0.485, 0.456, 0.406]` and std `[0.229, 0.224, 0.225]`. Resize-then-crop keeps the aspect ratio. Same input statistics, correct answers.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "img",
+          "to": "pre",
+          "label": "cat.jpg"
+         },
+         {
+          "from": "pre",
+          "to": "model",
+          "label": "normalized [3, 224, 224]",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "pre",
+          "text": "same as training",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "top1": "tabby (raw score)"
+        },
+        "caption": "The model finally sees what it learned from."
+       }
+      },
+      {
+       "label": "Scale pixels back to 0–255",
+       "why": "`ToTensor()` gives 0–1, and the model expects normalized values around 0 (roughly −2 to +2). 0–255 moves you further away.",
+       "scene": {
+        "tags": [
+         {
+          "on": "out",
+          "text": "tench 2%",
+          "kind": "err"
+         }
+        ],
+        "caption": "Even further from the training distribution."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Add the batch",
+     "ask": "`model(x)` raises `Expected 4D input (got 3D input of size [3, 224, 224])`. Fix?",
+     "scene": {
+      "active": [
+       "pre",
+       "model"
+      ],
+      "warn": [
+       "model"
+      ],
+      "flows": [
+       {
+        "from": "pre",
+        "to": "model",
+        "label": "[3, 224, 224]",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "model",
+        "text": "expected 4D input",
+        "kind": "err"
+       }
+      ],
+      "caption": "Models always take a batch, even of one image."
+     },
+     "files": {
+      "infer.py": "import torch\nfrom PIL import Image\nfrom torchvision import transforms\nfrom torchvision.models import ResNet50_Weights, resnet50\n\nweights = ResNet50_Weights.IMAGENET1K_V2\nmodel = resnet50(weights=weights)\nmodel.eval()  # BatchNorm uses learned stats, dropout off\n\npreprocess = transforms.Compose([\n    transforms.Resize(256),\n    transforms.CenterCrop(224),\n    transforms.ToTensor(),  # HWC 0-255 -> CHW 0-1\n    transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),\n])\n\ndef predict(path: str, k: int = 5) -> list:\n    x = preprocess(Image.open(path).convert(\"RGB\")).unsqueeze(0)  # [1, 3, 224, 224]\n    with torch.inference_mode():  # no autograd bookkeeping\n        logits = model(x)\n    return logits\n\nprint(predict(\"cat.jpg\"))"
+     },
+     "decision": "Models take `[N, C, H, W]`: `unsqueeze(0)` for a single image.",
+     "choices": [
+      {
+       "label": "`x.reshape(224, 224, 3)`",
+       "why": "That's channels-last, which PyTorch doesn't use, and `reshape` reorders the memory: the pixels get scrambled. Still 3D, too.",
+       "scene": {
+        "tags": [
+         {
+          "on": "model",
+          "text": "still 3D, now scrambled",
+          "kind": "err"
+         }
+        ],
+        "caption": "Reshape changes the meaning of the data."
+       }
+      },
+      {
+       "label": "`x.view(-1)` to flatten it",
+       "why": "A flat vector of 150,528 numbers: 1D, and the conv layers need an image grid.",
+       "scene": {
+        "tags": [
+         {
+          "on": "model",
+          "text": "1D input",
+          "kind": "err"
+         }
+        ],
+        "caption": "Flattening destroys the image layout."
+       }
+      },
+      {
+       "label": "Add a batch dimension: `x.unsqueeze(0)` → `[1, 3, 224, 224]`",
+       "why": "Right. PyTorch vision models take `[N, C, H, W]`. One image is a batch of 1; real serving stacks several images into one batch.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "pre",
+          "to": "model",
+          "label": "[1, 3, 224, 224]",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "model",
+          "text": "N, C, H, W",
+          "kind": "ok"
+         }
+        ],
+        "caption": "A batch of one: the shape every model expects."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Read the output",
+     "ask": "The top output is `12.37` at index 281. Your API should return a label and a probability. How?",
+     "scene": {
+      "active": [
+       "model",
+       "out"
+      ],
+      "warn": [
+       "out"
+      ],
+      "flows": [
+       {
+        "from": "model",
+        "to": "out",
+        "label": "1,000 raw scores"
+       }
+      ],
+      "tags": [
+       {
+        "on": "out",
+        "text": "index 281: 12.37",
+        "kind": "err"
+       }
+      ],
+      "caption": "Raw scores (logits) aren't probabilities."
+     },
+     "files": {
+      "infer.py": "import torch\nfrom PIL import Image\nfrom torchvision import transforms\nfrom torchvision.models import ResNet50_Weights, resnet50\n\nweights = ResNet50_Weights.IMAGENET1K_V2\nmodel = resnet50(weights=weights)\nmodel.eval()  # BatchNorm uses learned stats, dropout off\n\npreprocess = transforms.Compose([\n    transforms.Resize(256),\n    transforms.CenterCrop(224),\n    transforms.ToTensor(),  # HWC 0-255 -> CHW 0-1\n    transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),\n])\n\ndef predict(path: str, k: int = 5) -> list:\n    x = preprocess(Image.open(path).convert(\"RGB\")).unsqueeze(0)  # [1, 3, 224, 224]\n    with torch.inference_mode():  # no autograd bookkeeping\n        probs = model(x).softmax(dim=1)\n    top = probs.topk(k)\n    labels = weights.meta[\"categories\"]\n    return [(labels[i], round(p.item(), 3)) for p, i in zip(top.values[0], top.indices[0])]\n\nprint(predict(\"cat.jpg\"))"
+     },
+     "decision": "Classification output: `softmax` → `topk` → label names from the weights' metadata.",
+     "choices": [
+      {
+       "label": "`logits.softmax(dim=1)`, then `.topk(5)`, and map indices to names with `weights.meta[\"categories\"]`",
+       "why": "Right. Softmax turns 1,000 logits into probabilities that sum to 1; `topk` picks the best 5; the weights carry the ImageNet label list.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "model",
+          "to": "out",
+          "label": "softmax → top-5",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "out",
+          "text": "tabby cat 71%",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "top1": "tabby 71%"
+        },
+        "caption": "Labels with probabilities, ready for an API."
+       }
+      },
+      {
+       "label": "Divide each score by the largest one",
+       "why": "You get 1.0 for the top class every time. Logits are on a log scale and can be negative: only softmax gives real probabilities.",
+       "scene": {
+        "tags": [
+         {
+          "on": "out",
+          "text": "always 100%",
+          "kind": "err"
+         }
+        ],
+        "caption": "A ratio of logits isn't a probability."
+       }
+      },
+      {
+       "label": "`torch.sigmoid` on each score",
+       "why": "Sigmoid scores each class on its own (multi-label). The 1,000 values won't sum to 1, and the top few may all read 99%.",
+       "scene": {
+        "tags": [
+         {
+          "on": "out",
+          "text": "5 classes at 99%",
+          "kind": "err"
+         }
+        ],
+        "caption": "Independent scores, not one distribution."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: a correct, lean PyTorch prediction.",
+    "active": [
+     "img",
+     "pre",
+     "model",
+     "out"
+    ],
+    "flows": [
+     {
+      "from": "img",
+      "to": "pre",
+      "label": "cat.jpg"
+     },
+     {
+      "from": "pre",
+      "to": "model",
+      "label": "[1, 3, 224, 224]",
+      "delay": 0.5
+     },
+     {
+      "from": "model",
+      "to": "out",
+      "label": "top-5",
+      "kind": "obs",
+      "delay": 1.0
+     }
+    ],
+    "tags": [
+     {
+      "on": "out",
+      "text": "tabby cat 71%",
+      "kind": "ok"
+     }
+    ],
+    "callouts": [
+     {
+      "on": "model",
+      "title": "Inference checklist",
+      "code": "model.eval()\nwith torch.inference_mode():\nsoftmax → topk",
+      "width": 220,
+      "dx": 40,
+      "dy": -250
+     }
+    ],
+    "caption": "Next: the same job in TensorFlow."
+   }
+  },
+  {
+   "id": "tensorflow",
+   "name": "Switch frameworks",
+   "icon": "swap_horiz",
+   "color": "peach",
+   "goal": "serve a Keras MobileNetV2 correctly and measure it honestly.",
+   "builds": "`tf_infer.py`: channels-last input, the model's own `preprocess_input`, GPU memory growth and a warmed-up benchmark.",
+   "brief": "Another team ships **MobileNetV2** (3.5M parameters, 14 MB) in Keras. It shares a 16 GB GPU with another service. Your PyTorch habits won't all carry over.",
+   "requirements": [
+    "Input shape is what Keras expects",
+    "`cat.jpg` comes back as a cat",
+    "TensorFlow takes only the GPU memory it needs",
+    "Latency numbers exclude the warm-up"
+   ],
+   "counters": [
+    {
+     "id": "top1",
+     "label": "Top-1 answer"
+    },
+    {
+     "id": "gpu",
+     "label": "GPU memory taken"
+    },
+    {
+     "id": "first",
+     "label": "First call"
+    },
+    {
+     "id": "steady",
+     "label": "Reported latency"
+    }
+   ],
+   "parts": [
+    {
+     "id": "img",
+     "label": "cat.jpg",
+     "x": 110,
+     "y": 200,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "image",
+     "sub": "a user's photo"
+    },
+    {
+     "id": "pre",
+     "label": "preprocess_input",
+     "x": 380,
+     "y": 200,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "tune",
+     "sub": "MobileNetV2 scaling"
+    },
+    {
+     "id": "model",
+     "label": "MobileNetV2",
+     "x": 640,
+     "y": 370,
+     "color": "peach",
+     "icon": "neurology",
+     "sub": "Keras · 3.5M params"
+    },
+    {
+     "id": "out",
+     "label": "Top-5",
+     "x": 900,
+     "y": 160,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "leaderboard",
+     "sub": "decode_predictions"
+    },
+    {
+     "id": "gpu",
+     "label": "GPU 0",
+     "x": 900,
+     "y": 580,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "developer_board",
+     "sub": "16 GB, shared"
+    },
+    {
+     "id": "other",
+     "label": "Other service",
+     "x": 640,
+     "y": 610,
+     "color": "slate",
+     "kind": "chip",
+     "icon": "dns",
+     "sub": "needs 2 GB"
+    }
+   ],
+   "links": [
+    [
+     "img",
+     "pre"
+    ],
+    [
+     "pre",
+     "model",
+     "(1, 224, 224, 3)"
+    ],
+    [
+     "model",
+     "out"
+    ],
+    [
+     "model",
+     "gpu"
+    ],
+    [
+     "other",
+     "gpu"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "model"
+    ],
+    "caption": "Same task, different framework, different conventions."
+   },
+   "missions": [
+    {
+     "name": "Channels last",
+     "ask": "You reuse your PyTorch preprocessing (`[1, 3, 224, 224]`) with Keras MobileNetV2. It raises *expected shape (None, 224, 224, 3)*. Why?",
+     "scene": {
+      "active": [
+       "pre",
+       "model"
+      ],
+      "warn": [
+       "model"
+      ],
+      "flows": [
+       {
+        "from": "pre",
+        "to": "model",
+        "label": "(1, 3, 224, 224)",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "model",
+        "text": "expected (None, 224, 224, 3)",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "gpu": "15.2 GB"
+      },
+      "caption": "Keras and PyTorch order the dimensions differently."
+     },
+     "files": {
+      "tf_infer.py": "import numpy as np\nimport tensorflow as tf\nfrom tensorflow.keras.applications import mobilenet_v2\n\nmodel = mobilenet_v2.MobileNetV2(weights=\"imagenet\")  # input (None, 224, 224, 3)\n\ndef load(path: str) -> np.ndarray:\n    img = tf.keras.utils.load_img(path, target_size=(224, 224))\n    x = tf.keras.utils.img_to_array(img)[None]  # (1, 224, 224, 3): channels last\n    return x / 255.0\n\ndef predict(path: str, k: int = 5) -> list:\n    probs = model.predict(load(path), verbose=0)\n    return mobilenet_v2.decode_predictions(probs, top=k)[0]\n"
+     },
+     "decision": "TensorFlow is channels-last `(N, H, W, C)`; transpose, never reshape.",
+     "choices": [
+      {
+       "label": "`x.reshape(1, 224, 224, 3)`",
+       "why": "It runs, but `reshape` keeps the memory order, so the colour planes get sliced into stripes. Predictions are garbage with no error.",
+       "scene": {
+        "flows": [
+         {
+          "from": "pre",
+          "to": "model",
+          "label": "reshaped (scrambled)",
+          "kind": "err"
+         },
+         {
+          "from": "model",
+          "to": "out",
+          "label": "window screen 3%",
+          "kind": "err",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "out",
+          "text": "silently wrong",
+          "kind": "err"
+         }
+        ],
+        "caption": "No error, scrambled pixels."
+       }
+      },
+      {
+       "label": "Keras is channels-last `(N, H, W, C)`: load with Keras utilities, or `np.transpose(x, (0, 2, 3, 1))`",
+       "why": "Right. TensorFlow defaults to `(N, H, W, C)`; PyTorch uses `(N, C, H, W)`. A transpose moves the axes without scrambling pixels; Keras's own loaders give the right order from the start.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "pre",
+          "to": "model",
+          "label": "(1, 224, 224, 3)",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "model",
+          "text": "N, H, W, C",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Same image, axes in the order Keras expects."
+       }
+      },
+      {
+       "label": "Load the model with `input_shape=(3, 224, 224)`",
+       "why": "The pretrained weights were built for `(224, 224, 3)`. Keras refuses, or builds a model that doesn't match the weights.",
+       "scene": {
+        "tags": [
+         {
+          "on": "model",
+          "text": "weights don't match",
+          "kind": "err"
+         }
+        ],
+        "caption": "You can't reorder a pretrained model's input."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Its own scaling",
+     "ask": "Shapes are fixed, but the top answer is *jigsaw puzzle* at 9%. You scaled pixels to 0–1, as in PyTorch. Fix?",
+     "scene": {
+      "active": [
+       "pre",
+       "model",
+       "out"
+      ],
+      "warn": [
+       "pre"
+      ],
+      "flows": [
+       {
+        "from": "pre",
+        "to": "model",
+        "label": "pixels 0–1"
+       },
+       {
+        "from": "model",
+        "to": "out",
+        "label": "jigsaw 9%",
+        "kind": "err",
+        "delay": 0.6
+       }
+      ],
+      "tags": [
+       {
+        "on": "out",
+        "text": "jigsaw puzzle 9%",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "top1": "jigsaw 9%"
+      },
+      "badCounters": [
+       "top1"
+      ],
+      "caption": "Each Keras model was trained on its own input scale."
+     },
+     "files": {
+      "tf_infer.py": "import numpy as np\nimport tensorflow as tf\nfrom tensorflow.keras.applications import mobilenet_v2\n\nmodel = mobilenet_v2.MobileNetV2(weights=\"imagenet\")  # input (None, 224, 224, 3)\n\ndef load(path: str) -> np.ndarray:\n    img = tf.keras.utils.load_img(path, target_size=(224, 224))\n    x = tf.keras.utils.img_to_array(img)[None]  # (1, 224, 224, 3): channels last\n    return mobilenet_v2.preprocess_input(x)  # scales to [-1, 1]\n\ndef predict(path: str, k: int = 5) -> list:\n    probs = model.predict(load(path), verbose=0)\n    return mobilenet_v2.decode_predictions(probs, top=k)[0]\n"
+     },
+     "decision": "Use the `preprocess_input` that ships with each Keras model.",
+     "choices": [
+      {
+       "label": "Use the model's own `mobilenet_v2.preprocess_input`, which scales pixels to [−1, 1]",
+       "why": "Right. Each `keras.applications` model ships a `preprocess_input` matching its training. MobileNetV2's is `x / 127.5 − 1`; ResNet50's subtracts channel means in BGR.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "pre",
+          "to": "model",
+          "label": "pixels −1 to 1"
+         },
+         {
+          "from": "model",
+          "to": "out",
+          "label": "tabby 64%",
+          "kind": "obs",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "out",
+          "text": "tabby cat 64%",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "top1": "tabby 64%"
+        },
+        "caption": "The right scale for this model's training."
+       }
+      },
+      {
+       "label": "The model needs fine-tuning on your photos",
+       "why": "The pretrained model knows cats. It's being fed numbers on a different scale from its training data.",
+       "scene": {
+        "tags": [
+         {
+          "on": "model",
+          "text": "weeks of work, wrong fix",
+          "kind": "err"
+         }
+        ],
+        "caption": "Training can't fix a preprocessing bug."
+       }
+      },
+      {
+       "label": "Convert RGB to BGR",
+       "why": "That's what *ResNet50's* Keras preprocessing does (Caffe style). MobileNetV2 expects RGB in [−1, 1].",
+       "scene": {
+        "tags": [
+         {
+          "on": "out",
+          "text": "jigsaw puzzle 7%",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "top1": "jigsaw 7%"
+        },
+        "caption": "Another model's preprocessing."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Share the GPU",
+     "ask": "As soon as TensorFlow starts, `nvidia-smi` shows **15.2 of 16 GB** used, though MobileNetV2 needs about 100 MB. The other service on the GPU now crashes with out of memory. Why?",
+     "scene": {
+      "active": [
+       "model",
+       "gpu",
+       "other"
+      ],
+      "warn": [
+       "other"
+      ],
+      "flows": [
+       {
+        "from": "model",
+        "to": "gpu",
+        "label": "reserve 15.2 GB"
+       },
+       {
+        "from": "other",
+        "to": "gpu",
+        "label": "need 2 GB",
+        "kind": "err",
+        "delay": 0.6
+       }
+      ],
+      "tags": [
+       {
+        "on": "other",
+        "text": "CUDA out of memory",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "gpu": "15.2 GB"
+      },
+      "badCounters": [
+       "gpu"
+      ],
+      "caption": "One process took almost the whole card."
+     },
+     "files": {
+      "tf_infer.py": "import numpy as np\nimport tensorflow as tf\nfrom tensorflow.keras.applications import mobilenet_v2\n\nfor gpu in tf.config.list_physical_devices(\"GPU\"):\n    tf.config.experimental.set_memory_growth(gpu, True)  # before any op\n\nmodel = mobilenet_v2.MobileNetV2(weights=\"imagenet\")  # input (None, 224, 224, 3)\n\ndef load(path: str) -> np.ndarray:\n    img = tf.keras.utils.load_img(path, target_size=(224, 224))\n    x = tf.keras.utils.img_to_array(img)[None]  # (1, 224, 224, 3): channels last\n    return mobilenet_v2.preprocess_input(x)  # scales to [-1, 1]\n\ndef predict(path: str, k: int = 5) -> list:\n    probs = model.predict(load(path), verbose=0)\n    return mobilenet_v2.decode_predictions(probs, top=k)[0]\n"
+     },
+     "decision": "On a shared GPU, enable `tf.config.experimental.set_memory_growth` at startup.",
+     "choices": [
+      {
+       "label": "MobileNetV2 is bigger than it looks",
+       "why": "Its weights are 14 MB, and activations for one image are a few MB more. The 15 GB is a reservation, not real use.",
+       "scene": {
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "15.2 GB reserved",
+          "kind": "err"
+         }
+        ],
+        "caption": "The model isn't the problem."
+       }
+      },
+      {
+       "label": "TensorFlow reserves nearly all GPU memory by default. Turn on `set_memory_growth(gpu, True)` before any op runs",
+       "why": "Right. With memory growth TensorFlow starts small and grows as needed, so other processes can share the card. It must be set before the GPU is first used.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "model",
+          "to": "gpu",
+          "label": "~300 MB"
+         },
+         {
+          "from": "other",
+          "to": "gpu",
+          "label": "2 GB",
+          "kind": "obs",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "room for both",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "gpu": "0.3 GB"
+        },
+        "caption": "TensorFlow takes what it uses; the neighbour fits."
+       }
+      },
+      {
+       "label": "Call `tf.keras.backend.clear_session()` after loading",
+       "why": "That resets Keras's graph state. TensorFlow's allocator keeps its reservation, and the other service still can't get memory.",
+       "scene": {
+        "tags": [
+         {
+          "on": "other",
+          "text": "still out of memory",
+          "kind": "err"
+         }
+        ],
+        "caption": "Clearing the session doesn't return GPU memory."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Measure honestly",
+     "ask": "Your benchmark: the first prediction takes **1,850 ms**, the next nine about 9 ms. You report the average of 10 calls: **193 ms**. What's wrong?",
+     "scene": {
+      "active": [
+       "model"
+      ],
+      "warn": [
+       "model"
+      ],
+      "flows": [
+       {
+        "from": "img",
+        "to": "model",
+        "label": "10 calls"
+       }
+      ],
+      "tags": [
+       {
+        "on": "model",
+        "text": "avg 193 ms?",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "first": "1,850 ms",
+       "steady": "193 ms"
+      },
+      "badCounters": [
+       "steady"
+      ],
+      "caption": "One slow first call dominates a tiny sample."
+     },
+     "files": {
+      "tf_infer.py": "import numpy as np\nimport tensorflow as tf\nfrom tensorflow.keras.applications import mobilenet_v2\n\nfor gpu in tf.config.list_physical_devices(\"GPU\"):\n    tf.config.experimental.set_memory_growth(gpu, True)  # before any op\n\nmodel = mobilenet_v2.MobileNetV2(weights=\"imagenet\")  # input (None, 224, 224, 3)\n\ndef load(path: str) -> np.ndarray:\n    img = tf.keras.utils.load_img(path, target_size=(224, 224))\n    x = tf.keras.utils.img_to_array(img)[None]  # (1, 224, 224, 3): channels last\n    return mobilenet_v2.preprocess_input(x)  # scales to [-1, 1]\n\ndef predict(path: str, k: int = 5) -> list:\n    probs = model.predict(load(path), verbose=0)\n    return mobilenet_v2.decode_predictions(probs, top=k)[0]\n\nif __name__ == \"__main__\":\n    import time\n    for _ in range(3):  # warm-up: graph tracing, kernel loading\n        predict(\"cat.jpg\")\n    times = []\n    for _ in range(100):\n        t = time.perf_counter()\n        predict(\"cat.jpg\")\n        times.append((time.perf_counter() - t) * 1000)\n    print(f\"median {np.median(times):.1f} ms, p95 {np.percentile(times, 95):.1f} ms\")"
+     },
+     "decision": "Benchmark after warm-up, over many runs; report median and p95.",
+     "choices": [
+      {
+       "label": "TensorFlow is slow: switch to PyTorch",
+       "why": "PyTorch has a first-call cost too (allocations, kernel selection). The benchmark is flawed in any framework.",
+       "scene": {
+        "tags": [
+         {
+          "on": "model",
+          "text": "same flaw elsewhere",
+          "kind": "err"
+         }
+        ],
+        "caption": "Changing frameworks doesn't fix the method."
+       }
+      },
+      {
+       "label": "Warm up first (graph tracing, kernel loading), then time 100+ calls and report the median and p95",
+       "why": "Right. Serving pays the warm-up once at startup, so exclude it. Many runs plus median and p95 show typical and worst-case latency, not one outlier.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "img",
+          "to": "model",
+          "label": "3 warm-up, then 100 timed"
+         }
+        ],
+        "tags": [
+         {
+          "on": "model",
+          "text": "median 9 ms · p95 12 ms",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "steady": "9 ms"
+        },
+        "caption": "Typical and tail latency, warm-up excluded."
+       }
+      },
+      {
+       "label": "Report the first call (1,850 ms): it's the worst case",
+       "why": "Users never see it if the server warms up at startup. You'd be quoting a cost that production doesn't pay.",
+       "scene": {
+        "tags": [
+         {
+          "on": "model",
+          "text": "1,850 ms (misleading)",
+          "kind": "err"
+         }
+        ],
+        "caption": "The worst case of a cold start, not of serving."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: Keras served correctly, and measured honestly.",
+    "active": [
+     "pre",
+     "model",
+     "out",
+     "gpu"
+    ],
+    "files": {
+     "tf_infer.py": "import numpy as np\nimport tensorflow as tf\nfrom tensorflow.keras.applications import mobilenet_v2\n\nfor gpu in tf.config.list_physical_devices(\"GPU\"):\n    tf.config.experimental.set_memory_growth(gpu, True)  # before any op\n\nmodel = mobilenet_v2.MobileNetV2(weights=\"imagenet\")  # input (None, 224, 224, 3)\n\ndef load(path: str) -> np.ndarray:\n    img = tf.keras.utils.load_img(path, target_size=(224, 224))\n    x = tf.keras.utils.img_to_array(img)[None]  # (1, 224, 224, 3): channels last\n    return mobilenet_v2.preprocess_input(x)  # scales to [-1, 1]\n\ndef predict(path: str, k: int = 5) -> list:\n    probs = model.predict(load(path), verbose=0)\n    return mobilenet_v2.decode_predictions(probs, top=k)[0]\n\nif __name__ == \"__main__\":\n    import time\n    for _ in range(3):  # warm-up: graph tracing, kernel loading\n        predict(\"cat.jpg\")\n    times = []\n    for _ in range(100):\n        t = time.perf_counter()\n        predict(\"cat.jpg\")\n        times.append((time.perf_counter() - t) * 1000)\n    print(f\"median {np.median(times):.1f} ms, p95 {np.percentile(times, 95):.1f} ms\")\n    model.export(\"saved/mobilenet_v2/1\")  # SavedModel for TF Serving"
+    },
+    "flows": [
+     {
+      "from": "img",
+      "to": "pre",
+      "label": "cat.jpg"
+     },
+     {
+      "from": "pre",
+      "to": "model",
+      "label": "(1, 224, 224, 3)",
+      "delay": 0.4
+     },
+     {
+      "from": "model",
+      "to": "out",
+      "label": "tabby 64%",
+      "kind": "obs",
+      "delay": 0.8
+     },
+     {
+      "from": "model",
+      "to": "gpu",
+      "label": "0.3 GB",
+      "kind": "obs",
+      "delay": 1.1
+     }
+    ],
+    "tags": [
+     {
+      "on": "model",
+      "text": "SavedModel exported",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Next: one format that runs anywhere, ONNX."
+   }
+  },
+  {
+   "id": "onnx",
+   "name": "Convert it",
+   "icon": "conversion_path",
+   "color": "violet",
+   "goal": "export the PyTorch model to ONNX and serve it with a small, fast runtime.",
+   "builds": "`export.py` (dynamic batch, verified outputs), `serve_onnx.py` and an honest `bench.py`.",
+   "brief": "Your ResNet-50 serving image is huge because it ships all of PyTorch. ONNX lets you train in one framework and serve with a lightweight runtime.",
+   "requirements": [
+    "Serving image under 500 MB",
+    "Any batch size works",
+    "Outputs proven to match PyTorch",
+    "Fair latency comparison"
+   ],
+   "counters": [
+    {
+     "id": "size",
+     "label": "Serving image"
+    },
+    {
+     "id": "batch",
+     "label": "Batch of 8"
+    },
+    {
+     "id": "diff",
+     "label": "Max output diff"
+    },
+    {
+     "id": "lat",
+     "label": "CPU latency"
+    }
+   ],
+   "parts": [
+    {
+     "id": "pt",
+     "label": "PyTorch model",
+     "x": 110,
+     "y": 370,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "neurology",
+     "sub": "resnet50 weights"
+    },
+    {
+     "id": "onnx",
+     "label": "resnet50.onnx",
+     "x": 400,
+     "y": 370,
+     "color": "violet",
+     "icon": "conversion_path",
+     "sub": "graph + weights"
+    },
+    {
+     "id": "ort",
+     "label": "ONNX Runtime",
+     "x": 680,
+     "y": 200,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "bolt",
+     "sub": "CPU provider"
+    },
+    {
+     "id": "img",
+     "label": "Docker image",
+     "x": 680,
+     "y": 580,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "deployed_code",
+     "sub": "what you ship"
+    },
+    {
+     "id": "cl",
+     "label": "Requests",
+     "x": 920,
+     "y": 370,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "groups",
+     "sub": "batches of 1–32"
+    }
+   ],
+   "links": [
+    [
+     "pt",
+     "onnx",
+     "torch.onnx.export"
+    ],
+    [
+     "onnx",
+     "ort"
+    ],
+    [
+     "ort",
+     "cl"
+    ],
+    [
+     "onnx",
+     "img"
+    ],
+    [
+     "ort",
+     "img"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "pt"
+    ],
+    "tags": [
+     {
+      "on": "img",
+      "text": "2.4 GB"
+     }
+    ],
+    "caption": "Shipping a whole training framework to run one forward pass."
+   },
+   "missions": [
+    {
+     "name": "Ship less",
+     "ask": "Your serving image is **2.4 GB**: full PyTorch with CUDA libraries, to run `model(x)` on CPU machines. How do you ship the same model smaller?",
+     "scene": {
+      "active": [
+       "pt",
+       "img"
+      ],
+      "warn": [
+       "img"
+      ],
+      "flows": [
+       {
+        "from": "pt",
+        "to": "img",
+        "label": "torch + CUDA libs",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "img",
+        "text": "2.4 GB · slow pulls",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "size": "2.4 GB",
+       "lat": "24 ms"
+      },
+      "badCounters": [
+       "size"
+      ],
+      "caption": "Most of the image is code you never call."
+     },
+     "files": {
+      "export.py": "import torch\nfrom torchvision.models import ResNet50_Weights, resnet50\n\nmodel = resnet50(weights=ResNet50_Weights.IMAGENET1K_V2).eval()\ndummy = torch.randn(1, 3, 224, 224)  # shape only; values don't matter\n\ntorch.onnx.export(\n    model, dummy, \"resnet50.onnx\",\n    input_names=[\"input\"], output_names=[\"output\"],\n    opset_version=17,\n)",
+      "serve_onnx.py": "import numpy as np\nimport onnxruntime as ort\n\n# serving needs onnxruntime + numpy only: no torch in the image\nsess = ort.InferenceSession(\"resnet50.onnx\", providers=[\"CPUExecutionProvider\"])\n\ndef predict(batch: np.ndarray) -> np.ndarray:\n    \"\"\"batch: float32, shape (N, 3, 224, 224), already normalized.\"\"\"\n    logits = sess.run(None, {\"input\": batch})[0]\n    e = np.exp(logits - logits.max(axis=1, keepdims=True))\n    return e / e.sum(axis=1, keepdims=True)"
+     },
+     "decision": "Train in PyTorch, serve `resnet50.onnx` with `onnxruntime`.",
+     "choices": [
+      {
+       "label": "Switch the base image to `python:3.11-slim`",
+       "why": "That trims about 0.5 GB of OS. PyTorch and its CUDA libraries are still the bulk of the image.",
+       "scene": {
+        "tags": [
+         {
+          "on": "img",
+          "text": "1.9 GB",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "size": "1.9 GB"
+        },
+        "caption": "Smaller base, same heavy framework."
+       }
+      },
+      {
+       "label": "Export once to ONNX and serve with `onnxruntime`, no torch in the image",
+       "why": "Right. The `.onnx` file holds the graph and weights (~98 MB); `onnxruntime` is a small inference-only engine, and it's often faster on CPU too.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "ort"
+        ],
+        "warn": [],
+        "active": [
+         "onnx",
+         "ort",
+         "img"
+        ],
+        "flows": [
+         {
+          "from": "pt",
+          "to": "onnx",
+          "label": "torch.onnx.export"
+         },
+         {
+          "from": "onnx",
+          "to": "ort",
+          "label": "load",
+          "delay": 0.5
+         },
+         {
+          "from": "ort",
+          "to": "img",
+          "label": "onnxruntime + numpy",
+          "kind": "obs",
+          "delay": 0.9
+         }
+        ],
+        "tags": [
+         {
+          "on": "img",
+          "text": "310 MB",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "size": "310 MB",
+         "lat": "15 ms"
+        },
+        "caption": "A runtime built only for inference."
+       }
+      },
+      {
+       "label": "Pickle the model and load it without importing torch",
+       "why": "Unpickling a PyTorch model needs PyTorch classes: `import torch` happens anyway, and the image stays 2.4 GB.",
+       "scene": {
+        "tags": [
+         {
+          "on": "img",
+          "text": "ModuleNotFoundError: torch",
+          "kind": "err"
+         }
+        ],
+        "caption": "A pickle still needs its framework."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Any batch size",
+     "ask": "Batches of 8 fail: *Got invalid dimensions for input: index 0 Got: 8 Expected: 1*. You exported with `torch.randn(1, 3, 224, 224)`. Fix?",
+     "scene": {
+      "active": [
+       "ort",
+       "cl"
+      ],
+      "warn": [
+       "ort"
+      ],
+      "flows": [
+       {
+        "from": "cl",
+        "to": "ort",
+        "label": "batch of 8",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "ort",
+        "text": "expected batch 1",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "batch": "fails"
+      },
+      "badCounters": [
+       "batch"
+      ],
+      "caption": "The export froze every dimension of the dummy input."
+     },
+     "files": {
+      "export.py": "import torch\nfrom torchvision.models import ResNet50_Weights, resnet50\n\nmodel = resnet50(weights=ResNet50_Weights.IMAGENET1K_V2).eval()\ndummy = torch.randn(1, 3, 224, 224)  # shape only; values don't matter\n\ntorch.onnx.export(\n    model, dummy, \"resnet50.onnx\",\n    input_names=[\"input\"], output_names=[\"output\"],\n    dynamic_axes={\"input\": {0: \"batch\"}, \"output\": {0: \"batch\"}},  # any batch size\n    opset_version=17,\n)"
+     },
+     "decision": "Export with `dynamic_axes` on the batch dimension.",
+     "choices": [
+      {
+       "label": "Export with a dummy batch of 32",
+       "why": "Now the batch is fixed at 32, and single requests fail instead.",
+       "scene": {
+        "flows": [
+         {
+          "from": "cl",
+          "to": "ort",
+          "label": "batch of 1",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "ort",
+          "text": "expected batch 32",
+          "kind": "err"
+         }
+        ],
+        "caption": "A different fixed size is still fixed."
+       }
+      },
+      {
+       "label": "Send the 8 images one at a time",
+       "why": "It works, but you lose batching: 8 round trips instead of one, and much lower throughput.",
+       "scene": {
+        "flows": [
+         {
+          "from": "cl",
+          "to": "ort",
+          "label": "1 + 1 + 1 … ×8"
+         }
+        ],
+        "tags": [
+         {
+          "on": "ort",
+          "text": "8× the calls",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "batch": "8 calls"
+        },
+        "caption": "Correct, and slow."
+       }
+      },
+      {
+       "label": "Mark the batch dimension as dynamic: `dynamic_axes={\"input\": {0: \"batch\"}, \"output\": {0: \"batch\"}}`",
+       "why": "Right. The dummy input only shows the shape; `dynamic_axes` tells the exporter which dimensions may vary at runtime.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "cl",
+          "to": "ort",
+          "label": "batch of 8"
+         },
+         {
+          "from": "ort",
+          "to": "cl",
+          "label": "8 results",
+          "kind": "obs",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "ort",
+          "text": "batch: 1–32",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "batch": "1 call"
+        },
+        "caption": "One exported model for every batch size."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Prove it matches",
+     "ask": "The ONNX file loads and returns 1,000 numbers per image. Is it safe to move production traffic to it?",
+     "scene": {
+      "active": [
+       "pt",
+       "onnx"
+      ],
+      "warn": [
+       "onnx"
+      ],
+      "flows": [
+       {
+        "from": "pt",
+        "to": "onnx",
+        "label": "same answers?"
+       }
+      ],
+      "tags": [
+       {
+        "on": "onnx",
+        "text": "unverified",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "diff": "?"
+      },
+      "badCounters": [
+       "diff"
+      ],
+      "caption": "A conversion can change results without any error."
+     },
+     "files": {
+      "export.py": "import torch\nfrom torchvision.models import ResNet50_Weights, resnet50\n\nmodel = resnet50(weights=ResNet50_Weights.IMAGENET1K_V2).eval()\ndummy = torch.randn(1, 3, 224, 224)  # shape only; values don't matter\n\ntorch.onnx.export(\n    model, dummy, \"resnet50.onnx\",\n    input_names=[\"input\"], output_names=[\"output\"],\n    dynamic_axes={\"input\": {0: \"batch\"}, \"output\": {0: \"batch\"}},  # any batch size\n    opset_version=17,\n)\n\n# same inputs, same answers?\nimport numpy as np\nimport onnxruntime as ort\n\nx = torch.randn(8, 3, 224, 224)\nwith torch.inference_mode():\n    expected = model(x).numpy()\nsess = ort.InferenceSession(\"resnet50.onnx\", providers=[\"CPUExecutionProvider\"])\nactual = sess.run(None, {\"input\": x.numpy()})[0]\nnp.testing.assert_allclose(expected, actual, rtol=1e-3, atol=1e-5)\nassert (expected.argmax(1) == actual.argmax(1)).all()\nprint(\"ONNX matches PyTorch\")"
+     },
+     "decision": "Verify every conversion: same inputs, `assert_allclose` on outputs, matching top-1.",
+     "choices": [
+      {
+       "label": "`onnx.checker.check_model` passed, so yes",
+       "why": "The checker validates the file's structure, not its numbers. An unsupported op or wrong opset can still change outputs.",
+       "scene": {
+        "tags": [
+         {
+          "on": "onnx",
+          "text": "valid file ≠ same output",
+          "kind": "err"
+         }
+        ],
+        "caption": "Well-formed and wrong is possible."
+       }
+      },
+      {
+       "label": "Run the same batch through both and `np.testing.assert_allclose(torch_out, onnx_out, rtol=1e-3, atol=1e-5)`; check the top-1 classes match",
+       "why": "Right. Tiny float differences are expected; anything bigger means a broken export. Testing a batch of several inputs, not one, catches shape-dependent bugs.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "pt",
+          "to": "onnx",
+          "label": "8 images through both",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "onnx",
+          "text": "max diff 2e-6 · top-1 8/8",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "diff": "2e-6"
+        },
+        "caption": "Numerically the same model, now proven."
+       }
+      },
+      {
+       "label": "Compare the top-1 class on one photo",
+       "why": "One image can match by luck while logits drift. And a batch-size bug wouldn't show with a single image.",
+       "scene": {
+        "tags": [
+         {
+          "on": "onnx",
+          "text": "1 sample proves little",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "diff": "unknown"
+        },
+        "caption": "One lucky match isn't a test."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Benchmark fairly",
+     "ask": "Your test shows ONNX Runtime **3× slower** than PyTorch. You timed one call each, ONNX first. What's wrong?",
+     "scene": {
+      "active": [
+       "ort"
+      ],
+      "warn": [
+       "ort"
+      ],
+      "flows": [
+       {
+        "from": "cl",
+        "to": "ort",
+        "label": "1 call, cold"
+       }
+      ],
+      "tags": [
+       {
+        "on": "ort",
+        "text": "72 ms (cold)",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "lat": "72 ms"
+      },
+      "badCounters": [
+       "lat"
+      ],
+      "caption": "One cold call measures startup, not serving."
+     },
+     "files": {
+      "bench.py": "import statistics\nimport time\n\nimport numpy as np\n\nfrom serve_onnx import predict\n\nx = np.random.rand(1, 3, 224, 224).astype(np.float32)\nfor _ in range(10):  # warm-up: allocations, thread pools, caches\n    predict(x)\ntimes = []\nfor _ in range(200):\n    t = time.perf_counter()\n    predict(x)\n    times.append((time.perf_counter() - t) * 1000)\ntimes.sort()\nprint(f\"median {statistics.median(times):.1f} ms, p95 {times[int(len(times) * 0.95)]:.1f} ms\")"
+     },
+     "decision": "Compare runtimes warm, over many runs, by median and p95.",
+     "choices": [
+      {
+       "label": "Warm both up, time 200 calls each with `time.perf_counter()`, compare the median and p95",
+       "why": "Right. The first call allocates memory and sets up thread pools. Warm, with enough runs, ONNX Runtime is 15 ms vs 24 ms for PyTorch on this CPU.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "cl",
+          "to": "ort",
+          "label": "10 warm-up + 200 timed"
+         }
+        ],
+        "tags": [
+         {
+          "on": "ort",
+          "text": "median 15 ms · p95 18 ms",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "lat": "15 ms"
+        },
+        "caption": "Same conditions for both: ONNX Runtime wins on CPU."
+       }
+      },
+      {
+       "label": "ONNX Runtime is just slower on CPU, go back to PyTorch",
+       "why": "The comparison was unfair. Run it properly before deciding.",
+       "scene": {
+        "tags": [
+         {
+          "on": "ort",
+          "text": "decided on 1 sample",
+          "kind": "err"
+         }
+        ],
+        "caption": "A conclusion drawn from one cold call."
+       }
+      },
+      {
+       "label": "Use `time.time()` for more precision",
+       "why": "`time.perf_counter()` is the high-resolution clock for benchmarks. Either way, one cold call is the real problem.",
+       "scene": {
+        "tags": [
+         {
+          "on": "ort",
+          "text": "still one cold call",
+          "kind": "err"
+         }
+        ],
+        "caption": "A different clock, the same bad method."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: one portable model file, smaller and faster.",
+    "active": [
+     "onnx",
+     "ort",
+     "img",
+     "cl"
+    ],
+    "flows": [
+     {
+      "from": "pt",
+      "to": "onnx",
+      "label": "export + verify"
+     },
+     {
+      "from": "onnx",
+      "to": "ort",
+      "label": "load",
+      "delay": 0.4
+     },
+     {
+      "from": "cl",
+      "to": "ort",
+      "label": "any batch",
+      "delay": 0.8
+     },
+     {
+      "from": "ort",
+      "to": "cl",
+      "label": "15 ms",
+      "kind": "obs",
+      "delay": 1.2
+     }
+    ],
+    "tags": [
+     {
+      "on": "img",
+      "text": "310 MB",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Next: a model that writes text, an LLM."
+   }
+  },
+  {
+   "id": "llm",
+   "name": "Generate text",
+   "icon": "chat",
+   "color": "teal",
+   "goal": "serve a language model behind an API, and size bigger ones before you buy GPUs.",
+   "builds": "`llm_api.py` (Flask + GPT-2, loaded once, controlled generation) and `sizing.py`.",
+   "brief": "You'll serve **GPT-2** (124M parameters, ~500 MB) at `POST /generate`. LLMs generate one token at a time, and their settings change the output a lot.",
+   "requirements": [
+    "The model loads once, not per request",
+    "Same prompt gives the same answer when needed",
+    "Answers have the length you asked for",
+    "You can say whether a 7B model fits a 16 GB GPU"
+   ],
+   "counters": [
+    {
+     "id": "lat",
+     "label": "Request latency"
+    },
+    {
+     "id": "rep",
+     "label": "Same prompt twice"
+    },
+    {
+     "id": "len",
+     "label": "Answer length"
+    },
+    {
+     "id": "fit",
+     "label": "7B on 16 GB"
+    }
+   ],
+   "parts": [
+    {
+     "id": "user",
+     "label": "User",
+     "x": 90,
+     "y": 370,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "api",
+     "label": "Flask API",
+     "x": 340,
+     "y": 370,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "api",
+     "sub": "POST /generate"
+    },
+    {
+     "id": "hub",
+     "label": "Hugging Face Hub",
+     "x": 340,
+     "y": 600,
+     "color": "teal",
+     "kind": "db",
+     "icon": "cloud",
+     "sub": "gpt2 · 500 MB"
+    },
+    {
+     "id": "tok",
+     "label": "Tokenizer",
+     "x": 620,
+     "y": 180,
+     "color": "sky",
+     "kind": "chip",
+     "icon": "text_fields",
+     "sub": "text ↔ token IDs"
+    },
+    {
+     "id": "llm",
+     "label": "GPT-2",
+     "x": 620,
+     "y": 420,
+     "color": "lime",
+     "icon": "neurology",
+     "sub": "124M parameters"
+    },
+    {
+     "id": "gpu",
+     "label": "GPU",
+     "x": 880,
+     "y": 420,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "developer_board",
+     "sub": "16 GB"
+    }
+   ],
+   "links": [
+    [
+     "user",
+     "api"
+    ],
+    [
+     "hub",
+     "api",
+     "from_pretrained"
+    ],
+    [
+     "api",
+     "tok"
+    ],
+    [
+     "api",
+     "llm"
+    ],
+    [
+     "llm",
+     "gpu"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "api",
+     "llm"
+    ],
+    "caption": "Prompt in, tokens out, one token at a time."
+   },
+   "missions": [
+    {
+     "name": "Load once",
+     "ask": "Each `POST /generate` takes **4.2 s**, and 3.6 s of that is `pipeline(\"text-generation\", model=\"gpt2\")` inside the handler. Fix?",
+     "scene": {
+      "active": [
+       "user",
+       "api",
+       "hub"
+      ],
+      "warn": [
+       "api"
+      ],
+      "flows": [
+       {
+        "from": "user",
+        "to": "api",
+        "label": "POST /generate"
+       },
+       {
+        "from": "hub",
+        "to": "api",
+        "label": "load 500 MB",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "loading model… again",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "lat": "4.2 s"
+      },
+      "badCounters": [
+       "lat"
+      ],
+      "caption": "Every request reloads half a gigabyte."
+     },
+     "files": {
+      "llm_api.py": "from flask import Flask, jsonify, request\nfrom transformers import pipeline\n\napp = Flask(__name__)\ngenerator = pipeline(\"text-generation\", model=\"gpt2\")  # once, at startup\n\n@app.post(\"/generate\")\ndef generate():\n    prompt = request.json[\"prompt\"]\n    out = generator(\n        prompt,\n        max_length=50,\n        temperature=0.7,\n    )\n    return jsonify(text=out[0][\"generated_text\"])\n\n@app.get(\"/health\")\ndef health():\n    return {\"status\": \"ok\"}"
+     },
+     "decision": "Load models once at startup, never inside a request handler.",
+     "choices": [
+      {
+       "label": "Cache answers by prompt",
+       "why": "Repeated prompts get faster, but every new prompt still reloads the model.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "new prompt: 4.2 s",
+          "kind": "err"
+         }
+        ],
+        "caption": "Caches results, still reloads the model."
+       }
+      },
+      {
+       "label": "Create the pipeline once at module level (startup), and reuse it in every request",
+       "why": "Right. Loading is disk reads plus building the model; do it once when the server starts. Requests then only pay for generation.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "user",
+          "to": "api",
+          "label": "POST /generate"
+         },
+         {
+          "from": "api",
+          "to": "llm",
+          "label": "generate",
+          "kind": "obs",
+          "delay": 0.4
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "model in memory",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "lat": "0.6 s"
+        },
+        "caption": "Load once at startup, generate per request."
+       }
+      },
+      {
+       "label": "A bigger GPU",
+       "why": "Loading is disk and setup time, not computation. A faster GPU barely changes 3.6 s of loading.",
+       "scene": {
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "idle while loading",
+          "kind": "err"
+         }
+        ],
+        "caption": "The GPU isn't the bottleneck."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Same answer",
+     "ask": "Support summaries come out different every time the same ticket is sent. For this feature you need repeatable output. What do you change?",
+     "scene": {
+      "active": [
+       "llm"
+      ],
+      "warn": [
+       "llm"
+      ],
+      "flows": [
+       {
+        "from": "user",
+        "to": "api",
+        "label": "same prompt ×2"
+       },
+       {
+        "from": "api",
+        "to": "llm",
+        "label": "sample",
+        "delay": 0.4
+       }
+      ],
+      "tags": [
+       {
+        "on": "llm",
+        "text": "two different answers",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "rep": "2 answers"
+      },
+      "badCounters": [
+       "rep"
+      ],
+      "caption": "Sampling picks among likely tokens at random."
+     },
+     "files": {
+      "llm_api.py": "from flask import Flask, jsonify, request\nfrom transformers import pipeline\n\napp = Flask(__name__)\ngenerator = pipeline(\"text-generation\", model=\"gpt2\")  # once, at startup\n\n@app.post(\"/generate\")\ndef generate():\n    prompt = request.json[\"prompt\"]\n    out = generator(\n        prompt,\n        max_length=50,\n        do_sample=False,  # greedy: same prompt, same answer\n    )\n    return jsonify(text=out[0][\"generated_text\"])\n\n@app.get(\"/health\")\ndef health():\n    return {\"status\": \"ok\"}"
+     },
+     "decision": "Use greedy decoding (`do_sample=False`) where outputs must be repeatable.",
+     "choices": [
+      {
+       "label": "Raise `temperature` to 1.5",
+       "why": "Higher temperature flattens the probabilities: *more* random, more creative, less repeatable.",
+       "scene": {
+        "tags": [
+         {
+          "on": "llm",
+          "text": "even more varied",
+          "kind": "err"
+         }
+        ],
+        "caption": "Turning randomness up, not down."
+       }
+      },
+      {
+       "label": "Set `top_k=50`",
+       "why": "Still sampling, just from the 50 likeliest tokens. Two runs still differ.",
+       "scene": {
+        "tags": [
+         {
+          "on": "llm",
+          "text": "still 2 answers",
+          "kind": "err"
+         }
+        ],
+        "caption": "A smaller pool to sample from is still sampling."
+       }
+      },
+      {
+       "label": "Turn sampling off: `do_sample=False` (greedy decoding)",
+       "why": "Right. Greedy decoding always takes the most likely next token, so the same prompt gives the same text. Keep sampling for creative features.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "user",
+          "to": "api",
+          "label": "same prompt ×2"
+         },
+         {
+          "from": "api",
+          "to": "llm",
+          "label": "greedy",
+          "kind": "obs",
+          "delay": 0.4
+         }
+        ],
+        "tags": [
+         {
+          "on": "llm",
+          "text": "identical answers",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "rep": "1 answer"
+        },
+        "caption": "Deterministic output for the same prompt."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Length control",
+     "ask": "With `max_length=50`, answers stop mid-sentence after about 10 words, but only when the prompt is long. Why?",
+     "scene": {
+      "active": [
+       "tok",
+       "llm"
+      ],
+      "warn": [
+       "tok"
+      ],
+      "flows": [
+       {
+        "from": "api",
+        "to": "tok",
+        "label": "40-token prompt"
+       },
+       {
+        "from": "tok",
+        "to": "llm",
+        "label": "room for 10 more",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "tok",
+        "text": "prompt used 40 of 50",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "len": "~10 words"
+      },
+      "badCounters": [
+       "len"
+      ],
+      "caption": "The limit counts the prompt's tokens too."
+     },
+     "files": {
+      "llm_api.py": "from flask import Flask, jsonify, request\nfrom transformers import pipeline\n\napp = Flask(__name__)\ngenerator = pipeline(\"text-generation\", model=\"gpt2\")  # once, at startup\n\n@app.post(\"/generate\")\ndef generate():\n    prompt = request.json[\"prompt\"]\n    out = generator(\n        prompt,\n        max_new_tokens=100,  # counts only new tokens, not the prompt\n        do_sample=False,  # greedy: same prompt, same answer\n    )\n    return jsonify(text=out[0][\"generated_text\"])\n\n@app.get(\"/health\")\ndef health():\n    return {\"status\": \"ok\"}"
+     },
+     "decision": "Cap answers with `max_new_tokens`; remember the context window (1,024 for GPT-2).",
+     "choices": [
+      {
+       "label": "`max_length` counts prompt + new tokens. Use `max_new_tokens=100`",
+       "why": "Right. Text is split into tokens (about ¾ of a word each); `max_length` is the total. `max_new_tokens` limits only what the model generates.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "api",
+          "to": "tok",
+          "label": "40-token prompt"
+         },
+         {
+          "from": "tok",
+          "to": "llm",
+          "label": "+100 new tokens",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "tok",
+          "text": "budget for the answer",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "len": "~75 words"
+        },
+        "caption": "The answer gets its own token budget."
+       }
+      },
+      {
+       "label": "GPT-2 can't write more than 50 words",
+       "why": "GPT-2's context window is 1,024 tokens. The limit is your setting, not the model.",
+       "scene": {
+        "tags": [
+         {
+          "on": "llm",
+          "text": "capable of far more",
+          "kind": "err"
+         }
+        ],
+        "caption": "It's a parameter, not a model limit."
+       }
+      },
+      {
+       "label": "Set `max_length=5000`",
+       "why": "That's beyond GPT-2's 1,024-token context: it errors or degrades, and short prompts can now ramble for thousands of tokens.",
+       "scene": {
+        "tags": [
+         {
+          "on": "llm",
+          "text": "exceeds 1,024 context",
+          "kind": "err"
+         }
+        ],
+        "caption": "No limit at all is also a bug."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Size it",
+     "ask": "Product wants a **7B-parameter** model instead of GPT-2, on the same 16 GB GPU. Will it fit?",
+     "scene": {
+      "active": [
+       "llm",
+       "gpu"
+      ],
+      "warn": [
+       "gpu"
+      ],
+      "flows": [
+       {
+        "from": "llm",
+        "to": "gpu",
+        "label": "7B parameters?"
+       }
+      ],
+      "tags": [
+       {
+        "on": "gpu",
+        "text": "16 GB",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "fit": "?"
+      },
+      "badCounters": [
+       "fit"
+      ],
+      "caption": "Memory ≈ parameters × bytes per parameter, plus a working margin."
+     },
+     "files": {
+      "sizing.py": "# GPU memory for weights = parameters × bytes per parameter\nBYTES = {\"fp32\": 4, \"fp16\": 2, \"int8\": 1, \"int4\": 0.5}\n\ndef weights_gb(params_billion: float, dtype: str) -> float:\n    return params_billion * BYTES[dtype]\n\nfor dtype in BYTES:\n    print(f\"7B in {dtype}: {weights_gb(7, dtype):.1f} GB\")\n# fp32 28.0 · fp16 14.0 · int8 7.0 · int4 3.5\n# leave room for the KV cache and activations (2+ GB)"
+     },
+     "decision": "Size LLMs as parameters × bytes per parameter + KV-cache headroom.",
+     "choices": [
+      {
+       "label": "Yes: 7B parameters is about 7 GB",
+       "why": "That assumes 1 byte per parameter. In FP32 each is 4 bytes: 28 GB of weights alone.",
+       "scene": {
+        "flows": [
+         {
+          "from": "llm",
+          "to": "gpu",
+          "label": "28 GB in FP32",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "CUDA out of memory",
+          "kind": "err"
+         }
+        ],
+        "caption": "Bytes per parameter matter."
+       }
+      },
+      {
+       "label": "Not in FP32 (28 GB). FP16 is 14 GB, too tight with the KV cache. 4-bit (~3.5 GB) fits with room to spare",
+       "why": "Right. Weights = parameters × bytes: 4 (FP32), 2 (FP16), 0.5 (4-bit). Leave 2+ GB for the KV cache and activations, which grow with prompt length and batch size.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "llm",
+          "to": "gpu",
+          "label": "4-bit: 3.5 GB",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "3.5 GB + KV cache",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "fit": "4-bit only"
+        },
+        "caption": "Do the arithmetic before buying hardware."
+       }
+      },
+      {
+       "label": "No: LLMs always need several GPUs",
+       "why": "Only the big ones. A quantized 7B model runs comfortably on one 16 GB card.",
+       "scene": {
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "fits when quantized",
+          "kind": "err"
+         }
+        ],
+        "caption": "Too pessimistic: quantization changes the answer."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 4 done: an LLM endpoint you control, sized before you buy.",
+    "active": [
+     "api",
+     "tok",
+     "llm",
+     "gpu"
+    ],
+    "flows": [
+     {
+      "from": "user",
+      "to": "api",
+      "label": "POST /generate"
+     },
+     {
+      "from": "api",
+      "to": "tok",
+      "label": "tokens",
+      "delay": 0.4
+     },
+     {
+      "from": "tok",
+      "to": "llm",
+      "label": "+100 max",
+      "delay": 0.8
+     },
+     {
+      "from": "llm",
+      "to": "gpu",
+      "label": "on GPU",
+      "kind": "obs",
+      "delay": 1.1
+     }
+    ],
+    "tags": [
+     {
+      "on": "api",
+      "text": "0.6 s per request",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Next: make the GPU actually fast."
+   }
+  },
+  {
+   "id": "gpu",
+   "name": "Use the GPU",
+   "icon": "developer_board",
+   "color": "lime",
+   "goal": "move ResNet-50 to a 16 GB T4-class GPU and get the most images per second within a 50 ms budget.",
+   "builds": "`gpu_bench.py`: device handling, correct GPU timing, batching, FP16 and memory checks.",
+   "brief": "On the CPU the model does about **41 images/s**. A GPU runs thousands of multiply-adds in parallel, if you feed it right. Your latency budget is 50 ms per batch.",
+   "requirements": [
+    "Model and data on the same device",
+    "GPU timings are real",
+    "GPU busy > 90% within 50 ms",
+    "Memory use understood, no OOM"
+   ],
+   "counters": [
+    {
+     "id": "thr",
+     "label": "Images / s"
+    },
+    {
+     "id": "lat",
+     "label": "Batch latency"
+    },
+    {
+     "id": "mem",
+     "label": "GPU memory"
+    },
+    {
+     "id": "busy",
+     "label": "GPU busy"
+    }
+   ],
+   "note": "Figures follow a simple model of a T4-class GPU; real numbers vary by card and driver.",
+   "parts": [
+    {
+     "id": "timer",
+     "label": "Benchmark",
+     "x": 380,
+     "y": 160,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "timer",
+     "sub": "time.perf_counter"
+    },
+    {
+     "id": "data",
+     "label": "Input batch",
+     "x": 110,
+     "y": 370,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "dataset",
+     "sub": "in CPU RAM"
+    },
+    {
+     "id": "cpu",
+     "label": "CPU",
+     "x": 380,
+     "y": 600,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "memory",
+     "sub": "16 cores"
+    },
+    {
+     "id": "gpu",
+     "label": "GPU 0",
+     "x": 600,
+     "y": 370,
+     "color": "lime",
+     "icon": "developer_board",
+     "sub": "T4-class · 16 GB"
+    },
+    {
+     "id": "w",
+     "label": "model weights",
+     "x": 860,
+     "y": 200,
+     "color": "violet",
+     "kind": "chip",
+     "icon": "neurology",
+     "sub": "on cuda:0"
+    },
+    {
+     "id": "vram",
+     "label": "GPU memory",
+     "x": 860,
+     "y": 560,
+     "color": "peach",
+     "kind": "chip",
+     "icon": "memory_alt",
+     "sub": "16 GB"
+    }
+   ],
+   "links": [
+    [
+     "data",
+     "gpu",
+     ".to(device)"
+    ],
+    [
+     "data",
+     "cpu"
+    ],
+    [
+     "timer",
+     "gpu"
+    ],
+    [
+     "gpu",
+     "w"
+    ],
+    [
+     "gpu",
+     "vram"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "data",
+     "cpu"
+    ],
+    "counters": {
+     "thr": "41"
+    },
+    "caption": "41 images/s on the CPU. The GPU sits idle."
+   },
+   "missions": [
+    {
+     "name": "Same device",
+     "ask": "`model.to(\"cuda\")`, then `model(x)` raises *Expected all tensors to be on the same device, cuda:0 and cpu*. Fix?",
+     "scene": {
+      "active": [
+       "data",
+       "gpu"
+      ],
+      "warn": [
+       "data"
+      ],
+      "flows": [
+       {
+        "from": "data",
+        "to": "gpu",
+        "label": "x on cpu",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "gpu",
+        "text": "device mismatch",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "thr": "41",
+       "lat": "24 ms",
+       "mem": "0 GB",
+       "busy": "0%"
+      },
+      "caption": "The weights moved to the GPU; the input didn't."
+     },
+     "files": {
+      "gpu_bench.py": "import time\n\nimport torch\nfrom torchvision.models import resnet50\n\ndevice = torch.device(\"cuda\" if torch.cuda.is_available() else \"cpu\")\nmodel = resnet50().eval().to(device)\n\nx = torch.randn(1, 3, 224, 224, device=device)  # data on the same device\n\nwith torch.inference_mode():\n    for _ in range(10):  # warm-up\n        model(x)\n    t = time.perf_counter()\n    for _ in range(100):\n        model(x)\n    ms = (time.perf_counter() - t) * 10\nprint(f\"{ms:.1f} ms per batch, {1 * 1000 / ms:.0f} images/s\")"
+     },
+     "decision": "One `device` variable; move the model **and** every input to it.",
+     "choices": [
+      {
+       "label": "Move the model back to the CPU",
+       "why": "The error goes away, and so does the GPU: back to 41 images/s.",
+       "scene": {
+        "flows": [
+         {
+          "from": "data",
+          "to": "cpu",
+          "label": "everything on CPU"
+         }
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "idle",
+          "kind": "err"
+         }
+        ],
+        "caption": "Fixed by giving up the GPU."
+       }
+      },
+      {
+       "label": "Pick a device once and move inputs too: `device = torch.device(\"cuda\" if torch.cuda.is_available() else \"cpu\")`, `x = x.to(device)`",
+       "why": "Right. Every tensor in an operation must live on the same device. One `device` variable keeps the code working on machines without a GPU.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "data",
+          "to": "gpu",
+          "label": "x.to(device)"
+         },
+         {
+          "from": "gpu",
+          "to": "w",
+          "label": "forward",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "cuda:0",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "thr": "238",
+         "lat": "4.2 ms",
+         "mem": "0.4 GB",
+         "busy": "29%"
+        },
+        "caption": "Model and data together on the GPU."
+       }
+      },
+      {
+       "label": "`torch.set_default_device(\"cuda\")` after creating `x`",
+       "why": "That affects tensors created *afterwards*. `x` already lives on the CPU and stays there.",
+       "scene": {
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "still device mismatch",
+          "kind": "err"
+         }
+        ],
+        "caption": "Defaults don't move existing tensors."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Time it right",
+     "ask": "Your GPU benchmark says **0.08 ms** per batch: 12,500 images/s from a T4 at batch 1. Too good to be true. Why?",
+     "scene": {
+      "active": [
+       "timer",
+       "gpu"
+      ],
+      "warn": [
+       "timer"
+      ],
+      "flows": [
+       {
+        "from": "timer",
+        "to": "gpu",
+        "label": "start → stop"
+       }
+      ],
+      "tags": [
+       {
+        "on": "timer",
+        "text": "0.08 ms?!",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "lat": "0.08 ms",
+       "thr": "12500"
+      },
+      "badCounters": [
+       "lat",
+       "thr"
+      ],
+      "caption": "The timer stopped before the GPU finished."
+     },
+     "files": {
+      "gpu_bench.py": "import time\n\nimport torch\nfrom torchvision.models import resnet50\n\ndevice = torch.device(\"cuda\" if torch.cuda.is_available() else \"cpu\")\nmodel = resnet50().eval().to(device)\n\nx = torch.randn(1, 3, 224, 224, device=device)  # data on the same device\n\nwith torch.inference_mode():\n    for _ in range(10):  # warm-up\n        model(x)\n    torch.cuda.synchronize()\n    t = time.perf_counter()\n    for _ in range(100):\n        model(x)\n    torch.cuda.synchronize()  # wait for the GPU to finish\n    ms = (time.perf_counter() - t) * 10\nprint(f\"{ms:.1f} ms per batch, {1 * 1000 / ms:.0f} images/s\")"
+     },
+     "decision": "Wrap GPU timings with `torch.cuda.synchronize()` (or CUDA events).",
+     "choices": [
+      {
+       "label": "The T4 really is that fast",
+       "why": "That would be ~50× the card's real throughput for ResNet-50. Numbers that good usually mean the measurement is wrong.",
+       "scene": {
+        "tags": [
+         {
+          "on": "timer",
+          "text": "measured nothing",
+          "kind": "err"
+         }
+        ],
+        "caption": "Trust physics over a stopwatch."
+       }
+      },
+      {
+       "label": "CUDA calls return before the GPU finishes. Call `torch.cuda.synchronize()` before starting and stopping the timer",
+       "why": "Right. Python only *queues* GPU work. Synchronizing waits until the queue is done, so the timer measures the computation itself.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "timer",
+          "to": "gpu",
+          "label": "sync → start → sync → stop"
+         }
+        ],
+        "tags": [
+         {
+          "on": "timer",
+          "text": "real: 4.2 ms",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "lat": "4.2 ms",
+         "thr": "238"
+        },
+        "caption": "Now the clock waits for the GPU."
+       }
+      },
+      {
+       "label": "Use `time.time()` instead",
+       "why": "A different clock with the same flaw: it still stops before the queued GPU work runs.",
+       "scene": {
+        "tags": [
+         {
+          "on": "timer",
+          "text": "still 0.08 ms",
+          "kind": "err"
+         }
+        ],
+        "caption": "The problem is when you stop, not which clock."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Batch it",
+     "ask": "At batch size 1 the GPU is only **29% busy**: most of the 4.2 ms is kernel launches and the copy from RAM. How do you get more throughput within 50 ms?",
+     "scene": {
+      "active": [
+       "data",
+       "gpu"
+      ],
+      "warn": [
+       "gpu"
+      ],
+      "flows": [
+       {
+        "from": "data",
+        "to": "gpu",
+        "label": "1 image"
+       }
+      ],
+      "tags": [
+       {
+        "on": "gpu",
+        "text": "71% idle",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "busy": "29%"
+      },
+      "badCounters": [
+       "busy"
+      ],
+      "caption": "Fixed overhead per call dwarfs the actual math."
+     },
+     "files": {
+      "gpu_bench.py": "import time\n\nimport torch\nfrom torchvision.models import resnet50\n\ndevice = torch.device(\"cuda\" if torch.cuda.is_available() else \"cpu\")\nmodel = resnet50().eval().to(device)\n\nx = torch.randn(32, 3, 224, 224, device=device)  # data on the same device\n\nwith torch.inference_mode():\n    for _ in range(10):  # warm-up\n        model(x)\n    torch.cuda.synchronize()\n    t = time.perf_counter()\n    for _ in range(100):\n        model(x)\n    torch.cuda.synchronize()  # wait for the GPU to finish\n    ms = (time.perf_counter() - t) * 10\nprint(f\"{ms:.1f} ms per batch, {32 * 1000 / ms:.0f} images/s\")"
+     },
+     "decision": "Batch inputs until the GPU is busy and latency is still in budget (32 here).",
+     "choices": [
+      {
+       "label": "32 threads, each sending one image",
+       "why": "Every call still pays launch and copy overhead, and the threads fight over one GPU queue.",
+       "scene": {
+        "flows": [
+         {
+          "from": "data",
+          "to": "gpu",
+          "label": "32 × batch 1",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "same overhead ×32",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "thr": "260"
+        },
+        "caption": "More calls, not more work per call."
+       }
+      },
+      {
+       "label": "Batch the requests: 32 images per call",
+       "why": "Right. One launch and one copy now cover 32 images. 41 ms per batch (under 50 ms) and 773 images/s, with the GPU 93% busy.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "data",
+          "to": "gpu",
+          "label": "batch of 32"
+         }
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "93% busy",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "thr": "773",
+         "lat": "41 ms",
+         "mem": "3.6 GB",
+         "busy": "93%"
+        },
+        "caption": "The overhead is shared across 32 images."
+       }
+      },
+      {
+       "label": "Batch 256 for maximum throughput",
+       "why": "Activations grow with the batch: about 26 GB in FP32. The 16 GB card runs out of memory.",
+       "scene": {
+        "warn": [
+         "vram"
+        ],
+        "flows": [
+         {
+          "from": "data",
+          "to": "gpu",
+          "label": "batch of 256",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "vram",
+          "text": "CUDA out of memory",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "mem": "26 GB"
+        },
+        "badCounters": [
+         "mem"
+        ],
+        "caption": "Too big a batch doesn't fit."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Half precision",
+     "ask": "Traffic doubles. Batch 64 in FP32 would take 80 ms, over the 50 ms budget. What's next?",
+     "scene": {
+      "active": [
+       "gpu",
+       "vram"
+      ],
+      "warn": [
+       "gpu"
+      ],
+      "flows": [
+       {
+        "from": "data",
+        "to": "gpu",
+        "label": "batch 64 · FP32",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "gpu",
+        "text": "80 ms > 50 ms",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "lat": "80 ms"
+      },
+      "badCounters": [
+       "lat"
+      ],
+      "caption": "More throughput can't cost more latency."
+     },
+     "files": {
+      "gpu_bench.py": "import time\n\nimport torch\nfrom torchvision.models import resnet50\n\ndevice = torch.device(\"cuda\" if torch.cuda.is_available() else \"cpu\")\nmodel = resnet50().eval().to(device)\nmodel = model.half()  # FP16: half the memory, tensor cores\n\nx = torch.randn(64, 3, 224, 224, device=device, dtype=torch.half)  # data on the same device\n\nwith torch.inference_mode():\n    for _ in range(10):  # warm-up\n        model(x)\n    torch.cuda.synchronize()\n    t = time.perf_counter()\n    for _ in range(100):\n        model(x)\n    torch.cuda.synchronize()  # wait for the GPU to finish\n    ms = (time.perf_counter() - t) * 10\nprint(f\"{ms:.1f} ms per batch, {64 * 1000 / ms:.0f} images/s\")"
+     },
+     "decision": "Use FP16 on GPUs with tensor cores; then pick the largest batch inside the latency budget.",
+     "choices": [
+      {
+       "label": "Batch 128 in FP32",
+       "why": "Bigger batches add latency: about 157 ms per batch, three times the budget.",
+       "scene": {
+        "flows": [
+         {
+          "from": "data",
+          "to": "gpu",
+          "label": "batch 128 · FP32",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "157 ms",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "lat": "157 ms"
+        },
+        "caption": "Throughput up, latency way over."
+       }
+      },
+      {
+       "label": "FP16: `model.half()` and half-precision inputs, at batch 64",
+       "why": "Right. FP16 halves memory per value and runs on the GPU's tensor cores, about 2.7× faster per image. Batch 64 takes 32 ms: 2,000 images/s.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "data",
+          "to": "gpu",
+          "label": "batch 64 · FP16"
+         }
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "tensor cores",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "thr": "2012",
+         "lat": "32 ms",
+         "mem": "3.6 GB",
+         "busy": "91%"
+        },
+        "caption": "Half the bytes, much faster math, still in budget."
+       }
+      },
+      {
+       "label": "Add the CPU as a second worker",
+       "why": "The CPU does 41 images/s: about 2% extra, for a lot of complexity.",
+       "scene": {
+        "tags": [
+         {
+          "on": "cpu",
+          "text": "+41 images/s",
+          "kind": "err"
+         }
+        ],
+        "caption": "A rounding error next to the GPU."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Read memory",
+     "ask": "After `del big_tensor`, `nvidia-smi` still shows **9 GB** used by your process. Is it leaking?",
+     "scene": {
+      "active": [
+       "vram"
+      ],
+      "warn": [
+       "vram"
+      ],
+      "tags": [
+       {
+        "on": "vram",
+        "text": "9 GB after del?",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "mem": "9 GB"
+      },
+      "badCounters": [
+       "mem"
+      ],
+      "caption": "nvidia-smi shows what PyTorch reserved, not what it uses."
+     },
+     "files": {
+      "gpu_bench.py": "import time\n\nimport torch\nfrom torchvision.models import resnet50\n\ndevice = torch.device(\"cuda\" if torch.cuda.is_available() else \"cpu\")\nmodel = resnet50().eval().to(device)\nmodel = model.half()  # FP16: half the memory, tensor cores\n\nx = torch.randn(64, 3, 224, 224, device=device, dtype=torch.half)  # data on the same device\n\nwith torch.inference_mode():\n    for _ in range(10):  # warm-up\n        model(x)\n    torch.cuda.synchronize()\n    t = time.perf_counter()\n    for _ in range(100):\n        model(x)\n    torch.cuda.synchronize()  # wait for the GPU to finish\n    ms = (time.perf_counter() - t) * 10\nprint(f\"{ms:.1f} ms per batch, {64 * 1000 / ms:.0f} images/s\")\nprint(f\"allocated {torch.cuda.memory_allocated() / 1e9:.1f} GB, \"\n      f\"reserved {torch.cuda.memory_reserved() / 1e9:.1f} GB\")\n# torch.cuda.empty_cache() returns the cached blocks to the driver"
+     },
+     "decision": "Read GPU memory with `memory_allocated()` vs `memory_reserved()`; `empty_cache()` only when sharing.",
+     "choices": [
+      {
+       "label": "No: PyTorch's caching allocator keeps freed blocks for reuse. Check `torch.cuda.memory_allocated()`; call `empty_cache()` only if another process needs the memory",
+       "why": "Right. `memory_allocated` is live tensors; `memory_reserved` includes the cache, which is what `nvidia-smi` shows. Reusing cached blocks avoids slow allocations.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "gpu",
+          "to": "vram",
+          "label": "allocated vs reserved",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "vram",
+          "text": "allocated 3.6 · reserved 9",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "mem": "3.6 GB"
+        },
+        "caption": "Live tensors vs cached blocks: now you can tell them apart."
+       }
+      },
+      {
+       "label": "Yes: restart the process every hour",
+       "why": "Nothing is leaking. Restarting throws away the warm cache and the loaded model for no gain.",
+       "scene": {
+        "tags": [
+         {
+          "on": "vram",
+          "text": "same 9 GB after warm-up",
+          "kind": "err"
+         }
+        ],
+        "caption": "A restart fixes a problem you don't have."
+       }
+      },
+      {
+       "label": "Call `gc.collect()` in a loop",
+       "why": "Python's garbage collector frees Python objects. The tensor is already gone; the GPU cache isn't garbage.",
+       "scene": {
+        "tags": [
+         {
+          "on": "vram",
+          "text": "still 9 GB",
+          "kind": "err"
+         }
+        ],
+        "caption": "The wrong collector for this memory."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 5 done: about 50× the CPU's throughput, inside the latency budget.",
+    "active": [
+     "data",
+     "gpu",
+     "w",
+     "vram"
+    ],
+    "flows": [
+     {
+      "from": "data",
+      "to": "gpu",
+      "label": "batch 64 · FP16"
+     },
+     {
+      "from": "gpu",
+      "to": "w",
+      "label": "tensor cores",
+      "kind": "obs",
+      "delay": 0.5
+     },
+     {
+      "from": "timer",
+      "to": "gpu",
+      "label": "synchronized",
+      "delay": 0.9
+     }
+    ],
+    "tags": [
+     {
+      "on": "gpu",
+      "text": "2,012 images/s · 32 ms",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Module complete: next, put a model behind an API."
+   }
+  }
+ ]
+}

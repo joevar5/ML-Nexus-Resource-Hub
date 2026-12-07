@@ -35,17 +35,12 @@ Read these in order. Each one is split into short sections, so you see one idea 
 
 ---
 
-## 2. Exercises
+## 2. Build Lab
 
-Hands-on, in your own terminal.
+One lab, six levels, played on a map: **Define it → Serve and secure → Protect it → Go async → Document it → Ship it**. Each level asks you to make the decisions a real API needs, and shows what breaks when you get one wrong.
 
 <ol class="step-list">
-  <li><a href="exercises/exercise-01-basic-rest-api.md"><b>Basic REST API</b><span>Build your first set of REST endpoints.</span></a></li>
-  <li><a href="exercises/exercise-02-model-serving-api.md"><b>Model serving API with authentication</b><span>Serve a model behind an API key.</span></a></li>
-  <li><a href="exercises/exercise-03-rate-limiting-cors.md"><b>Rate limiting and CORS</b><span>Limit abusive clients and control which sites may call you.</span></a></li>
-  <li><a href="exercises/exercise-04-background-tasks-async.md"><b>Background tasks and async</b><span>Move slow work out of the request.</span></a></li>
-  <li><a href="exercises/exercise-05-api-documentation.md"><b>API documentation and OpenAPI</b><span>Make your API easy for others to use.</span></a></li>
-  <li><a href="exercises/exercise-06-production-ml-api.md"><b>Production-ready ML API</b><span>Put it all together into one service.</span></a></li>
+  <li><a href="build-lab/apis-build-lab.md"><b>APIs Build Lab: from function to production ML API</b><span>Validation, auth, rate limits, CORS, background jobs, OpenAPI and production ops, one level at a time.</span><em>6 levels · ~40 min</em></a></li>
 </ol>
 
 ---
@@ -60,4 +55,4 @@ Hands-on, in your own terminal.
 
 ## What this module unlocks
 
-APIs is the third of four modules for **Mission 1**, after [Python](../mod-001-python-fundamentals/README.md) and [ML basics](../mod-004-ml-basics/README.md), and before [Docker](../mod-005-docker-containers/README.md). Together they prepare you for [**Simple Model API**](../../projects/project-01-simple-model-api/1.0-README.md).
+APIs is the third of four modules for **Mission 1**, after [Python](../mod-001-python-fundamentals/README.md) and [ML basics](../mod-004-ml-basics/README.md), and before [Docker](../mod-005-docker-containers/README.md). Together they prepare you for [**Simple Model API**](../../projects/project-01-simple-model-api/arena.md).

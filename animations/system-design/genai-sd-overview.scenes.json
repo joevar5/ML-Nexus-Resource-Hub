@@ -1,0 +1,473 @@
+{
+ "title": "GenAI System Design (GenAI SD)",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "user",
+   "label": "User",
+   "sub": "asks in plain words",
+   "icon": "person",
+   "x": 110,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "orch",
+   "label": "App + guardrails",
+   "sub": "builds the prompt",
+   "icon": "tune",
+   "x": 360,
+   "y": 200,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "llm",
+   "label": "LLM",
+   "sub": "generates text",
+   "icon": "neurology",
+   "x": 610,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "chk",
+   "label": "Output checks",
+   "sub": "safety · format · cite",
+   "icon": "verified_user",
+   "x": 870,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "docs",
+   "label": "Knowledge",
+   "sub": "docs · DBs · tools",
+   "icon": "folder_open",
+   "x": 110,
+   "y": 410,
+   "color": "slate",
+   "hidden": true
+  },
+  {
+   "id": "idx",
+   "label": "Embed + index",
+   "sub": "vector search",
+   "icon": "scatter_plot",
+   "x": 360,
+   "y": 410,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "tune",
+   "label": "Prompts + finetune",
+   "sub": "versioned changes",
+   "icon": "model_training",
+   "x": 610,
+   "y": 410,
+   "color": "lime",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "eval",
+   "label": "Evals + feedback",
+   "sub": "faithful · helpful · safe",
+   "icon": "fact_check",
+   "x": 870,
+   "y": 410,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  }
+ ],
+ "links": [
+  [
+   "user",
+   "orch"
+  ],
+  [
+   "orch",
+   "llm"
+  ],
+  [
+   "llm",
+   "chk"
+  ],
+  [
+   "docs",
+   "idx"
+  ],
+  [
+   "idx",
+   "orch"
+  ],
+  [
+   "tune",
+   "llm"
+  ],
+  [
+   "chk",
+   "eval"
+  ],
+  [
+   "eval",
+   "tune"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "adds",
+   "label": "Adds"
+  },
+  {
+   "id": "catches",
+   "label": "Catches"
+  },
+  {
+   "id": "judged",
+   "label": "Judged by"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "What is a GenAI system?",
+   "show": [
+    "user",
+    "llm"
+   ],
+   "active": [
+    "user",
+    "llm"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "llm",
+     "label": "question",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "llm",
+     "to": "user",
+     "label": "confident guess",
+     "delay": 1.2,
+     "dur": 3,
+     "kind": "err"
+    }
+   ],
+   "caption": "A raw LLM writes fluent text, right or wrong.",
+   "explain": [
+    "Classic ML returns a score you can threshold. An LLM returns **text**: it can sound sure and still be made up, unsafe or off-topic.",
+    "GenAI system design is about the parts around the LLM that make its answers **grounded, safe and measurable**."
+   ],
+   "counters": {
+    "adds": "LLM only",
+    "catches": "—",
+    "judged": "nothing yet"
+   },
+   "warn": [
+    "llm"
+   ],
+   "tags": [
+    {
+     "on": "llm",
+     "text": "made-up answer",
+     "kind": "err"
+    }
+   ]
+  },
+  {
+   "name": "Prompt",
+   "icon": "tune",
+   "title": "The app builds the prompt",
+   "show": [
+    "user",
+    "orch",
+    "llm"
+   ],
+   "active": [
+    "user",
+    "orch",
+    "llm"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "orch",
+     "label": "question",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "orch",
+     "to": "llm",
+     "label": "system prompt + question",
+     "delay": 1,
+     "dur": 3
+    }
+   ],
+   "caption": "Users never talk to the model directly. The app does.",
+   "explain": [
+    "The app wraps the question with **instructions, chat history and examples**: the prompt is code, versioned and tested.",
+    "It also picks the model, sets limits (length, temperature) and can call tools such as search or a calculator."
+   ],
+   "counters": {
+    "adds": "prompt + app",
+    "catches": "vague answers",
+    "judged": "helpfulness"
+   }
+  },
+  {
+   "name": "Ground",
+   "icon": "travel_explore",
+   "title": "Ground it in your own knowledge",
+   "show": [
+    "user",
+    "orch",
+    "llm",
+    "docs",
+    "idx"
+   ],
+   "active": [
+    "user",
+    "orch",
+    "llm",
+    "docs",
+    "idx"
+   ],
+   "flows": [
+    {
+     "from": "docs",
+     "to": "idx",
+     "label": "chunk + embed",
+     "delay": 0,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "user",
+     "to": "orch",
+     "label": "question",
+     "delay": 0.8,
+     "dur": 3
+    },
+    {
+     "from": "idx",
+     "to": "orch",
+     "label": "top chunks",
+     "delay": 1.6,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "orch",
+     "to": "llm",
+     "label": "prompt + context",
+     "delay": 2.4,
+     "dur": 3
+    }
+   ],
+   "caption": "Fetch the facts first, then ask the LLM to answer from them.",
+   "explain": [
+    "Documents are split into chunks, embedded and stored in a **vector index** ahead of time.",
+    "At question time the app retrieves the closest chunks and puts them in the prompt. This is **RAG**: answers from your data, with sources."
+   ],
+   "counters": {
+    "adds": "retrieval",
+    "catches": "made-up facts",
+    "judged": "faithfulness"
+   }
+  },
+  {
+   "name": "Guard",
+   "icon": "verified_user",
+   "title": "Guardrails on the way in and out",
+   "show": [
+    "user",
+    "orch",
+    "llm",
+    "chk",
+    "docs",
+    "idx"
+   ],
+   "active": [
+    "user",
+    "orch",
+    "llm",
+    "chk",
+    "docs",
+    "idx"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "orch",
+     "label": "question",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "orch",
+     "to": "llm",
+     "label": "safe prompt",
+     "delay": 0.8,
+     "dur": 3
+    },
+    {
+     "from": "llm",
+     "to": "chk",
+     "label": "draft answer",
+     "delay": 1.6,
+     "dur": 3
+    }
+   ],
+   "caption": "Check the input before the LLM, and the output before the user.",
+   "explain": [
+    "**Input** checks stop prompt injection, private data and off-topic requests before they cost a model call.",
+    "**Output** checks catch unsafe text, broken formats and claims with no source. A failed check retries or falls back."
+   ],
+   "counters": {
+    "adds": "guardrails",
+    "catches": "unsafe · wrong format",
+    "judged": "safety rate"
+   },
+   "tags": [
+    {
+     "on": "orch",
+     "text": "input check"
+    },
+    {
+     "on": "chk",
+     "text": "output check",
+     "kind": "ok"
+    }
+   ]
+  },
+  {
+   "name": "Improve",
+   "icon": "autorenew",
+   "title": "Evaluate and improve",
+   "show": [
+    "user",
+    "orch",
+    "llm",
+    "chk",
+    "docs",
+    "idx",
+    "tune",
+    "eval"
+   ],
+   "active": [
+    "user",
+    "orch",
+    "llm",
+    "chk",
+    "docs",
+    "idx",
+    "tune",
+    "eval"
+   ],
+   "flows": [
+    {
+     "from": "chk",
+     "to": "eval",
+     "label": "answers + ratings",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "eval",
+     "to": "tune",
+     "label": "failure cases",
+     "delay": 1,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "tune",
+     "to": "llm",
+     "label": "new prompt / model",
+     "delay": 2,
+     "dur": 3
+    }
+   ],
+   "caption": "You cannot improve what you do not measure.",
+   "explain": [
+    "There is rarely one right answer, so score samples with **evals**: human ratings, LLM-as-judge, and user thumbs up or down.",
+    "Failures turn into fixes: a better prompt, better retrieval, or **finetuning** on good examples. Each change is re-evaluated before release."
+   ],
+   "counters": {
+    "adds": "evals + updates",
+    "catches": "quality slipping",
+    "judged": "eval scores"
+   }
+  },
+  {
+   "name": "7 steps",
+   "icon": "format_list_numbered",
+   "title": "The same 7 steps, GenAI edition",
+   "show": [
+    "user",
+    "orch",
+    "llm",
+    "chk",
+    "docs",
+    "idx",
+    "tune",
+    "eval"
+   ],
+   "active": [
+    "user",
+    "orch",
+    "llm",
+    "chk",
+    "docs",
+    "idx",
+    "tune",
+    "eval"
+   ],
+   "flows": [],
+   "caption": "Same framework. The model writes, so grounding and checks matter more.",
+   "explain": [
+    "**1-2** clarify and choose an approach (prompt, RAG or finetune). **3** knowledge prep. **4** model and prompt. **5** evals. **6** serving and guardrails. **7** feedback.",
+    "Each case study below fills in these boxes for one product, with its own numbers."
+   ],
+   "counters": {
+    "adds": "all of it",
+    "catches": "each failure mode",
+    "judged": "evals + users"
+   },
+   "tags": [
+    {
+     "on": "user",
+     "text": "1-2 requirements"
+    },
+    {
+     "on": "orch",
+     "text": "3 data · 6 serving"
+    },
+    {
+     "on": "llm",
+     "text": "4 model"
+    },
+    {
+     "on": "chk",
+     "text": "5 + 7 evals"
+    }
+   ]
+  }
+ ]
+}

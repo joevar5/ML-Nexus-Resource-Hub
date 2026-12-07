@@ -51,7 +51,7 @@ Each mission is one **project**, plus the short **modules** that hand you the to
     <strong>Serve a model as an API</strong>
     <span class="cp-desc"><em>Open a takeaway window.</em> Wrap the model in a REST API and package it in a Docker container.</span>
     <span class="cp-mods">Learn: <a href="lessons/mod-001-python-fundamentals/README.md">Python</a> · <a href="lessons/mod-004-ml-basics/README.md">ML basics</a> · <a href="lessons/mod-007-apis-web-services/README.md">APIs</a> · <a href="lessons/mod-005-docker-containers/README.md">Docker</a></span>
-    <a class="cp-foot" href="projects/project-01-simple-model-api/1.0-README.md">Build: Simple Model API <em>Start →</em></a>
+    <a class="cp-foot" href="projects/project-01-simple-model-api/arena.md">Build: Project 1 Arena <em>Play →</em></a>
   </div>
   <div class="course-phase">
     <span class="cp-num">Mission 2</span>

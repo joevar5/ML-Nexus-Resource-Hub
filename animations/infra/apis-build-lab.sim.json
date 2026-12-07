@@ -1,0 +1,3940 @@
+{
+ "title": "APIs: from function to production ML API",
+ "note": "Latencies and traffic are typical for a small FastAPI + scikit-learn service, not measured.",
+ "levels": [
+  {
+   "id": "rest",
+   "name": "Define it",
+   "icon": "api",
+   "color": "sky",
+   "goal": "build a model registry API that rejects bad data and answers with the right status codes.",
+   "builds": "`app/schemas.py` (Pydantic models, enums) and `app/main.py` (CRUD endpoints with 201, 404, 409).",
+   "brief": "Your team needs one place to register models: name, framework, version, accuracy. You're building it with **FastAPI**, which validates requests and writes `/docs` from your type hints.",
+   "requirements": [
+    "Invalid data is rejected with 422",
+    "Create answers 201, duplicates 409",
+    "Unknown IDs get 404",
+    "Clients can't set server fields",
+    "PATCH changes only what was sent"
+   ],
+   "counters": [
+    {
+     "id": "bad",
+     "label": "Bad records stored"
+    },
+    {
+     "id": "create",
+     "label": "Create returns"
+    },
+    {
+     "id": "missing",
+     "label": "GET unknown id"
+    },
+    {
+     "id": "patch",
+     "label": "PATCH status only"
+    },
+    {
+     "id": "fields",
+     "label": "Fields clients can set"
+    }
+   ],
+   "parts": [
+    {
+     "id": "client",
+     "label": "Client",
+     "x": 110,
+     "y": 370,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "terminal",
+     "sub": "curl / frontend"
+    },
+    {
+     "id": "app",
+     "label": "FastAPI app",
+     "x": 400,
+     "y": 370,
+     "color": "violet",
+     "icon": "api",
+     "sub": "model registry"
+    },
+    {
+     "id": "schema",
+     "label": "Pydantic schemas",
+     "x": 660,
+     "y": 160,
+     "color": "peach",
+     "kind": "chip",
+     "icon": "rule",
+     "sub": "validate in and out"
+    },
+    {
+     "id": "db",
+     "label": "models_db",
+     "x": 660,
+     "y": 590,
+     "color": "teal",
+     "kind": "db",
+     "icon": "database",
+     "sub": "in-memory dict"
+    },
+    {
+     "id": "docs",
+     "label": "/docs",
+     "x": 900,
+     "y": 370,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "menu_book",
+     "sub": "generated for you"
+    }
+   ],
+   "links": [
+    [
+     "client",
+     "app",
+     "HTTP + JSON"
+    ],
+    [
+     "app",
+     "schema"
+    ],
+    [
+     "app",
+     "db"
+    ],
+    [
+     "app",
+     "docs"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "client",
+     "app"
+    ],
+    "caption": "Requests come in as JSON; the schema decides what's allowed."
+   },
+   "missions": [
+    {
+     "name": "Validate it",
+     "ask": "`POST /models` with `\"accuracy\": 1.7` and `\"framework\": \"pytroch\"` is stored without complaint. Next week a dashboard shows 170% accuracy. Fix?",
+     "scene": {
+      "active": [
+       "client",
+       "app",
+       "db"
+      ],
+      "warn": [
+       "db"
+      ],
+      "flows": [
+       {
+        "from": "client",
+        "to": "app",
+        "label": "accuracy 1.7, pytroch"
+       },
+       {
+        "from": "app",
+        "to": "db",
+        "label": "stored as-is",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "db",
+        "text": "accuracy 1.7 · pytroch",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "bad": "14",
+       "create": "200",
+       "missing": "200 null"
+      },
+      "badCounters": [
+       "bad"
+      ],
+      "caption": "Anything the client sends ends up in the registry."
+     },
+     "files": {
+      "app/schemas.py": "from datetime import datetime\nfrom enum import Enum\nfrom typing import List, Optional\n\nfrom pydantic import BaseModel, Field\n\nclass ModelFramework(str, Enum):\n    pytorch = \"pytorch\"\n    tensorflow = \"tensorflow\"\n    sklearn = \"sklearn\"\n    xgboost = \"xgboost\"\n\nclass ModelStatus(str, Enum):\n    training = \"training\"\n    ready = \"ready\"\n    deployed = \"deployed\"\n    archived = \"archived\"\n\nclass Model(BaseModel):\n    id: str\n    name: str = Field(..., min_length=1, max_length=100)\n    framework: ModelFramework\n    version: str = Field(\"1.0.0\", pattern=r\"^\\d+\\.\\d+\\.\\d+$\")\n    accuracy: Optional[float] = Field(None, ge=0, le=1)\n    tags: List[str] = []\n    status: ModelStatus = ModelStatus.ready\n    created_at: datetime\n    updated_at: datetime",
+      "app/main.py": "import uuid\nfrom datetime import datetime, timezone\nfrom typing import Dict\n\nfrom fastapi import FastAPI, HTTPException, status\n\nfrom app.schemas import Model\n\napp = FastAPI(title=\"Model Registry\", version=\"1.0.0\")\nmodels_db: Dict[str, Model] = {}\n\n@app.post(\"/models\", response_model=Model)\ndef create_model(body: Model) -> Model:  # validated by Pydantic\n    models_db[body.id] = body\n    return body\n\n@app.get(\"/models/{model_id}\", response_model=Model)\ndef get_model(model_id: str) -> Model:\n    return models_db.get(model_id)"
+     },
+     "decision": "Request bodies are Pydantic models: types, enums and `Field` limits give automatic 422s.",
+     "choices": [
+      {
+       "label": "Declare the rules in a Pydantic model: `accuracy: Optional[float] = Field(None, ge=0, le=1)`, `framework: ModelFramework` (an Enum)",
+       "why": "Right. FastAPI validates every request against the model and answers **422** with the exact field errors. The same rules show up in `/docs`.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "active": [
+         "app",
+         "schema"
+        ],
+        "flows": [
+         {
+          "from": "client",
+          "to": "app",
+          "label": "accuracy 1.7"
+         },
+         {
+          "from": "app",
+          "to": "schema",
+          "label": "validate",
+          "delay": 0.4
+         },
+         {
+          "from": "app",
+          "to": "client",
+          "label": "422: accuracy ≤ 1",
+          "kind": "obs",
+          "delay": 0.8
+         }
+        ],
+        "tags": [
+         {
+          "on": "schema",
+          "text": "rules in one place",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "bad": "0"
+        },
+        "caption": "Bad data stops at the door, with a clear reason."
+       }
+      },
+      {
+       "label": "`if` checks at the top of each handler",
+       "why": "It works for this endpoint until someone adds `PUT` and forgets the checks. The rules aren't in `/docs` either.",
+       "scene": {
+        "tags": [
+         {
+          "on": "db",
+          "text": "PUT skipped the checks",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "bad": "3"
+        },
+        "caption": "Validation scattered across handlers drifts."
+       }
+      },
+      {
+       "label": "Store everything and clean it in a nightly job",
+       "why": "By then dashboards and deploy scripts have read the bad rows. Reject bad input when it arrives.",
+       "scene": {
+        "tags": [
+         {
+          "on": "db",
+          "text": "bad until tonight",
+          "kind": "err"
+         }
+        ],
+        "caption": "Cleaning later means serving bad data now."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Status codes",
+     "ask": "Create returns **200**, and registering the same name and version twice also returns 200 and overwrites the first. The CI script can't tell what happened. What should the API answer?",
+     "scene": {
+      "active": [
+       "client",
+       "app"
+      ],
+      "warn": [
+       "app"
+      ],
+      "flows": [
+       {
+        "from": "client",
+        "to": "app",
+        "label": "POST same model ×2"
+       },
+       {
+        "from": "app",
+        "to": "client",
+        "label": "200, 200",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "app",
+        "text": "silent overwrite",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "create": "200"
+      },
+      "badCounters": [
+       "create"
+      ],
+      "caption": "The status code is the first thing a client reads."
+     },
+     "files": {
+      "app/main.py": "import uuid\nfrom datetime import datetime, timezone\nfrom typing import Dict\n\nfrom fastapi import FastAPI, HTTPException, status\n\nfrom app.schemas import Model\n\napp = FastAPI(title=\"Model Registry\", version=\"1.0.0\")\nmodels_db: Dict[str, Model] = {}\n\n@app.post(\"/models\", response_model=Model, status_code=status.HTTP_201_CREATED)\ndef create_model(body: Model) -> Model:  # validated by Pydantic\n    if any(m.name == body.name and m.version == body.version for m in models_db.values()):\n        raise HTTPException(status.HTTP_409_CONFLICT, \"Model version already exists\")\n    models_db[body.id] = body\n    return body\n\n@app.get(\"/models/{model_id}\", response_model=Model)\ndef get_model(model_id: str) -> Model:\n    return models_db.get(model_id)"
+     },
+     "decision": "201 on create, 409 on duplicates, 4xx for client errors, 5xx only for server faults.",
+     "choices": [
+      {
+       "label": "200 with `{\"error\": \"duplicate\"}` in the body",
+       "why": "Every client must now parse bodies to detect failures, and HTTP tools, retries and monitoring all treat it as a success.",
+       "scene": {
+        "tags": [
+         {
+          "on": "app",
+          "text": "error disguised as 200",
+          "kind": "err"
+         }
+        ],
+        "caption": "A success code that means failure."
+       }
+      },
+      {
+       "label": "`201 Created` for a new model, `409 Conflict` when that name and version already exist",
+       "why": "Right. Status codes are the contract: 2xx worked, 4xx is the client's fault, 5xx is yours. `status_code=201` on the route; `raise HTTPException(409, …)` on duplicates.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "client",
+          "to": "app",
+          "label": "POST ×2"
+         },
+         {
+          "from": "app",
+          "to": "client",
+          "label": "201, then 409",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "app",
+          "text": "201 · 409",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "create": "201 / 409"
+        },
+        "caption": "Clients know what happened without reading the body."
+       }
+      },
+      {
+       "label": "500 Internal Server Error for duplicates",
+       "why": "5xx means the *server* broke. Clients retry 5xx automatically, and your alerts fire for a user mistake.",
+       "scene": {
+        "tags": [
+         {
+          "on": "app",
+          "text": "alerts at 3 a.m.",
+          "kind": "err"
+         }
+        ],
+        "caption": "Blaming the server for the client's request."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Not found",
+     "ask": "`GET /models/does-not-exist` returns **200 with `null`**. The frontend crashes reading `null.name`. Fix?",
+     "scene": {
+      "active": [
+       "client",
+       "app",
+       "db"
+      ],
+      "warn": [
+       "client"
+      ],
+      "flows": [
+       {
+        "from": "client",
+        "to": "app",
+        "label": "GET /models/xyz"
+       },
+       {
+        "from": "app",
+        "to": "client",
+        "label": "200 null",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "client",
+        "text": "TypeError: null.name",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "missing": "200 null"
+      },
+      "badCounters": [
+       "missing"
+      ],
+      "caption": "\"Nothing here\" sent as a success."
+     },
+     "files": {
+      "app/main.py": "import uuid\nfrom datetime import datetime, timezone\nfrom typing import Dict\n\nfrom fastapi import FastAPI, HTTPException, status\n\nfrom app.schemas import Model\n\napp = FastAPI(title=\"Model Registry\", version=\"1.0.0\")\nmodels_db: Dict[str, Model] = {}\n\n@app.post(\"/models\", response_model=Model, status_code=status.HTTP_201_CREATED)\ndef create_model(body: Model) -> Model:  # validated by Pydantic\n    if any(m.name == body.name and m.version == body.version for m in models_db.values()):\n        raise HTTPException(status.HTTP_409_CONFLICT, \"Model version already exists\")\n    models_db[body.id] = body\n    return body\n\n@app.get(\"/models/{model_id}\", response_model=Model)\ndef get_model(model_id: str) -> Model:\n    if model_id not in models_db:\n        raise HTTPException(status.HTTP_404_NOT_FOUND, \"Model not found\")\n    return models_db[model_id]"
+     },
+     "decision": "Missing resources raise `HTTPException(404)`.",
+     "choices": [
+      {
+       "label": "Return an empty object `{}`",
+       "why": "Still a 200 that pretends to be a model. The client fails on the missing fields instead.",
+       "scene": {
+        "tags": [
+         {
+          "on": "client",
+          "text": "undefined.name",
+          "kind": "err"
+         }
+        ],
+        "caption": "An empty success is still the wrong answer."
+       }
+      },
+      {
+       "label": "Return `400 Bad Request`",
+       "why": "The request was well-formed; the resource just doesn't exist. 400 sends developers looking for a syntax problem.",
+       "scene": {
+        "tags": [
+         {
+          "on": "client",
+          "text": "what was bad?",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "missing": "400"
+        },
+        "caption": "Right family, wrong code."
+       }
+      },
+      {
+       "label": "`raise HTTPException(status_code=404, detail=\"Model not found\")`",
+       "why": "Right. 404 is exactly 'no such resource'. Clients handle it as 'not found', and the response model never has to describe `null`.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "client",
+          "to": "app",
+          "label": "GET /models/xyz"
+         },
+         {
+          "from": "app",
+          "to": "client",
+          "label": "404 Model not found",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "client",
+          "text": "shows 'not found'",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "missing": "404"
+        },
+        "caption": "A clear 404 the client can handle."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Separate schemas",
+     "ask": "Clients can send `id` and `created_at` in `POST /models`. One script sent `\"id\": \"prod-model\"` and overwrote production's entry. Fix?",
+     "scene": {
+      "active": [
+       "client",
+       "app",
+       "db"
+      ],
+      "warn": [
+       "db"
+      ],
+      "flows": [
+       {
+        "from": "client",
+        "to": "app",
+        "label": "id: prod-model"
+       },
+       {
+        "from": "app",
+        "to": "db",
+        "label": "overwrite",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "db",
+        "text": "prod entry replaced",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "fields": "all 9"
+      },
+      "badCounters": [
+       "fields"
+      ],
+      "caption": "The client controls fields only the server should set."
+     },
+     "files": {
+      "app/schemas.py": "from datetime import datetime\nfrom enum import Enum\nfrom typing import List, Optional\n\nfrom pydantic import BaseModel, Field\n\nclass ModelFramework(str, Enum):\n    pytorch = \"pytorch\"\n    tensorflow = \"tensorflow\"\n    sklearn = \"sklearn\"\n    xgboost = \"xgboost\"\n\nclass ModelStatus(str, Enum):\n    training = \"training\"\n    ready = \"ready\"\n    deployed = \"deployed\"\n    archived = \"archived\"\n\nclass ModelCreate(BaseModel):  # what clients may send\n    name: str = Field(..., min_length=1, max_length=100)\n    framework: ModelFramework\n    version: str = Field(\"1.0.0\", pattern=r\"^\\d+\\.\\d+\\.\\d+$\")\n    accuracy: Optional[float] = Field(None, ge=0, le=1)\n    tags: List[str] = []\n\nclass Model(ModelCreate):  # what the server returns\n    id: str\n    status: ModelStatus = ModelStatus.ready\n    created_at: datetime\n    updated_at: datetime",
+      "app/main.py": "import uuid\nfrom datetime import datetime, timezone\nfrom typing import Dict\n\nfrom fastapi import FastAPI, HTTPException, status\n\nfrom app.schemas import Model, ModelCreate\n\napp = FastAPI(title=\"Model Registry\", version=\"1.0.0\")\nmodels_db: Dict[str, Model] = {}\n\n@app.post(\"/models\", response_model=Model, status_code=status.HTTP_201_CREATED)\ndef create_model(body: ModelCreate) -> Model:\n    if any(m.name == body.name and m.version == body.version for m in models_db.values()):\n        raise HTTPException(status.HTTP_409_CONFLICT, \"Model version already exists\")\n    now = datetime.now(timezone.utc)\n    model = Model(id=str(uuid.uuid4()), created_at=now, updated_at=now, **body.model_dump())\n    models_db[model.id] = model\n    return model\n\n@app.get(\"/models/{model_id}\", response_model=Model)\ndef get_model(model_id: str) -> Model:\n    if model_id not in models_db:\n        raise HTTPException(status.HTTP_404_NOT_FOUND, \"Model not found\")\n    return models_db[model_id]"
+     },
+     "decision": "Separate input (`ModelCreate`) and output (`Model`) schemas; the server generates IDs and timestamps.",
+     "choices": [
+      {
+       "label": "Delete `id` and `created_at` from the dict inside the handler",
+       "why": "It works until a new server field is added and nobody updates the delete list. `/docs` still tells clients to send them.",
+       "scene": {
+        "tags": [
+         {
+          "on": "app",
+          "text": "docs still ask for id",
+          "kind": "err"
+         }
+        ],
+        "caption": "A deny-list that has to be maintained by hand."
+       }
+      },
+      {
+       "label": "Two models: `ModelCreate` (what clients send) and `Model` (what you return). The server sets `id` (uuid4) and timestamps",
+       "why": "Right. Input and output schemas differ. Unknown fields in `ModelCreate` are ignored, `response_model=Model` controls what goes back, and `/docs` shows both.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "active": [
+         "app",
+         "schema"
+        ],
+        "flows": [
+         {
+          "from": "client",
+          "to": "app",
+          "label": "ModelCreate"
+         },
+         {
+          "from": "app",
+          "to": "db",
+          "label": "id = uuid4()",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "schema",
+          "text": "Create ≠ Model",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "fields": "5 allowed"
+        },
+        "caption": "Clients send data; the server owns identity and time."
+       }
+      },
+      {
+       "label": "Trust clients to pick unique IDs",
+       "why": "Two clients will pick the same ID eventually, and one silently replaces the other.",
+       "scene": {
+        "tags": [
+         {
+          "on": "db",
+          "text": "collision",
+          "kind": "err"
+         }
+        ],
+        "caption": "Uniqueness by hope."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Partial update",
+     "ask": "`PATCH /models/{id}` with `{\"status\": \"deployed\"}` wipes `accuracy` and `tags`. Why?",
+     "scene": {
+      "active": [
+       "client",
+       "app",
+       "db"
+      ],
+      "warn": [
+       "db"
+      ],
+      "flows": [
+       {
+        "from": "client",
+        "to": "app",
+        "label": "PATCH status"
+       },
+       {
+        "from": "app",
+        "to": "db",
+        "label": "all fields replaced",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "db",
+        "text": "accuracy: null · tags: []",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "patch": "wipes 2 fields"
+      },
+      "badCounters": [
+       "patch"
+      ],
+      "caption": "Fields the client never sent were reset to defaults."
+     },
+     "files": {
+      "app/schemas.py": "from datetime import datetime\nfrom enum import Enum\nfrom typing import List, Optional\n\nfrom pydantic import BaseModel, Field\n\nclass ModelFramework(str, Enum):\n    pytorch = \"pytorch\"\n    tensorflow = \"tensorflow\"\n    sklearn = \"sklearn\"\n    xgboost = \"xgboost\"\n\nclass ModelStatus(str, Enum):\n    training = \"training\"\n    ready = \"ready\"\n    deployed = \"deployed\"\n    archived = \"archived\"\n\nclass ModelCreate(BaseModel):  # what clients may send\n    name: str = Field(..., min_length=1, max_length=100)\n    framework: ModelFramework\n    version: str = Field(\"1.0.0\", pattern=r\"^\\d+\\.\\d+\\.\\d+$\")\n    accuracy: Optional[float] = Field(None, ge=0, le=1)\n    tags: List[str] = []\n\nclass Model(ModelCreate):  # what the server returns\n    id: str\n    status: ModelStatus = ModelStatus.ready\n    created_at: datetime\n    updated_at: datetime\n\nclass ModelUpdate(BaseModel):  # every field optional: partial update\n    name: Optional[str] = None\n    version: Optional[str] = None\n    status: Optional[ModelStatus] = None\n    accuracy: Optional[float] = Field(None, ge=0, le=1)\n    tags: Optional[List[str]] = None",
+      "app/main.py": "import uuid\nfrom datetime import datetime, timezone\nfrom typing import Dict\n\nfrom fastapi import FastAPI, HTTPException, status\n\nfrom app.schemas import Model, ModelCreate, ModelUpdate\n\napp = FastAPI(title=\"Model Registry\", version=\"1.0.0\")\nmodels_db: Dict[str, Model] = {}\n\n@app.post(\"/models\", response_model=Model, status_code=status.HTTP_201_CREATED)\ndef create_model(body: ModelCreate) -> Model:\n    if any(m.name == body.name and m.version == body.version for m in models_db.values()):\n        raise HTTPException(status.HTTP_409_CONFLICT, \"Model version already exists\")\n    now = datetime.now(timezone.utc)\n    model = Model(id=str(uuid.uuid4()), created_at=now, updated_at=now, **body.model_dump())\n    models_db[model.id] = model\n    return model\n\n@app.get(\"/models/{model_id}\", response_model=Model)\ndef get_model(model_id: str) -> Model:\n    if model_id not in models_db:\n        raise HTTPException(status.HTTP_404_NOT_FOUND, \"Model not found\")\n    return models_db[model_id]\n\n@app.patch(\"/models/{model_id}\", response_model=Model)\ndef update_model(model_id: str, body: ModelUpdate) -> Model:\n    model = get_model(model_id)\n    changes = body.model_dump(exclude_unset=True)  # only fields the client sent\n    updated = model.model_copy(update={**changes, \"updated_at\": datetime.now(timezone.utc)})\n    models_db[model_id] = updated\n    return updated"
+     },
+     "decision": "PATCH = optional-field schema + `exclude_unset=True`.",
+     "choices": [
+      {
+       "label": "Use `PUT` instead",
+       "why": "`PUT` replaces the whole resource by definition: clients would have to send every field to change one.",
+       "scene": {
+        "tags": [
+         {
+          "on": "db",
+          "text": "same wipe, by design",
+          "kind": "err"
+         }
+        ],
+        "caption": "PUT means replace, not update."
+       }
+      },
+      {
+       "label": "A `ModelUpdate` with every field optional, applied with `body.model_dump(exclude_unset=True)`",
+       "why": "Right. `exclude_unset` keeps only the fields the client actually sent, so a PATCH changes exactly those and nothing else.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "client",
+          "to": "app",
+          "label": "PATCH status"
+         },
+         {
+          "from": "app",
+          "to": "db",
+          "label": "status only",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "db",
+          "text": "only status changed",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "patch": "1 field"
+        },
+        "caption": "PATCH touches only what was sent."
+       }
+      },
+      {
+       "label": "Make clients send every field on PATCH",
+       "why": "That's PUT under another name, and two clients editing different fields overwrite each other.",
+       "scene": {
+        "tags": [
+         {
+          "on": "db",
+          "text": "lost update",
+          "kind": "err"
+         }
+        ],
+        "caption": "Full replacement, with race conditions."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: a registry API with a real contract.",
+    "active": [
+     "client",
+     "app",
+     "schema",
+     "docs"
+    ],
+    "flows": [
+     {
+      "from": "client",
+      "to": "app",
+      "label": "POST /models"
+     },
+     {
+      "from": "app",
+      "to": "schema",
+      "label": "validate",
+      "delay": 0.4
+     },
+     {
+      "from": "app",
+      "to": "db",
+      "label": "201",
+      "kind": "obs",
+      "delay": 0.8
+     },
+     {
+      "from": "app",
+      "to": "docs",
+      "label": "OpenAPI",
+      "kind": "obs",
+      "delay": 1.1
+     }
+    ],
+    "tags": [
+     {
+      "on": "docs",
+      "text": "/docs is live",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Next: serve a model, and lock the door."
+   }
+  },
+  {
+   "id": "serve",
+   "name": "Serve and secure",
+   "icon": "lock",
+   "color": "peach",
+   "goal": "serve the sentiment model fast, and only to authenticated users.",
+   "builds": "`app/config.py` (settings from env), `app/auth.py` (bcrypt + JWT) and a `/predict` that loads the model once.",
+   "brief": "A TF-IDF + Naive Bayes sentiment model sits in `models/sentiment_model.pkl`. It goes behind `POST /predict`, and only paying customers may call it.",
+   "requirements": [
+    "The model loads once, at startup",
+    "Calls without a valid token get 401",
+    "Passwords are stored as bcrypt hashes",
+    "No secrets in the code"
+   ],
+   "counters": [
+    {
+     "id": "lat",
+     "label": "/predict latency"
+    },
+    {
+     "id": "anon",
+     "label": "Call without token"
+    },
+    {
+     "id": "pw",
+     "label": "Stored passwords"
+    },
+    {
+     "id": "secret",
+     "label": "JWT signing key"
+    }
+   ],
+   "parts": [
+    {
+     "id": "client",
+     "label": "Customer app",
+     "x": 110,
+     "y": 370,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "smartphone",
+     "sub": "has a login"
+    },
+    {
+     "id": "authp",
+     "label": "POST /token",
+     "x": 400,
+     "y": 160,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "key",
+     "sub": "login → JWT"
+    },
+    {
+     "id": "users",
+     "label": "users_db",
+     "x": 680,
+     "y": 160,
+     "color": "teal",
+     "kind": "db",
+     "icon": "group",
+     "sub": "usernames + passwords"
+    },
+    {
+     "id": "api",
+     "label": "POST /predict",
+     "x": 400,
+     "y": 420,
+     "color": "lime",
+     "icon": "api",
+     "sub": "FastAPI"
+    },
+    {
+     "id": "model",
+     "label": "sentiment model",
+     "x": 680,
+     "y": 420,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "neurology",
+     "sub": "TF-IDF + NB"
+    },
+    {
+     "id": "disk",
+     "label": "sentiment_model.pkl",
+     "x": 920,
+     "y": 420,
+     "color": "slate",
+     "kind": "chip",
+     "icon": "save",
+     "sub": "2 MB on disk"
+    },
+    {
+     "id": "cfg",
+     "label": "Settings",
+     "x": 400,
+     "y": 640,
+     "color": "slate",
+     "kind": "chip",
+     "icon": "settings",
+     "sub": "from env / .env"
+    }
+   ],
+   "links": [
+    [
+     "client",
+     "authp"
+    ],
+    [
+     "client",
+     "api"
+    ],
+    [
+     "authp",
+     "users"
+    ],
+    [
+     "api",
+     "model"
+    ],
+    [
+     "model",
+     "disk"
+    ],
+    [
+     "api",
+     "cfg"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "api",
+     "model"
+    ],
+    "caption": "A working model. Now make it fast, and private."
+   },
+   "missions": [
+    {
+     "name": "Load once",
+     "ask": "`/predict` takes **180 ms**. The handler opens and unpickles `sentiment_model.pkl` on every request; the prediction itself takes 2 ms. Fix?",
+     "scene": {
+      "active": [
+       "api",
+       "model",
+       "disk"
+      ],
+      "warn": [
+       "disk"
+      ],
+      "flows": [
+       {
+        "from": "client",
+        "to": "api",
+        "label": "POST /predict"
+       },
+       {
+        "from": "disk",
+        "to": "model",
+        "label": "unpickle every call",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "disk",
+        "text": "read ×every request",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "lat": "180 ms",
+       "anon": "200",
+       "pw": "plain text",
+       "secret": "in code"
+      },
+      "badCounters": [
+       "lat"
+      ],
+      "caption": "98% of each request is reloading the model."
+     },
+     "files": {
+      "app/config.py": "from functools import lru_cache\n\nfrom pydantic_settings import BaseSettings, SettingsConfigDict\n\nclass Settings(BaseSettings):\n    model_config = SettingsConfigDict(env_file=\".env\")\n\n    secret_key: str  # required: startup fails if it's missing\n    algorithm: str = \"HS256\"\n    token_minutes: int = 30\n    model_path: str = \"models/sentiment_model.pkl\"\n    allowed_origins: list[str] = [\"http://localhost:3000\"]\n\n@lru_cache\ndef get_settings() -> Settings:\n    return Settings()",
+      "app/main.py": "import pickle\nfrom contextlib import asynccontextmanager\n\nfrom fastapi import Depends, FastAPI\nfrom pydantic import BaseModel, Field\n\nfrom app.config import get_settings\n\n@asynccontextmanager\nasync def lifespan(app: FastAPI):\n    with open(get_settings().model_path, \"rb\") as f:  # our own file, never an upload\n        app.state.model = pickle.load(f)  # once, at startup\n    yield\n\napp = FastAPI(title=\"Sentiment API\", version=\"1.0.0\", lifespan=lifespan)\n\nclass PredictIn(BaseModel):\n    text: str = Field(..., min_length=1, max_length=5000)\n\nclass PredictOut(BaseModel):\n    label: str\n    score: float\n\n@app.post(\"/predict\", response_model=PredictOut)\ndef predict(body: PredictIn) -> PredictOut:\n    model = app.state.model\n    probs = model.predict_proba([body.text])[0]\n    best = probs.argmax()\n    return PredictOut(label=model.classes_[best], score=round(float(probs[best]), 3))\n\n@app.get(\"/health\")\ndef health() -> dict:\n    return {\"status\": \"ok\"}  # the process is up"
+     },
+     "decision": "Load models in the `lifespan` handler; handlers read `app.state.model`.",
+     "choices": [
+      {
+       "label": "More uvicorn workers",
+       "why": "Each worker still reloads per request: more parallel waste, same 180 ms latency.",
+       "scene": {
+        "tags": [
+         {
+          "on": "disk",
+          "text": "4× the reloads",
+          "kind": "err"
+         }
+        ],
+        "caption": "Parallel waste is still waste."
+       }
+      },
+      {
+       "label": "Load it once in a `lifespan` startup handler into `app.state.model`, and reuse it",
+       "why": "Right. `lifespan` runs before the first request; every handler then uses the model already in memory.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "disk",
+          "to": "model",
+          "label": "once, at startup"
+         },
+         {
+          "from": "client",
+          "to": "api",
+          "label": "POST /predict",
+          "delay": 0.5
+         },
+         {
+          "from": "api",
+          "to": "model",
+          "label": "predict",
+          "kind": "obs",
+          "delay": 0.8
+         }
+        ],
+        "tags": [
+         {
+          "on": "model",
+          "text": "in memory",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "lat": "3 ms"
+        },
+        "caption": "Startup pays once; every request is fast."
+       }
+      },
+      {
+       "label": "`@lru_cache` on `predict(text)`",
+       "why": "Only repeated texts get faster. Every new text still unpickles the model first.",
+       "scene": {
+        "tags": [
+         {
+          "on": "disk",
+          "text": "new text: 180 ms",
+          "kind": "err"
+         }
+        ],
+        "caption": "Caching answers, not the model."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Who's calling",
+     "ask": "Anyone who finds the URL can call `/predict`. A scraper has made 2 million free calls this month. How should clients prove who they are?",
+     "scene": {
+      "active": [
+       "client",
+       "api"
+      ],
+      "warn": [
+       "api"
+      ],
+      "flows": [
+       {
+        "from": "client",
+        "to": "api",
+        "label": "no credentials"
+       },
+       {
+        "from": "api",
+        "to": "client",
+        "label": "200",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "open to anyone",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "anon": "200"
+      },
+      "badCounters": [
+       "anon"
+      ],
+      "caption": "No identity, no limits, no bill."
+     },
+     "files": {
+      "app/auth.py": "from datetime import datetime, timedelta, timezone\n\nfrom fastapi import Depends, HTTPException, status\nfrom fastapi.security import OAuth2PasswordBearer\nfrom jose import JWTError, jwt\n\nSECRET_KEY = \"mysecret\"\nALGORITHM = \"HS256\"\noauth2_scheme = OAuth2PasswordBearer(tokenUrl=\"token\")\n\nusers_db = {\"alice\": {\"username\": \"alice\", \"password\": \"secret123\"}}\n\ndef authenticate(username: str, password: str) -> dict | None:\n    user = users_db.get(username)\n    return user if user and user[\"password\"] == password else None\n\ndef create_token(username: str, minutes: int = 30) -> str:\n    exp = datetime.now(timezone.utc) + timedelta(minutes=minutes)\n    return jwt.encode({\"sub\": username, \"exp\": exp}, SECRET_KEY, algorithm=ALGORITHM)\n\ndef current_user(token: str = Depends(oauth2_scheme)) -> str:\n    try:\n        return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])[\"sub\"]\n    except JWTError:\n        raise HTTPException(status.HTTP_401_UNAUTHORIZED, \"Invalid or expired token\",\n                            headers={\"WWW-Authenticate\": \"Bearer\"})",
+      "app/main.py": "import pickle\nfrom contextlib import asynccontextmanager\n\nfrom fastapi import Depends, FastAPI, HTTPException\nfrom fastapi.security import OAuth2PasswordRequestForm\nfrom pydantic import BaseModel, Field\n\nfrom app.auth import authenticate, create_token, current_user\nfrom app.config import get_settings\n\n@asynccontextmanager\nasync def lifespan(app: FastAPI):\n    with open(get_settings().model_path, \"rb\") as f:  # our own file, never an upload\n        app.state.model = pickle.load(f)  # once, at startup\n    yield\n\napp = FastAPI(title=\"Sentiment API\", version=\"1.0.0\", lifespan=lifespan)\n\nclass PredictIn(BaseModel):\n    text: str = Field(..., min_length=1, max_length=5000)\n\nclass PredictOut(BaseModel):\n    label: str\n    score: float\n\n@app.post(\"/token\")\ndef token(form: OAuth2PasswordRequestForm = Depends()) -> dict:\n    user = authenticate(form.username, form.password)\n    if not user:\n        raise HTTPException(401, \"Wrong username or password\")\n    return {\"access_token\": create_token(user[\"username\"]), \"token_type\": \"bearer\"}\n\n@app.post(\"/predict\", response_model=PredictOut)\ndef predict(body: PredictIn, user: str = Depends(current_user)) -> PredictOut:\n    model = app.state.model\n    probs = model.predict_proba([body.text])[0]\n    best = probs.argmax()\n    return PredictOut(label=model.classes_[best], score=round(float(probs[best]), 3))\n\n@app.get(\"/health\")\ndef health() -> dict:\n    return {\"status\": \"ok\"}  # the process is up"
+     },
+     "decision": "Log in at `/token` for a short-lived JWT; protected routes use `Depends(current_user)`.",
+     "choices": [
+      {
+       "label": "Keep the URL secret",
+       "why": "URLs leak through browser history, logs and front-end code. Obscurity isn't access control.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "found in the JS bundle",
+          "kind": "err"
+         }
+        ],
+        "caption": "A hidden door is still unlocked."
+       }
+      },
+      {
+       "label": "OAuth2 password flow: `POST /token` checks the login and returns a signed JWT that expires in 30 min; `/predict` depends on `current_user`",
+       "why": "Right. Clients log in once and send `Authorization: Bearer <token>`. FastAPI's `Depends(current_user)` verifies signature and expiry, and answers **401** otherwise.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "active": [
+         "authp",
+         "api"
+        ],
+        "flows": [
+         {
+          "from": "client",
+          "to": "authp",
+          "label": "username + password"
+         },
+         {
+          "from": "authp",
+          "to": "client",
+          "label": "JWT",
+          "kind": "obs",
+          "delay": 0.5
+         },
+         {
+          "from": "client",
+          "to": "api",
+          "label": "Bearer JWT",
+          "delay": 1.0
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "401 without a token",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "anon": "401"
+        },
+        "caption": "Every call carries a short-lived, signed identity."
+       }
+      },
+      {
+       "label": "Send username and password as query parameters on every request",
+       "why": "Query strings end up in access logs, proxies and browser history: you'd be logging every password.",
+       "scene": {
+        "flows": [
+         {
+          "from": "client",
+          "to": "api",
+          "label": "?user=alice&password=…",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "passwords in the logs",
+          "kind": "err"
+         }
+        ],
+        "caption": "Authenticated, and leaking credentials."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Hash passwords",
+     "ask": "`users_db` stores `\"password\": \"secret123\"`. A database backup leaks. What should you have stored?",
+     "scene": {
+      "active": [
+       "authp",
+       "users"
+      ],
+      "warn": [
+       "users"
+      ],
+      "flows": [
+       {
+        "from": "authp",
+        "to": "users",
+        "label": "compare plain text"
+       }
+      ],
+      "tags": [
+       {
+        "on": "users",
+        "text": "every password readable",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "pw": "plain text"
+      },
+      "badCounters": [
+       "pw"
+      ],
+      "caption": "One leak exposes every user's password, everywhere they reuse it."
+     },
+     "files": {
+      "app/auth.py": "from datetime import datetime, timedelta, timezone\n\nfrom fastapi import Depends, HTTPException, status\nfrom fastapi.security import OAuth2PasswordBearer\nfrom jose import JWTError, jwt\nfrom passlib.context import CryptContext\n\nSECRET_KEY = \"mysecret\"\nALGORITHM = \"HS256\"\noauth2_scheme = OAuth2PasswordBearer(tokenUrl=\"token\")\npwd = CryptContext(schemes=[\"bcrypt\"], deprecated=\"auto\")\n\nusers_db = {\"alice\": {\"username\": \"alice\", \"hashed_password\": pwd.hash(\"change-me\")}}\n\ndef authenticate(username: str, password: str) -> dict | None:\n    user = users_db.get(username)\n    return user if user and pwd.verify(password, user[\"hashed_password\"]) else None\n\ndef create_token(username: str, minutes: int = 30) -> str:\n    exp = datetime.now(timezone.utc) + timedelta(minutes=minutes)\n    return jwt.encode({\"sub\": username, \"exp\": exp}, SECRET_KEY, algorithm=ALGORITHM)\n\ndef current_user(token: str = Depends(oauth2_scheme)) -> str:\n    try:\n        return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])[\"sub\"]\n    except JWTError:\n        raise HTTPException(status.HTTP_401_UNAUTHORIZED, \"Invalid or expired token\",\n                            headers={\"WWW-Authenticate\": \"Bearer\"})"
+     },
+     "decision": "Store passwords as bcrypt hashes; verify, never decrypt.",
+     "choices": [
+      {
+       "label": "A SHA-256 of each password",
+       "why": "SHA-256 is built to be fast: a GPU tries billions of guesses per second. Without a salt, identical passwords share a hash.",
+       "scene": {
+        "tags": [
+         {
+          "on": "users",
+          "text": "cracked in hours",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "pw": "sha256"
+        },
+        "caption": "A fast hash is a weak password store."
+       }
+      },
+      {
+       "label": "A bcrypt hash: `CryptContext(schemes=[\"bcrypt\"])`, `pwd.hash()` on signup, `pwd.verify()` on login",
+       "why": "Right. bcrypt is deliberately slow and salts every hash, so a leaked table takes years to crack instead of hours. You never store or compare the real password.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "authp",
+          "to": "users",
+          "label": "pwd.verify()",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "users",
+          "text": "$2b$12$…",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "pw": "bcrypt"
+        },
+        "caption": "Even the database can't read the passwords."
+       }
+      },
+      {
+       "label": "Encrypt them with a key stored in the code",
+       "why": "Encryption is reversible: whoever gets the code (and its key) decrypts every password.",
+       "scene": {
+        "tags": [
+         {
+          "on": "users",
+          "text": "key in the repo",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "pw": "encrypted"
+        },
+        "caption": "Reversible protection, with the key nearby."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Hide the key",
+     "ask": "`SECRET_KEY = \"mysecret\"` is in `auth.py`. Anyone with repo access can sign valid tokens for any user. Fix?",
+     "scene": {
+      "active": [
+       "api",
+       "cfg"
+      ],
+      "warn": [
+       "api"
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "forged token: admin",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "secret": "in code"
+      },
+      "badCounters": [
+       "secret"
+      ],
+      "caption": "Whoever knows the signing key can be anyone."
+     },
+     "files": {
+      "app/auth.py": "from datetime import datetime, timedelta, timezone\n\nfrom fastapi import Depends, HTTPException, status\nfrom fastapi.security import OAuth2PasswordBearer\nfrom jose import JWTError, jwt\nfrom passlib.context import CryptContext\n\nfrom app.config import get_settings\n\noauth2_scheme = OAuth2PasswordBearer(tokenUrl=\"token\")\npwd = CryptContext(schemes=[\"bcrypt\"], deprecated=\"auto\")\n\nusers_db = {\"alice\": {\"username\": \"alice\", \"hashed_password\": pwd.hash(\"change-me\")}}\n\ndef authenticate(username: str, password: str) -> dict | None:\n    user = users_db.get(username)\n    return user if user and pwd.verify(password, user[\"hashed_password\"]) else None\n\ndef create_token(username: str, minutes: int = 30) -> str:\n    exp = datetime.now(timezone.utc) + timedelta(minutes=minutes)\n    return jwt.encode({\"sub\": username, \"exp\": exp}, get_settings().secret_key, algorithm=get_settings().algorithm)\n\ndef current_user(token: str = Depends(oauth2_scheme)) -> str:\n    try:\n        return jwt.decode(token, get_settings().secret_key, algorithms=[get_settings().algorithm])[\"sub\"]\n    except JWTError:\n        raise HTTPException(status.HTTP_401_UNAUTHORIZED, \"Invalid or expired token\",\n                            headers={\"WWW-Authenticate\": \"Bearer\"})",
+      ".env.example": "SECRET_KEY=   # openssl rand -hex 32\nMODEL_PATH=models/sentiment_model.pkl\nALLOWED_ORIGINS=[\"https://app.example.com\"]"
+     },
+     "decision": "Secrets come from the environment via `BaseSettings`, with no default.",
+     "choices": [
+      {
+       "label": "Make it longer, still in the code",
+       "why": "Length helps against guessing, not against reading. Everyone with the repo still has it.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "still in git",
+          "kind": "err"
+         }
+        ],
+        "caption": "A longer secret in a shared file."
+       }
+      },
+      {
+       "label": "Read it from the environment with `pydantic-settings` (`secret_key: str`, no default); generate it with `openssl rand -hex 32`",
+       "why": "Right. Each environment gets its own random key from env or a secret store. With no default, the app refuses to start without one instead of running insecurely.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "active": [
+         "cfg"
+        ],
+        "flows": [
+         {
+          "from": "cfg",
+          "to": "api",
+          "label": "SECRET_KEY from env",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "cfg",
+          "text": "per environment",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "secret": "from env"
+        },
+        "caption": "The key lives outside the code, different per environment."
+       }
+      },
+      {
+       "label": "Base64-encode it in the code",
+       "why": "Encoding isn't encryption: `base64 -d` reverses it in a second.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "decoded in 1 s",
+          "kind": "err"
+         }
+        ],
+        "caption": "Obfuscation, not protection."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: fast predictions, for logged-in users only.",
+    "active": [
+     "authp",
+     "api",
+     "model"
+    ],
+    "flows": [
+     {
+      "from": "client",
+      "to": "authp",
+      "label": "login"
+     },
+     {
+      "from": "authp",
+      "to": "client",
+      "label": "JWT · 30 min",
+      "kind": "obs",
+      "delay": 0.4
+     },
+     {
+      "from": "client",
+      "to": "api",
+      "label": "Bearer JWT",
+      "delay": 0.8
+     },
+     {
+      "from": "api",
+      "to": "model",
+      "label": "3 ms",
+      "kind": "obs",
+      "delay": 1.1
+     }
+    ],
+    "tags": [
+     {
+      "on": "api",
+      "text": "401 without a token",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Next: protect it from floods and browsers."
+   }
+  },
+  {
+   "id": "protect",
+   "name": "Protect it",
+   "icon": "shield",
+   "color": "violet",
+   "goal": "keep one heavy client from hurting everyone, and let your own web app call the API.",
+   "builds": "`app/limits.py` (per-user rate limits with 429 + Retry-After) and CORS for your exact origins.",
+   "brief": "Customers now call `/predict` from scripts and from your new web dashboard at `https://app.example.com`. All traffic arrives through one load balancer.",
+   "requirements": [
+    "A flood gets 429, not the CPU",
+    "Each user has their own limit",
+    "The dashboard can call the API from the browser",
+    "No wildcard origins with credentials"
+   ],
+   "counters": [
+    {
+     "id": "cpu",
+     "label": "API CPU"
+    },
+    {
+     "id": "others",
+     "label": "Other users get"
+    },
+    {
+     "id": "dash",
+     "label": "Dashboard in browser"
+    },
+    {
+     "id": "origins",
+     "label": "Allowed origins"
+    }
+   ],
+   "parts": [
+    {
+     "id": "bot",
+     "label": "Customer script",
+     "x": 110,
+     "y": 160,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "smart_toy",
+     "sub": "1,000 req/s"
+    },
+    {
+     "id": "office",
+     "label": "Office users",
+     "x": 110,
+     "y": 400,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "dash",
+     "label": "Web dashboard",
+     "x": 110,
+     "y": 640,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "web",
+     "sub": "app.example.com"
+    },
+    {
+     "id": "lb",
+     "label": "Load balancer",
+     "x": 380,
+     "y": 400,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "lan",
+     "sub": "one IP to the API"
+    },
+    {
+     "id": "lim",
+     "label": "Rate limiter",
+     "x": 640,
+     "y": 170,
+     "color": "violet",
+     "kind": "chip",
+     "icon": "speed",
+     "sub": "slowapi",
+     "hidden": true
+    },
+    {
+     "id": "api",
+     "label": "predict API",
+     "x": 640,
+     "y": 430,
+     "color": "lime",
+     "icon": "api",
+     "sub": "4 CPU cores"
+    },
+    {
+     "id": "cors",
+     "label": "CORS policy",
+     "x": 900,
+     "y": 430,
+     "color": "teal",
+     "kind": "chip",
+     "icon": "policy",
+     "sub": "allowed origins",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "bot",
+     "lb"
+    ],
+    [
+     "office",
+     "lb"
+    ],
+    [
+     "dash",
+     "lb"
+    ],
+    [
+     "lb",
+     "api"
+    ],
+    [
+     "lim",
+     "api"
+    ],
+    [
+     "api",
+     "cors"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "lb",
+     "api"
+    ],
+    "caption": "Scripts, people and a browser app, all through one door."
+   },
+   "missions": [
+    {
+     "name": "Rate limit",
+     "ask": "A customer's script sends **1,000 requests/s**. CPU hits 100% and everyone else gets timeouts. Fix?",
+     "scene": {
+      "active": [
+       "bot",
+       "lb",
+       "api"
+      ],
+      "warn": [
+       "api"
+      ],
+      "flows": [
+       {
+        "from": "bot",
+        "to": "lb",
+        "label": "1,000 req/s"
+       },
+       {
+        "from": "lb",
+        "to": "api",
+        "label": "all of it",
+        "kind": "err",
+        "delay": 0.4
+       },
+       {
+        "from": "office",
+        "to": "lb",
+        "label": "timeout",
+        "kind": "err",
+        "delay": 0.8
+       }
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "CPU 100%",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "cpu": "100%",
+       "others": "timeouts",
+       "origins": "none"
+      },
+      "badCounters": [
+       "cpu",
+       "others"
+      ],
+      "caption": "One client uses all the capacity."
+     },
+     "adds": [
+      "lim"
+     ],
+     "files": {
+      "app/limits.py": "from fastapi import Request\nfrom jose import jwt\nfrom slowapi import Limiter\nfrom slowapi.util import get_remote_address\n\nfrom app.config import get_settings\n\ndef user_or_ip(request: Request) -> str:\n    \"\"\"Limit per user when there's a valid token, else per IP.\"\"\"\n    auth = request.headers.get(\"Authorization\", \"\")\n    if auth.startswith(\"Bearer \"):\n        try:\n            claims = jwt.decode(auth[7:], get_settings().secret_key, algorithms=[\"HS256\"])\n            return \"user:\" + claims[\"sub\"]\n        except Exception:\n            pass\n    return \"ip:\" + get_remote_address(request)\n\n# 429 + Retry-After when exceeded\nlimiter = Limiter(key_func=get_remote_address, headers_enabled=True)",
+      "app/main.py": "import pickle\nfrom contextlib import asynccontextmanager\n\nfrom fastapi import Depends, FastAPI, HTTPException, Request\nfrom fastapi.security import OAuth2PasswordRequestForm\nfrom pydantic import BaseModel, Field\nfrom slowapi.errors import RateLimitExceeded\nfrom slowapi import _rate_limit_exceeded_handler\n\nfrom app.auth import authenticate, create_token, current_user\nfrom app.config import get_settings\nfrom app.limits import limiter\n\n@asynccontextmanager\nasync def lifespan(app: FastAPI):\n    with open(get_settings().model_path, \"rb\") as f:  # our own file, never an upload\n        app.state.model = pickle.load(f)  # once, at startup\n    yield\n\napp = FastAPI(title=\"Sentiment API\", version=\"1.0.0\", lifespan=lifespan)\napp.state.limiter = limiter\napp.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)\n\nclass PredictIn(BaseModel):\n    text: str = Field(..., min_length=1, max_length=5000)\n\nclass PredictOut(BaseModel):\n    label: str\n    score: float\n\n@app.post(\"/token\")\ndef token(form: OAuth2PasswordRequestForm = Depends()) -> dict:\n    user = authenticate(form.username, form.password)\n    if not user:\n        raise HTTPException(401, \"Wrong username or password\")\n    return {\"access_token\": create_token(user[\"username\"]), \"token_type\": \"bearer\"}\n\n@app.post(\"/predict\", response_model=PredictOut)\n@limiter.limit(\"100/minute\")\ndef predict(request: Request, body: PredictIn, user: str = Depends(current_user)) -> PredictOut:\n    model = request.app.state.model\n    probs = model.predict_proba([body.text])[0]\n    best = probs.argmax()\n    return PredictOut(label=model.classes_[best], score=round(float(probs[best]), 3))\n\n@app.get(\"/health\")\ndef health() -> dict:\n    return {\"status\": \"ok\"}  # the process is up"
+     },
+     "decision": "Rate-limit expensive endpoints; over-limit requests get 429 + `Retry-After`.",
+     "choices": [
+      {
+       "label": "Scale to 10 replicas",
+       "why": "The script scales with you: 10× the bill, and the next bigger script does it again.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "10× cost, still flooded",
+          "kind": "err"
+         }
+        ],
+        "caption": "Paying to absorb abuse."
+       }
+      },
+      {
+       "label": "Rate-limit the endpoint: `@limiter.limit(\"100/minute\")` (slowapi), answering **429** with a `Retry-After` header",
+       "why": "Right. Requests over the limit are refused before they reach the model, cheaply. Well-behaved clients read `Retry-After` and back off.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "lim"
+        ],
+        "active": [
+         "lim",
+         "api"
+        ],
+        "warn": [],
+        "flows": [
+         {
+          "from": "bot",
+          "to": "lb",
+          "label": "1,000 req/s"
+         },
+         {
+          "from": "lim",
+          "to": "bot",
+          "label": "429 · Retry-After: 30",
+          "kind": "obs",
+          "delay": 0.5
+         },
+         {
+          "from": "office",
+          "to": "lb",
+          "label": "200",
+          "delay": 0.9
+         }
+        ],
+        "tags": [
+         {
+          "on": "lim",
+          "text": "100 / min",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "cpu": "35%",
+         "others": "200 OK"
+        },
+        "caption": "Excess traffic bounces off; everyone else is served."
+       }
+      },
+      {
+       "label": "Block the customer's IP in the firewall",
+       "why": "You cut off a paying customer entirely, and the next heavy client needs another manual block.",
+       "scene": {
+        "tags": [
+         {
+          "on": "bot",
+          "text": "customer lost",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "cpu": "35%"
+        },
+        "caption": "A manual ban instead of a rule."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Limit per user",
+     "ask": "With limits per IP, at 9:05 every office user gets **429**: they all reach the API through the load balancer with the same IP. Fix?",
+     "scene": {
+      "active": [
+       "office",
+       "lb",
+       "lim"
+      ],
+      "warn": [
+       "office"
+      ],
+      "flows": [
+       {
+        "from": "office",
+        "to": "lb",
+        "label": "200 users"
+       },
+       {
+        "from": "lim",
+        "to": "office",
+        "label": "429 for everyone",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "office",
+        "text": "shared one limit",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "others": "429"
+      },
+      "badCounters": [
+       "others"
+      ],
+      "caption": "Behind a proxy, many users look like one IP."
+     },
+     "files": {
+      "app/limits.py": "from fastapi import Request\nfrom jose import jwt\nfrom slowapi import Limiter\nfrom slowapi.util import get_remote_address\n\nfrom app.config import get_settings\n\ndef user_or_ip(request: Request) -> str:\n    \"\"\"Limit per user when there's a valid token, else per IP.\"\"\"\n    auth = request.headers.get(\"Authorization\", \"\")\n    if auth.startswith(\"Bearer \"):\n        try:\n            claims = jwt.decode(auth[7:], get_settings().secret_key, algorithms=[\"HS256\"])\n            return \"user:\" + claims[\"sub\"]\n        except Exception:\n            pass\n    return \"ip:\" + get_remote_address(request)\n\n# 429 + Retry-After when exceeded\nlimiter = Limiter(key_func=user_or_ip, headers_enabled=True)"
+     },
+     "decision": "Rate-limit by user (from the token), not by IP.",
+     "choices": [
+      {
+       "label": "Raise the per-IP limit to 10,000/minute",
+       "why": "The office works again, and so does the script from mission 1.",
+       "scene": {
+        "flows": [
+         {
+          "from": "bot",
+          "to": "lb",
+          "label": "1,000 req/s",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "flooded again",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "cpu": "100%"
+        },
+        "badCounters": [
+         "cpu"
+        ],
+        "caption": "A limit too high to limit anything."
+       }
+      },
+      {
+       "label": "Key the limiter on who's calling: the user in the JWT, falling back to IP only for anonymous calls",
+       "why": "Right. `key_func` returns `user:alice` for authenticated calls, so each user has their own 100/min. You can add tiers too: free 10/min, pro 100/min.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "office",
+          "to": "lb",
+          "label": "200 users"
+         },
+         {
+          "from": "lim",
+          "to": "office",
+          "label": "200 OK each",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "lim",
+          "text": "per user",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "others": "200 OK"
+        },
+        "caption": "Every user gets their own budget."
+       }
+      },
+      {
+       "label": "No limit for logged-in users",
+       "why": "The script from mission 1 was logged in. It's back to 1,000 requests/s.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "CPU 100% again",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "cpu": "100%"
+        },
+        "badCounters": [
+         "cpu"
+        ],
+        "caption": "Logged in isn't the same as well-behaved."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Allow the browser",
+     "ask": "The new dashboard at `https://app.example.com` gets *blocked by CORS policy* in the browser, but the same request works with `curl`. Why?",
+     "scene": {
+      "active": [
+       "dash",
+       "lb",
+       "api"
+      ],
+      "warn": [
+       "dash"
+      ],
+      "flows": [
+       {
+        "from": "dash",
+        "to": "lb",
+        "label": "fetch /predict"
+       },
+       {
+        "from": "api",
+        "to": "dash",
+        "label": "no CORS headers",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "dash",
+        "text": "blocked by CORS policy",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "dash": "blocked"
+      },
+      "badCounters": [
+       "dash"
+      ],
+      "caption": "The API answered. The browser refused to hand it over."
+     },
+     "adds": [
+      "cors"
+     ],
+     "files": {
+      "app/main.py": "import pickle\nfrom contextlib import asynccontextmanager\n\nfrom fastapi import Depends, FastAPI, HTTPException, Request\nfrom fastapi.security import OAuth2PasswordRequestForm\nfrom fastapi.middleware.cors import CORSMiddleware\nfrom pydantic import BaseModel, Field\nfrom slowapi.errors import RateLimitExceeded\nfrom slowapi import _rate_limit_exceeded_handler\n\nfrom app.auth import authenticate, create_token, current_user\nfrom app.config import get_settings\nfrom app.limits import limiter\n\n@asynccontextmanager\nasync def lifespan(app: FastAPI):\n    with open(get_settings().model_path, \"rb\") as f:  # our own file, never an upload\n        app.state.model = pickle.load(f)  # once, at startup\n    yield\n\napp = FastAPI(title=\"Sentiment API\", version=\"1.0.0\", lifespan=lifespan)\napp.state.limiter = limiter\napp.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)\napp.add_middleware(CORSMiddleware, allow_origins=get_settings().allowed_origins,\n                   allow_credentials=True, allow_methods=[\"GET\", \"POST\"], allow_headers=[\"Authorization\", \"Content-Type\"])\n\nclass PredictIn(BaseModel):\n    text: str = Field(..., min_length=1, max_length=5000)\n\nclass PredictOut(BaseModel):\n    label: str\n    score: float\n\n@app.post(\"/token\")\ndef token(form: OAuth2PasswordRequestForm = Depends()) -> dict:\n    user = authenticate(form.username, form.password)\n    if not user:\n        raise HTTPException(401, \"Wrong username or password\")\n    return {\"access_token\": create_token(user[\"username\"]), \"token_type\": \"bearer\"}\n\n@app.post(\"/predict\", response_model=PredictOut)\n@limiter.limit(\"100/minute\")\ndef predict(request: Request, body: PredictIn, user: str = Depends(current_user)) -> PredictOut:\n    model = request.app.state.model\n    probs = model.predict_proba([body.text])[0]\n    best = probs.argmax()\n    return PredictOut(label=model.classes_[best], score=round(float(probs[best]), 3))\n\n@app.get(\"/health\")\ndef health() -> dict:\n    return {\"status\": \"ok\"}  # the process is up"
+     },
+     "decision": "Add `CORSMiddleware` listing your front-end origins.",
+     "choices": [
+      {
+       "label": "The API is down for browsers",
+       "why": "`curl` proves it's up. The browser got the response and blocked your page from reading it.",
+       "scene": {
+        "tags": [
+         {
+          "on": "dash",
+          "text": "server is fine",
+          "kind": "err"
+         }
+        ],
+        "caption": "It's a browser rule, not an outage."
+       }
+      },
+      {
+       "label": "Browsers block cross-origin responses unless the API allows that origin. Add `CORSMiddleware` with `allow_origins=[\"https://app.example.com\"]`",
+       "why": "Right. Pages may only read responses from another origin if it sends `Access-Control-Allow-Origin` for them. curl isn't a browser, so it never checks.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "cors"
+        ],
+        "active": [
+         "api",
+         "cors",
+         "dash"
+        ],
+        "warn": [],
+        "flows": [
+         {
+          "from": "dash",
+          "to": "lb",
+          "label": "fetch /predict"
+         },
+         {
+          "from": "api",
+          "to": "dash",
+          "label": "Allow-Origin: app.example.com",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "cors",
+          "text": "1 origin allowed",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "dash": "works",
+         "origins": "1"
+        },
+        "caption": "Your site is allowed; other sites still aren't."
+       }
+      },
+      {
+       "label": "Use `mode: \"no-cors\"` in the dashboard's `fetch`",
+       "why": "The request goes out, but the response is *opaque*: your page can't read the status or the JSON.",
+       "scene": {
+        "tags": [
+         {
+          "on": "dash",
+          "text": "opaque response",
+          "kind": "err"
+         }
+        ],
+        "caption": "It stops the error and hides the data."
+       }
+      }
+     ]
+    },
+    {
+     "name": "No wildcards",
+     "ask": "To support staging and local dev quickly, a teammate sets `allow_origins=[\"*\"]` with `allow_credentials=True`. What's the problem?",
+     "scene": {
+      "active": [
+       "api",
+       "cors"
+      ],
+      "warn": [
+       "cors"
+      ],
+      "tags": [
+       {
+        "on": "cors",
+        "text": "* + credentials",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "origins": "*"
+      },
+      "badCounters": [
+       "origins"
+      ],
+      "caption": "Any website, with your users' credentials."
+     },
+     "files": {
+      ".env.example": "SECRET_KEY=   # openssl rand -hex 32\nMODEL_PATH=models/sentiment_model.pkl\nALLOWED_ORIGINS=[\"https://app.example.com\"]"
+     },
+     "decision": "CORS origins are an explicit per-environment list from settings.",
+     "choices": [
+      {
+       "label": "None: our API uses JWTs, so it's safe",
+       "why": "With `*` any site your users visit can call the API from their browser and read the answers. Browsers also reject `*` with credentials, so the dashboard breaks too.",
+       "scene": {
+        "tags": [
+         {
+          "on": "cors",
+          "text": "any site can read",
+          "kind": "err"
+         }
+        ],
+        "caption": "Too open, and broken anyway."
+       }
+      },
+      {
+       "label": "List exact origins per environment from settings (prod, staging, `http://localhost:3000`); never `*` with credentials",
+       "why": "Right. `ALLOWED_ORIGINS` comes from each environment's config, so production only trusts production's front end.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "api",
+          "to": "cors",
+          "label": "origins from settings",
+          "kind": "obs"
+         }
+        ],
+        "tags": [
+         {
+          "on": "cors",
+          "text": "3 exact origins",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "origins": "3 exact"
+        },
+        "caption": "Each environment trusts only its own front ends."
+       }
+      },
+      {
+       "label": "Allow `*` in production only",
+       "why": "Production is exactly where real users' browsers and data are. That's the worst place for it.",
+       "scene": {
+        "tags": [
+         {
+          "on": "cors",
+          "text": "prod wide open",
+          "kind": "err"
+         }
+        ],
+        "caption": "The riskiest environment, the loosest rule."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: fair limits for every user, open only to your own front end.",
+    "active": [
+     "lim",
+     "api",
+     "cors"
+    ],
+    "flows": [
+     {
+      "from": "bot",
+      "to": "lb",
+      "label": "1,000 req/s"
+     },
+     {
+      "from": "lim",
+      "to": "bot",
+      "label": "429",
+      "kind": "obs",
+      "delay": 0.4
+     },
+     {
+      "from": "office",
+      "to": "lb",
+      "label": "200 OK",
+      "delay": 0.7
+     },
+     {
+      "from": "api",
+      "to": "dash",
+      "label": "CORS ok",
+      "kind": "obs",
+      "delay": 1.0
+     }
+    ],
+    "tags": [
+     {
+      "on": "api",
+      "text": "CPU 35%",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Next: work that takes longer than a request."
+   }
+  },
+  {
+   "id": "jobs",
+   "name": "Go async",
+   "icon": "schedule",
+   "color": "teal",
+   "goal": "handle batch jobs that take minutes, and keep the server responsive while waiting on I/O.",
+   "builds": "`POST /batch` (202 + job id), `GET /jobs/{id}`, a Redis job store and non-blocking I/O.",
+   "brief": "Customers upload 10,000 reviews at a time for scoring. That takes about 95 s, far longer than any HTTP request should stay open.",
+   "requirements": [
+    "Batch requests return in under a second",
+    "Clients can see progress",
+    "Jobs survive a deploy",
+    "Slow I/O doesn't freeze other requests"
+   ],
+   "counters": [
+    {
+     "id": "resp",
+     "label": "POST /batch answers in"
+    },
+    {
+     "id": "progress",
+     "label": "Client can see"
+    },
+    {
+     "id": "restart",
+     "label": "Jobs after a deploy"
+    },
+    {
+     "id": "health",
+     "label": "/health under load"
+    }
+   ],
+   "parts": [
+    {
+     "id": "client",
+     "label": "Client",
+     "x": 110,
+     "y": 370,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "terminal",
+     "sub": "uploads 10,000 texts"
+    },
+    {
+     "id": "api",
+     "label": "predict API",
+     "x": 400,
+     "y": 370,
+     "color": "lime",
+     "icon": "api",
+     "sub": "FastAPI"
+    },
+    {
+     "id": "fdb",
+     "label": "Feature service",
+     "x": 680,
+     "y": 150,
+     "color": "peach",
+     "kind": "db",
+     "icon": "database",
+     "sub": "50 ms per lookup"
+    },
+    {
+     "id": "work",
+     "label": "Batch worker",
+     "x": 680,
+     "y": 400,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "engineering",
+     "sub": "scores in chunks",
+     "hidden": true
+    },
+    {
+     "id": "store",
+     "label": "Job store",
+     "x": 400,
+     "y": 640,
+     "color": "teal",
+     "kind": "db",
+     "icon": "database",
+     "sub": "Redis: id → status",
+     "hidden": true
+    },
+    {
+     "id": "res",
+     "label": "results.csv",
+     "x": 920,
+     "y": 400,
+     "color": "slate",
+     "kind": "chip",
+     "icon": "description",
+     "sub": "per job"
+    }
+   ],
+   "links": [
+    [
+     "client",
+     "api"
+    ],
+    [
+     "api",
+     "fdb"
+    ],
+    [
+     "api",
+     "work"
+    ],
+    [
+     "work",
+     "store"
+    ],
+    [
+     "api",
+     "store"
+    ],
+    [
+     "work",
+     "res"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "client",
+     "api"
+    ],
+    "caption": "A request that takes 95 s isn't a request anymore."
+   },
+   "missions": [
+    {
+     "name": "Accept, then work",
+     "ask": "`POST /batch` with 10,000 texts takes **95 s**. The load balancer cuts connections at 30 s, the client retries, and the work starts again. Fix?",
+     "scene": {
+      "active": [
+       "client",
+       "api"
+      ],
+      "warn": [
+       "api"
+      ],
+      "flows": [
+       {
+        "from": "client",
+        "to": "api",
+        "label": "10,000 texts"
+       },
+       {
+        "from": "api",
+        "to": "client",
+        "label": "504 at 30 s",
+        "kind": "err",
+        "delay": 0.6
+       },
+       {
+        "from": "client",
+        "to": "api",
+        "label": "retry…",
+        "kind": "err",
+        "delay": 1.1
+       }
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "same batch ×3",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "resp": "504 at 30 s",
+       "progress": "nothing",
+       "restart": "—",
+       "health": "8 ms"
+      },
+      "badCounters": [
+       "resp"
+      ],
+      "caption": "Each retry repeats 95 s of work."
+     },
+     "adds": [
+      "work"
+     ],
+     "files": {
+      "app/main.py": "import pickle\nfrom contextlib import asynccontextmanager\n\nfrom fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request\nfrom fastapi.security import OAuth2PasswordRequestForm\nfrom fastapi.middleware.cors import CORSMiddleware\nfrom pydantic import BaseModel, Field\nfrom slowapi.errors import RateLimitExceeded\nfrom slowapi import _rate_limit_exceeded_handler\n\nfrom app.auth import authenticate, create_token, current_user\nfrom app.config import get_settings\nfrom app.jobs import jobs, run_batch\nfrom app.limits import limiter\n\n@asynccontextmanager\nasync def lifespan(app: FastAPI):\n    with open(get_settings().model_path, \"rb\") as f:  # our own file, never an upload\n        app.state.model = pickle.load(f)  # once, at startup\n    yield\n\napp = FastAPI(title=\"Sentiment API\", version=\"1.0.0\", lifespan=lifespan)\napp.state.limiter = limiter\napp.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)\napp.add_middleware(CORSMiddleware, allow_origins=get_settings().allowed_origins,\n                   allow_credentials=True, allow_methods=[\"GET\", \"POST\"], allow_headers=[\"Authorization\", \"Content-Type\"])\n\nclass PredictIn(BaseModel):\n    text: str = Field(..., min_length=1, max_length=5000)\n\nclass PredictOut(BaseModel):\n    label: str\n    score: float\n\n@app.post(\"/token\")\ndef token(form: OAuth2PasswordRequestForm = Depends()) -> dict:\n    user = authenticate(form.username, form.password)\n    if not user:\n        raise HTTPException(401, \"Wrong username or password\")\n    return {\"access_token\": create_token(user[\"username\"]), \"token_type\": \"bearer\"}\n\n@app.post(\"/predict\", response_model=PredictOut)\n@limiter.limit(\"100/minute\")\ndef predict(request: Request, body: PredictIn, user: str = Depends(current_user)) -> PredictOut:\n    model = request.app.state.model\n    probs = model.predict_proba([body.text])[0]\n    best = probs.argmax()\n    return PredictOut(label=model.classes_[best], score=round(float(probs[best]), 3))\n\n@app.post(\"/batch\", status_code=202)\ndef batch(texts: list[str], background: BackgroundTasks, user: str = Depends(current_user)) -> dict:\n    job_id = jobs.create(total=len(texts))\n    background.add_task(run_batch, job_id, texts, app.state.model)\n    return {\"job_id\": job_id, \"status_url\": f\"/jobs/{job_id}\"}\n\n@app.get(\"/jobs/{job_id}\")\ndef job_status(job_id: str) -> dict:\n    job = jobs.get(job_id)\n    if job is None:\n        raise HTTPException(404, \"Job not found\")\n    return job\n\n@app.get(\"/health\")\ndef health() -> dict:\n    return {\"status\": \"ok\"}  # the process is up"
+     },
+     "decision": "Long work → `202 Accepted` + `job_id`, processed in the background.",
+     "choices": [
+      {
+       "label": "Raise the load balancer timeout to 120 s",
+       "why": "Clients still hold a connection for 95 s; any network blip restarts everything, and next month's 20,000-text batch breaks it again.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "120 s, still fragile",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "resp": "95 s"
+        },
+        "caption": "A longer wait is still a wait."
+       }
+      },
+      {
+       "label": "Answer **202 Accepted** with a `job_id` right away and do the work in the background (`BackgroundTasks`)",
+       "why": "Right. The request only records the job and returns, in milliseconds. The scoring runs after the response is sent.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "work"
+        ],
+        "active": [
+         "api",
+         "work"
+        ],
+        "warn": [],
+        "flows": [
+         {
+          "from": "client",
+          "to": "api",
+          "label": "10,000 texts"
+         },
+         {
+          "from": "api",
+          "to": "client",
+          "label": "202 · job_id",
+          "kind": "obs",
+          "delay": 0.4
+         },
+         {
+          "from": "api",
+          "to": "work",
+          "label": "run_batch",
+          "delay": 0.7
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "202 Accepted",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "resp": "40 ms"
+        },
+        "caption": "Accept quickly, work afterwards."
+       }
+      },
+      {
+       "label": "Only score the first 3,000 texts",
+       "why": "It fits in 30 s, and silently drops 70% of the customer's data.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "7,000 texts ignored",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "resp": "28 s"
+        },
+        "caption": "Fast because it's incomplete."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Show progress",
+     "ask": "Clients have a `job_id` but no way to know when results are ready. Support gets 30 emails a day asking. Fix?",
+     "scene": {
+      "active": [
+       "client",
+       "work"
+      ],
+      "warn": [
+       "client"
+      ],
+      "flows": [
+       {
+        "from": "api",
+        "to": "work",
+        "label": "running…"
+       }
+      ],
+      "tags": [
+       {
+        "on": "client",
+        "text": "is it done yet?",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "progress": "nothing"
+      },
+      "badCounters": [
+       "progress"
+      ],
+      "caption": "Work you can't see might as well not be happening."
+     },
+     "adds": [
+      "store"
+     ],
+     "files": {
+      "app/jobs.py": "import json\nimport uuid\n\nr = None  # mission 3 makes this durable\n\nclass JobStore:\n    def create(self, total: int) -> str:\n        job_id = str(uuid.uuid4())\n        self.save(job_id, {\"id\": job_id, \"status\": \"queued\", \"done\": 0, \"total\": total})\n        return job_id\n\n    def get(self, job_id: str) -> dict | None:\n        raw = r.get(f\"job:{job_id}\")\n        return json.loads(raw) if raw else None\n\n    def save(self, job_id: str, job: dict) -> None:\n        r.set(f\"job:{job_id}\", json.dumps(job), ex=86_400)\n\njobs = JobStore()\n\ndef run_batch(job_id: str, texts: list[str], model) -> None:\n    job = jobs.get(job_id) | {\"status\": \"running\"}\n    for start in range(0, len(texts), 500):\n        model.predict(texts[start:start + 500])\n        job[\"done\"] = min(start + 500, len(texts))\n        jobs.save(job_id, job)  # clients poll GET /jobs/{id}\n    jobs.save(job_id, job | {\"status\": \"done\", \"result_url\": f\"/results/{job_id}.csv\"})"
+     },
+     "decision": "Background jobs expose status through `GET /jobs/{id}`.",
+     "choices": [
+      {
+       "label": "Have the client sleep 120 s, then download",
+       "why": "Works until a job takes 121 s, and wastes two minutes on small jobs.",
+       "scene": {
+        "tags": [
+         {
+          "on": "client",
+          "text": "404 at 120 s",
+          "kind": "err"
+         }
+        ],
+        "caption": "Guessing the duration."
+       }
+      },
+      {
+       "label": "Store status in a job store and expose `GET /jobs/{id}`: `queued`, `running` (done/total), `done` + result URL",
+       "why": "Right. The worker updates progress after each chunk; clients poll every few seconds (or subscribe with server-sent events) and fetch results when `done`.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "store"
+        ],
+        "active": [
+         "work",
+         "store",
+         "client"
+        ],
+        "warn": [],
+        "flows": [
+         {
+          "from": "work",
+          "to": "store",
+          "label": "done 4,500 / 10,000"
+         },
+         {
+          "from": "client",
+          "to": "api",
+          "label": "GET /jobs/{id}",
+          "delay": 0.5
+         },
+         {
+          "from": "api",
+          "to": "client",
+          "label": "running · 45%",
+          "kind": "obs",
+          "delay": 0.9
+         }
+        ],
+        "tags": [
+         {
+          "on": "store",
+          "text": "45%",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "progress": "45%"
+        },
+        "caption": "Status and progress, one GET away."
+       }
+      },
+      {
+       "label": "Email customers when their job finishes",
+       "why": "Fine for humans, useless for scripts that need to continue automatically.",
+       "scene": {
+        "tags": [
+         {
+          "on": "client",
+          "text": "scripts can't read email",
+          "kind": "err"
+         }
+        ],
+        "caption": "A notification isn't an API."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Survive deploys",
+     "ask": "You deploy a new version. Every queued and running job is gone: they lived in a Python dict inside the API process. Fix?",
+     "scene": {
+      "active": [
+       "api",
+       "store"
+      ],
+      "warn": [
+       "store"
+      ],
+      "flows": [
+       {
+        "from": "api",
+        "to": "store",
+        "label": "process restarted",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "store",
+        "text": "12 jobs lost",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "restart": "lost"
+      },
+      "badCounters": [
+       "restart"
+      ],
+      "caption": "In-process state dies with the process."
+     },
+     "files": {
+      "app/jobs.py": "import json\nimport uuid\n\nimport redis\n\nr = redis.Redis(host=\"redis\", decode_responses=True)  # survives API restarts\n\nclass JobStore:\n    def create(self, total: int) -> str:\n        job_id = str(uuid.uuid4())\n        self.save(job_id, {\"id\": job_id, \"status\": \"queued\", \"done\": 0, \"total\": total})\n        return job_id\n\n    def get(self, job_id: str) -> dict | None:\n        raw = r.get(f\"job:{job_id}\")\n        return json.loads(raw) if raw else None\n\n    def save(self, job_id: str, job: dict) -> None:\n        r.set(f\"job:{job_id}\", json.dumps(job), ex=86_400)\n\njobs = JobStore()\n\ndef run_batch(job_id: str, texts: list[str], model) -> None:\n    job = jobs.get(job_id) | {\"status\": \"running\"}\n    for start in range(0, len(texts), 500):\n        model.predict(texts[start:start + 500])\n        job[\"done\"] = min(start + 500, len(texts))\n        jobs.save(job_id, job)  # clients poll GET /jobs/{id}\n    jobs.save(job_id, job | {\"status\": \"done\", \"result_url\": f\"/results/{job_id}.csv\"})"
+     },
+     "decision": "Job state lives outside the API process (Redis/DB); heavy work runs in a separate worker.",
+     "choices": [
+      {
+       "label": "Don't deploy while jobs are running",
+       "why": "With customers in every time zone there's always a job running. Crashes don't wait for a quiet moment either.",
+       "scene": {
+        "tags": [
+         {
+          "on": "store",
+          "text": "crash still loses all",
+          "kind": "err"
+         }
+        ],
+        "caption": "A policy can't stop a crash."
+       }
+      },
+      {
+       "label": "Pickle the dict to disk on shutdown",
+       "why": "A crash skips shutdown, and with 3 API replicas each has its own dict and its own file.",
+       "scene": {
+        "tags": [
+         {
+          "on": "store",
+          "text": "3 replicas, 3 truths",
+          "kind": "err"
+         }
+        ],
+        "caption": "Works only for graceful, single-instance shutdowns."
+       }
+      },
+      {
+       "label": "Keep jobs in Redis (or a database); for heavy work run a separate worker (Celery/RQ) that picks jobs from the queue",
+       "why": "Right. State outside the API process survives restarts and is shared by every replica; a separate worker keeps processing while the API redeploys.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "api",
+          "to": "store",
+          "label": "deploy v2"
+         },
+         {
+          "from": "work",
+          "to": "store",
+          "label": "resume job",
+          "kind": "obs",
+          "delay": 0.6
+         }
+        ],
+        "tags": [
+         {
+          "on": "store",
+          "text": "12 jobs kept",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "restart": "kept"
+        },
+        "caption": "The API restarts; the jobs don't notice."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Don't block",
+     "ask": "Under load, even `/health` takes **2 s**. One `async def` endpoint calls `requests.get(feature_service)` (50 ms) on every request. Why is everything slow?",
+     "scene": {
+      "active": [
+       "api",
+       "fdb"
+      ],
+      "warn": [
+       "api"
+      ],
+      "flows": [
+       {
+        "from": "api",
+        "to": "fdb",
+        "label": "requests.get (blocking)",
+        "kind": "err"
+       },
+       {
+        "from": "client",
+        "to": "api",
+        "label": "/health waits",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "event loop frozen",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "health": "2 s"
+      },
+      "badCounters": [
+       "health"
+      ],
+      "caption": "A blocking call inside async def stalls every request."
+     },
+     "files": {
+      "app/features.py": "import httpx\n\nfeature_db = httpx.AsyncClient(base_url=\"http://features:8001\", timeout=2.0)\n\nasync def get_features(user_id: str) -> dict:\n    r = await feature_db.get(f\"/users/{user_id}\")  # yields to other requests while waiting\n    r.raise_for_status()\n    return r.json()\n\n# rule: inside `async def` only await non-blocking calls;\n# blocking libraries (requests, pickle, heavy numpy) go in plain `def` endpoints"
+     },
+     "decision": "Inside `async def`, only await non-blocking calls; blocking code goes in plain `def` endpoints.",
+     "choices": [
+      {
+       "label": "Give the server more CPU",
+       "why": "The CPU is idle: the event loop is stuck *waiting* on a blocking network call.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "CPU 12%, still slow",
+          "kind": "err"
+         }
+        ],
+        "caption": "It's waiting, not computing."
+       }
+      },
+      {
+       "label": "Use an async client (`httpx.AsyncClient`) with `await`, or make that endpoint a plain `def` so FastAPI runs it in a threadpool",
+       "why": "Right. `await` hands the loop to other requests while waiting. Plain `def` endpoints run in worker threads, so blocking libraries can't freeze the loop.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "api",
+          "to": "fdb",
+          "label": "await httpx (non-blocking)"
+         },
+         {
+          "from": "client",
+          "to": "api",
+          "label": "/health",
+          "kind": "obs",
+          "delay": 0.4
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "loop free",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "health": "8 ms"
+        },
+        "caption": "Waiting on I/O no longer stops other requests."
+       }
+      },
+      {
+       "label": "Add `await asyncio.sleep(0)` before the call",
+       "why": "That yields once, then `requests.get` blocks the loop for 50 ms all the same.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "still frozen",
+          "kind": "err"
+         }
+        ],
+        "caption": "One yield doesn't fix a blocking call."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 4 done: long jobs, visible progress, a responsive server.",
+    "active": [
+     "api",
+     "work",
+     "store"
+    ],
+    "flows": [
+     {
+      "from": "client",
+      "to": "api",
+      "label": "POST /batch"
+     },
+     {
+      "from": "api",
+      "to": "client",
+      "label": "202",
+      "kind": "obs",
+      "delay": 0.4
+     },
+     {
+      "from": "work",
+      "to": "store",
+      "label": "progress",
+      "delay": 0.8
+     },
+     {
+      "from": "work",
+      "to": "res",
+      "label": "results.csv",
+      "kind": "obs",
+      "delay": 1.2
+     }
+    ],
+    "tags": [
+     {
+      "on": "store",
+      "text": "done · 10,000 / 10,000",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Next: make the API easy for others to use."
+   }
+  },
+  {
+   "id": "docs",
+   "name": "Document it",
+   "icon": "menu_book",
+   "color": "slate",
+   "goal": "make the API self-explanatory, and catch breaking changes before clients do.",
+   "builds": "Described schemas with examples, tagged endpoints, an exported `openapi.json`, generated clients and a CI contract check.",
+   "brief": "Three internal teams and two customers now build on your API. Every question they ask in Slack is a gap in the docs.",
+   "requirements": [
+    "/docs shows field meanings and examples",
+    "Endpoints are grouped",
+    "Clients are generated, not hand-written",
+    "Breaking changes fail CI"
+   ],
+   "counters": [
+    {
+     "id": "q",
+     "label": "Questions / week"
+    },
+    {
+     "id": "find",
+     "label": "Find /predict in /docs"
+    },
+    {
+     "id": "sdk",
+     "label": "Client code"
+    },
+    {
+     "id": "breaks",
+     "label": "Breaking changes shipped"
+    }
+   ],
+   "parts": [
+    {
+     "id": "fe",
+     "label": "Other teams",
+     "x": 110,
+     "y": 370,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "docs",
+     "label": "/docs",
+     "x": 380,
+     "y": 170,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "menu_book",
+     "sub": "Swagger UI"
+    },
+    {
+     "id": "api",
+     "label": "predict API",
+     "x": 640,
+     "y": 370,
+     "color": "lime",
+     "icon": "api",
+     "sub": "FastAPI"
+    },
+    {
+     "id": "spec",
+     "label": "openapi.json",
+     "x": 380,
+     "y": 600,
+     "color": "violet",
+     "kind": "chip",
+     "icon": "data_object",
+     "sub": "the API contract"
+    },
+    {
+     "id": "ci",
+     "label": "CI",
+     "x": 900,
+     "y": 170,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "fact_check",
+     "sub": "every pull request"
+    },
+    {
+     "id": "sdk",
+     "label": "Python client",
+     "x": 900,
+     "y": 600,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "package_2",
+     "sub": "generated",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "fe",
+     "docs"
+    ],
+    [
+     "docs",
+     "api"
+    ],
+    [
+     "api",
+     "spec"
+    ],
+    [
+     "spec",
+     "sdk"
+    ],
+    [
+     "ci",
+     "api"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "fe",
+     "docs"
+    ],
+    "caption": "FastAPI already writes /docs. Now make it worth reading."
+   },
+   "missions": [
+    {
+     "name": "Describe it",
+     "ask": "Other teams ask in Slack **12 times a week** what `/predict` expects and returns. `/docs` shows `text: string` and nothing else. Fix?",
+     "scene": {
+      "active": [
+       "fe",
+       "docs"
+      ],
+      "warn": [
+       "fe"
+      ],
+      "flows": [
+       {
+        "from": "fe",
+        "to": "docs",
+        "label": "what's 'score'?",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "fe",
+        "text": "12 questions / week",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "q": "12",
+       "find": "scroll 38",
+       "sdk": "3 hand-written",
+       "breaks": "2 last month"
+      },
+      "badCounters": [
+       "q"
+      ],
+      "caption": "The docs show types, not meaning."
+     },
+     "files": {
+      "app/schemas_doc.py": "from pydantic import BaseModel, Field\n\nclass PredictIn(BaseModel):\n    text: str = Field(..., min_length=1, max_length=5000,\n                      description=\"Review text to classify, 1-5,000 characters.\")\n\n    model_config = {\"json_schema_extra\": {\"examples\": [{\"text\": \"Great product, fast delivery!\"}]}}\n\nclass PredictOut(BaseModel):\n    label: str = Field(..., description=\"`positive` or `negative`.\")\n    score: float = Field(..., ge=0, le=1, description=\"Model confidence for `label`.\")"
+     },
+     "decision": "Document with `Field` descriptions, examples and per-route `responses`.",
+     "choices": [
+      {
+       "label": "A Confluence page explaining the API",
+       "why": "It's out of date by the next release. The docs that are generated from code are the ones that stay right.",
+       "scene": {
+        "tags": [
+         {
+          "on": "docs",
+          "text": "wiki says 'confidence'",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "q": "9"
+        },
+        "caption": "Docs kept apart from the code drift."
+       }
+      },
+      {
+       "label": "Describe it in code: `Field(description=…, examples=…)`, limits, `summary`, and `responses={401: …, 429: …}` on the route",
+       "why": "Right. Everything you declare shows up in `/docs` and `openapi.json`, with a working example request, and it changes when the code changes.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "fe",
+          "to": "docs",
+          "label": "Try it out"
+         },
+         {
+          "from": "docs",
+          "to": "api",
+          "label": "example request",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "docs",
+          "text": "meanings + examples",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "q": "2"
+        },
+        "caption": "Answers live next to the code that defines them."
+       }
+      },
+      {
+       "label": "Comments in the Python code",
+       "why": "Comments aren't part of the OpenAPI schema. Nobody outside the repo sees them.",
+       "scene": {
+        "tags": [
+         {
+          "on": "docs",
+          "text": "still just 'string'",
+          "kind": "err"
+         }
+        ],
+        "caption": "Documentation nobody reads in the place they look."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Organise it",
+     "ask": "`/docs` lists **38 endpoints** in one long, unordered list. Finding `/predict` means scrolling. Fix?",
+     "scene": {
+      "active": [
+       "docs"
+      ],
+      "warn": [
+       "docs"
+      ],
+      "tags": [
+       {
+        "on": "docs",
+        "text": "38 in one list",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "find": "scroll 38"
+      },
+      "badCounters": [
+       "find"
+      ],
+      "caption": "Everything at the same level means nothing stands out."
+     },
+     "files": {
+      "app/tags.py": "TAGS = [\n    {\"name\": \"predictions\", \"description\": \"Classify text, one or many at a time.\"},\n    {\"name\": \"jobs\", \"description\": \"Track batch jobs started by `POST /batch`.\"},\n    {\"name\": \"auth\", \"description\": \"Get a bearer token.\"},\n    {\"name\": \"ops\", \"description\": \"Health, readiness and metrics.\"},\n]\n# app = FastAPI(..., openapi_tags=TAGS)\n# @app.post(\"/predict\", tags=[\"predictions\"], summary=\"Classify one text\",\n#           responses={401: {\"description\": \"Missing or bad token\"},\n#                      429: {\"description\": \"Rate limit hit; see Retry-After\"}})"
+     },
+     "decision": "Group endpoints with `tags` and describe groups with `openapi_tags`.",
+     "choices": [
+      {
+       "label": "Group them with `tags=[\"predictions\"]` on each route, and describe each group in `openapi_tags`",
+       "why": "Right. Tags become collapsible sections in `/docs` and modules in generated clients. Order and descriptions come from `openapi_tags`.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "fe",
+          "to": "docs",
+          "label": "predictions ▸"
+         }
+        ],
+        "tags": [
+         {
+          "on": "docs",
+          "text": "4 groups",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "find": "1 click"
+        },
+        "caption": "Endpoints grouped by what people come to do."
+       }
+      },
+      {
+       "label": "Split it into 4 separate APIs",
+       "why": "Four deployments, four sets of auth and limits, to fix a navigation problem.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "4× the ops",
+          "kind": "err"
+         }
+        ],
+        "caption": "An architecture change for a docs problem."
+       }
+      },
+      {
+       "label": "Prefix names: `/a_predict`, `/b_jobs`, …",
+       "why": "Renaming URLs breaks every client to change the sort order in a web page.",
+       "scene": {
+        "tags": [
+         {
+          "on": "fe",
+          "text": "every client broke",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "breaks": "3"
+        },
+        "badCounters": [
+         "breaks"
+        ],
+        "caption": "Breaking URLs to sort a list."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Generate clients",
+     "ask": "Three teams each hand-wrote a Python client. After you renamed `confidence` to `score`, two of them broke in production. Fix?",
+     "scene": {
+      "active": [
+       "fe",
+       "api"
+      ],
+      "warn": [
+       "fe"
+      ],
+      "flows": [
+       {
+        "from": "api",
+        "to": "fe",
+        "label": "score (renamed)",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "fe",
+        "text": "KeyError: 'confidence'",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "sdk": "3 hand-written"
+      },
+      "badCounters": [
+       "sdk"
+      ],
+      "caption": "Three copies of your contract, each out of date."
+     },
+     "adds": [
+      "sdk"
+     ],
+     "files": {
+      "scripts/export_openapi.py": "import json\nimport sys\n\nfrom app.main import app\n\njson.dump(app.openapi(), open(sys.argv[1] if len(sys.argv) > 1 else \"openapi.json\", \"w\"), indent=2)\n\n# generate clients from the same contract:\n# openapi-generator-cli generate -i openapi.json -g python -o clients/python"
+     },
+     "decision": "Export the OpenAPI schema and generate clients from it.",
+     "choices": [
+      {
+       "label": "Announce changes in Slack before you ship",
+       "why": "Someone is on holiday, someone misses the message. Hand-written clients still drift.",
+       "scene": {
+        "tags": [
+         {
+          "on": "fe",
+          "text": "1 team missed it",
+          "kind": "err"
+         }
+        ],
+        "caption": "Communication can't keep code in sync."
+       }
+      },
+      {
+       "label": "Export `openapi.json` from the app and generate typed clients from it (`openapi-generator`)",
+       "why": "Right. The spec is produced from the code, and clients are produced from the spec. Regenerating after a change gives every team the same, correct client.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "sdk"
+        ],
+        "active": [
+         "api",
+         "spec",
+         "sdk"
+        ],
+        "warn": [],
+        "flows": [
+         {
+          "from": "api",
+          "to": "spec",
+          "label": "app.openapi()"
+         },
+         {
+          "from": "spec",
+          "to": "sdk",
+          "label": "openapi-generator",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "sdk",
+          "text": "typed · always current",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "sdk": "generated"
+        },
+        "caption": "One contract, many clients, zero hand-written ones."
+       }
+      },
+      {
+       "label": "Never rename a field again",
+       "why": "Freezing every name forever makes the API worse over time. Changes are fine; *unannounced breaking* changes aren't.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "stuck with bad names",
+          "kind": "err"
+         }
+        ],
+        "caption": "Avoiding change instead of managing it."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Guard the contract",
+     "ask": "A pull request made a response field optional and removed another. Nobody noticed until two customers' integrations failed. How do you catch this?",
+     "scene": {
+      "active": [
+       "ci",
+       "api"
+      ],
+      "warn": [
+       "ci"
+      ],
+      "flows": [
+       {
+        "from": "ci",
+        "to": "api",
+        "label": "tests pass ✓"
+       }
+      ],
+      "tags": [
+       {
+        "on": "ci",
+        "text": "contract not checked",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "breaks": "2 last month"
+      },
+      "badCounters": [
+       "breaks"
+      ],
+      "caption": "Unit tests check behaviour; nobody checks the contract."
+     },
+     "files": {
+      ".github/workflows/api-contract.yml": "name: api-contract\non: pull_request\njobs:\n  contract:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: pip install -r requirements.txt oasdiff\n      - run: python scripts/export_openapi.py new.json\n      - run: git show origin/main:openapi.json > old.json\n      - run: oasdiff breaking old.json new.json --fail-on ERR"
+     },
+     "decision": "CI diffs `openapi.json` against main and fails on breaking changes.",
+     "choices": [
+      {
+       "label": "Review `/docs` by eye before each release",
+       "why": "38 endpoints, dozens of fields: a person will miss one. This is exactly what machines are good at.",
+       "scene": {
+        "tags": [
+         {
+          "on": "ci",
+          "text": "missed 1 field",
+          "kind": "err"
+         }
+        ],
+        "caption": "A human diff of a machine-readable contract."
+       }
+      },
+      {
+       "label": "Commit `openapi.json`; in CI, export the new spec and diff it against main (`oasdiff breaking`), failing on breaking changes",
+       "why": "Right. Every pull request shows exactly how the contract changed. Breaking changes fail the build unless you bump the version on purpose.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "ci",
+          "to": "api",
+          "label": "export spec"
+         },
+         {
+          "from": "api",
+          "to": "spec",
+          "label": "diff vs main",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "ci",
+          "text": "breaking change: blocked",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "breaks": "0"
+        },
+        "caption": "The contract is tested like code."
+       }
+      },
+      {
+       "label": "Put a version number in the title",
+       "why": "A label doesn't detect anything. It only helps after you've noticed a break.",
+       "scene": {
+        "tags": [
+         {
+          "on": "ci",
+          "text": "v1.1, still broken",
+          "kind": "err"
+         }
+        ],
+        "caption": "Naming the version isn't checking it."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 5 done: docs that answer questions, and a contract CI protects.",
+    "active": [
+     "docs",
+     "api",
+     "spec",
+     "sdk",
+     "ci"
+    ],
+    "flows": [
+     {
+      "from": "fe",
+      "to": "docs",
+      "label": "self-serve"
+     },
+     {
+      "from": "api",
+      "to": "spec",
+      "label": "export",
+      "delay": 0.4
+     },
+     {
+      "from": "spec",
+      "to": "sdk",
+      "label": "generate",
+      "kind": "obs",
+      "delay": 0.8
+     },
+     {
+      "from": "ci",
+      "to": "api",
+      "label": "diff",
+      "delay": 1.1
+     }
+    ],
+    "tags": [
+     {
+      "on": "fe",
+      "text": "2 questions / week",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Next: ship it to production."
+   }
+  },
+  {
+   "id": "ship",
+   "name": "Ship it",
+   "icon": "rocket_launch",
+   "color": "lime",
+   "goal": "run the API in production: safe deploys, fast repeats, and numbers you can see.",
+   "builds": "`/health` + `/ready`, a Redis prediction cache, Prometheus metrics, JSON logs with request IDs and a production `Dockerfile`.",
+   "brief": "Launch week: 3 replicas behind a load balancer, real customers, and you're on call.",
+   "requirements": [
+    "No errors during deploys",
+    "Repeated inputs are served from cache",
+    "Latency and errors are on a dashboard",
+    "Any request can be traced by ID",
+    "The container uses every core"
+   ],
+   "counters": [
+    {
+     "id": "deploy",
+     "label": "Errors during deploy"
+    },
+    {
+     "id": "p95",
+     "label": "p95 latency"
+    },
+    {
+     "id": "seen",
+     "label": "Error rate known"
+    },
+    {
+     "id": "trace",
+     "label": "Find 1 failed request"
+    }
+   ],
+   "parts": [
+    {
+     "id": "users",
+     "label": "Users",
+     "x": 90,
+     "y": 380,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "lb",
+     "label": "Load balancer",
+     "x": 320,
+     "y": 380,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "lan",
+     "sub": "routes to ready pods"
+    },
+    {
+     "id": "api",
+     "label": "predict API",
+     "x": 580,
+     "y": 380,
+     "color": "lime",
+     "icon": "api",
+     "sub": "uvicorn · 4 workers"
+    },
+    {
+     "id": "cache",
+     "label": "Redis cache",
+     "x": 580,
+     "y": 620,
+     "color": "peach",
+     "kind": "db",
+     "icon": "cached",
+     "sub": "repeat predictions",
+     "hidden": true
+    },
+    {
+     "id": "prom",
+     "label": "Prometheus",
+     "x": 860,
+     "y": 160,
+     "color": "teal",
+     "kind": "tool",
+     "icon": "monitoring",
+     "sub": "scrapes /metrics"
+    },
+    {
+     "id": "logs",
+     "label": "Logs",
+     "x": 860,
+     "y": 600,
+     "color": "slate",
+     "kind": "chip",
+     "icon": "receipt_long",
+     "sub": "one JSON line each"
+    }
+   ],
+   "links": [
+    [
+     "users",
+     "lb"
+    ],
+    [
+     "lb",
+     "api"
+    ],
+    [
+     "api",
+     "cache"
+    ],
+    [
+     "prom",
+     "api"
+    ],
+    [
+     "api",
+     "logs"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "users",
+     "lb",
+     "api"
+    ],
+    "caption": "Real traffic, three replicas, and you're on call."
+   },
+   "missions": [
+    {
+     "name": "Ready, not just alive",
+     "ask": "During each deploy, users get 500s for about 20 s: the load balancer sends traffic as soon as `/health` says OK, while the model is still loading. Fix?",
+     "scene": {
+      "active": [
+       "lb",
+       "api"
+      ],
+      "warn": [
+       "api"
+      ],
+      "flows": [
+       {
+        "from": "lb",
+        "to": "api",
+        "label": "traffic at 0 s"
+       },
+       {
+        "from": "api",
+        "to": "users",
+        "label": "500: model not loaded",
+        "kind": "err",
+        "delay": 0.5
+       }
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "loading model…",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "deploy": "20 s of 500s",
+       "p95": "120 ms",
+       "seen": "unknown",
+       "trace": "grep 40k lines"
+      },
+      "badCounters": [
+       "deploy"
+      ],
+      "caption": "The process is alive; the API isn't ready."
+     },
+     "files": {
+      "app/main.py": "import pickle\nfrom contextlib import asynccontextmanager\n\nfrom fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request\nfrom fastapi.security import OAuth2PasswordRequestForm\nfrom fastapi.middleware.cors import CORSMiddleware\nfrom pydantic import BaseModel, Field\nfrom slowapi.errors import RateLimitExceeded\nfrom slowapi import _rate_limit_exceeded_handler\n\nfrom app.auth import authenticate, create_token, current_user\nfrom app.config import get_settings\nfrom app.jobs import jobs, run_batch\nfrom app.limits import limiter\n\n@asynccontextmanager\nasync def lifespan(app: FastAPI):\n    with open(get_settings().model_path, \"rb\") as f:  # our own file, never an upload\n        app.state.model = pickle.load(f)  # once, at startup\n    yield\n\napp = FastAPI(title=\"Sentiment API\", version=\"1.0.0\", lifespan=lifespan)\napp.state.limiter = limiter\napp.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)\napp.add_middleware(CORSMiddleware, allow_origins=get_settings().allowed_origins,\n                   allow_credentials=True, allow_methods=[\"GET\", \"POST\"], allow_headers=[\"Authorization\", \"Content-Type\"])\n\nclass PredictIn(BaseModel):\n    text: str = Field(..., min_length=1, max_length=5000)\n\nclass PredictOut(BaseModel):\n    label: str\n    score: float\n\n@app.post(\"/token\")\ndef token(form: OAuth2PasswordRequestForm = Depends()) -> dict:\n    user = authenticate(form.username, form.password)\n    if not user:\n        raise HTTPException(401, \"Wrong username or password\")\n    return {\"access_token\": create_token(user[\"username\"]), \"token_type\": \"bearer\"}\n\n@app.post(\"/predict\", response_model=PredictOut)\n@limiter.limit(\"100/minute\")\ndef predict(request: Request, body: PredictIn, user: str = Depends(current_user)) -> PredictOut:\n    model = request.app.state.model\n    probs = model.predict_proba([body.text])[0]\n    best = probs.argmax()\n    return PredictOut(label=model.classes_[best], score=round(float(probs[best]), 3))\n\n@app.post(\"/batch\", status_code=202)\ndef batch(texts: list[str], background: BackgroundTasks, user: str = Depends(current_user)) -> dict:\n    job_id = jobs.create(total=len(texts))\n    background.add_task(run_batch, job_id, texts, app.state.model)\n    return {\"job_id\": job_id, \"status_url\": f\"/jobs/{job_id}\"}\n\n@app.get(\"/jobs/{job_id}\")\ndef job_status(job_id: str) -> dict:\n    job = jobs.get(job_id)\n    if job is None:\n        raise HTTPException(404, \"Job not found\")\n    return job\n\n@app.get(\"/health\")\ndef health() -> dict:\n    return {\"status\": \"ok\"}  # the process is up\n\n@app.get(\"/ready\")\ndef ready() -> dict:\n    if getattr(app.state, \"model\", None) is None:\n        raise HTTPException(503, \"Model not loaded\")\n    return {\"status\": \"ready\"}  # safe to send traffic"
+     },
+     "decision": "Liveness `/health` and readiness `/ready` are separate; route traffic on readiness.",
+     "choices": [
+      {
+       "label": "`sleep 30` in the startup script",
+       "why": "Too short when the model grows, wasted time when it doesn't, and the health check still lies.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "guessing load time",
+          "kind": "err"
+         }
+        ],
+        "caption": "A timer instead of a signal."
+       }
+      },
+      {
+       "label": "Split the checks: `/health` = process alive, `/ready` = model loaded (503 until then). The load balancer routes on `/ready`",
+       "why": "Right. Liveness restarts a stuck process; readiness decides when to send traffic. New replicas get requests only once they can answer them.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "lb",
+          "to": "api",
+          "label": "GET /ready → 503 … 200"
+         },
+         {
+          "from": "users",
+          "to": "lb",
+          "label": "served by old pods",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "ready at 18 s",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "deploy": "0"
+        },
+        "caption": "Traffic arrives only when the model is loaded."
+       }
+      },
+      {
+       "label": "Make `/health` always return 200",
+       "why": "That's what it does now, and it's the reason traffic arrives too early.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "same 500s",
+          "kind": "err"
+         }
+        ],
+        "caption": "An always-green check checks nothing."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cache repeats",
+     "ask": "30% of requests are the same 200 product reviews, scored again every time. p95 latency is **120 ms** under load. Cheap win?",
+     "scene": {
+      "active": [
+       "api"
+      ],
+      "warn": [
+       "api"
+      ],
+      "flows": [
+       {
+        "from": "users",
+        "to": "lb",
+        "label": "same review ×1,000"
+       },
+       {
+        "from": "lb",
+        "to": "api",
+        "label": "recompute",
+        "kind": "err",
+        "delay": 0.4
+       }
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "same answer, recomputed",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "p95": "120 ms"
+      },
+      "badCounters": [
+       "p95"
+      ],
+      "caption": "Identical inputs, identical work."
+     },
+     "adds": [
+      "cache"
+     ],
+     "files": {
+      "app/cache.py": "import hashlib\nimport json\n\nimport redis\n\nr = redis.Redis(host=\"redis\", decode_responses=True)\nMODEL_VERSION = \"sentiment-1.3.0\"\n\ndef cached_predict(model, text: str) -> dict:\n    norm = \" \".join(text.lower().split())\n    key = \"pred:\" + MODEL_VERSION + \":\" + hashlib.sha256(norm.encode()).hexdigest()\n    if hit := r.get(key):\n        return json.loads(hit)\n    probs = model.predict_proba([text])[0]\n    out = {\"label\": str(model.classes_[probs.argmax()]), \"score\": round(float(probs.max()), 3)}\n    r.set(key, json.dumps(out), ex=3600)  # new model version = new keys\n    return out"
+     },
+     "decision": "Cache predictions by input hash + model version, with a TTL.",
+     "choices": [
+      {
+       "label": "Cache in Redis by a hash of the normalized text **plus the model version**, with a TTL",
+       "why": "Right. Repeats come back in about a millisecond. The model version in the key means a new model never serves the old model's answers.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "cache"
+        ],
+        "active": [
+         "api",
+         "cache"
+        ],
+        "warn": [],
+        "flows": [
+         {
+          "from": "lb",
+          "to": "api",
+          "label": "same review"
+         },
+         {
+          "from": "api",
+          "to": "cache",
+          "label": "hit",
+          "kind": "obs",
+          "delay": 0.4
+         }
+        ],
+        "tags": [
+         {
+          "on": "cache",
+          "text": "30% hit rate",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "p95": "45 ms"
+        },
+        "caption": "Repeated inputs skip the model."
+       }
+      },
+      {
+       "label": "Cache by request ID",
+       "why": "Every request has a new ID, so nothing ever hits.",
+       "scene": {
+        "show": [
+         "cache"
+        ],
+        "flows": [
+         {
+          "from": "api",
+          "to": "cache",
+          "label": "miss, miss, miss",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "cache",
+          "text": "0% hit rate",
+          "kind": "err"
+         }
+        ],
+        "caption": "A cache key that never repeats."
+       }
+      },
+      {
+       "label": "Cache by text, forever",
+       "why": "Fast, until you deploy the next model: the cache keeps serving the old model's answers indefinitely.",
+       "scene": {
+        "show": [
+         "cache"
+        ],
+        "flows": [
+         {
+          "from": "api",
+          "to": "cache",
+          "label": "stale hit",
+          "kind": "err"
+         }
+        ],
+        "tags": [
+         {
+          "on": "cache",
+          "text": "old model's answers",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "p95": "45 ms"
+        },
+        "caption": "Fast and silently out of date."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Measure it",
+     "ask": "Users say the API is slow. You have no numbers: no latency, no error rate, no traffic per endpoint. What do you add?",
+     "scene": {
+      "active": [
+       "api",
+       "prom"
+      ],
+      "warn": [
+       "prom"
+      ],
+      "tags": [
+       {
+        "on": "prom",
+        "text": "nothing to scrape",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "seen": "unknown"
+      },
+      "badCounters": [
+       "seen"
+      ],
+      "caption": "You can't fix what you can't see."
+     },
+     "files": {
+      "app/main.py": "import pickle\nfrom contextlib import asynccontextmanager\n\nfrom fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request\nfrom fastapi.security import OAuth2PasswordRequestForm\nfrom fastapi.middleware.cors import CORSMiddleware\nfrom prometheus_fastapi_instrumentator import Instrumentator\nfrom pydantic import BaseModel, Field\nfrom slowapi.errors import RateLimitExceeded\nfrom slowapi import _rate_limit_exceeded_handler\n\nfrom app.auth import authenticate, create_token, current_user\nfrom app.config import get_settings\nfrom app.jobs import jobs, run_batch\nfrom app.limits import limiter\nfrom app.observability import RequestIdMiddleware\n\n@asynccontextmanager\nasync def lifespan(app: FastAPI):\n    with open(get_settings().model_path, \"rb\") as f:  # our own file, never an upload\n        app.state.model = pickle.load(f)  # once, at startup\n    yield\n\napp = FastAPI(title=\"Sentiment API\", version=\"1.0.0\", lifespan=lifespan)\napp.state.limiter = limiter\napp.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)\napp.add_middleware(CORSMiddleware, allow_origins=get_settings().allowed_origins,\n                   allow_credentials=True, allow_methods=[\"GET\", \"POST\"], allow_headers=[\"Authorization\", \"Content-Type\"])\napp.add_middleware(RequestIdMiddleware)\nInstrumentator().instrument(app).expose(app)  # GET /metrics\n\nclass PredictIn(BaseModel):\n    text: str = Field(..., min_length=1, max_length=5000)\n\nclass PredictOut(BaseModel):\n    label: str\n    score: float\n\n@app.post(\"/token\")\ndef token(form: OAuth2PasswordRequestForm = Depends()) -> dict:\n    user = authenticate(form.username, form.password)\n    if not user:\n        raise HTTPException(401, \"Wrong username or password\")\n    return {\"access_token\": create_token(user[\"username\"]), \"token_type\": \"bearer\"}\n\n@app.post(\"/predict\", response_model=PredictOut)\n@limiter.limit(\"100/minute\")\ndef predict(request: Request, body: PredictIn, user: str = Depends(current_user)) -> PredictOut:\n    model = request.app.state.model\n    probs = model.predict_proba([body.text])[0]\n    best = probs.argmax()\n    return PredictOut(label=model.classes_[best], score=round(float(probs[best]), 3))\n\n@app.post(\"/batch\", status_code=202)\ndef batch(texts: list[str], background: BackgroundTasks, user: str = Depends(current_user)) -> dict:\n    job_id = jobs.create(total=len(texts))\n    background.add_task(run_batch, job_id, texts, app.state.model)\n    return {\"job_id\": job_id, \"status_url\": f\"/jobs/{job_id}\"}\n\n@app.get(\"/jobs/{job_id}\")\ndef job_status(job_id: str) -> dict:\n    job = jobs.get(job_id)\n    if job is None:\n        raise HTTPException(404, \"Job not found\")\n    return job\n\n@app.get(\"/health\")\ndef health() -> dict:\n    return {\"status\": \"ok\"}  # the process is up\n\n@app.get(\"/ready\")\ndef ready() -> dict:\n    if getattr(app.state, \"model\", None) is None:\n        raise HTTPException(503, \"Model not loaded\")\n    return {\"status\": \"ready\"}  # safe to send traffic"
+     },
+     "decision": "Expose `/metrics` with latency histograms and status counts.",
+     "choices": [
+      {
+       "label": "`print()` the duration of each request",
+       "why": "Thousands of lines a minute that nobody can graph or alert on, and no percentiles.",
+       "scene": {
+        "tags": [
+         {
+          "on": "logs",
+          "text": "noise, no dashboard",
+          "kind": "err"
+         }
+        ],
+        "caption": "Data you can't query isn't monitoring."
+       }
+      },
+      {
+       "label": "Expose Prometheus `/metrics`: request count and a latency **histogram** per endpoint and status (`prometheus-fastapi-instrumentator`)",
+       "why": "Right. Prometheus scrapes it every 15 s; a dashboard shows rate, errors and p50/p95/p99, and alerts fire on them. This is the next module's topic.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "prom",
+          "to": "api",
+          "label": "GET /metrics"
+         },
+         {
+          "from": "api",
+          "to": "prom",
+          "label": "histograms",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "p95 · 5xx rate · RPS",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "seen": "0.4% 5xx"
+        },
+        "caption": "Latency and errors on a dashboard, with alerts."
+       }
+      },
+      {
+       "label": "Track only the average latency",
+       "why": "An average of 40 ms can hide 5% of users waiting 2 s. Tail latency is what people complain about.",
+       "scene": {
+        "tags": [
+         {
+          "on": "prom",
+          "text": "avg 40 ms, users angry",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "seen": "avg only"
+        },
+        "caption": "The average hides the slow requests."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Trace it",
+     "ask": "A customer reports one failed prediction at 14:32. Your logs are 40,000 lines of free text across 3 replicas. Fix?",
+     "scene": {
+      "active": [
+       "api",
+       "logs"
+      ],
+      "warn": [
+       "logs"
+      ],
+      "tags": [
+       {
+        "on": "logs",
+        "text": "40,000 lines of text",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "trace": "grep 40k lines"
+      },
+      "badCounters": [
+       "trace"
+      ],
+      "caption": "Finding one request is a needle in a haystack."
+     },
+     "files": {
+      "app/observability.py": "import json\nimport logging\nimport time\nimport uuid\n\nfrom starlette.middleware.base import BaseHTTPMiddleware\n\nlog = logging.getLogger(\"api\")\n\nclass RequestIdMiddleware(BaseHTTPMiddleware):\n    async def dispatch(self, request, call_next):\n        rid = request.headers.get(\"X-Request-ID\", str(uuid.uuid4()))\n        start = time.perf_counter()\n        response = await call_next(request)\n        response.headers[\"X-Request-ID\"] = rid\n        log.info(json.dumps({  # one JSON line per request; no request bodies\n            \"request_id\": rid, \"path\": request.url.path, \"status\": response.status_code,\n            \"ms\": round((time.perf_counter() - start) * 1000, 1)}))\n        return response"
+     },
+     "decision": "JSON logs with a per-request ID; no request bodies or secrets.",
+     "choices": [
+      {
+       "label": "Structured JSON logs with a `request_id` per request (returned to the client as `X-Request-ID`), path, status and latency, never the request body",
+       "why": "Right. The customer quotes the ID from their response header; one query finds every line for that request on any replica. No bodies means no personal data in the logs.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "users",
+          "to": "lb",
+          "label": "X-Request-ID: 7f3a…"
+         },
+         {
+          "from": "api",
+          "to": "logs",
+          "label": "{request_id, status, ms}",
+          "kind": "obs",
+          "delay": 0.5
+         }
+        ],
+        "tags": [
+         {
+          "on": "logs",
+          "text": "1 query, 3 lines",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "trace": "1 query"
+        },
+        "caption": "Every request has an ID you can search for."
+       }
+      },
+      {
+       "label": "Log every full request and response body",
+       "why": "Now the logs hold customers' review text and tokens, a privacy and security problem, and they're 50× bigger.",
+       "scene": {
+        "tags": [
+         {
+          "on": "logs",
+          "text": "personal data in logs",
+          "kind": "err"
+         }
+        ],
+        "caption": "More data, more risk, still hard to search."
+       }
+      },
+      {
+       "label": "Switch the log level to DEBUG in production",
+       "why": "Ten times more free-text lines, and still nothing that ties them to one request.",
+       "scene": {
+        "tags": [
+         {
+          "on": "logs",
+          "text": "400,000 lines",
+          "kind": "err"
+         }
+        ],
+        "caption": "More noise, same needle."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Package it",
+     "ask": "The container runs `uvicorn app.main:app --reload` as root with 1 worker. It restarts on any file change and uses 1 of 4 cores. What should it run?",
+     "scene": {
+      "active": [
+       "api"
+      ],
+      "warn": [
+       "api"
+      ],
+      "tags": [
+       {
+        "on": "api",
+        "text": "--reload · root · 1 worker",
+        "kind": "err"
+       }
+      ],
+      "caption": "A development command running in production."
+     },
+     "files": {
+      "Dockerfile": "FROM python:3.11-slim\nWORKDIR /app\nCOPY requirements.txt .\nRUN pip install --no-cache-dir -r requirements.txt\nCOPY app/ app/\nCOPY models/ models/\nRUN useradd --create-home appuser\nUSER appuser\nEXPOSE 8000\nHEALTHCHECK CMD python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\"\n# 4 workers for 4 cores; each loads its own model copy\nCMD [\"uvicorn\", \"app.main:app\", \"--host\", \"0.0.0.0\", \"--port\", \"8000\", \"--workers\", \"4\"]"
+     },
+     "decision": "Production: no reload, one worker per core, non-root, HEALTHCHECK.",
+     "choices": [
+      {
+       "label": "`--workers 32` for maximum throughput",
+       "why": "Each worker loads its own copy of the model: 32 copies on 4 cores means memory blows up and workers fight for CPU.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "OOMKilled",
+          "kind": "err"
+         }
+        ],
+        "caption": "More workers than cores, and 32 model copies."
+       }
+      },
+      {
+       "label": "No `--reload`; `--workers 4` (one per core); a non-root user; a `HEALTHCHECK`; secrets from env, not baked in",
+       "why": "Right. Production runs a fixed build: one worker per core, least privilege, a health check the platform can act on. You built exactly this in the Docker module.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "flows": [
+         {
+          "from": "lb",
+          "to": "api",
+          "label": "4 workers"
+         }
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "4 cores · appuser",
+          "kind": "ok"
+         }
+        ],
+        "caption": "A production process: fixed, parallel, unprivileged."
+       }
+      },
+      {
+       "label": "Keep `--reload` so hot fixes go live instantly",
+       "why": "Editing files in a running container bypasses review, tests and the image. And the reloader watches files in production.",
+       "scene": {
+        "tags": [
+         {
+          "on": "api",
+          "text": "untested code live",
+          "kind": "err"
+         }
+        ],
+        "caption": "Hot fixes skip every safety net."
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 6 done: a production ML API you can deploy, watch and debug.",
+    "active": [
+     "lb",
+     "api",
+     "cache",
+     "prom",
+     "logs"
+    ],
+    "flows": [
+     {
+      "from": "users",
+      "to": "lb",
+      "label": "HTTPS"
+     },
+     {
+      "from": "lb",
+      "to": "api",
+      "label": "/ready ✓",
+      "delay": 0.4
+     },
+     {
+      "from": "api",
+      "to": "cache",
+      "label": "30% hits",
+      "kind": "obs",
+      "delay": 0.7
+     },
+     {
+      "from": "prom",
+      "to": "api",
+      "label": "/metrics",
+      "delay": 1.0
+     },
+     {
+      "from": "api",
+      "to": "logs",
+      "label": "request_id",
+      "kind": "obs",
+      "delay": 1.3
+     }
+    ],
+    "tags": [
+     {
+      "on": "api",
+      "text": "p95 45 ms · 0 deploy errors",
+      "kind": "ok"
+     }
+    ],
+    "caption": "Module complete: next, package it with Docker."
+   }
+  }
+ ]
+}

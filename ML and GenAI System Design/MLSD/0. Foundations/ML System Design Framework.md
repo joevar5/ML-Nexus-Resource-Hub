@@ -1,6 +1,19 @@
-# Enterprise Machine Learning and Large Language Model System Design Framework
-> A comprehensive, end-to-end blueprint for designing robust, scalable, and production-ready Machine Learning architectures.
+---
+eyebrow: Foundations
+hook: Seven steps from a fuzzy ask to a system that ships.
+highlight: Seven steps
+art: pipeline
+level: Intermediate
+read: 10
+scenes: system-design/ml-system-design-framework.scenes.json
+knows:
+  - what training, a model and a prediction are
+  - precision, recall and accuracy
+---
 
+# ML System Design Framework
+
+**Why this page.** Every case study in this track, classic or GenAI, walks these seven steps in order. Learn them once here; the animation follows one example, a video homepage, through all seven.
 
 ---
 
