@@ -177,7 +177,13 @@
             const sm = document.createElement('div');
             sm.id = 'watch-it-slot';
             head.after(sm);
-            mountScenes(sm, ANIM + meta.sim).then(() => { if (meta.arena && sm.isConnected) enterArena(sm, meta); });
+            mountScenes(sm, ANIM + meta.sim);
+        }
+        if (meta.arena && window.InfraArena) { // a project played as a game (arena.js)
+            const ar = document.createElement('div');
+            ar.id = 'arena-slot';
+            head.after(ar);
+            InfraArena.mount(ar, ANIM + meta.arena);
         }
         if (meta.lab) {
             const lb = document.createElement('div');
@@ -237,7 +243,7 @@
         content.querySelector('.ms-wrap')?.remove();
         document.querySelectorAll('.lc, .lc-done').forEach(e => e.remove());
         if (!/\/(lecture-notes|exercises)\//.test(filePath)) return; // quizzes stay one page: the quiz scorer walks them whole
-        if (meta.sim) return; // the simulation is the lesson; the text under it is short reference
+        if (meta.sim || meta.arena) return; // the simulation is the lesson; the text under it is short reference
         const goals = takeGoals(content);
         const kids = [...content.children];
         const first = kids.findIndex(e => e.tagName === 'H2');
@@ -347,48 +353,6 @@
         msJump = id => { const el = document.getElementById(id), i = secs.findIndex(s => s.box.contains(el)); if (i >= 0 && i !== cur) go(i, false); };
         go(0, false);
         window.scrollTo(0, 0);
-    }
-
-    // ---------- Project Arena: a Build Lab played full screen, like a game (`arena:` front matter = splash line) ----------
-    function enterArena(slot, meta) {
-        const sp = slot.querySelector('.sp.sim');
-        if (!sp) return;
-        const title = document.querySelector('#markdown-content h1')?.textContent || 'Arena';
-        const levels = sp.querySelectorAll('.map-node').length;
-        sp.querySelector('.dz-tag').textContent = 'Arena';
-        sp.querySelector('.sp-head').insertAdjacentHTML('beforeend', '<button type="button" class="arena-toggle"></button>');
-        sp.insertAdjacentHTML('afterbegin', `<div class="arena-splash"><div>
-            <p class="arena-eyebrow">${levels} levels · 1 launch day</p><h2>${esc(title)}</h2><p>${esc(meta.arena)}</p>
-            <button type="button" class="dz-cta arena-go">Enter the arena <span class="material-symbols-outlined">sports_esports</span></button>
-            <button type="button" class="arena-skip">Read the page instead</button></div></div>`);
-        const set = on => {
-            sp.classList.toggle('is-arena', on);
-            document.body.classList.toggle('arena-lock', on);
-            sp.querySelector('.arena-toggle').innerHTML = `<span class="material-symbols-outlined">${on ? 'close_fullscreen' : 'sports_esports'}</span>${on ? 'Exit arena' : 'Play full screen'}`;
-            if (!on) sp.querySelector('.arena-splash')?.remove();
-        };
-        sp.addEventListener('click', e => {
-            if (e.target.closest('.arena-go')) { sp.querySelector('.arena-splash')?.remove(); sp.focus(); }
-            if (e.target.closest('.arena-skip')) set(false);
-            if (e.target.closest('.arena-toggle')) set(!sp.classList.contains('is-arena'));
-        });
-        const onKey = e => { // on document: the pane re-renders and drops focus, so Esc must not depend on it
-            if (!sp.isConnected) return document.removeEventListener('keydown', onKey);
-            if (e.key === 'Escape' && sp.classList.contains('is-arena') && !document.fullscreenElement) set(false);
-        };
-        document.addEventListener('keydown', onKey);
-        set(true);
-    }
-
-    function arenaWin(root, text) {
-        const c = document.createElement('div');
-        c.className = 'arena-confetti';
-        c.setAttribute('aria-hidden', 'true');
-        const colors = ['#a3e635', '#c4b5fd', '#7dd3fc', '#fdba74', '#5eead4'];
-        c.innerHTML = `<b>${esc(text)}</b>` + Array.from({ length: 44 }, (_, i) =>
-            `<i style="--x:${(Math.random() * 100).toFixed(1)}%;--d:${(Math.random() * .5).toFixed(2)}s;--r:${Math.round(Math.random() * 720 - 360)}deg;--c:${colors[i % 5]}"></i>`).join('');
-        root.append(c);
-        setTimeout(() => c.remove(), 2600);
     }
 
     // ---------- Design it game ----------
@@ -1122,7 +1086,6 @@
                 stage(f);
                 const id = L.id || li;
                 if (!prog.done.includes(id)) { prog.done.push(id); save(); }
-                if (root.classList.contains('is-arena')) arenaWin(root, last ? 'Arena clear' : 'Level clear');
                 pane.innerHTML = `<p class="sp-kind">${isMap ? `Level ${li + 1} complete` : 'Complete'}<span>${n} / ${n}</span></p><h4>${esc(f.heading || 'Done.')}</h4>
                     ${reqs(true)}<p class="sim-label">Your decisions</p>
                     <ol class="sim-decisions">${decisions.map(x => `<li><b>${esc(x.name)}</b>${md(x.text)}</li>`).join('')}</ol>

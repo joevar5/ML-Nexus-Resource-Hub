@@ -1,0 +1,1287 @@
+{
+ "title": "Project 1 Arena",
+ "tagline": "NexusAI's mobile team needs image tagging by next week. Boot the API, load the model, harden it, then survive launch day.",
+ "outro": "That's Project 1 shipped: a FastAPI service with a model loaded once, validated input, JSON logs, a slim non-root image, a real health check and safe deploys. **Next:** Mission 2, where you watch this same service in production.",
+ "ranks": [
+  {
+   "xp": 0,
+   "name": "Intern"
+  },
+  {
+   "xp": 200,
+   "name": "Junior Engineer"
+  },
+  {
+   "xp": 500,
+   "name": "Infra Engineer"
+  },
+  {
+   "xp": 800,
+   "name": "Senior Engineer"
+  },
+  {
+   "xp": 1100,
+   "name": "SRE"
+  }
+ ],
+ "badges": [
+  {
+   "id": "hello-phone",
+   "name": "Hello, phone",
+   "icon": "smartphone",
+   "desc": "Got the phone talking on the first run."
+  },
+  {
+   "id": "bug-hunter",
+   "name": "Bug hunter",
+   "icon": "bug_report",
+   "desc": "Found both startup bugs without a wrong click."
+  },
+  {
+   "id": "pixel-perfect",
+   "name": "Pixel perfect",
+   "icon": "center_focus_strong",
+   "desc": "Built the inference pipeline on the first run."
+  },
+  {
+   "id": "gatekeeper",
+   "name": "Gatekeeper",
+   "icon": "verified_user",
+   "desc": "Stamped every upload right."
+  },
+  {
+   "id": "cache-whisperer",
+   "name": "Cache whisperer",
+   "icon": "bolt",
+   "desc": "Fast rebuilds on the first build."
+  },
+  {
+   "id": "featherweight",
+   "name": "Featherweight",
+   "icon": "compress",
+   "desc": "Shipped a clean image on the first try."
+  },
+  {
+   "id": "steady-state",
+   "name": "Steady state",
+   "icon": "speed",
+   "desc": "Held the SLO with no OOM and no slow streak."
+  },
+  {
+   "id": "no-pages",
+   "name": "No pages tonight",
+   "icon": "notifications_off",
+   "desc": "Handled launch day without a wrong move."
+  },
+  {
+   "id": "champion",
+   "name": "Arena champion",
+   "icon": "trophy",
+   "desc": "Three stars on every level.",
+   "auto": "all3"
+  }
+ ],
+ "service": {
+  "viewBox": "0 0 640 380",
+  "parts": [
+   {
+    "id": "phone",
+    "label": "Mobile app",
+    "icon": "smartphone",
+    "x": 70,
+    "y": 110,
+    "color": "sky",
+    "level": "boot"
+   },
+   {
+    "id": "api",
+    "label": "FastAPI",
+    "icon": "api",
+    "x": 210,
+    "y": 110,
+    "color": "violet",
+    "level": "boot"
+   },
+   {
+    "id": "model",
+    "label": "ResNet-50",
+    "icon": "neurology",
+    "x": 490,
+    "y": 110,
+    "color": "lime",
+    "level": "load"
+   },
+   {
+    "id": "pre",
+    "label": "Pipeline",
+    "icon": "account_tree",
+    "x": 350,
+    "y": 110,
+    "color": "sky",
+    "level": "predict"
+   },
+   {
+    "id": "valid",
+    "label": "Validator",
+    "icon": "rule",
+    "x": 210,
+    "y": 220,
+    "color": "peach",
+    "level": "fail"
+   },
+   {
+    "id": "logs",
+    "label": "JSON logs",
+    "icon": "receipt_long",
+    "x": 70,
+    "y": 220,
+    "color": "slate",
+    "level": "fail"
+   },
+   {
+    "id": "image",
+    "label": "Image",
+    "icon": "deployed_code",
+    "x": 350,
+    "y": 220,
+    "color": "teal",
+    "level": "container"
+   },
+   {
+    "id": "shield",
+    "label": "Hardened",
+    "icon": "shield",
+    "x": 490,
+    "y": 220,
+    "color": "slate",
+    "level": "harden"
+   },
+   {
+    "id": "vm",
+    "label": "VM",
+    "icon": "dns",
+    "x": 350,
+    "y": 320,
+    "color": "slate",
+    "level": "launch"
+   },
+   {
+    "id": "mon",
+    "label": "Health check",
+    "icon": "monitor_heart",
+    "x": 210,
+    "y": 320,
+    "color": "peach",
+    "level": "launch"
+   },
+   {
+    "id": "users",
+    "label": "All users",
+    "icon": "groups",
+    "x": 490,
+    "y": 320,
+    "color": "lime",
+    "level": "launch"
+   }
+  ],
+  "links": [
+   [
+    "phone",
+    "api"
+   ],
+   [
+    "api",
+    "pre"
+   ],
+   [
+    "pre",
+    "model"
+   ],
+   [
+    "api",
+    "valid"
+   ],
+   [
+    "api",
+    "logs"
+   ],
+   [
+    "valid",
+    "image"
+   ],
+   [
+    "image",
+    "shield"
+   ],
+   [
+    "image",
+    "vm"
+   ],
+   [
+    "vm",
+    "mon"
+   ],
+   [
+    "vm",
+    "users"
+   ]
+  ]
+ },
+ "levels": [
+  {
+   "id": "boot",
+   "name": "Boot it",
+   "icon": "power_settings_new",
+   "color": "sky",
+   "goal": "Install cleanly and get the test phone talking to your API.",
+   "story": "Day 1 at **NexusAI**. The mobile team wants to call your API from a test phone on the office Wi-Fi by lunch. You have the stubs in `src/`.",
+   "done": "The phone gets 200 OK from your laptop.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "Install and run it",
+     "ask": "Choose each highlighted part so the packages install **without breaking your other projects**, and the phone at `192.168.1.20:5000` can call `/health`.",
+     "shell": "zsh — ~/project-01/src",
+     "lines": [
+      [
+       {
+        "id": "install",
+        "label": "how to install",
+        "options": [
+         {
+          "v": "sudo pip install",
+          "fail": "System-wide install: your other project's notebook now fails with *numpy 2.0 is not supported*. Every project shares one set of packages.",
+          "out": [
+           "Successfully installed numpy-2.0.2 torch-2.5.1 torchvision-0.20.1 …",
+           "other-project/notebook.ipynb: ImportError: numpy 2.0 is not supported"
+          ]
+         },
+         {
+          "v": "pip install --user",
+          "fail": "`--user` installs into `~/.local`, which every project you run still shares. Same clash, different folder.",
+          "out": [
+           "Successfully installed numpy-2.0.2 torch-2.5.1 … into ~/.local",
+           "other-project/notebook.ipynb: ImportError: numpy 2.0 is not supported"
+          ]
+         },
+         {
+          "v": "python3 -m venv venv && venv/bin/pip install"
+         }
+        ]
+       },
+       " -r requirement.txt"
+      ],
+      [
+       "venv/bin/uvicorn app:app --host ",
+       {
+        "id": "host",
+        "label": "listen address",
+        "options": [
+         {
+          "v": "127.0.0.1",
+          "fail": "`127.0.0.1` is loopback: only your laptop can connect. The phone's request never reaches the app.",
+          "out": [
+           "INFO: Uvicorn running on http://127.0.0.1:5000",
+           "phone → GET http://192.168.1.20:5000/health",
+           "phone: request timed out"
+          ]
+         },
+         {
+          "v": "0.0.0.0"
+         }
+        ]
+       },
+       " --port ",
+       {
+        "id": "port",
+        "label": "port",
+        "options": [
+         {
+          "v": "8000",
+          "fail": "The mobile app and `config.py` (`API_PORT`) both use **5000**. Nothing answers on 5000, because the server is on 8000.",
+          "out": [
+           "INFO: Uvicorn running on http://0.0.0.0:8000",
+           "phone → GET http://192.168.1.20:5000/health",
+           "phone: connection refused"
+          ]
+         },
+         {
+          "v": "5000"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "Successfully installed into ./venv (other projects untouched)",
+      "INFO: Uvicorn running on http://0.0.0.0:5000",
+      "phone → GET http://192.168.1.20:5000/health",
+      "← 200 {\"status\": \"ok\"}"
+     ],
+     "learn": "**One venv per project** keeps each project's packages apart. **`0.0.0.0`** listens on every network interface, which phones and containers need. The port comes from config: `API_PORT=5000`.",
+     "hints": [
+      "Three parts to get right: where the packages go, which address the server listens on, and which port the phone calls.",
+      "`127.0.0.1` means *this machine only*. The phone is another machine."
+     ],
+     "files": {
+      "run.sh": "python3 -m venv venv\nvenv/bin/pip install -r requirement.txt\nvenv/bin/uvicorn app:app --host 0.0.0.0 --port 5000 --reload"
+     },
+     "badge": "hello-phone"
+    }
+   ]
+  },
+  {
+   "id": "load",
+   "name": "Load the model",
+   "icon": "neurology",
+   "color": "violet",
+   "goal": "Load ResNet-50 once and make it answer the same way every time.",
+   "story": "The stub returns fake labels. You wired in **ResNet-50** (97 MB of ImageNet weights), and the first version is slow and acting strange.",
+   "done": "One model, loaded once, honest about itself.",
+   "challenges": [
+    {
+     "type": "spot",
+     "title": "Why is every request 2.4 s?",
+     "file": "app.py",
+     "ask": "Requests take **2.4 s**, and `/info` says *resnet50* even when you run `MODEL_NAME=mobilenet_v2`. Click the **2 lines** causing this.",
+     "code": "from fastapi import FastAPI, UploadFile\nfrom model_loader import ModelLoader\nfrom config import settings\n\napp = FastAPI()\n\n@app.get(\"/info\")\ndef info():\n    return {\"model\": \"resnet50\", \"version\": \"1.0\"}\n\n@app.post(\"/predict\")\ndef predict(file: UploadFile):\n    model = ModelLoader(settings.model_name)\n    img = read_image(file)\n    return {\"predictions\": model.predict(img)}",
+     "bugs": [
+      {
+       "line": 9,
+       "why": "Hard-coded. Read the name from the loaded model (`app.state.model.model_name`), so `/info` can never disagree with what's serving."
+      },
+      {
+       "line": 13,
+       "why": "Builds the model and reads 97 MB on **every request**. Load it once at startup in FastAPI's `lifespan` and keep it on `app.state`: ~120 ms per request instead of 2.4 s."
+      }
+     ],
+     "notes": {
+      "5": "Creating the app once, when the module loads, is fine.",
+      "14": "Decoding each upload once per request is expected.",
+      "2": "Importing the class is fine; *calling* it per request is the expensive part."
+     },
+     "learn": "Pay the expensive startup once: load the model in `lifespan`, keep it on `app.state`, and let `/info` read from that object.",
+     "hints": [
+      "One line runs for every request but only needs to run once.",
+      "The other one is a string that should come from the model."
+     ],
+     "files": {
+      "app.py": "from contextlib import asynccontextmanager\nfrom fastapi import FastAPI, UploadFile\nfrom model_loader import ModelLoader\nfrom config import settings\n\n@asynccontextmanager\nasync def lifespan(app):\n    app.state.model = ModelLoader(settings.model_name)  # once, at startup\n    yield\n\napp = FastAPI(lifespan=lifespan)\n\n@app.get(\"/info\")\ndef info():\n    m = app.state.model\n    return {\"model\": m.model_name, \"weights\": m.weights_name}\n\n@app.post(\"/predict\")\ndef predict(file: UploadFile):\n    img = read_image(file)\n    return {\"predictions\": app.state.model.predict(img)}"
+     },
+     "badge": "bug-hunter"
+    },
+    {
+     "type": "spot",
+     "title": "Same photo, different answer",
+     "file": "model_loader.py",
+     "ask": "The same cat photo three times gives **0.71, 0.64, 0.69**. Click the line where the model leaves the loader in the wrong mode.",
+     "code": "import torch\nfrom torchvision import models\nfrom torchvision.models import ResNet50_Weights\n\nclass ModelLoader:\n    def __init__(self, model_name=\"resnet50\"):\n        self.model_name = model_name\n        self.weights = ResNet50_Weights.IMAGENET1K_V2\n        self.model = models.resnet50(weights=self.weights)\n        self.labels = self.weights.meta[\"categories\"]\n        torch.manual_seed(42)  # make results repeatable",
+     "bugs": [
+      {
+       "line": 9,
+       "why": "`models.resnet50()` returns the model in **training mode**, so BatchNorm updates its statistics from every request. Add `self.model.eval()` right after this line."
+      }
+     ],
+     "notes": {
+      "11": "A seed doesn't fix it: BatchNorm in training mode isn't random, it learns from each request.",
+      "8": "The right weights for ResNet-50 v2. Fine.",
+      "10": "ImageNet's 1,000 class names. Fine."
+     },
+     "learn": "A freshly built torchvision model is in training mode. Call **`model.eval()`** before serving it.",
+     "hints": [
+      "Nothing here is random, so the seed won't help.",
+      "Which line creates the model, and what mode is it in afterwards?"
+     ],
+     "files": {
+      "model_loader.py": "import torch\nfrom torchvision import models\nfrom torchvision.models import ResNet50_Weights\n\nclass ModelLoader:\n    def __init__(self, model_name=\"resnet50\"):\n        self.model_name = model_name\n        self.weights = ResNet50_Weights.IMAGENET1K_V2\n        self.weights_name = \"IMAGENET1K_V2\"\n        self.model = models.resnet50(weights=self.weights)\n        self.model.eval()  # BatchNorm uses saved stats, not each request's\n        self.labels = self.weights.meta[\"categories\"]"
+     }
+    }
+   ]
+  },
+  {
+   "id": "predict",
+   "name": "Predict",
+   "icon": "label",
+   "color": "lime",
+   "goal": "Match the notebook's accuracy inside the memory budget.",
+   "story": "The data science notebook gets **80% top-1** on 20 test photos. Your API gets 41%, with confidences above 1. Rebuild the inference path.",
+   "done": "Accurate, honest and inside budget.",
+   "challenges": [
+    {
+     "type": "pipeline",
+     "title": "Photo in, five labels out",
+     "ask": "Build the path from an uploaded photo to the top 5 labels. It has to match how ResNet-50 was **trained**. Some blocks are traps.",
+     "blocks": [
+      {
+       "id": "rgb",
+       "label": "Convert to RGB",
+       "icon": "palette",
+       "need": "Convert first: phone photos can be RGBA or grayscale, and every later step expects 3 channels."
+      },
+      {
+       "id": "resize",
+       "label": "Resize short side to 256",
+       "icon": "photo_size_select_large",
+       "need": "Resize before cropping, so the crop keeps the whole subject."
+      },
+      {
+       "id": "crop",
+       "label": "Center-crop 224×224",
+       "icon": "crop",
+       "need": "Crop after resizing: the model expects exactly 224×224."
+      },
+      {
+       "id": "tensor",
+       "label": "ToTensor",
+       "icon": "grid_on",
+       "need": "Pixels become a tensor (scaled to 0–1) before you can normalize them.",
+       "sub": "scale to 0–1"
+      },
+      {
+       "id": "norm",
+       "label": "Normalize",
+       "icon": "tune",
+       "need": "Normalize the tensor, so this comes right after ToTensor.",
+       "sub": "ImageNet mean/std"
+      },
+      {
+       "id": "model",
+       "label": "ResNet-50",
+       "icon": "hub",
+       "need": "The model runs on the normalized 224×224 tensor, after all preprocessing."
+      },
+      {
+       "id": "softmax",
+       "label": "Softmax",
+       "icon": "percent",
+       "need": "Softmax turns the model's logits into probabilities, right after the model."
+      },
+      {
+       "id": "topk",
+       "label": "Top-5",
+       "icon": "format_list_numbered",
+       "need": "Pick the 5 most likely labels last, from the probabilities."
+      },
+      {
+       "id": "squash",
+       "label": "Resize to 224×224",
+       "icon": "aspect_ratio",
+       "sub": "stretch to fit",
+       "fail": "Squashing a 4:3 photo into a square distorts it: dogs become *window screen*. Resize the short side, then crop.",
+       "metric": "41%"
+      },
+      {
+       "id": "sigmoid",
+       "label": "Sigmoid",
+       "icon": "show_chart",
+       "fail": "Sigmoid scores each class on its own, so values don't sum to 1 and every label looks certain. Use softmax for one-label classification.",
+       "metric": "80% · all ~1.0"
+      },
+      {
+       "id": "argmax",
+       "label": "Argmax",
+       "icon": "looks_one",
+       "fail": "Argmax returns a single label with no confidence. The mobile app needs 5 labels with probabilities.",
+       "metric": "1 label"
+      }
+     ],
+     "answer": [
+      "rgb",
+      "resize",
+      "crop",
+      "tensor",
+      "norm",
+      "model",
+      "softmax",
+      "topk"
+     ],
+     "photos": 20,
+     "metric": {
+      "label": "Top-1 on 20 test photos",
+      "ok": "80%",
+      "fail": "52%"
+     },
+     "learn": "Use the weights' own `transforms()`: **Resize 256 → CenterCrop 224 → ToTensor → Normalize**, exactly as in training. Then **softmax → top-k** gives honest probabilities.",
+     "hints": [
+      "Eight steps. Three of the blocks are traps.",
+      "Preprocessing order: RGB, resize, crop, tensor, normalize. Then the model, then turn scores into probabilities and pick five."
+     ],
+     "files": {
+      "model_loader.py": "import torch\nfrom torchvision import models\nfrom torchvision.models import ResNet50_Weights\n\nclass ModelLoader:\n    def __init__(self, model_name=\"resnet50\"):\n        self.model_name = model_name\n        self.weights = ResNet50_Weights.IMAGENET1K_V2\n        self.weights_name = \"IMAGENET1K_V2\"\n        self.model = models.resnet50(weights=self.weights)\n        self.model.eval()  # BatchNorm uses saved stats, not each request's\n        self.labels = self.weights.meta[\"categories\"]\n        # Resize 256 -> CenterCrop 224 -> ToTensor -> Normalize(ImageNet)\n        self.transform = self.weights.transforms()\n\n    def predict(self, img, k=5):\n        x = self.transform(img.convert(\"RGB\")).unsqueeze(0)\n        logits = self.model(x)\n        probs = logits.softmax(dim=1)[0]\n        top = probs.topk(k)\n        return [(self.labels[i], round(p.item(), 4))\n                for p, i in zip(*top)]"
+     },
+     "badge": "pixel-perfect"
+    },
+    {
+     "type": "spot",
+     "title": "3.1 GB for one model?",
+     "file": "model_loader.py · predict()",
+     "ask": "Under 10 concurrent requests, memory hits **3.1 GB** (the budget is 2 GB) and p95 is 1.8 s. Click the line that keeps memory inference never needs.",
+     "code": "def predict(self, img, k=5):\n    x = self.transform(img.convert(\"RGB\")).unsqueeze(0)\n    logits = self.model(x)\n    probs = logits.softmax(dim=1)[0]\n    top = probs.topk(k)\n    return [(self.labels[i], round(p.item(), 4))\n            for p, i in zip(*top)]",
+     "bugs": [
+      {
+       "line": 3,
+       "why": "The forward pass runs with autograd on: PyTorch keeps every activation for a backward pass that never comes. Decorate `predict` with `@torch.inference_mode()`. Memory drops from 3.1 to 1.1 GB, and p95 to 0.45 s."
+      }
+     ],
+     "notes": {
+      "2": "`unsqueeze(0)` adds the batch dimension: [1, 3, 224, 224]. Correct.",
+      "4": "Softmax over dim 1, the 1,000 classes. Correct.",
+      "5": "`topk` on the probabilities. Correct."
+     },
+     "learn": "Inference doesn't need gradients. **`torch.inference_mode()`** skips the autograd bookkeeping: less memory and faster requests.",
+     "hints": [
+      "Training needs something that serving doesn't. Where is it being recorded?"
+     ],
+     "files": {
+      "model_loader.py": "import torch\nfrom torchvision import models\nfrom torchvision.models import ResNet50_Weights\n\nclass ModelLoader:\n    def __init__(self, model_name=\"resnet50\"):\n        self.model_name = model_name\n        self.weights = ResNet50_Weights.IMAGENET1K_V2\n        self.weights_name = \"IMAGENET1K_V2\"\n        self.model = models.resnet50(weights=self.weights)\n        self.model.eval()  # BatchNorm uses saved stats, not each request's\n        self.labels = self.weights.meta[\"categories\"]\n        # Resize 256 -> CenterCrop 224 -> ToTensor -> Normalize(ImageNet)\n        self.transform = self.weights.transforms()\n\n    @torch.inference_mode()  # no autograd graph: less memory, faster\n    def predict(self, img, k=5):\n        x = self.transform(img.convert(\"RGB\")).unsqueeze(0)\n        logits = self.model(x)\n        probs = logits.softmax(dim=1)[0]\n        top = probs.topk(k)\n        return [(self.labels[i], round(p.item(), 4))\n                for p, i in zip(*top)]"
+     }
+    }
+   ]
+  },
+  {
+   "id": "fail",
+   "name": "Fail well",
+   "icon": "rule",
+   "color": "peach",
+   "goal": "Give every upload the right status code, and make slow requests findable.",
+   "story": "Beta day: 50 staff upload whatever is on their phones. Your validator decides what gets in, and your logs have to explain what happened.",
+   "done": "Bad input gets a clear answer. Every request leaves a trace.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "title": "The upload belt",
+     "ask": "Stamp each upload with the status code your API should return. The limit is **10 MB**. Allowed: **JPEG, PNG, BMP, WebP**, checked by their real bytes.",
+     "seconds": 9,
+     "pass": 0.75,
+     "stamps": [
+      {
+       "v": "200",
+       "label": "200",
+       "sub": "process it"
+      },
+      {
+       "v": "400",
+       "label": "400",
+       "sub": "not a valid image"
+      },
+      {
+       "v": "413",
+       "label": "413",
+       "sub": "over 10 MB"
+      }
+     ],
+     "items": [
+      {
+       "name": "dog.jpg",
+       "meta": "2.4 MB · JPEG bytes",
+       "answer": "200",
+       "why": "A normal phone photo.",
+       "icon": "image"
+      },
+      {
+       "name": "screenshot.png",
+       "meta": "0.8 MB · PNG with transparency",
+       "answer": "200",
+       "why": "PNG is allowed. Convert RGBA to RGB and predict. Don't reject it.",
+       "icon": "screenshot"
+      },
+      {
+       "name": "IMG_2041.raw",
+       "meta": "41 MB · camera RAW",
+       "answer": "413",
+       "why": "Over 10 MB: stop reading at the limit and return 413 before decoding anything.",
+       "icon": "photo_camera"
+      },
+      {
+       "name": "cat.jpg",
+       "meta": "0.3 MB · actually PDF bytes",
+       "answer": "400",
+       "why": "Named `.jpg`, but the bytes are a PDF. Pillow can't decode it: 400.",
+       "icon": "picture_as_pdf"
+      },
+      {
+       "name": "empty.jpg",
+       "meta": "0 bytes",
+       "answer": "400",
+       "why": "An empty file isn't an image: 400 with a clear message.",
+       "icon": "draft"
+      },
+      {
+       "name": "scan.bmp",
+       "meta": "9.8 MB · BMP",
+       "answer": "200",
+       "why": "BMP is allowed, and 9.8 MB is under the 10 MB limit.",
+       "icon": "image"
+      },
+      {
+       "name": "panorama.jpg",
+       "meta": "11.2 MB · JPEG",
+       "answer": "413",
+       "why": "A valid JPEG, but over 10 MB: 413.",
+       "icon": "panorama"
+      },
+      {
+       "name": "../../etc/passwd.jpg",
+       "meta": "1.1 MB · JPEG bytes",
+       "answer": "200",
+       "why": "Scary name, valid JPEG. You read the bytes in memory and never use the filename as a path, so it's safe to process.",
+       "icon": "warning"
+      },
+      {
+       "name": "avatar.webp",
+       "meta": "0.2 MB · WebP",
+       "answer": "200",
+       "why": "WebP is on the allowed list.",
+       "icon": "image"
+      },
+      {
+       "name": "xray.png",
+       "meta": "3.0 MB · grayscale PNG",
+       "answer": "200",
+       "why": "Grayscale is fine: `.convert(\"RGB\")` makes 3 channels.",
+       "icon": "image"
+      },
+      {
+       "name": "photo.heic",
+       "meta": "2.9 MB · HEIC bytes",
+       "answer": "400",
+       "why": "HEIC isn't on the allowed list: 400 tells the app to send JPEG instead.",
+       "icon": "phone_iphone"
+      },
+      {
+       "name": "half.jpg",
+       "meta": "1.6 MB · JPEG cut off halfway",
+       "answer": "400",
+       "why": "`Image.verify()` catches a truncated file. Without that check it would crash later as a 500.",
+       "icon": "broken_image"
+      }
+     ],
+     "learn": "**413** when it's too big (check the size before decoding). **400** when it isn't a decodable image of an allowed type (check the bytes, not the name). **200** for everything else, after converting to RGB. Client mistakes are 4xx, so the app knows not to retry them.",
+     "hints": [
+      "Check the size first. If it's over 10 MB, nothing else matters: 413.",
+      "The file name means nothing. Only the bytes decide if it's a JPEG, PNG, BMP or WebP."
+     ],
+     "files": {
+      "app.py": "from contextlib import asynccontextmanager\nfrom fastapi import FastAPI, UploadFile\nfrom model_loader import ModelLoader\nfrom config import settings\n\n@asynccontextmanager\nasync def lifespan(app):\n    app.state.model = ModelLoader(settings.model_name)  # once, at startup\n    yield\n\napp = FastAPI(lifespan=lifespan)\n\n@app.get(\"/info\")\ndef info():\n    m = app.state.model\n    return {\"model\": m.model_name, \"weights\": m.weights_name}\n\n\nMAX = settings.max_file_size  # 10 MB\n\n@app.post(\"/predict\")\ndef predict(file: UploadFile):\n    data = file.file.read(MAX + 1)\n    if len(data) > MAX:\n        raise HTTPException(413, \"Max file size is 10 MB\")\n    try:\n        img = Image.open(io.BytesIO(data))\n        if img.format not in {\"JPEG\", \"PNG\", \"BMP\", \"WEBP\"}:\n            raise HTTPException(400, \"Send a JPEG, PNG, BMP or WebP\")\n        img.verify()  # real image bytes, not just a .jpg name\n        img = Image.open(io.BytesIO(data)).convert(\"RGB\")\n    except (UnidentifiedImageError, OSError):\n        raise HTTPException(400, \"Not a valid image\")\n    return {\"predictions\": app.state.model.predict(img)}"
+     },
+     "badge": "gatekeeper"
+    },
+    {
+     "type": "spot",
+     "title": "Who was slow at 10:40?",
+     "file": "stdout · JSON logs",
+     "ask": "A tester says *\"tagging took forever around 10:40\"*. Thanks to your JSON logs, it's one look. Click their request.",
+     "code": "{\"t\":\"10:39:58\",\"id\":\"a71c\",\"path\":\"/predict\",\"status\":200,\"ms\":131}\n{\"t\":\"10:40:02\",\"id\":\"b20e\",\"path\":\"/health\",\"status\":200,\"ms\":2}\n{\"t\":\"10:40:05\",\"id\":\"c9f3\",\"path\":\"/predict\",\"status\":413,\"ms\":4}\n{\"t\":\"10:40:07\",\"id\":\"d04a\",\"path\":\"/predict\",\"status\":200,\"ms\":2841}\n{\"t\":\"10:40:09\",\"id\":\"e5b2\",\"path\":\"/predict\",\"status\":200,\"ms\":127}\n{\"t\":\"10:40:11\",\"id\":\"f6c8\",\"path\":\"/predict\",\"status\":400,\"ms\":6}\n{\"t\":\"10:40:14\",\"id\":\"0a9d\",\"path\":\"/predict\",\"status\":200,\"ms\":140}",
+     "bugs": [
+      {
+       "line": 4,
+       "why": "**2,841 ms**: the slow one. The request id `d04a` matches the `X-Request-ID` the app sent, so you can tell the tester exactly what happened."
+      }
+     ],
+     "notes": {
+      "3": "413 in 4 ms: a rejected upload. Fast and correct.",
+      "6": "400 in 6 ms: a bad file, rejected quickly.",
+      "2": "A health check in 2 ms.",
+      "1": "131 ms is a normal prediction.",
+      "5": "127 ms is a normal prediction.",
+      "7": "140 ms is a normal prediction."
+     },
+     "learn": "Log **one JSON line per request** with id, path, status and duration, and return the duration as `X-Process-Time`. Then *which request was slow?* takes one search instead of a guess.",
+     "hints": [
+      "Look at the `ms` field."
+     ],
+     "files": {
+      "app.py": "from contextlib import asynccontextmanager\nfrom fastapi import FastAPI, UploadFile\nfrom model_loader import ModelLoader\nfrom config import settings\n\n@asynccontextmanager\nasync def lifespan(app):\n    app.state.model = ModelLoader(settings.model_name)  # once, at startup\n    yield\n\napp = FastAPI(lifespan=lifespan)\n\n@app.get(\"/info\")\ndef info():\n    m = app.state.model\n    return {\"model\": m.model_name, \"weights\": m.weights_name}\n\n\nMAX = settings.max_file_size  # 10 MB\n\n@app.post(\"/predict\")\ndef predict(file: UploadFile):\n    data = file.file.read(MAX + 1)\n    if len(data) > MAX:\n        raise HTTPException(413, \"Max file size is 10 MB\")\n    try:\n        img = Image.open(io.BytesIO(data))\n        if img.format not in {\"JPEG\", \"PNG\", \"BMP\", \"WEBP\"}:\n            raise HTTPException(400, \"Send a JPEG, PNG, BMP or WebP\")\n        img.verify()  # real image bytes, not just a .jpg name\n        img = Image.open(io.BytesIO(data)).convert(\"RGB\")\n    except (UnidentifiedImageError, OSError):\n        raise HTTPException(400, \"Not a valid image\")\n    return {\"predictions\": app.state.model.predict(img)}\n\n@app.middleware(\"http\")\nasync def access_log(request, call_next):\n    t0 = time.perf_counter()\n    response = await call_next(request)\n    ms = round((time.perf_counter() - t0) * 1000)\n    response.headers[\"X-Process-Time\"] = str(ms)\n    log.info(json.dumps({\"id\": request.headers.get(\"x-request-id\"),\n        \"path\": request.url.path, \"status\": response.status_code, \"ms\": ms}))\n    return response"
+     }
+    }
+   ]
+  },
+  {
+   "id": "container",
+   "name": "Containerise",
+   "icon": "deployed_code",
+   "color": "teal",
+   "goal": "One image that rebuilds in seconds and runs the same everywhere.",
+   "story": "It works on your laptop. Now package it so it runs the same on any machine, with fast rebuilds while you keep changing the code.",
+   "done": "One image, fast rebuilds, reachable from your laptop.",
+   "challenges": [
+    {
+     "type": "dockerfile",
+     "title": "Stack the Dockerfile",
+     "ask": "Put the lines in an order that **builds**, and where editing `app.py` rebuilds in **under 10 s**. Installing PyTorch takes 3.5 minutes, so it can't re-run on every edit.",
+     "edit": "app.py",
+     "target": 10,
+     "overhead": 2,
+     "lines": [
+      {
+       "id": "from",
+       "text": "FROM python:3.11-slim",
+       "t": 4,
+       "first": true
+      },
+      {
+       "id": "workdir",
+       "text": "WORKDIR /app",
+       "t": 0.1
+      },
+      {
+       "id": "copyreq",
+       "text": "COPY requirement.txt .",
+       "t": 0.2,
+       "reads": [
+        "requirement.txt"
+       ]
+      },
+      {
+       "id": "pip",
+       "text": "RUN pip install --no-cache-dir -r requirement.txt",
+       "t": 212,
+       "needs": [
+        "copyreq"
+       ],
+       "error": "ERROR: Could not open requirements file: [Errno 2] No such file or directory: 'requirement.txt'"
+      },
+      {
+       "id": "weights",
+       "text": "RUN python -c \"…resnet50(weights=IMAGENET1K_V2)\"",
+       "t": 24,
+       "needs": [
+        "pip"
+       ],
+       "error": "ModuleNotFoundError: No module named 'torchvision' (the weights download needs pip install to run first)"
+      },
+      {
+       "id": "copy",
+       "text": "COPY . .",
+       "t": 0.6,
+       "reads": [
+        "app.py",
+        "model_loader.py",
+        "config.py"
+       ]
+      },
+      {
+       "id": "expose",
+       "text": "EXPOSE 5000",
+       "t": 0
+      },
+      {
+       "id": "cmd",
+       "text": "CMD [\"uvicorn\", \"app:app\", \"--host\", \"0.0.0.0\", \"--port\", \"5000\"]",
+       "t": 0,
+       "last": true
+      }
+     ],
+     "learn": "Docker reuses a layer until its inputs change. Put everything that rarely changes (base image, requirements, `pip install`, model weights) **above** `COPY . .`, so editing code only rebuilds the last few layers.",
+     "hints": [
+      "`FROM` comes first and `CMD` comes last. `pip install` needs `requirement.txt` copied in before it runs.",
+      "Anything below `COPY . .` re-runs whenever `app.py` changes. Keep the slow steps above it."
+     ],
+     "files": {
+      "Dockerfile": "FROM python:3.11-slim\nWORKDIR /app\nCOPY requirement.txt .\nRUN pip install --no-cache-dir -r requirement.txt\n# bake the weights in: no download when a container starts\nRUN python -c \"from torchvision.models import resnet50, ResNet50_Weights; resnet50(weights=ResNet50_Weights.IMAGENET1K_V2)\"\nCOPY . .\nEXPOSE 5000\nCMD [\"uvicorn\", \"app:app\", \"--host\", \"0.0.0.0\", \"--port\", \"5000\"]"
+     },
+     "badge": "cache-whisperer"
+    },
+    {
+     "type": "command",
+     "title": "Run the container",
+     "ask": "Start the container so that `curl localhost:5000/health` works from your laptop, with the S3 key from your `.env` file. Keep the key out of your shell history.",
+     "shell": "zsh — ~/project-01",
+     "lines": [
+      [
+       "docker run -d ",
+       {
+        "id": "port",
+        "label": "port mapping",
+        "options": [
+         {
+          "v": "",
+          "label": "(no -p flag)",
+          "fail": "A container's ports are private until you publish them. `curl localhost:5000` gets *connection refused*.",
+          "out": [
+           "7c1e…",
+           "$ curl localhost:5000/health",
+           "curl: (7) Failed to connect to localhost port 5000: Connection refused"
+          ]
+         },
+         {
+          "v": "-p 8000:5000",
+          "fail": "`-p HOST:CONTAINER`: this publishes container port 5000 on **host port 8000**, so `curl localhost:5000` still finds nothing.",
+          "out": [
+           "7c1e…",
+           "$ curl localhost:5000/health",
+           "curl: (7) Failed to connect to localhost port 5000: Connection refused"
+          ]
+         },
+         {
+          "v": "-p 5000:5000"
+         }
+        ]
+       },
+       " ",
+       {
+        "id": "env",
+        "label": "secrets",
+        "options": [
+         {
+          "v": "-e S3_KEY=AKIA4F…",
+          "fail": "The key is now in your shell history and visible in `docker inspect` to anyone on the machine. Pass a file instead.",
+          "out": [
+           "7c1e…",
+           "$ history | grep S3_KEY",
+           "  412  docker run -d -p 5000:5000 -e S3_KEY=AKIA4F… model-api:1.0",
+           "secret exposed in shell history"
+          ]
+         },
+         {
+          "v": "--env-file .env"
+         }
+        ]
+       },
+       " model-api:1.0"
+      ]
+     ],
+     "success": [
+      "a3f1c9e2b7d4…",
+      "$ curl localhost:5000/health",
+      "{\"status\": \"ok\", \"model\": \"resnet50\"}"
+     ],
+     "learn": "`-p HOST:CONTAINER` publishes a port. Secrets go in with `--env-file` at run time, never on the command line and never baked into the image.",
+     "hints": [
+      "Read `-p` as *host port : container port*."
+     ],
+     "files": {
+      "run.sh": "docker build -t model-api:1.0 .\ndocker run -d -p 5000:5000 --env-file .env model-api:1.0"
+     }
+    }
+   ]
+  },
+  {
+   "id": "harden",
+   "name": "Harden",
+   "icon": "shield",
+   "color": "slate",
+   "goal": "Shrink the image, keep secrets out, drop root, pin versions.",
+   "story": "The security review is before launch: the image is **7.6 GB**, runs as root, and holds things it shouldn't.",
+   "done": "Slim, clean, non-root and reproducible.",
+   "challenges": [
+    {
+     "type": "pack",
+     "title": "Pack the image",
+     "ask": "Ship an image under **1.2 GB** that holds only what the API needs, contains no secrets, and doesn't run as root. Pick one option in each row, and move files to `.dockerignore`.",
+     "target": 1.2,
+     "base": 0.05,
+     "groups": [
+      {
+       "id": "base",
+       "label": "Base image",
+       "options": [
+        {
+         "v": "python:3.11",
+         "size": 1.0,
+         "note": "The full image ships compilers and docs you never run."
+        },
+        {
+         "v": "python:3.11-slim",
+         "size": 0.13
+        },
+        {
+         "v": "python:3.11-alpine",
+         "size": 0.05,
+         "fail": "Alpine uses musl libc, and PyTorch publishes no musl wheels: pip tries to compile it from source and the build fails after an hour. Use slim."
+        }
+       ]
+      },
+      {
+       "id": "torch",
+       "label": "PyTorch build",
+       "options": [
+        {
+         "v": "default wheels (CUDA)",
+         "size": 4.7,
+         "note": "4.3 GB of that is nvidia-* GPU libraries, and your server has no GPU."
+        },
+        {
+         "v": "CPU-only wheels",
+         "size": 0.75
+        }
+       ]
+      },
+      {
+       "id": "user",
+       "label": "Runs as",
+       "options": [
+        {
+         "v": "root",
+         "size": 0,
+         "fail": "Root inside the container: an exploit in image parsing gets root too. Add `useradd appuser` and `USER appuser`."
+        },
+        {
+         "v": "appuser",
+         "size": 0
+        }
+       ]
+      }
+     ],
+     "items": [
+      {
+       "id": "code",
+       "label": "app code",
+       "icon": "code",
+       "size": 0.001,
+       "zone": "image",
+       "need": "Without your code the container starts and immediately fails: *Could not import module \"app\"*."
+      },
+      {
+       "id": "weights",
+       "label": "ResNet-50 weights",
+       "icon": "neurology",
+       "size": 0.1,
+       "zone": "image",
+       "need": "Without baked-in weights every start downloads 97 MB, and servers without internet never start."
+      },
+      {
+       "id": "req",
+       "label": "requirement.txt",
+       "icon": "list",
+       "size": 0.001,
+       "zone": "image",
+       "need": "`pip install` needs `requirement.txt` during the build."
+      },
+      {
+       "id": "venv",
+       "label": "venv/",
+       "icon": "folder",
+       "size": 1.2,
+       "zone": "ignore",
+       "why": "That's your laptop's venv, full of macOS binaries that don't even run on Linux. pip installs fresh ones inside the image."
+      },
+      {
+       "id": "git",
+       "label": ".git/",
+       "icon": "folder",
+       "size": 0.18,
+       "zone": "ignore",
+       "why": "Git history isn't needed to run the app, and it can still contain secrets you deleted long ago."
+      },
+      {
+       "id": "env",
+       "label": ".env",
+       "icon": "key",
+       "size": 0.0001,
+       "zone": "ignore",
+       "secret": true,
+       "why": "`.env` holds the S3 key: anyone who pulls the image could read it. Pass it at run time with `--env-file`."
+      },
+      {
+       "id": "tests",
+       "label": "tests/data/",
+       "icon": "science",
+       "size": 0.3,
+       "zone": "ignore",
+       "why": "Test fixtures belong in CI, not in the production image."
+      },
+      {
+       "id": "nb",
+       "label": "notebooks/",
+       "icon": "description",
+       "size": 0.04,
+       "zone": "ignore",
+       "why": "Exploration notebooks don't serve traffic."
+      }
+     ],
+     "learn": "A slim base plus **CPU-only PyTorch** cuts about 6 GB. `.dockerignore` keeps `venv/`, `.git/`, `.env` and test data out of every layer. `USER appuser` drops root. Secrets arrive at run time.",
+     "hints": [
+      "The biggest win is in the PyTorch row: you're paying for GPU libraries on a server without a GPU.",
+      "Only three things belong in the image: your code, `requirement.txt` and the weights."
+     ],
+     "files": {
+      "Dockerfile": "FROM python:3.11-slim\nWORKDIR /app\nRUN useradd --create-home appuser\nCOPY requirement.txt .\nRUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \\\n        torch==2.5.1 torchvision==0.20.1 \\\n && pip install --no-cache-dir -r requirement.txt\n# bake the weights in: no download when a container starts\nRUN python -c \"from torchvision.models import resnet50, ResNet50_Weights; resnet50(weights=ResNet50_Weights.IMAGENET1K_V2)\"\nCOPY --chown=appuser . .\nUSER appuser\nEXPOSE 5000\nCMD [\"uvicorn\", \"app:app\", \"--host\", \"0.0.0.0\", \"--port\", \"5000\"]",
+      ".dockerignore": "venv/\n.git/\n.env\n__pycache__/\n*.pyc\ntests/data/\nnotebooks/",
+      ".env.example": "# copy to .env and fill in; never commit .env\nMODEL_NAME=resnet50\nAPI_PORT=5000\nLOG_LEVEL=INFO\nMAX_FILE_SIZE=10485760\nS3_KEY="
+     },
+     "badge": "featherweight"
+    },
+    {
+     "type": "spot",
+     "title": "Same build next month",
+     "file": "requirement.txt",
+     "ask": "Next month's rebuild pulled a new torchvision that broke the transforms, and the image ships a tool it never runs. Click the **3 lines** to fix.",
+     "code": "fastapi==0.110.0\nuvicorn==0.28.0\npython-multipart==0.0.9\ntorch>=2.2.0\ntorchvision>=0.17.0\nPillow==10.4.0\npytest==7.4.3\npython-dotenv==1.0.0",
+     "bugs": [
+      {
+       "line": 4,
+       "why": "`>=` means *whatever is newest on build day*. Pin it exactly: `torch==2.5.1`."
+      },
+      {
+       "line": 5,
+       "why": "This is the one that changed under you. Pin `torchvision==0.20.1`, the version built for torch 2.5.1."
+      },
+      {
+       "line": 7,
+       "why": "A test tool in the production image: bigger, and more to patch. Move it to `requirements-dev.txt`."
+      }
+     ],
+     "notes": {
+      "1": "Pinned with `==`: the same version on every build.",
+      "2": "Pinned with `==`. Fine.",
+      "3": "Needed for file uploads, and pinned. Fine.",
+      "6": "Pinned with `==`. Fine.",
+      "8": "Reads `.env` at runtime, and pinned. Fine."
+     },
+     "learn": "Pin everything that ships with `==`, so next month's build matches today's. Keep test and lint tools in a separate `requirements-dev.txt`.",
+     "hints": [
+      "Look for `>=`, and for a package that only tests use."
+     ],
+     "files": {
+      "requirement.txt": "# serving only: test and lint tools live in requirements-dev.txt\nfastapi==0.110.0\nuvicorn==0.28.0\npython-multipart==0.0.9\nPillow==10.4.0\npython-dotenv==1.0.0\n# torch==2.5.1 and torchvision==0.20.1 come from the CPU index in the Dockerfile"
+     }
+    }
+   ]
+  },
+  {
+   "id": "launch",
+   "name": "Launch day",
+   "icon": "rocket_launch",
+   "color": "rose",
+   "boss": true,
+   "goal": "Keep it stable under load, then survive a day of live incidents.",
+   "story": "Image tagging ships to every NexusAI user. You have one VM with **2 vCPU and 4 GB RAM**. First make it stable under load, then get through the day.",
+   "done": "Launch day survived. Project 1 shipped.",
+   "challenges": [
+    {
+     "type": "tune",
+     "title": "Hold steady under load",
+     "ask": "Traffic ramps up to 3 requests per second. Find worker and thread settings that keep **p95 under 800 ms** and memory under **4 GB** for 10 seconds straight.",
+     "vcpu": 2,
+     "ram": 4,
+     "params": [
+      {
+       "id": "workers",
+       "label": "Uvicorn workers",
+       "min": 1,
+       "max": 8,
+       "value": 4
+      },
+      {
+       "id": "threads",
+       "label": "PyTorch threads per worker",
+       "min": 1,
+       "max": 4,
+       "value": 2
+      }
+     ],
+     "model": {
+      "baseMem": 0.5,
+      "memPerWorker": 0.9,
+      "serviceMs": 250,
+      "threadExp": 0.6,
+      "contentionExp": 1.5
+     },
+     "traffic": {
+      "from": 1,
+      "to": 3,
+      "rampSec": 5
+     },
+     "slo": {
+      "p95": 800
+     },
+     "hold": 10,
+     "learn": "Each worker loads its own copy of the model (about 0.9 GB). Keep **workers × threads ≤ vCPUs**, or the threads fight over the CPUs and every request slows down. On 2 vCPU, 2 workers × 1 thread or 1 worker × 2 threads both work.",
+     "hints": [
+      "Start the test and watch memory first: how many workers fit in 4 GB?",
+      "Multiply workers by threads. How many CPUs does the VM have?"
+     ],
+     "files": {
+      "Dockerfile": "FROM python:3.11-slim\nWORKDIR /app\nRUN useradd --create-home appuser\nCOPY requirement.txt .\nRUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \\\n        torch==2.5.1 torchvision==0.20.1 \\\n && pip install --no-cache-dir -r requirement.txt\n# bake the weights in: no download when a container starts\nRUN python -c \"from torchvision.models import resnet50, ResNet50_Weights; resnet50(weights=ResNet50_Weights.IMAGENET1K_V2)\"\nCOPY --chown=appuser . .\nUSER appuser\nEXPOSE 5000\nENV OMP_NUM_THREADS=1\nCMD [\"uvicorn\", \"app:app\", \"--host\", \"0.0.0.0\", \"--port\", \"5000\", \"--workers\", \"2\"]"
+     },
+     "badge": "steady-state"
+    },
+    {
+     "type": "incident",
+     "title": "The rest of the day",
+     "ask": "Live incidents. Read each alert and the logs, then pick the fix from the toolbox before your health runs out. Wrong moves cost health and put that tool on cooldown.",
+     "wrongDefault": "That doesn't touch this problem. Read the logs again.",
+     "wrongCost": 8,
+     "start": {
+      "ok": "100%",
+      "p95": "0.6 s",
+      "mem": "1.9 GB"
+     },
+     "actions": [
+      {
+       "id": "health",
+       "label": "Make /health check the model",
+       "icon": "monitor_heart",
+       "cooldown": 4
+      },
+      {
+       "id": "execcmd",
+       "label": "Use exec-form CMD",
+       "icon": "terminal",
+       "cooldown": 4
+      },
+      {
+       "id": "sync",
+       "label": "Change handler back to def",
+       "icon": "sync_alt",
+       "cooldown": 4
+      },
+      {
+       "id": "rollback",
+       "label": "Roll back to 1.2",
+       "icon": "history",
+       "cooldown": 5
+      },
+      {
+       "id": "restart",
+       "label": "Restart container",
+       "icon": "restart_alt",
+       "cooldown": 5
+      },
+      {
+       "id": "scale",
+       "label": "Add 2 workers",
+       "icon": "add_circle",
+       "cooldown": 5
+      },
+      {
+       "id": "timeout",
+       "label": "Raise client timeout",
+       "icon": "timer",
+       "cooldown": 4
+      },
+      {
+       "id": "swap",
+       "label": "Add swap space",
+       "icon": "memory",
+       "cooldown": 4
+      }
+     ],
+     "incidents": [
+      {
+       "time": "14:05",
+       "title": "Green but broken",
+       "alert": "Users report errors. The uptime check is all **green**.",
+       "logs": [
+        "GET /health 200 2ms",
+        "POST /predict 503 model not loaded",
+        "POST /predict 503 model not loaded",
+        "worker-2 ERROR loading weights: checksum mismatch"
+       ],
+       "metrics": {
+        "ok": "48%",
+        "p95": "0.4 s",
+        "mem": "1.0 GB"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 1.2,
+       "fix": "health",
+       "fixed": "`/health` now returns 503 when the model isn't loaded. The HEALTHCHECK marks the broken container unhealthy and it gets replaced in 20 s.",
+       "wrong": {
+        "restart": "The restart loaded the model fine this time. But the health check still can't tell, so next time you won't know either.",
+        "scale": "More workers, same blind health check: broken workers still look healthy.",
+        "rollback": "1.2 has the same blind `/health`. The checksum error could happen there too."
+       }
+      },
+      {
+       "time": "16:30",
+       "title": "Deploys drop requests",
+       "alert": "On every deploy, about 40 requests get **502**.",
+       "logs": [
+        "deploy model-api:1.3 → stopping old container",
+        "old container: no shutdown message for 10 s",
+        "SIGKILL sent to old container",
+        "502 Bad Gateway ×41"
+       ],
+       "metrics": {
+        "ok": "97%",
+        "p95": "0.6 s",
+        "mem": "1.9 GB"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 0.8,
+       "fix": "execcmd",
+       "fixed": "Exec-form `CMD [\"uvicorn\", …]` makes uvicorn PID 1. It receives SIGTERM, stops accepting new requests and finishes the ones in flight.",
+       "wrong": {
+        "restart": "A restart is exactly the moment those requests get dropped.",
+        "rollback": "Rolling back is another deploy: 41 more 502s.",
+        "timeout": "Longer client timeouts don't help when the server is killed mid-request."
+       }
+      },
+      {
+       "time": "19:45",
+       "title": "Everyone stalls",
+       "alert": "p95 is **4.2 s**. Even `/health` times out whenever someone uploads a 12 MP photo.",
+       "logs": [
+        "deploy 1.3 changelog: predict() is now `async def` (\"for speed\")",
+        "POST /predict 12MP 3900ms",
+        "GET /health timeout (event loop blocked)",
+        "GET /health timeout (event loop blocked)"
+       ],
+       "metrics": {
+        "ok": "94%",
+        "p95": "4.2 s",
+        "mem": "1.9 GB"
+       },
+       "bad": [
+        "ok",
+        "p95"
+       ],
+       "drain": 1.0,
+       "fix": "sync",
+       "accept": {
+        "rollback": "Rolled back to 1.2, which stops the bleeding. Before redeploying, change `async def` back to `def`: that's the real fix."
+       },
+       "fixed": "Back to a plain `def`: FastAPI runs it in its thread pool, so one slow decode no longer freezes the event loop for everyone.",
+       "wrong": {
+        "timeout": "Users wait longer, and the loop is still blocked.",
+        "scale": "Each worker still freezes on its own big photo.",
+        "swap": "Memory is fine. The CPU work is blocking the event loop."
+       }
+      },
+      {
+       "time": "21:10",
+       "title": "Bad model release",
+       "alert": "Mobile team: tags have been wrong since the 21:00 release.",
+       "logs": [
+        "deploy 1.4 MODEL_NAME=mobilenet_v2 (test build)",
+        "GET /info → {\"model\": \"mobilenet_v2\"}",
+        "canary photos: top-1 61% (was 80%)"
+       ],
+       "metrics": {
+        "ok": "100%",
+        "p95": "0.2 s",
+        "mem": "1.2 GB"
+       },
+       "bad": [],
+       "drain": 0.7,
+       "fix": "rollback",
+       "fixed": "Rolled back to 1.2 in 30 s. Because `/info` reports the real model, one request was enough to spot the bad release.",
+       "wrong": {
+        "restart": "Restarting the same image reloads the same wrong model.",
+        "health": "Health is fine: the model is loaded. It's just the wrong model.",
+        "scale": "More workers serving the wrong model."
+       }
+      }
+     ],
+     "end": "Four incidents handled. Users barely noticed, and nobody gets paged tonight.",
+     "learn": "Health checks must test what users need. Exec-form `CMD` gives you graceful shutdowns. Blocking work goes in `def`, not `async def`. And keep a one-command rollback.",
+     "hints": [
+      "Match the symptom in the logs to the tool that changes that exact thing.",
+      "14:05 → health check · 16:30 → signals · 19:45 → `async def` · 21:10 → bad release."
+     ],
+     "files": {
+      "app.py": "from contextlib import asynccontextmanager\nfrom fastapi import FastAPI, UploadFile\nfrom model_loader import ModelLoader\nfrom config import settings\n\n@asynccontextmanager\nasync def lifespan(app):\n    app.state.model = ModelLoader(settings.model_name)  # once, at startup\n    yield\n\napp = FastAPI(lifespan=lifespan)\n\n@app.get(\"/info\")\ndef info():\n    m = app.state.model\n    return {\"model\": m.model_name, \"weights\": m.weights_name}\n\n\nMAX = settings.max_file_size  # 10 MB\n\n@app.post(\"/predict\")\ndef predict(file: UploadFile):\n    data = file.file.read(MAX + 1)\n    if len(data) > MAX:\n        raise HTTPException(413, \"Max file size is 10 MB\")\n    try:\n        img = Image.open(io.BytesIO(data))\n        if img.format not in {\"JPEG\", \"PNG\", \"BMP\", \"WEBP\"}:\n            raise HTTPException(400, \"Send a JPEG, PNG, BMP or WebP\")\n        img.verify()  # real image bytes, not just a .jpg name\n        img = Image.open(io.BytesIO(data)).convert(\"RGB\")\n    except (UnidentifiedImageError, OSError):\n        raise HTTPException(400, \"Not a valid image\")\n    return {\"predictions\": app.state.model.predict(img)}\n\n@app.middleware(\"http\")\nasync def access_log(request, call_next):\n    t0 = time.perf_counter()\n    response = await call_next(request)\n    ms = round((time.perf_counter() - t0) * 1000)\n    response.headers[\"X-Process-Time\"] = str(ms)\n    log.info(json.dumps({\"id\": request.headers.get(\"x-request-id\"),\n        \"path\": request.url.path, \"status\": response.status_code, \"ms\": ms}))\n    return response\n\n@app.get(\"/health\")\ndef health():\n    if getattr(app.state, \"model\", None) is None:\n        raise HTTPException(503, \"model not loaded\")\n    return {\"status\": \"ok\", \"model\": app.state.model.model_name}",
+      "Dockerfile": "FROM python:3.11-slim\nWORKDIR /app\nRUN useradd --create-home appuser\nCOPY requirement.txt .\nRUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \\\n        torch==2.5.1 torchvision==0.20.1 \\\n && pip install --no-cache-dir -r requirement.txt\n# bake the weights in: no download when a container starts\nRUN python -c \"from torchvision.models import resnet50, ResNet50_Weights; resnet50(weights=ResNet50_Weights.IMAGENET1K_V2)\"\nCOPY --chown=appuser . .\nUSER appuser\nEXPOSE 5000\nENV OMP_NUM_THREADS=1\nHEALTHCHECK --interval=15s --timeout=3s --start-period=20s \\\n  CMD python -c \"import urllib.request as u; u.urlopen('http://localhost:5000/health')\"\nCMD [\"uvicorn\", \"app:app\", \"--host\", \"0.0.0.0\", \"--port\", \"5000\", \"--workers\", \"2\"]"
+     },
+     "badge": "no-pages"
+    }
+   ]
+  }
+ ]
+}

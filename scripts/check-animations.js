@@ -100,6 +100,87 @@ function checkSim(file, d, where = '') {
     });
 }
 
+// Project Arena (*.arena.json): every challenge must be solvable with its intended answer, and must not start solved.
+function checkArena(file, d) {
+    const logic = require('../arena.js');
+    const TYPES = ['command', 'spot', 'pipeline', 'dockerfile', 'conveyor', 'pack', 'tune', 'incident'];
+    const badges = new Set((d.badges || []).map(b => b.id)), levelIds = new Set();
+    for (const k of ['title', 'tagline', 'levels', 'ranks', 'badges', 'service']) if (!d[k]) say(file, `missing "${k}"`);
+    (d.levels || []).forEach((l, li) => {
+        const where = `level ${li + 1} (${l.name})`;
+        if (levelIds.has(l.id)) say(file, `${where}: duplicate id "${l.id}"`);
+        levelIds.add(l.id);
+        if (!l.challenges?.length) say(file, `${where}: no challenges`);
+        (l.challenges || []).forEach((ch, ci) => {
+            const at = `${where} challenge ${ci + 1} (${ch.title})`, bad = msg => say(file, `${at}: ${msg}`);
+            if (!TYPES.includes(ch.type)) return bad(`unknown type "${ch.type}"`);
+            if (!ch.learn || !ch.ask) bad('needs "ask" and "learn"');
+            if (ch.badge && !badges.has(ch.badge)) bad(`unknown badge "${ch.badge}"`);
+            if (ch.type === 'command') {
+                const slots = logic.slots(ch);
+                for (const s of slots) if (s.options.filter(o => !o.fail).length !== 1) bad(`slot "${s.id}" needs exactly one option without "fail"`);
+                const right = Object.fromEntries(slots.map(s => [s.id, s.options.findIndex(o => !o.fail)]));
+                if (logic.commandFail(ch, right)) bad('the right options still fail');
+                if (!logic.commandFail(ch, {})) bad('starts solved: make the first option of some slot wrong');
+                if (!ch.success?.length) bad('needs "success" output lines');
+            }
+            if (ch.type === 'spot') {
+                const n = ch.code.split('\n').length;
+                if (!ch.bugs?.length) bad('needs at least one bug');
+                for (const b of ch.bugs || []) if (!(b.line >= 1 && b.line <= n) || !b.why) bad(`bug line ${b.line} is outside the code or has no "why"`);
+                for (const k of Object.keys(ch.notes || {})) { if (+k < 1 || +k > n) bad(`note on line ${k} is outside the code`); if (ch.bugs.some(b => b.line === +k)) bad(`line ${k} is both a bug and a note`); }
+            }
+            if (ch.type === 'pipeline') {
+                const ids = new Set(ch.blocks.map(b => b.id));
+                for (const a of ch.answer) if (!ids.has(a)) bad(`answer names unknown block "${a}"`);
+                for (const b of ch.blocks) if (!ch.answer.includes(b.id) && !b.fail) bad(`trap block "${b.id}" needs "fail"`);
+                for (const b of ch.blocks) if (ch.answer.includes(b.id) && !b.need) bad(`block "${b.id}" needs "need"`);
+                if (!logic.pipelineCheck(ch, ch.answer).ok) bad('the answer does not pass');
+            }
+            if (ch.type === 'dockerfile') {
+                const order = ch.lines.map(x => x.id), r = logic.dockerBuild(ch, order);
+                if (!r.ok) bad(`the listed order must be the answer, but it ${r.error ? 'fails: ' + r.error.msg : `rebuilds in ${r.rebuild} s (target ${ch.target})`}`);
+                for (const x of ch.lines) for (const n of x.needs || []) { if (!order.includes(n)) bad(`line "${x.id}" needs unknown "${n}"`); if (!x.error) bad(`line "${x.id}" has "needs" but no "error"`); }
+                const naive = [...order]; naive.splice(naive.indexOf('copy'), 1); naive.splice(naive.indexOf('copyreq'), 0, 'copy');
+                if (order.includes('copy') && logic.dockerBuild(ch, naive).ok) bad('copying the code before the slow steps should miss the target');
+            }
+            if (ch.type === 'conveyor') {
+                const vals = new Set(ch.stamps.map(x => x.v));
+                if (ch.items.length < 4) bad('needs at least 4 items');
+                for (const it of ch.items) if (!vals.has(it.answer) || !it.why) bad(`item "${it.name}" has an unknown answer or no "why"`);
+                if (ch.stamps.length > 9) bad('at most 9 stamps (keys 1-9)');
+            }
+            if (ch.type === 'pack') {
+                const right = { groups: Object.fromEntries(ch.groups.map(g => [g.id, g.options.findIndex(o => !o.fail && !o.note)])), zones: Object.fromEntries(ch.items.map(it => [it.id, it.zone])) };
+                for (const g of ch.groups) if (right.groups[g.id] < 0) bad(`group "${g.id}" has no clean option (no fail, no note)`);
+                for (const it of ch.items) if (it.zone === 'image' ? !it.need : !it.why) bad(`item "${it.id}" needs "${it.zone === 'image' ? 'need' : 'why'}"`);
+                const r = logic.packCheck(ch, right);
+                if (!r.ok) bad(`the answer does not pass: ${r.msg}`);
+                const start = { groups: Object.fromEntries(ch.groups.map(g => [g.id, 0])), zones: Object.fromEntries(ch.items.map(it => [it.id, 'image'])) };
+                if (logic.packCheck(ch, start).ok) bad('starts solved');
+            }
+            if (ch.type === 'tune') {
+                const start = Object.fromEntries(ch.params.map(x => [x.id, x.value]));
+                if (logic.tunePasses(ch, start)) bad('starts solved');
+                const [a, b] = ch.params; let ok = 0;
+                for (let i = a.min; i <= a.max; i++) for (let j = b.min; j <= b.max; j++) if (logic.tunePasses(ch, { [a.id]: i, [b.id]: j })) ok++;
+                if (!ok) bad('no setting passes');
+            }
+            if (ch.type === 'incident') {
+                const ids = new Set(ch.actions.map(a => a.id));
+                for (const inc of ch.incidents) {
+                    if (!ids.has(inc.fix)) bad(`incident "${inc.title}": unknown fix "${inc.fix}"`);
+                    for (const k of [...Object.keys(inc.wrong || {}), ...Object.keys(inc.accept || {})]) if (!ids.has(k)) bad(`incident "${inc.title}": unknown action "${k}"`);
+                    if (inc.wrong?.[inc.fix]) bad(`incident "${inc.title}": the fix is also listed as wrong`);
+                }
+            }
+        });
+    });
+    for (const p of d.service?.parts || []) if (!levelIds.has(p.level)) say(file, `service part "${p.id}": unknown level "${p.level}"`);
+    const parts = new Set((d.service?.parts || []).map(p => p.id));
+    for (const [a, b] of d.service?.links || []) if (!parts.has(a) || !parts.has(b)) say(file, `service link ${a}-${b} names an unknown part`);
+}
+
 // 1. every animation file parses and is internally consistent
 for (const file of walk(ANIM).filter(f => f.endsWith('.lab.js'))) checkLab(file);
 for (const file of walk(ANIM).filter(f => f.endsWith('.json'))) {
@@ -108,7 +189,8 @@ for (const file of walk(ANIM).filter(f => f.endsWith('.json'))) {
     if (file.endsWith('.scenes.json')) checkScenes(file, d);
     else if (file.endsWith('.game.json')) checkGame(file, d);
     else if (file.endsWith('.sim.json')) checkSim(file, d);
-    else say(file, 'name it *.scenes.json, *.game.json or *.sim.json');
+    else if (file.endsWith('.arena.json')) checkArena(file, d);
+    else say(file, 'name it *.scenes.json, *.game.json, *.sim.json or *.arena.json');
 }
 
 // 2. every lesson header points at a file that exists
@@ -116,7 +198,7 @@ let lessons = 0;
 for (const file of walk(ROOT).filter(f => f.endsWith('.md') && !f.startsWith(ANIM))) {
     const m = fs.readFileSync(file, 'utf8').match(/^---\r?\n([\s\S]*?)\r?\n---/);
     if (!m) continue;
-    for (const [, key, val] of m[1].matchAll(/^(scenes|game|lab|sim):\s*(.+)$/gm)) {
+    for (const [, key, val] of m[1].matchAll(/^(scenes|game|lab|sim|arena):\s*(.+)$/gm)) {
         lessons++;
         if (!fs.existsSync(path.join(ANIM, val.trim()))) say(file, `${key}: animations/${val.trim()} does not exist`);
     }

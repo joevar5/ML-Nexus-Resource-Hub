@@ -1,12 +1,11 @@
 ---
-sim: infra/project-01-arena.sim.json
-arena: NexusAI's mobile team needs image tagging by next week. Boot the API, load the model, survive launch day.
+arena: infra/project-01.arena.json
 level: Beginner to Intermediate
 ---
 
 # Project 1 Arena
 
-**What you ship.** A FastAPI service that loads ResNet-50 once, takes an image on `POST /predict` and returns the top 5 labels, with `/health` and `/info`, packaged in a Docker container. Each Arena level is one milestone: play it, then build it for real in `src/`.
+**What you ship.** A FastAPI service that loads ResNet-50 once, takes an image on `POST /predict` and returns the top 5 labels, with `/health` and `/info`, packaged in a Docker container. Each Arena level is one milestone: play it, then build it for real in `src/`. The Arena's **Files** panel shows where every file ends up.
 
 ## Build it for real
 
