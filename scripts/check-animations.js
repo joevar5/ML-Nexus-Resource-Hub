@@ -105,6 +105,10 @@ function checkArena(file, d) {
     const logic = require('../arena.js');
     const TYPES = ['command', 'spot', 'pipeline', 'dockerfile', 'conveyor', 'pack', 'tune', 'incident', 'design'];
     const badges = new Set((d.badges || []).map(b => b.id)), levelIds = new Set();
+    // Arcade score rules: 100 + time bonus, times the first-try streak (capped at 4); a mistake resets it
+    const sc = (secs, first, streak) => logic.arcadeScore(secs, first, streak);
+    if (sc(10, true, 1).points !== 400 || sc(0, false, 3).points !== 220 || sc(0, false, 3).streak !== 0 || sc(100, true, 9).mult !== 4 || sc(100, true, 9).bonus !== 0) say(file, 'arcadeScore rules changed');
+    if (logic.addHigh([1, 2, 3, 4, 5, 6].map(s => ({ s })), { s: 0 }).length !== 5 || logic.isHigh([], 0)) say(file, 'high-score rules changed');
     for (const k of ['title', 'tagline', 'levels', 'ranks', 'badges', 'service']) if (!d[k]) say(file, `missing "${k}"`);
     (d.levels || []).forEach((l, li) => {
         const where = `level ${li + 1} (${l.name})`;

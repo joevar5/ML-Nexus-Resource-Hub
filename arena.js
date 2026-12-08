@@ -99,6 +99,14 @@
             });
         },
         designCost: (ch, nodes) => nodes.reduce((s, id) => s + (ch.palette.find(p => p.id === id)?.cost || 0), 0),
+        // Arcade score for one solved challenge: 100 + a time bonus (120, minus 2 per second), times the combo.
+        // `streak` is first-try solves in a row before this one; the multiplier is the new streak, 1 to 4.
+        arcadeScore(secs, firstTry, streak) {
+            const s = firstTry ? Math.min(4, streak + 1) : 0, mult = Math.max(1, s), bonus = Math.max(0, 120 - 2 * Math.floor(secs));
+            return { points: (100 + bonus) * mult, bonus, mult, streak: s };
+        },
+        addHigh: (list, e) => [...list, e].sort((a, b) => b.s - a.s).slice(0, 5),
+        isHigh: (list, s) => s > 0 && (list.length < 5 || s > list[list.length - 1].s),
     };
 
     if (typeof module !== 'undefined' && module.exports) { module.exports = logic; return; }
@@ -221,6 +229,10 @@
         const totalStars = () => Object.values(prog.levels).reduce((s, l) => s + (l.stars || 0), 0);
         const unlocked = i => i === 0 || levelDone(d.levels[i - 1].id) || levelDone(d.levels[i].id);
         const badge = id => d.badges.find(b => b.id === id);
+        const arcade = () => true; // Arcade is the only mode; kept as a call so renderers can ask A.arcade()
+        const SND = root.InfraSound;
+        const sfx = n => { if (arcade()) SND?.play(n); };
+        const HSKEY = 'arena-hs:' + url;
 
         slot.innerHTML = `<section class="ar" aria-label="${esc(d.title)}">
             <div class="ar-teaser"></div>
@@ -231,7 +243,7 @@
             </div></section>`;
         const ar = slot.querySelector('.ar'), gameEl = ar.querySelector('.ar-game'), body = ar.querySelector('.ar-body'), hud = ar.querySelector('.ar-hud'), layer = ar.querySelector('.ar-layer');
         const $ = s => ar.querySelector(s);
-        let open = false, run = null, screenCleanup = [];
+        let open = false, run = null, screenCleanup = [], titled = false;
         const live = () => ar.isConnected;
         const paused = () => !open || !live();
 
@@ -246,11 +258,12 @@
             gameEl.hidden = !on;
             ar.classList.toggle('is-open', on);
             document.body.classList.toggle('arena-lock', on);
-            if (on) gameEl.focus(); else { teaser(); $('.ar-teaser .ar-btn')?.focus(); }
+            if (on) gameEl.focus(); else { SND?.stopMusic(); teaser(); $('.ar-teaser .ar-btn')?.focus(); }
         }
         document.addEventListener('keydown', function onEsc(e) {
             if (!live()) return document.removeEventListener('keydown', onEsc);
             if (e.key !== 'Escape' || !open) return;
+            if (layer.querySelector('.ar-ready')) { e.preventDefault(); layer.innerHTML = ''; if (run) run.t0 = performance.now(); setOpen(false); return; }
             if (layer.querySelector('.ar-drawer')) { e.preventDefault(); layer.innerHTML = ''; return; }
             if (layer.querySelector('.ar-modal')) return;
             if (body.querySelector('.ar-canvas.is-linking')) return; // the design canvas uses Esc to cancel a connection
@@ -258,21 +271,27 @@
         });
         ar.addEventListener('click', e => {
             if (e.target.classList?.contains('ar-drawer')) { layer.innerHTML = ''; return; }
+            if (arcade()) { SND?.unlock(); if (e.target.closest('button:not(:disabled)')) sfx('click'); }
             const b = e.target.closest('[data-ar]');
             if (!b || b.disabled) return;
             const a = b.dataset.ar;
-            if (a === 'open') { setOpen(true); if (!run) splash(); }
+            if (a === 'open') { setOpen(true); if (!run) titled ? lobby(sel) : title(); }
+            if (a === 'press') { SND?.unlock(); sfx('go'); lobby(sel); }
+            if (a === 'mute') { SND?.setMuted(!SND.muted); hudDraw(); }
+            if (a === 'music') { SND?.unlock(); SND?.setMusic(!SND.musicOn); if (SND?.musicOn && run) startMusic(); hudDraw(); }
             if (a === 'exit') setOpen(false);
-            if (a === 'map') map();
-            if (a === 'start') map();
-            if (a === 'level') intro(+b.dataset.i);
-            if (a === 'files') run?.ch != null ? tab('files') : filesDrawer();
+            if (a === 'map') lobby(run ? run.li : undefined);
+            if (a === 'pick') pick(b);
+            if (a === 'go') startLevel(+b.dataset.i);
+            if (a === 'files') body.querySelector('.ar-tabp[data-tab="files"]') ? tab('files') : filesDrawer();
             if (a === 'close-layer') layer.innerHTML = '';
             if (a === 'relaxed') { prog.relaxed = !prog.relaxed; save(); hudDraw(); toast(prog.relaxed ? 'Relaxed mode: no timers, slow incidents.' : 'Timers are back on.'); }
             if (a === 'hint') hint();
             if (a === 'run') run?.primary?.fn?.();
             if (a === 'tab') tab(b.dataset.tab);
         });
+        hud.addEventListener('input', e => { if (e.target.matches('.ar-vol')) { SND?.setVolume(e.target.value); if (SND?.muted) SND.setMuted(false); } });
+        const startMusic = () => { if (arcade() && run) SND?.music(true, run.li, !!run.level.boss); };
 
         function teaser() {
             const r = logic.rank(prog.xp, d.ranks);
@@ -294,12 +313,16 @@
                     <div class="ar-crumb">${inLevel ? `<small>Level ${run.li + 1} · ${esc(run.level.name)}${ch ? ` / ${TYPES[ch.type][0]}` : ''}</small><b>${esc(ch ? ch.title : run.level.name)}</b>` : `<small>Project Arena</small><b>${esc(d.title)}</b>`}</div></div>
                 ${inLevel ? `<div class="ar-hud-c"><div class="ar-health ${run.health <= 30 ? 'low' : ''}" role="meter" aria-label="Service health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(run.health)}">
                         ${icon('favorite')}<span class="ar-health-bar"><i style="transform:scaleX(${Math.max(0, run.health) / 100})"></i></span><b data-v="${Math.round(run.health)}">${Math.max(0, Math.round(run.health))}</b></div>
-                        <span class="ar-stars" aria-label="${stars} of 3 stars">${starRow(stars)}</span></div>`
+                        <span class="ar-stars" aria-label="${stars} of 3 stars">${starRow(stars)}</span>
+                        ${arcade() ? `<span class="ar-score" role="status" aria-label="Score"><small>Score</small><b data-v="${run.shown}">${run.shown}</b></span><span class="ar-combo ${run.streak > 1 ? 'on' : ''}" aria-label="Combo">×${Math.max(1, run.streak)}</span>` : ''}</div>`
                     : `<div class="ar-hud-c"><span class="ar-xp">${icon('military_tech')}${esc(logic.rank(prog.xp, d.ranks).name)} · ${prog.xp} XP</span></div>`}
                 <div class="ar-hud-r">
                     ${ch ? `<button type="button" class="ar-chip" data-ar="hint" ${hintsLeft ? '' : 'disabled'}>${icon('lightbulb')}<span class="ar-hide-s">Hint</span>${hintsLeft ? ' <small>−1★</small>' : ''}</button>` : ''}
                     ${ch ? `<button type="button" class="ar-btn primary ar-run" data-ar="run" ${!p || p.disabled ? 'disabled' : ''} ${p ? '' : 'hidden'}>${primaryHtml(p)}</button>` : ''}
+                    ${!inLevel && body.querySelector('.is-lobby') ? `<button type="button" class="ar-btn primary ar-run" data-ar="go" data-i="${sel}">${icon('play_arrow')}Start<span class="ar-hide-s">level ${sel + 1}</span></button>` : ''}
                     ${inLevel ? `<button type="button" class="ar-chip" data-ar="map" title="Back to the map">${icon('map')}<span class="ar-hide-m">Map</span></button>` : `<button type="button" class="ar-chip" data-ar="files">${icon('description')}<span class="ar-hide-s">Files</span></button>`}
+                    ${arcade() && SND ? `<span class="ar-sound"><button type="button" class="ar-chip" data-ar="mute" aria-pressed="${SND.muted}" title="${SND.muted ? 'Unmute' : 'Mute'}">${icon(SND.muted ? 'volume_off' : 'volume_up')}</button><input type="range" class="ar-vol ar-hide-m" min="0" max="1" step="0.05" value="${SND.volume}" aria-label="Volume">
+                        <button type="button" class="ar-chip ${SND.musicOn ? 'is-on' : ''}" data-ar="music" aria-pressed="${SND.musicOn}" title="Music">${icon(SND.musicOn ? 'music_note' : 'music_off')}</button></span>` : ''}
                     <button type="button" class="ar-chip ${prog.relaxed ? 'is-on' : ''}" data-ar="relaxed" aria-pressed="${prog.relaxed}" title="Relaxed mode: no timers">${icon(prog.relaxed ? 'timer_off' : 'timer')}<span class="ar-hide-m">Relaxed</span></button>
                     <button type="button" class="ar-chip" data-ar="exit" title="Exit (Esc)">${icon('close')}<span class="ar-hide-m">Exit</span></button></div>`;
         }
@@ -340,59 +363,79 @@
             layer.querySelector('.ar-chip').focus();
         }
 
-        // ----- splash and map -----
-        function splash() {
-            run = null; hudDraw();
-            const done = d.levels.filter(l => levelDone(l.id)).length;
-            const [title, ...sub] = d.title.split(': ');
-            screen(`<div class="ar-splash"><div class="ar-splash-in">
-                <p class="ar-eyebrow">${icon('sports_esports')}${d.levels.length} levels · ${d.levels.reduce((s, l) => s + l.challenges.length, 0)} challenges · 1 launch day</p>
-                <h2>${esc(title)}</h2>${sub.length ? `<p class="ar-sub">${esc(sub.join(': '))}</p>` : ''}<p class="ar-lead">${md(d.tagline)}</p>
-                <div class="ar-types">${Object.keys(TYPES).filter(t => d.levels.some(l => l.challenges.some(c => c.type === t))).map((t, i) => `<span style="--i:${i}">${icon(TYPES[t][1])}${TYPES[t][0]}</span>`).join('')}</div>
-                <button type="button" class="ar-btn primary big pulse" data-ar="start">${done ? 'Continue' : 'Enter the arena'} ${icon('arrow_forward')}</button>
-                <button type="button" class="ar-link" data-ar="exit">Read the page instead</button></div></div>`);
-            $('.ar-splash .ar-btn').focus({ preventScroll: true });
+        // ----- title: PRESS START -----
+        function title() {
+            run = null; titled = true; SND?.stopMusic();
+            const [, name = d.title] = d.title.split(': ');
+            screen(`<div class="ar-title"><div class="ar-title-in">
+                <p class="ar-eyebrow">${icon('sports_esports')}Project Arena · ${d.levels.length} levels</p>
+                <h2 class="ar-title-h">${esc(name)}</h2><p class="ar-lead">${md(d.tagline)}</p>
+                <button type="button" class="ar-btn primary big ar-press" data-ar="press">Press start ${icon('play_arrow')}</button></div></div>`);
+            hudDraw();
+            $('.ar-press').focus({ preventScroll: true });
         }
 
-        function map() {
-            run = null; hudDraw();
-            const r = logic.rank(prog.xp, d.ranks);
+        // ----- lobby: levels rail · selected level · overview panel -----
+        let sel; // selected lobby level; undefined = the next one to play
+        const nextLevel = () => { const n = d.levels.findIndex((l, i) => unlocked(i) && !levelDone(l.id)); return n < 0 ? 0 : n; };
+        function lobby(li = nextLevel(), focusRail = false) {
+            run = null; sel = li; SND?.stopMusic();
+            const l = d.levels[li], r = logic.rank(prog.xp, d.ranks);
             const pct = r.next ? ((prog.xp - r.at) / (r.next.xp - r.at)) : 1;
-            screen(`<div class="ar-map">
-                <section class="ar-levels" aria-label="Levels"><h3>Levels</h3><ol>${d.levels.map((l, i) => {
-                    const p = prog.levels[l.id], open_ = unlocked(i);
-                    return `<li><button type="button" class="ar-level c-${l.color} ${p?.stars ? 'is-done' : ''} ${open_ ? '' : 'is-locked'}" data-ar="level" data-i="${i}" ${open_ ? '' : 'aria-disabled="true"'}>
-                        <span class="ar-level-n">${open_ ? icon(l.icon) : icon('lock')}</span>
-                        <span class="ar-level-t"><small>Level ${i + 1}${l.boss ? ' · boss' : ''}</small><b>${esc(l.name)}</b><em>${md(l.goal)}</em>
-                        <span class="ar-level-types">${l.challenges.map(c => `<i title="${TYPES[c.type][0]}">${icon(TYPES[c.type][1])}</i>`).join('')}</span></span>
-                        <span class="ar-level-s" aria-label="${p?.stars || 0} stars">${starRow(p?.stars || 0)}</span></button></li>`; }).join('')}</ol></section>
-                <aside class="ar-side">
-                    <section class="ar-card"><h3>Your service</h3>${serviceSvg(d.service, lv => levelDone(lv))}<p class="ar-muted">Every level you clear adds its parts.</p></section>
-                    <section class="ar-card"><h3>${icon('military_tech')}${esc(r.name)}</h3>
+            screen(`<div class="ar-ws is-lobby">
+                <aside class="ar-rail" aria-label="Levels">
+                    <p class="ar-label">${icon('stairs')}${d.levels.length} levels · ★ ${totalStars()} / ${d.levels.length * 3}</p>
+                    <ol class="ar-lvls">${d.levels.map((x, i) => { const p = prog.levels[x.id], open_ = unlocked(i);
+                        return `<li><button type="button" class="ar-lvl c-${x.color} ${p?.stars ? 'is-done' : ''} ${open_ ? '' : 'is-locked'}" data-ar="pick" data-i="${i}" ${i === li ? 'aria-current="true"' : ''} ${open_ ? '' : 'aria-disabled="true"'}>
+                            <span class="ar-lvl-n">${icon(open_ ? x.icon : 'lock')}</span><span class="ar-lvl-t"><small>Level ${i + 1}${x.boss ? ' · boss' : ''}</small><b>${esc(x.name)}</b></span>
+                            <span class="ar-lvl-s" aria-label="${p?.stars || 0} stars">${starRow(p?.stars || 0)}</span></button></li>`; }).join('')}</ol>
+                </aside>
+                <section class="ar-stage c-${l.color}">
+                    <header class="ar-ch-head"><p class="ar-eyebrow">${icon(l.icon)}Level ${li + 1} of ${d.levels.length}${l.boss ? ' · boss level' : ''}${levelDone(l.id) ? ` · ${starRow(prog.levels[l.id].stars)}` : ''}</p>
+                        <h2 class="ar-lobby-h" tabindex="-1">${esc(l.name)}</h2><p class="ar-ask">${md(l.story)}</p>
+                        <p class="ar-goal">${icon('flag')}<span><b>Goal</b> ${md(l.goal)}</span></p></header>
+                    <ol class="ar-chcards">${l.challenges.map((c, i) => `<li style="--i:${i}"><span class="ar-chcard-ico">${icon(TYPES[c.type][1])}</span><div><small>${i + 1} · ${TYPES[c.type][0]}</small><b>${esc(c.title)}</b>
+                        ${c.targets?.length ? `<div class="ar-targets">${c.targets.map(t => `<span>${md(t)}</span>`).join('')}</div>` : ''}</div></li>`).join('')}</ol>
+                    <button type="button" class="ar-btn primary big" data-ar="go" data-i="${li}">Start level ${li + 1} ${icon('play_arrow')}</button>
+                    <p class="ar-label">${icon('hub')}Your service</p>
+                    <div class="ar-lobby-svc">${serviceSvg(d.service, lv => levelDone(lv))}<p class="ar-muted">Every level you clear adds its parts.</p></div>
+                </section>
+                <aside class="ar-panel">
+                    <div class="ar-tabs" role="tablist">
+                        <button type="button" role="tab" data-ar="tab" data-tab="overview" aria-selected="true">Overview</button>
+                        <button type="button" role="tab" data-ar="tab" data-tab="badges" aria-selected="false">Badges <small class="ar-tabn">${prog.badges.length}/${d.badges.length}</small></button>
+                        <button type="button" role="tab" data-ar="tab" data-tab="files" aria-selected="false">Files <small class="ar-tabn">${Object.keys(currentFiles()).length}</small></button></div>
+                    <div class="ar-tabp" data-tab="overview">
+                        <p class="ar-story">${md(d.tagline)}</p>
+                        <p class="ar-label">${icon('sports_esports')}How it works</p>
+                        <ul class="ar-how">
+                            <li>${icon('favorite')}<span><b>Health</b> Mistakes cost health. At 0 the service goes down and you retry the challenge for one star.</span></li>
+                            <li>${icon('lightbulb')}<span><b>Hints</b> Each hint costs a star.</span></li>
+                            <li>${icon('star')}<span><b>Stars</b> Up to 3 per level. Replay a level to beat your best.</span></li>
+                            <li>${icon('bolt')}<span><b>XP</b> Stars earn XP, with a bonus for a flawless level. XP raises your rank.</span></li>
+                            <li>${icon('timer_off')}<span><b>Relaxed</b> No timers and slow incidents. Toggle it in the top bar.</span></li></ul>
+                        <p class="ar-label">${icon('military_tech')}${esc(r.name)}</p>
                         <div class="ar-xpbar"><i style="transform:scaleX(${pct})"></i></div>
-                        <p class="ar-muted">${prog.xp} XP${r.next ? ` · ${r.next.xp - prog.xp} to ${esc(r.next.name)}` : ' · top rank'} · ★ ${totalStars()} / ${d.levels.length * 3}</p>
-                        <div class="ar-badges">${d.badges.map(b => { const has = prog.badges.includes(b.id);
-                            return `<span class="ar-badge ${has ? 'has' : ''}" title="${esc(b.name)}: ${esc(b.desc)}">${icon(has ? b.icon : 'lock')}<b>${esc(b.name)}</b></span>`; }).join('')}</div></section>
+                        <p class="ar-muted">${prog.xp} XP${r.next ? ` · ${r.next.xp - prog.xp} to ${esc(r.next.name)}` : ' · top rank'}</p></div>
+                    <div class="ar-tabp" data-tab="badges" hidden><div class="ar-badges">${d.badges.map(b => { const has = prog.badges.includes(b.id);
+                        return `<span class="ar-badge ${has ? 'has' : ''}">${icon(has ? b.icon : 'lock')}<b>${esc(b.name)}</b><small>${esc(b.desc)}</small></span>`; }).join('')}</div></div>
+                    <div class="ar-tabp" data-tab="files" hidden>${filesHtml()}</div>
                 </aside></div>`);
-            const next = d.levels.findIndex((l, i) => unlocked(i) && !levelDone(l.id));
-            body.querySelectorAll('.ar-level')[next < 0 ? 0 : next]?.focus({ preventScroll: true });
-            body.querySelectorAll('.ar-level.is-locked').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); toast(`Clear level ${+b.dataset.i} first.`); }, true));
+            hudDraw();
+            (focusRail ? body.querySelector(`.ar-lvl[data-i="${li}"]`) : $('.ar-lobby-h')).focus({ preventScroll: true });
+        }
+        function pick(b) {
+            const i = +b.dataset.i;
+            if (unlocked(i)) return lobby(i, true);
+            b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); toast(`Clear level ${i} first.`);
         }
 
         // ----- a level -----
-        function intro(li) {
+        function startLevel(li) {
             if (!unlocked(li)) return;
             const l = d.levels[li];
-            run = { li, level: l, ch: null, health: 100, hints: 0, outages: 0, mistakes: 0, levelMistakes: 0, shownHints: 0, solvedCount: 0, solved: false, newBadges: [], primary: null };
-            hudDraw();
-            screen(`<div class="ar-intro c-${l.color}"><div class="ar-intro-in">
-                <p class="ar-eyebrow">${icon(l.icon)}Level ${li + 1} of ${d.levels.length}${l.boss ? ' · boss level' : ''}</p>
-                <h2>${esc(l.name)}</h2><p class="ar-lead">${md(l.story)}</p>
-                <ol class="ar-chlist">${l.challenges.map((c, i) => `<li style="--i:${i}"><span>${icon(TYPES[c.type][1])}</span><div><small>${TYPES[c.type][0]}</small><b>${esc(c.title)}</b></div></li>`).join('')}</ol>
-                <p class="ar-rules">${icon('favorite')}Mistakes cost health. At 0 the service goes down. ${icon('lightbulb')}Each hint costs a star.</p>
-                <button type="button" class="ar-btn primary big" id="ar-go">Start level ${li + 1} ${icon('play_arrow')}</button></div></div>`);
-            const go = $('#ar-go'); go.focus({ preventScroll: true });
-            go.onclick = () => challenge(0);
+            run = { li, level: l, ch: null, health: 100, hints: 0, outages: 0, mistakes: 0, levelMistakes: 0, shownHints: 0, solvedCount: 0, solved: false, newBadges: [], primary: null, score: 0, shown: 0, streak: 0 };
+            challenge(0);
         }
 
         // ----- the workspace: rail · stage · panel -----
@@ -431,8 +474,11 @@
                     if (!A.alive()) return false;
                     run.mistakes++; run.levelMistakes++;
                     if (why) feedback(why, 'bad');
+                    if (arcade()) { sfx('wrong'); run.streak = 0; scoreDraw(); replay(gameEl, 'shake'); }
                     return hurt(n);
                 },
+                good(el) { if (arcade()) { sfx('correct'); burst(el); } },
+                sfx, arcade,
                 drain(n) { return A.alive() ? hurt(n, true) : false; },
                 say: feedback,
                 solved: () => solved(ch),
@@ -443,6 +489,42 @@
             };
             RENDER[ch.type](ch, A);
             $('.ar-ask').focus({ preventScroll: true });
+            run.t0 = performance.now();
+            if (arcade()) { if (SND?.musicOn && !SND.playing()) startMusic(); ready(ch); }
+        }
+        // Arcade: "LEVEL 3 · PREDICT · READY?" then 3-2-1 GO. The overlay is a modal, so challenge keys wait for it.
+        function ready(ch) {
+            layer.innerHTML = `<div class="ar-modal ar-ready" role="dialog" aria-label="Get ready"><div><p class="ar-ready-l">Level ${run.li + 1} · ${esc(run.level.name)}</p>
+                <p class="ar-ready-c">${esc(ch.title)}</p><p class="ar-ready-n" aria-live="assertive">Ready?</p></div></div>`;
+            const n = layer.querySelector('.ar-ready-n'), my = run, steps = ['3', '2', '1', 'GO!'];
+            let k = -1;
+            const t = setInterval(() => {
+                if (!live() || run !== my || !layer.querySelector('.ar-ready')) return clearInterval(t);
+                if (paused()) return;
+                if (++k < steps.length) { n.textContent = steps[k]; replay(n, 'pop'); sfx(k < 3 ? 'beep' : 'go'); return; }
+                clearInterval(t); layer.innerHTML = ''; run.t0 = performance.now(); $('.ar-ask')?.focus({ preventScroll: true });
+            }, reduced() ? 450 : 700);
+            screenCleanup.push(() => clearInterval(t));
+        }
+        const replay = (el, cls) => { if (!el || reduced()) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
+        function scoreDraw() {
+            if (!run) return;
+            const b = hud.querySelector('.ar-score b'), c = hud.querySelector('.ar-combo');
+            if (b) roll(b, run.score);
+            run.shown = run.score;
+            if (c) { const m = Math.max(1, run.streak); c.textContent = '×' + m; c.classList.toggle('on', m > 1); if (m > 1) replay(c, 'pop'); }
+        }
+        // a short burst of pixels from an element (Arcade, correct answers)
+        function burst(el) {
+            if (!arcade() || reduced() || !el?.isConnected) return;
+            const r = el.getBoundingClientRect(), g = gameEl.getBoundingClientRect();
+            const b = document.createElement('div');
+            b.className = 'ar-burst'; b.setAttribute('aria-hidden', 'true');
+            b.style.left = `${r.left + r.width / 2 - g.left}px`; b.style.top = `${r.top + r.height / 2 - g.top}px`;
+            b.innerHTML = Array.from({ length: 20 }, (_, i) => { const a = (i / 20) * Math.PI * 2 + Math.random() * 0.3, dist = 46 + Math.random() * 54;
+                return `<i style="--x:${(Math.cos(a) * dist).toFixed(0)}px;--y:${(Math.sin(a) * dist).toFixed(0)}px;--c:${['#a3e635', '#22d3ee', '#f0abfc'][i % 3]}"></i>`; }).join('');
+            gameEl.append(b);
+            setTimeout(() => b.remove(), 800);
         }
         function tab(name) {
             body.querySelectorAll('.ar-tabs [role=tab]').forEach(t => t.setAttribute('aria-selected', t.dataset.tab === name));
@@ -470,6 +552,7 @@
             run.health = Math.max(0, run.health - n);
             const bar = hud.querySelector('.ar-health');
             if (bar) {
+                bar.classList.toggle('ticking', quiet);
                 bar.querySelector('i').style.transform = `scaleX(${run.health / 100})`;
                 quiet ? (bar.querySelector('b').textContent = Math.round(run.health), bar.querySelector('b').dataset.v = run.health) : roll(bar.querySelector('b'), Math.round(run.health));
                 bar.setAttribute('aria-valuenow', Math.round(run.health));
@@ -482,7 +565,22 @@
         function outage() {
             run.down = true;
             setPrimary({ disabled: true });
-            layer.innerHTML = `<div class="ar-modal ar-outage" role="alertdialog" aria-label="Service down"><div>${icon('power_off', 'big')}
+            if (arcade()) {
+                SND?.stopMusic(); sfx('gameover');
+                layer.innerHTML = `<div class="ar-modal ar-outage ar-gameover" role="alertdialog" aria-label="Game over"><div>
+                    <h2>Game over</h2><p>Health hit 0: users are getting errors.</p>
+                    <p class="ar-cont">Continue? <b aria-live="polite">10</b></p><p class="ar-muted">Continuing restarts this challenge with full health and costs one star.</p>
+                    <button type="button" class="ar-btn primary" id="ar-retry">${icon('restart_alt')}Continue</button>
+                    <button type="button" class="ar-link" data-ar="map">Back to the map</button></div></div>`;
+                let left = 10; const my = run, cnt = layer.querySelector('.ar-cont b');
+                const t = setInterval(() => {
+                    if (!live() || run !== my || !layer.querySelector('.ar-gameover')) return clearInterval(t);
+                    if (paused()) return;
+                    cnt.textContent = --left; replay(cnt, 'pop');
+                    if (left <= 0) { clearInterval(t); lobby(my.li); }
+                }, 1000);
+                screenCleanup.push(() => clearInterval(t));
+            } else layer.innerHTML = `<div class="ar-modal ar-outage" role="alertdialog" aria-label="Service down"><div>${icon('power_off', 'big')}
                 <h2>Service down</h2><p>Health hit 0: users are getting errors. Retry this challenge with full health. It costs one star.</p>
                 <button type="button" class="ar-btn primary" id="ar-retry">${icon('restart_alt')}Retry challenge</button>
                 <button type="button" class="ar-link" data-ar="map">Back to the map</button></div></div>`;
@@ -506,6 +604,8 @@
             if (flawless && ch.badge && !prog.badges.includes(ch.badge)) { prog.badges.push(ch.badge); run.newBadges.push(ch.badge); save(); }
             const last = run.ch === run.level.challenges.length - 1;
             const next = () => last ? complete() : challenge(run.ch + 1);
+            const sc = arcade() ? logic.arcadeScore((performance.now() - run.t0) / 1000, flawless, run.streak) : null;
+            if (sc) { run.score += sc.points; run.streak = sc.streak; }
             run.primary = { label: last ? 'Finish level' : 'Next challenge', icon: 'arrow_forward', fn: next };
             hudDraw();
             const fp = body.querySelector('.ar-tabp[data-tab="files"]'); if (fp) fp.innerHTML = filesHtml(filesBefore(run.li));
@@ -513,7 +613,8 @@
             body.querySelector('.ar-steps li.now')?.classList.add('done');
             const changed = Object.keys(ch.files || {});
             const db = $('.ar-debrief');
-            db.innerHTML = `<div class="ar-solved"><p class="ar-solved-h">${icon('check_circle')}Solved${flawless ? ' <span class="ar-pill">flawless</span>' : ''}${flawless && ch.badge ? ` <span class="ar-pill gold">${icon(badge(ch.badge).icon)}${esc(badge(ch.badge).name)}</span>` : ''}</p>
+            if (sc) { scoreDraw(); sfx('correct'); if (sc.mult > 1) setTimeout(() => sfx('combo'), 260); burst(hud.querySelector('.ar-run')); }
+            db.innerHTML = `<div class="ar-solved">${sc ? `<p class="ar-points">+${sc.points} <small>100 + ${sc.bonus} time bonus${sc.mult > 1 ? ` · combo ×${sc.mult}` : ''}</small></p>` : ''}<p class="ar-solved-h">${icon('check_circle')}Solved${flawless ? ' <span class="ar-pill">flawless</span>' : ''}${flawless && ch.badge ? ` <span class="ar-pill gold">${icon(badge(ch.badge).icon)}${esc(badge(ch.badge).name)}</span>` : ''}</p>
                 <p>${md(ch.learn)}</p>
                 ${changed.length ? `<p class="ar-label">${icon('edit_document')}Files changed</p>${changed.map(n => `<details ${changed.length < 3 ? 'open' : ''}><summary>${esc(n)}</summary>${codeView(ch.files[n], before[n] || '')}</details>`).join('')}` : ''}
                 <button type="button" class="ar-btn primary big" id="ar-next">${last ? 'Finish level' : 'Next challenge'} ${icon('arrow_forward')}</button></div>`;
@@ -533,7 +634,9 @@
             const champ = d.badges.find(b => b.auto === 'all3');
             if (champ && !prog.badges.includes(champ.id) && d.levels.every(x => prog.levels[x.id]?.stars === 3)) { prog.badges.push(champ.id); run.newBadges.push(champ.id); }
             save();
-            const last = run.li === d.levels.length - 1, li = run.li, newBadges = run.newBadges;
+            const last = run.li === d.levels.length - 1, li = run.li, newBadges = run.newBadges, score = arcade() ? run.score : null;
+            const hs = store.get(HSKEY, {}), board = hs[l.id] || [], high = score != null && logic.isHigh(board, score);
+            SND?.stopMusic();
             const fresh = firstClear ? d.service.parts.filter(p => p.level === l.id).map(p => p.id) : [];
             run = null; hudDraw();
             screen(`<div class="ar-done"><div class="ar-done-in">
@@ -541,17 +644,37 @@
                 <div class="ar-bigstars" aria-label="${stars} of 3 stars">${starRow(stars)}</div>
                 <h2>${esc(l.done || l.name)}</h2>
                 <p class="ar-xpgain">+<b data-v="0">0</b> XP${flawless ? ' · flawless bonus' : ''}${gained === 0 ? ' · beat your best stars to earn more' : ''}</p>
+                ${score != null ? `<section class="ar-hs" aria-label="High scores"><p class="ar-hs-score">Score <b data-v="0">0</b></p>
+                    ${high ? `<form class="ar-hs-form"><label>New high score! Your initials <input maxlength="3" autocomplete="off" spellcheck="false" aria-label="Your initials" value="${esc(prog.initials || '')}"></label><button type="submit" class="ar-btn primary">Save</button></form>` : ''}
+                    <ol class="ar-hs-list">${hsRows(board)}</ol></section>` : ''}
                 ${newBadges.length ? `<div class="ar-newbadges">${newBadges.map((id, i) => `<span class="ar-badge has pop" style="--i:${i}">${icon(badge(id).icon)}<b>${esc(badge(id).name)}</b><small>${esc(badge(id).desc)}</small></span>`).join('')}</div>` : ''}
                 ${fresh.length ? `<p class="ar-label">${icon('add_box')}Added to your service</p>${serviceSvg(d.service, lv => levelDone(lv), fresh)}` : ''}
-                <div class="ar-btns">${last ? `<button type="button" class="ar-btn primary big" data-ar="start">${icon('map')}Back to the map</button>`
-                    : `<button type="button" class="ar-btn primary big" data-ar="level" data-i="${li + 1}">Level ${li + 2}: ${esc(d.levels[li + 1].name)} ${icon('arrow_forward')}</button>`}
-                    <button type="button" class="ar-btn" data-ar="level" data-i="${li}">${icon('replay')}Replay for ${stars < 3 ? 'more stars' : 'fun'}</button>
-                    ${last ? '' : `<button type="button" class="ar-link" data-ar="start">Back to the map</button>`}</div>
-                ${last ? `<p class="ar-lead">${md(d.outro)}</p>` : ''}</div></div>`);
-            body.querySelector('.ar-btn').focus({ preventScroll: true });
+                <div class="ar-btns">${last ? `<button type="button" class="ar-btn primary big" data-ar="map">${icon('map')}Back to the map</button>`
+                    : `<button type="button" class="ar-btn primary big" data-ar="go" data-i="${li + 1}">Level ${li + 2}: ${esc(d.levels[li + 1].name)} ${icon('arrow_forward')}</button>`}
+                    <button type="button" class="ar-btn" data-ar="go" data-i="${li}">${icon('replay')}Replay for ${stars < 3 ? 'more stars' : 'fun'}</button>
+                    ${last ? '' : `<button type="button" class="ar-link" data-ar="map">Back to the map</button>`}</div>
+                ${last ? `<p class="ar-lead">${md(d.outro)}</p>` : ''}
+</div></div>`);
+            (body.querySelector('.ar-hs-form input') || body.querySelector('.ar-btns .ar-btn')).focus({ preventScroll: true });
+            if (score != null) {
+                sfx('fanfare');
+                setTimeout(() => roll(body.querySelector('.ar-hs-score b'), score, v => Math.round(v), 900), 450);
+                const f = body.querySelector('.ar-hs-form');
+                if (f) f.onsubmit = e => {
+                    e.preventDefault();
+                    const n = f.querySelector('input').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'YOU';
+                    prog.initials = n; save();
+                    const all = store.get(HSKEY, {}), entry = { n, s: score, t: Date.now() };
+                    all[l.id] = logic.addHigh(all[l.id] || [], entry); store.set(HSKEY, all);
+                    body.querySelector('.ar-hs-list').innerHTML = hsRows(all[l.id], entry.t);
+                    f.remove(); toast('High score saved.');
+                };
+            }
             setTimeout(() => roll(body.querySelector('.ar-xpgain b'), gained, v => Math.round(v), 900), 450);
             celebrate(last ? 'Arena clear' : stars === 3 ? 'Perfect' : 'Level clear');
         }
+        const hsRows = (list, mine) => list.length ? list.map((e, i) => `<li class="${e.t === mine ? 'me' : ''}"><span>${i + 1}</span><b>${esc(e.n)}</b><em>${e.s}</em></li>`).join('')
+            : '<li class="ar-muted">No high scores yet.</li>';
         function celebrate(text) {
             if (reduced()) return toast(text);
             const c = document.createElement('div');
@@ -752,10 +875,10 @@
                     if (busy || !started || !A.alive()) return;
                     busy = true; stamps.forEach(s => { s.disabled = true; });
                     const it = ch.items[i], ok = v === it.answer;
-                    picks.push({ it, v });
+                    picks.push({ it, v }); A.sfx('stamp');
                     const card = slotEl.querySelector('.ar-item');
                     card.insertAdjacentHTML('beforeend', `<span class="ar-stamped ${ok ? 'ok' : 'bad'}">${esc(v || 'timeout')}</span>`);
-                    if (ok) { right++; roll(A.el.querySelector('.ar-right'), right); A.say(`${it.name}: ${it.answer}. ${it.why}`, 'good'); }
+                    if (ok) { right++; roll(A.el.querySelector('.ar-right'), right); A.say(`${it.name}: ${it.answer}. ${it.why}`, 'good'); A.good(card); }
                     else if (!A.damage(ch.damage ?? 8, `${it.name} should get **${it.answer}**${v ? `, not ${v}` : ' (time ran out)'}. ${it.why}`)) return;
                     roll(A.el.querySelector('.ar-left'), total - i - 1);
                     checks();
@@ -889,7 +1012,8 @@
                 let k = -1, active = false, started = false, calm = 0;
                 const cool = {}, done = new Set();
                 const checks = () => A.checks(ch.incidents.map((inc, i) => ({ label: `${inc.time} · ${inc.title}`, ok: done.has(i) ? true : null })), active ? 'An incident is draining your health right now.' : '');
-                A.el.innerHTML = `<div class="ar-ops">
+                A.el.innerHTML = `<div class="ar-ops">${A.arcade() ? `<div class="ar-boss" role="meter" aria-label="Incidents left" aria-valuemin="0" aria-valuemax="${ch.incidents.length}" aria-valuenow="${ch.incidents.length}">
+                        <span>${icon('skull')}Boss · ${esc(ch.title)}</span><div class="ar-boss-bar"><i></i></div><b>${ch.incidents.length} left</b></div>` : ''}
                     <div class="ar-alert" aria-live="assertive"><div>${icon('nights_stay')}<p><b>Before the day starts</b>Read each alert and the logs, then pick a fix from the toolbox. The longer an incident runs, the more health it drains.</p></div></div>
                     <div class="ar-opsgrid"><div class="ar-dash">${['ok', 'p95', 'mem'].map(m => `<div class="ar-metric"><span>${{ ok: 'Requests OK', p95: 'p95 latency', mem: 'Memory' }[m]}</span><b data-m="${m}">—</b></div>`).join('')}
                         <div class="ar-logs" aria-label="Logs" aria-live="polite"></div></div>
@@ -921,7 +1045,9 @@
                     cool[a.id] = a.cooldown ?? 4; tools(true);
                     log(`${inc.time}  $ ${a.label.toLowerCase()}`, 'cmd');
                     if (a.id === inc.fix || inc.accept?.[a.id]) {
-                        active = false; tools(false); done.add(k); checks();
+                        active = false; tools(false); done.add(k); checks(); A.good(alert);
+                        const boss = A.el.querySelector('.ar-boss');
+                        if (boss) { const n = ch.incidents.length - done.size; boss.querySelector('i').style.transform = `scaleX(${n / ch.incidents.length})`; boss.querySelector('b').textContent = n ? `${n} left` : 'defeated'; boss.setAttribute('aria-valuenow', n); }
                         const msg = a.id === inc.fix ? inc.fixed : inc.accept[a.id];
                         A.say(msg, 'good'); metrics(inc.after || ch.start); log(`${inc.time}  resolved · ${inc.title}`, 'ok');
                         alert.className = 'ar-alert calm'; alert.innerHTML = `<div>${icon('check_circle')}<p><b>${esc(inc.time)} · resolved</b>${md(msg)}</p></div>`;
@@ -953,13 +1079,17 @@
                 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
                 const checks = () => A.checks(logic.designChecks(ch, ids(), edges).map(c => ({ ...c, msg: '' })), 'Live: these update as you build.');
                 function freeSpot() {
-                    const w = cv.clientWidth || 640, h = cv.clientHeight || 440;
-                    for (let row = 0; row < 6; row++) for (let col = 1; col < 5; col++) {
-                        const x = 24 + col * (NW + 40), y = 30 + row * (NH + 46);
-                        if (x + NW + 12 > w || y + NH + 48 > h) continue; // keep clear of the estimate in the corner
-                        if (![...nodes.values()].some(n => Math.abs(n.x - x) < NW && Math.abs(n.y - y) < NH + 20)) return { x, y };
+                    const w = cv.clientWidth || 600, h = cv.clientHeight || 480, gap = 24;
+                    const cols = Math.max(1, Math.floor((w - 16) / (NW + gap))), rows = Math.max(1, Math.floor((h - 30 - 40) / (NH + gap)));
+                    const stepX = cols > 1 ? (w - 24 - NW) / (cols - 1) : 0;
+                    const free = (x, y) => ![...nodes.values()].some(n => Math.abs(n.x - x) < NW + 16 && Math.abs(n.y - y) < NH + 16);
+                    for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
+                        const x = Math.round(12 + col * stepX), y = 30 + row * (NH + gap); // rows stop 40px short of the bottom, clear of the estimate
+                        if (free(x, y)) return { x, y };
                     }
-                    return { x: 40, y: 40 };
+                    // canvas full: stagger so blocks and their connection dots stay visible
+                    const k = nodes.size;
+                    return { x: 12 + (k * 36) % Math.max(1, w - NW - 24), y: 30 + (k * 26) % Math.max(1, h - NH - 70) };
                 }
                 function add(id, at) { if (nodes.has(id) || !A.alive()) return; nodes.set(id, at || freeSpot()); sel = id; draw(); }
                 function draw() {
@@ -1076,8 +1206,9 @@
         };
 
         teaser();
+        ar.classList.add('is-arcade');
         setOpen(true);
-        splash();
+        title();
     }
 
     root.InfraArena = { mount, logic };
