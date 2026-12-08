@@ -1,0 +1,1209 @@
+{
+ "title": "Capstone Arena: Production-Ready ML System",
+ "tagline": "Everything you built in Projects 1–4, joined into one platform: wired together, shipped by CI/CD, locked down, recoverable, and on call for launch week.",
+ "outro": "That's the capstone shipped: one platform with an Ingress in front, a registry the API loads from, CI that blocks bad code and CVEs, canary releases with rollback, default-deny security, and backups you've actually restored. **That's Phase 1 done.**",
+ "ranks": [
+  {
+   "xp": 0,
+   "name": "Intern"
+  },
+  {
+   "xp": 200,
+   "name": "Junior Engineer"
+  },
+  {
+   "xp": 450,
+   "name": "MLOps Engineer"
+  },
+  {
+   "xp": 700,
+   "name": "Senior Engineer"
+  },
+  {
+   "xp": 950,
+   "name": "Staff Engineer"
+  }
+ ],
+ "badges": [
+  {
+   "id": "architect",
+   "name": "Architect",
+   "icon": "schema",
+   "desc": "Designed the platform on the first test run."
+  },
+  {
+   "id": "full-circle",
+   "name": "Full circle",
+   "icon": "all_inclusive",
+   "desc": "Matched every part to its project."
+  },
+  {
+   "id": "pipeline-pro",
+   "name": "Pipeline pro",
+   "icon": "verified",
+   "desc": "Ordered CI on the first run."
+  },
+  {
+   "id": "ci-fixer",
+   "name": "CI fixer",
+   "icon": "build",
+   "desc": "Fixed the CI without a wrong click."
+  },
+  {
+   "id": "canary-keeper",
+   "name": "Canary keeper",
+   "icon": "flutter_dash",
+   "desc": "Called every canary right."
+  },
+  {
+   "id": "locked-down",
+   "name": "Locked down",
+   "icon": "shield",
+   "desc": "Found every security hole without a wrong click."
+  },
+  {
+   "id": "backed-up",
+   "name": "Backed up",
+   "icon": "backup",
+   "desc": "Scheduled backups right on the first run."
+  },
+  {
+   "id": "launch-week",
+   "name": "Launch week",
+   "icon": "rocket_launch",
+   "desc": "Survived launch week without a wrong move."
+  },
+  {
+   "id": "champion",
+   "name": "Arena champion",
+   "icon": "trophy",
+   "desc": "Three stars on every level.",
+   "auto": "all3"
+  }
+ ],
+ "service": {
+  "viewBox": "20 50 520 320",
+  "parts": [
+   {
+    "id": "ing",
+    "label": "Ingress + TLS",
+    "icon": "lan",
+    "x": 70,
+    "y": 110,
+    "color": "sky",
+    "level": "integrate"
+   },
+   {
+    "id": "api",
+    "label": "ML API",
+    "icon": "api",
+    "x": 210,
+    "y": 110,
+    "color": "sky",
+    "level": "integrate"
+   },
+   {
+    "id": "mlf",
+    "label": "MLflow",
+    "icon": "inventory_2",
+    "x": 350,
+    "y": 110,
+    "color": "sky",
+    "level": "integrate"
+   },
+   {
+    "id": "ci",
+    "label": "CI",
+    "icon": "verified",
+    "x": 70,
+    "y": 220,
+    "color": "violet",
+    "level": "ci"
+   },
+   {
+    "id": "cd",
+    "label": "Canary CD",
+    "icon": "flutter_dash",
+    "x": 210,
+    "y": 220,
+    "color": "lime",
+    "level": "cd"
+   },
+   {
+    "id": "sec",
+    "label": "Security",
+    "icon": "shield",
+    "x": 490,
+    "y": 110,
+    "color": "peach",
+    "level": "secure"
+   },
+   {
+    "id": "bak",
+    "label": "Backups",
+    "icon": "backup",
+    "x": 350,
+    "y": 220,
+    "color": "teal",
+    "level": "recover"
+   },
+   {
+    "id": "oncall",
+    "label": "Launch week",
+    "icon": "rocket_launch",
+    "x": 490,
+    "y": 220,
+    "color": "rose",
+    "level": "launch"
+   }
+  ],
+  "links": [
+   [
+    "ing",
+    "api"
+   ],
+   [
+    "api",
+    "mlf"
+   ],
+   [
+    "ci",
+    "cd"
+   ],
+   [
+    "cd",
+    "api"
+   ],
+   [
+    "sec",
+    "ing"
+   ],
+   [
+    "bak",
+    "mlf"
+   ],
+   [
+    "oncall",
+    "sec"
+   ]
+  ]
+ },
+ "levels": [
+  {
+   "id": "integrate",
+   "name": "Integrate",
+   "icon": "hub",
+   "color": "sky",
+   "goal": "Wire Projects 1–4 into one platform with one way in.",
+   "story": "You have the model API (Project 1), Kubernetes serving (Project 2), the training pipeline and registry (Project 3) and the monitoring stack (Project 4). Today they're four separate demos. The capstone makes them **one system**.",
+   "done": "One platform: traffic in through the Ingress, models from the registry, everything watched.",
+   "challenges": [
+    {
+     "type": "design",
+     "title": "Wire the platform",
+     "targets": [
+      "one way in",
+      "registry-driven",
+      "watched",
+      "≤ $900/mo"
+     ],
+     "ask": "Design the production platform. Drag blocks onto the canvas and connect them, from the caller to the thing it calls.",
+     "fixed": [
+      {
+       "id": "users",
+       "label": "Clients",
+       "icon": "groups",
+       "sub": "apps & partners",
+       "x": 24,
+       "y": 190,
+       "desc": "External clients calling the ML API over HTTPS with an API key."
+      }
+     ],
+     "palette": [
+      {
+       "id": "ingress",
+       "label": "NGINX Ingress",
+       "icon": "lan",
+       "cost": 30,
+       "sub": "TLS · rate limit · auth",
+       "desc": "The only way in: terminates TLS, checks the API key header, limits request rates."
+      },
+      {
+       "id": "api",
+       "label": "ML API pods",
+       "icon": "api",
+       "cost": 480,
+       "sub": "HPA 3–20",
+       "desc": "Project 1's API on Project 2's Deployment and HPA."
+      },
+      {
+       "id": "mlflow",
+       "label": "MLflow registry",
+       "icon": "inventory_2",
+       "cost": 60,
+       "desc": "Holds model versions. The API loads `models:/…/Production`."
+      },
+      {
+       "id": "airflow",
+       "label": "Airflow",
+       "icon": "account_tree",
+       "cost": 120,
+       "desc": "Project 3's weekly retraining DAG. Registers new versions."
+      },
+      {
+       "id": "prom",
+       "label": "Prometheus + Grafana",
+       "icon": "monitoring",
+       "cost": 90,
+       "desc": "Project 4's metrics, dashboards and alerts."
+      },
+      {
+       "id": "db",
+       "label": "Postgres (RDS)",
+       "icon": "database",
+       "cost": 90,
+       "desc": "MLflow and Airflow metadata."
+      },
+      {
+       "id": "nodeport",
+       "label": "Public NodePorts",
+       "icon": "settings_ethernet",
+       "cost": 0,
+       "desc": "Expose each service on every node.",
+       "why": "A second way in that skips TLS, auth and rate limits."
+      },
+      {
+       "id": "cluster2",
+       "label": "Cluster per project",
+       "icon": "hub",
+       "cost": 600,
+       "desc": "Four clusters, one per project.",
+       "why": "Four times the control planes to patch and pay for. One cluster with namespaces does it."
+      },
+      {
+       "id": "kafka",
+       "label": "Kafka",
+       "icon": "stream",
+       "cost": 250,
+       "desc": "A streaming platform.",
+       "why": "Real-time streaming is out of scope for the capstone."
+      }
+     ],
+     "rules": [
+      {
+       "kind": "path",
+       "from": "users",
+       "to": "api",
+       "via": "ingress",
+       "label": "Clients come in through the Ingress",
+       "msg": "Connect Clients → NGINX Ingress → ML API pods. TLS, auth and rate limits live there."
+      },
+      {
+       "kind": "edge",
+       "from": "api",
+       "to": "mlflow",
+       "label": "The API loads models from the registry",
+       "msg": "Connect ML API pods to the MLflow registry: promotions and rollbacks need no redeploy."
+      },
+      {
+       "kind": "edge",
+       "from": "airflow",
+       "to": "mlflow",
+       "label": "The pipeline registers new versions",
+       "msg": "Connect Airflow to the MLflow registry."
+      },
+      {
+       "kind": "edge",
+       "from": "mlflow",
+       "to": "db",
+       "label": "Metadata is in a real database",
+       "msg": "Connect MLflow to Postgres (RDS)."
+      },
+      {
+       "kind": "edge",
+       "from": "prom",
+       "to": "api",
+       "label": "Something watches the API",
+       "msg": "Connect Prometheus + Grafana to the ML API pods (it scrapes them)."
+      },
+      {
+       "kind": "none",
+       "ids": [
+        "nodeport",
+        "cluster2",
+        "kafka"
+       ],
+       "label": "Nothing the spec doesn't need"
+      },
+      {
+       "kind": "budget",
+       "max": 900,
+       "label": "Under $900/mo"
+      }
+     ],
+     "answer": {
+      "nodes": [
+       "users",
+       "ingress",
+       "api",
+       "mlflow",
+       "airflow",
+       "prom",
+       "db"
+      ],
+      "edges": [
+       [
+        "users",
+        "ingress"
+       ],
+       [
+        "ingress",
+        "api"
+       ],
+       [
+        "api",
+        "mlflow"
+       ],
+       [
+        "airflow",
+        "mlflow"
+       ],
+       [
+        "mlflow",
+        "db"
+       ],
+       [
+        "prom",
+        "api"
+       ]
+      ]
+     },
+     "learn": "One platform: **one way in** (Ingress with TLS, auth and rate limits), an API that **loads from the registry**, a pipeline that **registers** into it, metadata in a **real database**, and **monitoring** on everything.",
+     "hints": [
+      "Arrows go from caller to callee. Prometheus calls the API (it scrapes).",
+      "Three blocks are traps."
+     ],
+     "badge": "architect",
+     "files": {
+      "kubernetes/base/kustomization.yaml": "# Kustomize Base Configuration\n# =============================\n# This is the base configuration that is shared across all environments.\n# Environment-specific customizations are applied via overlays.\n\napiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\n\n# TODO: Add common labels\n# All resources created by this kustomization will have these labels\ncommonLabels:\n  app.kubernetes.io/name: ml-api\n  app.kubernetes.io/component: api\n  app.kubernetes.io/part-of: ml-system\n\n# TODO: Define namespace\n# All resources will be created in this namespace\nnamespace: ml-system\n\n# TODO: List base resources\n# Add paths to all base resource manifests\nresources:\n  # TODO: Add resource files\n  # - namespace.yaml\n  # - deployment.yaml\n  # - service.yaml\n  # - configmap.yaml\n  # - secret.yaml  # Use SealedSecret or external secret management\n  # - hpa.yaml\n  # - pdb.yaml  # Pod Disruption Budget\n  # - networkpolicy.yaml\n  # - serviceaccount.yaml\n  # - role.yaml\n  # - rolebinding.yaml\n\n# TODO: Configure config map generator\n# Generate ConfigMaps from files or literals\nconfigMapGenerator:\n  # Example:\n  # - name: ml-model-config\n  #   literals:\n  #     - MODEL_NAME=image-classifier\n  #     - MODEL_VERSION=latest\n  #     - MLFLOW_TRACKING_URI=http://mlflow-server:5000\n  #     - LOG_LEVEL=INFO\n\n# TODO: Configure secret generator\n# Generate Secrets (for development only - use Sealed Secrets in production)\nsecretGenerator:\n  # Example:\n  # - name: api-keys\n  #   literals:\n  #     - API_KEY=dev-api-key-change-in-production\n\n# TODO: Add common annotations\n# These annotations will be added to all resources\ncommonAnnotations:\n  # Example:\n  # managed-by: kustomize\n  # version: \"1.0\"\n\n# TODO: Define images\n# Specify container images to be used\nimages:\n  # Example:\n  # - name: ml-api\n  #   newName: ghcr.io/your-org/ml-api\n  #   newTag: latest\n\n# TODO: Add transformers\n# Apply patches or transformations to resources\n# patches:\n#   - path: patches/replica-count.yaml\n#   - path: patches/resource-limits.yaml\n\n# ==============================================================================\n# STUDENT IMPLEMENTATION GUIDE\n# ==============================================================================\n\n# This kustomization.yaml defines the base configuration that is common across\n# all environments (dev, staging, production).\n#\n# Steps to implement:\n#\n# 1. Create Base Resource Manifests:\n#    Create the following YAML files in kubernetes/base/:\n#\n#    a) namespace.yaml:\n#       - Define ml-system namespace\n#       - Add resource quotas if needed\n#\n#    b) deployment.yaml:\n#       - Define Deployment for ml-api\n#       - Specify container image, ports, env vars\n#       - Configure liveness and readiness probes\n#       - Set resource requests and limits\n#       - Use ConfigMap and Secret references\n#\n#    c) service.yaml:\n#       - Define ClusterIP Service\n#       - Expose port 80 → targetPort 5000\n#       - Add appropriate selectors\n#\n#    d) configmap.yaml:\n#       - Store non-sensitive configuration\n#       - Model name, version, MLflow URI, etc.\n#\n#    e) secret.yaml:\n#       - Use SealedSecret or external secret manager\n#       - DO NOT commit plain Secrets to Git\n#\n#    f) hpa.yaml:\n#       - Configure Horizontal Pod Autoscaler\n#       - Min: 3, Max: 20 replicas\n#       - Target: CPU 70%, Memory 80%\n#\n#    g) pdb.yaml:\n#       - Configure Pod Disruption Budget\n#       - Ensure min 2 pods available during disruptions\n#\n#    h) networkpolicy.yaml:\n#       - Define network policies\n#       - Default deny all, explicit allow rules\n#\n#    i) serviceaccount.yaml:\n#       - Create ServiceAccount for ml-api\n#       - Avoid using default ServiceAccount\n#\n#    j) role.yaml + rolebinding.yaml:\n#       - Define RBAC permissions\n#       - Grant minimal required permissions\n#\n# 2. Configure Kustomization:\n#    - Uncomment and populate all TODO sections above\n#    - Add all resource files to resources: list\n#    - Configure ConfigMapGenerator and SecretGenerator\n#    - Set appropriate labels and annotations\n#\n# 3. Test Base Configuration:\n#    kubectl kustomize kubernetes/base/\n#    This should output all generated YAML\n#\n# 4. Apply Base Configuration (for testing):\n#    kubectl apply -k kubernetes/base/\n#    Verify all resources are created\n#\n# 5. Create Environment Overlays:\n#    Each environment (dev, staging, production) will have an overlay\n#    that customizes the base configuration\n#\n# Resources:\n# - Kustomize documentation: https://kustomize.io/\n# - Kubernetes best practices: https://kubernetes.io/docs/concepts/configuration/overview/\n"
+     }
+    },
+    {
+     "type": "conveyor",
+     "kind": "Recall",
+     "title": "Which project built it?",
+     "targets": [
+      "8 parts",
+      "≥ 6 right"
+     ],
+     "ask": "Each platform part comes from one of your projects. Stamp where you built it.",
+     "seconds": 9,
+     "pass": 0.75,
+     "stamps": [
+      {
+       "v": "p1",
+       "label": "Project 1",
+       "sub": "model API"
+      },
+      {
+       "v": "p2",
+       "label": "Project 2",
+       "sub": "Kubernetes"
+      },
+      {
+       "v": "p3",
+       "label": "Project 3",
+       "sub": "pipeline"
+      },
+      {
+       "v": "p4",
+       "label": "Project 4",
+       "sub": "monitoring"
+      }
+     ],
+     "items": [
+      {
+       "name": "/predict with upload validation",
+       "meta": "413 over 10 MB",
+       "answer": "p1",
+       "why": "Project 1's FastAPI service.",
+       "icon": "api"
+      },
+      {
+       "name": "HPA 3–20 on CPU",
+       "meta": "scale-down window 5 min",
+       "answer": "p2",
+       "why": "Project 2's autoscaling.",
+       "icon": "trending_up"
+      },
+      {
+       "name": "models:/image_classifier/Production",
+       "meta": "registry stages",
+       "answer": "p3",
+       "why": "Project 3's MLflow registry.",
+       "icon": "inventory_2"
+      },
+      {
+       "name": "Alertmanager routing",
+       "meta": "critical pages, ML team emails",
+       "answer": "p4",
+       "why": "Project 4's alerts.",
+       "icon": "notifications_active"
+      },
+      {
+       "name": "Rolling update, maxUnavailable 0",
+       "meta": "zero-downtime deploys",
+       "answer": "p2",
+       "why": "Project 2's rollout strategy.",
+       "icon": "published_with_changes"
+      },
+      {
+       "name": "Weekly retraining DAG",
+       "meta": "Airflow",
+       "answer": "p3",
+       "why": "Project 3's orchestration.",
+       "icon": "account_tree"
+      },
+      {
+       "name": "JSON logs to Elasticsearch",
+       "meta": "client_ip removed",
+       "answer": "p4",
+       "why": "Project 4's log pipeline.",
+       "icon": "receipt_long"
+      },
+      {
+       "name": "model.eval() + inference_mode",
+       "meta": "loaded once at startup",
+       "answer": "p1",
+       "why": "Project 1's model loading.",
+       "icon": "neurology"
+      }
+     ],
+     "learn": "The capstone isn't new technology: it's **Projects 1–4 connected**. Knowing where each piece came from tells you where to look when it breaks.",
+     "hints": [
+      "API code → 1, Kubernetes objects → 2, MLflow/Airflow → 3, Prometheus/ELK → 4."
+     ],
+     "badge": "full-circle"
+    }
+   ]
+  },
+  {
+   "id": "ci",
+   "name": "CI",
+   "icon": "verified",
+   "color": "violet",
+   "goal": "Every push is linted, scanned, tested to 80% coverage, and built into a traceable image.",
+   "story": "The spec: lint, security scan, tests with **>80% coverage**, images tagged with the **Git commit SHA**, and **zero High/Critical CVEs**.",
+   "done": "Nothing reaches the registry without passing every gate.",
+   "challenges": [
+    {
+     "type": "pipeline",
+     "kind": "CI builder",
+     "title": "Order the CI",
+     "targets": [
+      "6 steps",
+      "3 traps"
+     ],
+     "ask": "Order the CI steps so cheap checks fail first and only a scanned, tested image is pushed. Some blocks are traps.",
+     "blocks": [
+      {
+       "id": "lint",
+       "label": "Lint & type check",
+       "icon": "spellcheck",
+       "sub": "ruff, mypy",
+       "need": "Fastest checks first: seconds, and they catch the most."
+      },
+      {
+       "id": "bandit",
+       "label": "Code security scan",
+       "icon": "security",
+       "sub": "bandit",
+       "need": "Scan the source for unsafe patterns before running anything."
+      },
+      {
+       "id": "test",
+       "label": "Tests, coverage ≥ 80%",
+       "icon": "checklist",
+       "sub": "pytest --cov-fail-under=80",
+       "need": "Then the tests, with the coverage gate."
+      },
+      {
+       "id": "build",
+       "label": "Build image :<sha>",
+       "icon": "build",
+       "need": "Build only code that passed. Tag it with the commit SHA."
+      },
+      {
+       "id": "trivy",
+       "label": "Image scan",
+       "icon": "bug_report",
+       "sub": "trivy --exit-code 1",
+       "need": "Scan the built image for High/Critical CVEs before it leaves CI."
+      },
+      {
+       "id": "push",
+       "label": "Push to registry",
+       "icon": "cloud_upload",
+       "need": "Last: push only an image that passed every gate."
+      },
+      {
+       "id": "latest",
+       "label": "Tag :latest",
+       "icon": "sell",
+       "fail": "`:latest` tells you nothing about what's running. Tag with the SHA.",
+       "metric": "untraceable"
+      },
+      {
+       "id": "pushfirst",
+       "label": "Push, then scan",
+       "icon": "warning",
+       "fail": "A vulnerable image is already in the registry, and CD may deploy it.",
+       "metric": "CVE shipped"
+      },
+      {
+       "id": "skip",
+       "label": "Skip tests on main",
+       "icon": "fast_forward",
+       "fail": "Main is exactly where tests matter most: it deploys to staging.",
+       "metric": "untested"
+      }
+     ],
+     "answer": [
+      "lint",
+      "bandit",
+      "test",
+      "build",
+      "trivy",
+      "push"
+     ],
+     "checks": [
+      {
+       "label": "Cheap checks fail first",
+       "steps": [
+        0,
+        1
+       ]
+      },
+      {
+       "label": "Only tested code is built, traceably",
+       "steps": [
+        2,
+        3
+       ]
+      },
+      {
+       "label": "Only a clean image is pushed",
+       "steps": [
+        4,
+        5
+       ]
+      }
+     ],
+     "photos": 6,
+     "runLabel": "Push a commit",
+     "flow": "git push in → image in registry",
+     "metric": {
+      "label": "Gates passed",
+      "ok": "100%",
+      "fail": "50%"
+     },
+     "learn": "**Lint → code scan → tests with coverage → build :sha → image scan → push.** Fail fast on cheap checks, and never push an image you haven't scanned.",
+     "hints": [
+      "Six steps, three traps.",
+      "Seconds-long checks first, the push last."
+     ],
+     "badge": "pipeline-pro",
+     "files": {
+      "cicd/.github/workflows/ci.yml": "name: CI Pipeline\n\n# TODO: Configure trigger conditions\n# This workflow should run on:\n# - Every push to main and develop branches\n# - Every pull request targeting main and develop\n# - Manual workflow dispatch (for testing)\n\non:\n  push:\n    branches: [ main, develop ]\n  pull_request:\n    branches: [ main, develop ]\n  workflow_dispatch:\n\n# TODO: Set environment variables\n# Define global environment variables used across all jobs\nenv:\n  PYTHON_VERSION: '3.11'\n  REGISTRY: ghcr.io\n  IMAGE_NAME: ${{ github.repository }}\n\njobs:\n  # ==========================================================================\n  # JOB 1: CODE QUALITY CHECKS\n  # ==========================================================================\n  code-quality:\n    name: Code Quality Checks\n    runs-on: ubuntu-latest\n\n    steps:\n      # TODO: Checkout code\n      # Use actions/checkout@v3 to get the repository code\n      - name: Checkout code\n        uses: actions/checkout@v3\n\n      # TODO: Set up Python environment\n      # Use actions/setup-python@v4 with version from env\n      - name: Set up Python\n        uses: actions/setup-python@v4\n        with:\n          python-version: ${{ env.PYTHON_VERSION }}\n\n      # TODO: Cache dependencies\n      # Use actions/cache to cache pip dependencies\n      # Key: OS-python-version-requirements.txt hash\n      - name: Cache Python dependencies\n        uses: actions/cache@v3\n        with:\n          path: ~/.cache/pip\n          key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}\n          restore-keys: |\n            ${{ runner.os }}-pip-\n\n      # TODO: Install linting tools\n      # Install: flake8, black, mypy, bandit\n      - name: Install linting tools\n        run: |\n          pip install flake8 black mypy bandit\n\n      # TODO: Lint with flake8\n      # Run flake8 on src/ directory\n      # Max line length: 120\n      # Show statistics\n      - name: Lint with flake8\n        run: |\n          # TODO: Implement flake8 command\n          # flake8 src/ --count --max-line-length=120 --statistics\n          echo \"TODO: Run flake8\"\n\n      # TODO: Check code formatting with black\n      # Run black in check mode (don't modify files)\n      # Should fail if code is not formatted\n      - name: Check code formatting\n        run: |\n          # TODO: Implement black check command\n          # black --check src/\n          echo \"TODO: Run black --check\"\n\n      # TODO: Type checking with mypy\n      # Run mypy on src/ directory\n      # Ignore missing imports for now\n      - name: Type checking\n        run: |\n          # TODO: Implement mypy command\n          # mypy src/ --ignore-missing-imports\n          echo \"TODO: Run mypy\"\n\n      # TODO: Security scanning with bandit\n      # Scan src/ for security issues\n      # Output to JSON file\n      # Severity: medium and above\n      - name: Security scanning\n        run: |\n          # TODO: Implement bandit command\n          # bandit -r src/ -f json -o bandit-report.json\n          echo \"TODO: Run bandit\"\n\n      # TODO: Upload security report as artifact\n      # Upload bandit-report.json for later review\n      - name: Upload security report\n        uses: actions/upload-artifact@v3\n        with:\n          name: security-report\n          path: bandit-report.json\n\n\n  # ==========================================================================\n  # JOB 2: UNIT & INTEGRATION TESTS\n  # ==========================================================================\n  test:\n    name: Run Tests\n    runs-on: ubuntu-latest\n    needs: code-quality  # Only run if code quality passes\n\n    steps:\n      # TODO: Checkout code\n      - name: Checkout code\n        uses: actions/checkout@v3\n\n      # TODO: Set up Python\n      - name: Set up Python\n        uses: actions/setup-python@v4\n        with:\n          python-version: ${{ env.PYTHON_VERSION }}\n\n      # TODO: Install dependencies\n      # Install both application and test dependencies\n      - name: Install dependencies\n        run: |\n          # TODO: Install from requirements.txt\n          # pip install -r requirements.txt\n          # pip install pytest pytest-cov pytest-mock\n          echo \"TODO: Install dependencies\"\n\n      # TODO: Run unit tests with coverage\n      # Use pytest with coverage reporting\n      # Minimum coverage: 80%\n      # Generate XML and HTML reports\n      - name: Run unit tests\n        run: |\n          # TODO: Implement pytest command\n          # pytest tests/ --cov=src/ --cov-report=xml --cov-report=html --cov-fail-under=80\n          echo \"TODO: Run pytest\"\n\n      # TODO: Upload coverage reports to Codecov\n      # Use codecov/codecov-action@v3\n      - name: Upload coverage reports\n        uses: codecov/codecov-action@v3\n        with:\n          file: ./coverage.xml\n          flags: unittests\n          name: codecov-umbrella\n          fail_ci_if_error: true\n\n      # TODO: Upload coverage HTML report as artifact\n      # For manual review if needed\n      - name: Upload coverage HTML\n        uses: actions/upload-artifact@v3\n        with:\n          name: coverage-report\n          path: htmlcov/\n\n\n  # ==========================================================================\n  # JOB 3: BUILD DOCKER IMAGE\n  # ==========================================================================\n  build:\n    name: Build Docker Image\n    runs-on: ubuntu-latest\n    needs: test  # Only build if tests pass\n\n    steps:\n      # TODO: Checkout code\n      - name: Checkout code\n        uses: actions/checkout@v3\n\n      # TODO: Set up Docker Buildx\n      # Required for multi-platform builds and caching\n      - name: Set up Docker Buildx\n        uses: docker/setup-buildx-action@v2\n\n      # TODO: Log in to Container Registry\n      # Use GitHub Container Registry (ghcr.io)\n      # Credentials from GitHub secrets\n      - name: Log in to Container Registry\n        uses: docker/login-action@v2\n        with:\n          registry: ${{ env.REGISTRY }}\n          username: ${{ github.actor }}\n          password: ${{ secrets.GITHUB_TOKEN }}\n\n      # TODO: Extract metadata for Docker\n      # Generate tags and labels\n      # Tags: branch name, git SHA, PR number\n      - name: Extract metadata\n        id: meta\n        uses: docker/metadata-action@v4\n        with:\n          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}\n          tags: |\n            type=ref,event=branch\n            type=ref,event=pr\n            type=sha,prefix={{branch}}-\n            type=semver,pattern={{version}}\n\n      # TODO: Build and push Docker image\n      # Use docker/build-push-action@v4\n      # Enable layer caching with GitHub Actions cache\n      - name: Build and push Docker image\n        uses: docker/build-push-action@v4\n        with:\n          context: .\n          push: true\n          tags: ${{ steps.meta.outputs.tags }}\n          labels: ${{ steps.meta.outputs.labels }}\n          cache-from: type=gha\n          cache-to: type=gha,mode=max\n\n      # TODO: Save image digest for later use\n      - name: Save image digest\n        run: |\n          echo \"${{ steps.meta.outputs.tags }}\" > image-tags.txt\n\n      - name: Upload image tags\n        uses: actions/upload-artifact@v3\n        with:\n          name: image-tags\n          path: image-tags.txt\n\n\n  # ==========================================================================\n  # JOB 4: SECURITY SCANNING\n  # ==========================================================================\n  scan:\n    name: Security Scan Docker Image\n    runs-on: ubuntu-latest\n    needs: build  # Run after image is built\n\n    steps:\n      # TODO: Checkout code (needed for Trivy config)\n      - name: Checkout code\n        uses: actions/checkout@v3\n\n      # TODO: Download image tags from previous job\n      - name: Download image tags\n        uses: actions/download-artifact@v3\n        with:\n          name: image-tags\n\n      # TODO: Get image reference\n      - name: Get image reference\n        id: image\n        run: |\n          IMAGE_TAG=$(head -n 1 image-tags.txt)\n          echo \"tag=$IMAGE_TAG\" >> $GITHUB_OUTPUT\n\n      # TODO: Run Trivy vulnerability scanner\n      # Scan the built Docker image\n      # Severity: CRITICAL, HIGH\n      # Exit code 1 if vulnerabilities found\n      - name: Run Trivy vulnerability scanner\n        uses: aquasecurity/trivy-action@master\n        with:\n          image-ref: ${{ steps.image.outputs.tag }}\n          format: 'sarif'\n          output: 'trivy-results.sarif'\n          severity: 'CRITICAL,HIGH'\n\n      # TODO: Upload Trivy results to GitHub Security tab\n      - name: Upload Trivy results to GitHub Security\n        uses: github/codeql-action/upload-sarif@v2\n        with:\n          sarif_file: 'trivy-results.sarif'\n\n      # TODO: Generate human-readable Trivy report\n      - name: Generate Trivy report\n        uses: aquasecurity/trivy-action@master\n        with:\n          image-ref: ${{ steps.image.outputs.tag }}\n          format: 'table'\n          output: 'trivy-report.txt'\n\n      # TODO: Upload Trivy report as artifact\n      - name: Upload Trivy report\n        uses: actions/upload-artifact@v3\n        with:\n          name: trivy-report\n          path: trivy-report.txt\n\n\n  # ==========================================================================\n  # JOB 5: INTEGRATION TESTS\n  # ==========================================================================\n  integration-test:\n    name: Integration Tests\n    runs-on: ubuntu-latest\n    needs: build\n\n    # TODO: Set up services for integration testing\n    # Example: PostgreSQL, MinIO\n    services:\n      postgres:\n        image: postgres:15\n        env:\n          POSTGRES_PASSWORD: testpassword\n          POSTGRES_DB: testdb\n        options: >-\n          --health-cmd pg_isready\n          --health-interval 10s\n          --health-timeout 5s\n          --health-retries 5\n\n    steps:\n      # TODO: Checkout code\n      - name: Checkout code\n        uses: actions/checkout@v3\n\n      # TODO: Set up Python\n      - name: Set up Python\n        uses: actions/setup-python@v4\n        with:\n          python-version: ${{ env.PYTHON_VERSION }}\n\n      # TODO: Install dependencies\n      - name: Install dependencies\n        run: |\n          # TODO: Install test dependencies\n          echo \"TODO: Install dependencies\"\n\n      # TODO: Download image tags\n      - name: Download image tags\n        uses: actions/download-artifact@v3\n        with:\n          name: image-tags\n\n      # TODO: Start Docker container with built image\n      # Run the container in background\n      # Expose port 5000\n      # Set environment variables\n      - name: Start application container\n        run: |\n          # TODO: Implement docker run command\n          # IMAGE_TAG=$(head -n 1 image-tags.txt)\n          # docker run -d -p 5000:5000 \\\n          #   -e MLFLOW_TRACKING_URI=http://localhost:5000 \\\n          #   -e MODEL_NAME=test-model \\\n          #   -e API_KEYS=test-key \\\n          #   --name ml-api $IMAGE_TAG\n          echo \"TODO: Start Docker container\"\n\n      # TODO: Wait for application to be ready\n      - name: Wait for application\n        run: |\n          # TODO: Implement health check loop\n          # for i in {1..30}; do\n          #   if curl -f http://localhost:5000/health; then\n          #     echo \"Application ready\"\n          #     exit 0\n          #   fi\n          #   echo \"Waiting for application...\"\n          #   sleep 2\n          # done\n          # echo \"Application failed to start\"\n          # exit 1\n          echo \"TODO: Wait for health check\"\n\n      # TODO: Run integration tests\n      # Test API endpoints end-to-end\n      - name: Run integration tests\n        run: |\n          # TODO: Run integration test suite\n          # pytest tests/integration/ -v\n          echo \"TODO: Run integration tests\"\n\n      # TODO: Check logs on failure\n      - name: Application logs\n        if: failure()\n        run: |\n          # TODO: Show Docker logs\n          # docker logs ml-api\n          echo \"TODO: Show logs\"\n\n\n  # ==========================================================================\n  # JOB 6: NOTIFY ON COMPLETION\n\n# … (truncated)\n"
+     }
+    },
+    {
+     "type": "spot",
+     "title": "Green CI, bad image",
+     "targets": [
+      "3 bugs"
+     ],
+     "file": "cicd/.github/workflows/ci.yml",
+     "ask": "CI is always green, yet coverage is **54%**, prod runs an image with **2 Critical CVEs**, and nobody can tell which commit is deployed. Click the **3 lines**.",
+     "code": "jobs:\n  test:\n    steps:\n      - run: ruff check . && mypy src/\n      - run: pytest --cov=src\n  build:\n    needs: test\n    steps:\n      - run: docker build -t ghcr.io/nexusai/ml-api:latest .\n      - run: trivy image --severity HIGH,CRITICAL --exit-code 0 ghcr.io/nexusai/ml-api:latest\n      - run: docker push ghcr.io/nexusai/ml-api:latest",
+     "bugs": [
+      {
+       "line": 5,
+       "why": "Coverage is measured but never enforced. Add `--cov-fail-under=80`."
+      },
+      {
+       "line": 9,
+       "why": "`:latest` hides which commit is running. Tag with `${{ github.sha }}`."
+      },
+      {
+       "line": 10,
+       "why": "`--exit-code 0` makes Trivy report CVEs and pass anyway. Use `--exit-code 1`."
+      }
+     ],
+     "notes": {
+      "4": "Lint and type check first. Good.",
+      "7": "Build only after tests pass. Good.",
+      "11": "Pushes whatever tag line 9 produced: fix line 9 and this follows."
+     },
+     "learn": "A gate that can't fail isn't a gate: **enforce coverage**, make the **scanner fail the build**, and tag every image with the **commit SHA**.",
+     "hints": [
+      "Look for checks that run but can never fail, and for an untraceable tag."
+     ],
+     "badge": "ci-fixer",
+     "files": {
+      "cicd/.github/workflows/ci.yml": "name: CI Pipeline\n\n# TODO: Configure trigger conditions\n# This workflow should run on:\n# - Every push to main and develop branches\n# - Every pull request targeting main and develop\n# - Manual workflow dispatch (for testing)\n\non:\n  push:\n    branches: [ main, develop ]\n  pull_request:\n    branches: [ main, develop ]\n  workflow_dispatch:\n\n# TODO: Set environment variables\n# Define global environment variables used across all jobs\nenv:\n  PYTHON_VERSION: '3.11'\n  REGISTRY: ghcr.io\n  IMAGE_NAME: ${{ github.repository }}\n\njobs:\n  # ==========================================================================\n  # JOB 1: CODE QUALITY CHECKS\n  # ==========================================================================\n  code-quality:\n    name: Code Quality Checks\n    runs-on: ubuntu-latest\n\n    steps:\n      # TODO: Checkout code\n      # Use actions/checkout@v3 to get the repository code\n      - name: Checkout code\n        uses: actions/checkout@v3\n\n      # TODO: Set up Python environment\n      # Use actions/setup-python@v4 with version from env\n      - name: Set up Python\n        uses: actions/setup-python@v4\n        with:\n          python-version: ${{ env.PYTHON_VERSION }}\n\n      # TODO: Cache dependencies\n      # Use actions/cache to cache pip dependencies\n      # Key: OS-python-version-requirements.txt hash\n      - name: Cache Python dependencies\n        uses: actions/cache@v3\n        with:\n          path: ~/.cache/pip\n          key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}\n          restore-keys: |\n            ${{ runner.os }}-pip-\n\n      # TODO: Install linting tools\n      # Install: flake8, black, mypy, bandit\n      - name: Install linting tools\n        run: |\n          pip install flake8 black mypy bandit\n\n      # TODO: Lint with flake8\n      # Run flake8 on src/ directory\n      # Max line length: 120\n      # Show statistics\n      - name: Lint with flake8\n        run: |\n          # TODO: Implement flake8 command\n          # flake8 src/ --count --max-line-length=120 --statistics\n          echo \"TODO: Run flake8\"\n\n      # TODO: Check code formatting with black\n      # Run black in check mode (don't modify files)\n      # Should fail if code is not formatted\n      - name: Check code formatting\n        run: |\n          # TODO: Implement black check command\n          # black --check src/\n          echo \"TODO: Run black --check\"\n\n      # TODO: Type checking with mypy\n      # Run mypy on src/ directory\n      # Ignore missing imports for now\n      - name: Type checking\n        run: |\n          # TODO: Implement mypy command\n          # mypy src/ --ignore-missing-imports\n          echo \"TODO: Run mypy\"\n\n      # TODO: Security scanning with bandit\n      # Scan src/ for security issues\n      # Output to JSON file\n      # Severity: medium and above\n      - name: Security scanning\n        run: |\n          # TODO: Implement bandit command\n          # bandit -r src/ -f json -o bandit-report.json\n          echo \"TODO: Run bandit\"\n\n      # TODO: Upload security report as artifact\n      # Upload bandit-report.json for later review\n      - name: Upload security report\n        uses: actions/upload-artifact@v3\n        with:\n          name: security-report\n          path: bandit-report.json\n\n\n  # ==========================================================================\n  # JOB 2: UNIT & INTEGRATION TESTS\n  # ==========================================================================\n  test:\n    name: Run Tests\n    runs-on: ubuntu-latest\n    needs: code-quality  # Only run if code quality passes\n\n    steps:\n      # TODO: Checkout code\n      - name: Checkout code\n        uses: actions/checkout@v3\n\n      # TODO: Set up Python\n      - name: Set up Python\n        uses: actions/setup-python@v4\n        with:\n          python-version: ${{ env.PYTHON_VERSION }}\n\n      # TODO: Install dependencies\n      # Install both application and test dependencies\n      - name: Install dependencies\n        run: |\n          # TODO: Install from requirements.txt\n          # pip install -r requirements.txt\n          # pip install pytest pytest-cov pytest-mock\n          echo \"TODO: Install dependencies\"\n\n      # TODO: Run unit tests with coverage\n      # Use pytest with coverage reporting\n      # Minimum coverage: 80%\n      # Generate XML and HTML reports\n      - name: Run unit tests\n        run: |\n          # TODO: Implement pytest command\n          # pytest tests/ --cov=src/ --cov-report=xml --cov-report=html --cov-fail-under=80\n          echo \"TODO: Run pytest\"\n\n      # TODO: Upload coverage reports to Codecov\n      # Use codecov/codecov-action@v3\n      - name: Upload coverage reports\n        uses: codecov/codecov-action@v3\n        with:\n          file: ./coverage.xml\n          flags: unittests\n          name: codecov-umbrella\n          fail_ci_if_error: true\n\n      # TODO: Upload coverage HTML report as artifact\n      # For manual review if needed\n      - name: Upload coverage HTML\n        uses: actions/upload-artifact@v3\n        with:\n          name: coverage-report\n          path: htmlcov/\n\n\n  # ==========================================================================\n  # JOB 3: BUILD DOCKER IMAGE\n  # ==========================================================================\n  build:\n    name: Build Docker Image\n    runs-on: ubuntu-latest\n    needs: test  # Only build if tests pass\n\n    steps:\n      # TODO: Checkout code\n      - name: Checkout code\n        uses: actions/checkout@v3\n\n      # TODO: Set up Docker Buildx\n      # Required for multi-platform builds and caching\n      - name: Set up Docker Buildx\n        uses: docker/setup-buildx-action@v2\n\n      # TODO: Log in to Container Registry\n      # Use GitHub Container Registry (ghcr.io)\n      # Credentials from GitHub secrets\n      - name: Log in to Container Registry\n        uses: docker/login-action@v2\n        with:\n          registry: ${{ env.REGISTRY }}\n          username: ${{ github.actor }}\n          password: ${{ secrets.GITHUB_TOKEN }}\n\n      # TODO: Extract metadata for Docker\n      # Generate tags and labels\n      # Tags: branch name, git SHA, PR number\n      - name: Extract metadata\n        id: meta\n        uses: docker/metadata-action@v4\n        with:\n          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}\n          tags: |\n            type=ref,event=branch\n            type=ref,event=pr\n            type=sha,prefix={{branch}}-\n            type=semver,pattern={{version}}\n\n      # TODO: Build and push Docker image\n      # Use docker/build-push-action@v4\n      # Enable layer caching with GitHub Actions cache\n      - name: Build and push Docker image\n        uses: docker/build-push-action@v4\n        with:\n          context: .\n          push: true\n          tags: ${{ steps.meta.outputs.tags }}\n          labels: ${{ steps.meta.outputs.labels }}\n          cache-from: type=gha\n          cache-to: type=gha,mode=max\n\n      # TODO: Save image digest for later use\n      - name: Save image digest\n        run: |\n          echo \"${{ steps.meta.outputs.tags }}\" > image-tags.txt\n\n      - name: Upload image tags\n        uses: actions/upload-artifact@v3\n        with:\n          name: image-tags\n          path: image-tags.txt\n\n\n  # ==========================================================================\n  # JOB 4: SECURITY SCANNING\n  # ==========================================================================\n  scan:\n    name: Security Scan Docker Image\n    runs-on: ubuntu-latest\n    needs: build  # Run after image is built\n\n    steps:\n      # TODO: Checkout code (needed for Trivy config)\n      - name: Checkout code\n        uses: actions/checkout@v3\n\n      # TODO: Download image tags from previous job\n      - name: Download image tags\n        uses: actions/download-artifact@v3\n        with:\n          name: image-tags\n\n      # TODO: Get image reference\n      - name: Get image reference\n        id: image\n        run: |\n          IMAGE_TAG=$(head -n 1 image-tags.txt)\n          echo \"tag=$IMAGE_TAG\" >> $GITHUB_OUTPUT\n\n      # TODO: Run Trivy vulnerability scanner\n      # Scan the built Docker image\n      # Severity: CRITICAL, HIGH\n      # Exit code 1 if vulnerabilities found\n      - name: Run Trivy vulnerability scanner\n        uses: aquasecurity/trivy-action@master\n        with:\n          image-ref: ${{ steps.image.outputs.tag }}\n          format: 'sarif'\n          output: 'trivy-results.sarif'\n          severity: 'CRITICAL,HIGH'\n\n      # TODO: Upload Trivy results to GitHub Security tab\n      - name: Upload Trivy results to GitHub Security\n        uses: github/codeql-action/upload-sarif@v2\n        with:\n          sarif_file: 'trivy-results.sarif'\n\n      # TODO: Generate human-readable Trivy report\n      - name: Generate Trivy report\n        uses: aquasecurity/trivy-action@master\n        with:\n          image-ref: ${{ steps.image.outputs.tag }}\n          format: 'table'\n          output: 'trivy-report.txt'\n\n      # TODO: Upload Trivy report as artifact\n      - name: Upload Trivy report\n        uses: actions/upload-artifact@v3\n        with:\n          name: trivy-report\n          path: trivy-report.txt\n\n\n  # ==========================================================================\n  # JOB 5: INTEGRATION TESTS\n  # ==========================================================================\n  integration-test:\n    name: Integration Tests\n    runs-on: ubuntu-latest\n    needs: build\n\n    # TODO: Set up services for integration testing\n    # Example: PostgreSQL, MinIO\n    services:\n      postgres:\n        image: postgres:15\n        env:\n          POSTGRES_PASSWORD: testpassword\n          POSTGRES_DB: testdb\n        options: >-\n          --health-cmd pg_isready\n          --health-interval 10s\n          --health-timeout 5s\n          --health-retries 5\n\n    steps:\n      # TODO: Checkout code\n      - name: Checkout code\n        uses: actions/checkout@v3\n\n      # TODO: Set up Python\n      - name: Set up Python\n        uses: actions/setup-python@v4\n        with:\n          python-version: ${{ env.PYTHON_VERSION }}\n\n      # TODO: Install dependencies\n      - name: Install dependencies\n        run: |\n          # TODO: Install test dependencies\n          echo \"TODO: Install dependencies\"\n\n      # TODO: Download image tags\n      - name: Download image tags\n        uses: actions/download-artifact@v3\n        with:\n          name: image-tags\n\n      # TODO: Start Docker container with built image\n      # Run the container in background\n      # Expose port 5000\n      # Set environment variables\n      - name: Start application container\n        run: |\n          # TODO: Implement docker run command\n          # IMAGE_TAG=$(head -n 1 image-tags.txt)\n          # docker run -d -p 5000:5000 \\\n          #   -e MLFLOW_TRACKING_URI=http://localhost:5000 \\\n          #   -e MODEL_NAME=test-model \\\n          #   -e API_KEYS=test-key \\\n          #   --name ml-api $IMAGE_TAG\n          echo \"TODO: Start Docker container\"\n\n      # TODO: Wait for application to be ready\n      - name: Wait for application\n        run: |\n          # TODO: Implement health check loop\n          # for i in {1..30}; do\n          #   if curl -f http://localhost:5000/health; then\n          #     echo \"Application ready\"\n          #     exit 0\n          #   fi\n          #   echo \"Waiting for application...\"\n          #   sleep 2\n          # done\n          # echo \"Application failed to start\"\n          # exit 1\n          echo \"TODO: Wait for health check\"\n\n      # TODO: Run integration tests\n      # Test API endpoints end-to-end\n      - name: Run integration tests\n        run: |\n          # TODO: Run integration test suite\n          # pytest tests/integration/ -v\n          echo \"TODO: Run integration tests\"\n\n      # TODO: Check logs on failure\n      - name: Application logs\n        if: failure()\n        run: |\n          # TODO: Show Docker logs\n          # docker logs ml-api\n          echo \"TODO: Show logs\"\n\n\n  # ==========================================================================\n  # JOB 6: NOTIFY ON COMPLETION\n\n# … (truncated)\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "cd",
+   "name": "CD",
+   "icon": "flutter_dash",
+   "color": "lime",
+   "goal": "Auto-deploy to staging, then canary to production with approval and automatic rollback.",
+   "story": "The spec: staging deploys **automatically** on merge to main; production needs **manual approval**, then a **canary at 10%**, 10 minutes of watching, then 100% or rollback. Rollback in **under 5 minutes**.",
+   "done": "Releases go out gradually, and bad ones come back on their own.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Call it",
+     "title": "Promote or roll back?",
+     "targets": [
+      "8 canaries",
+      "≥ 6 right"
+     ],
+     "ask": "A new version is at **10%** of production traffic. SLOs: errors **< 0.1%**, p95 **< 500 ms**. Watch for **10 minutes**. Stamp the call.",
+     "seconds": 10,
+     "pass": 0.75,
+     "stamps": [
+      {
+       "v": "promote",
+       "label": "Promote",
+       "sub": "go to 100%"
+      },
+      {
+       "v": "wait",
+       "label": "Keep watching",
+       "sub": "not yet"
+      },
+      {
+       "v": "rollback",
+       "label": "Roll back",
+       "sub": "abort"
+      }
+     ],
+     "items": [
+      {
+       "name": "10 min · errors 0.04% · p95 310 ms",
+       "meta": "baseline 0.05% · 320 ms",
+       "answer": "promote",
+       "why": "Ten minutes, inside every SLO and as good as the baseline.",
+       "icon": "check_circle"
+      },
+      {
+       "name": "3 min · errors 1.8%",
+       "meta": "baseline 0.05%",
+       "answer": "rollback",
+       "why": "Far over the error SLO. Don't wait for 10 minutes.",
+       "icon": "error"
+      },
+      {
+       "name": "2 min · all metrics fine",
+       "meta": "40 requests so far",
+       "answer": "wait",
+       "why": "Too early and too few requests to judge.",
+       "icon": "hourglass_top"
+      },
+      {
+       "name": "10 min · p95 640 ms",
+       "meta": "errors 0.03%",
+       "answer": "rollback",
+       "why": "Over the 500 ms SLO. Errors aren't everything.",
+       "icon": "timer"
+      },
+      {
+       "name": "10 min · accuracy probe 0.81",
+       "meta": "baseline 0.89",
+       "answer": "rollback",
+       "why": "Healthy HTTP, worse answers. The model regressed.",
+       "icon": "trending_down"
+      },
+      {
+       "name": "6 min · errors 0.06%",
+       "meta": "on track",
+       "answer": "wait",
+       "why": "Looking good, but the window isn't over.",
+       "icon": "pending"
+      },
+      {
+       "name": "10 min · errors 0.09% · p95 480 ms",
+       "meta": "baseline 0.05% · 320 ms",
+       "answer": "promote",
+       "why": "Worse than baseline but inside both SLOs. Promote, and open a ticket for the latency.",
+       "icon": "check"
+      },
+      {
+       "name": "4 min · pods CrashLoopBackOff",
+       "meta": "2 of 2 canary pods",
+       "answer": "rollback",
+       "why": "The canary isn't even running.",
+       "icon": "restart_alt"
+      }
+     ],
+     "learn": "A canary is a **decision with a deadline**: roll back as soon as an **SLO breaks** (errors, latency, or model quality), keep watching until the **window ends**, then promote.",
+     "hints": [
+      "Any SLO broken → roll back. Window not over → keep watching."
+     ],
+     "badge": "canary-keeper",
+     "files": {
+      "cicd/.github/workflows/cd.yml": "name: CD Pipeline\n\n# TODO: Configure trigger conditions\n# Staging: Automatic on push to develop branch\n# Production: Manual workflow dispatch with approval\n\non:\n  push:\n    branches: [ develop ]\n  workflow_dispatch:\n    inputs:\n      environment:\n        description: 'Target environment'\n        required: true\n        type: choice\n        options:\n          - staging\n          - production\n      image_tag:\n        description: 'Docker image tag to deploy'\n        required: true\n        default: 'latest'\n\nenv:\n  KUBECTL_VERSION: 'v1.28.0'\n  HELM_VERSION: 'v3.12.0'\n\njobs:\n  # ==========================================================================\n  # JOB 1: DEPLOY TO STAGING (AUTOMATIC)\n  # ==========================================================================\n  deploy-staging:\n    name: Deploy to Staging\n    runs-on: ubuntu-latest\n    # Only run if:\n    # - Push to develop branch, OR\n    # - Manual trigger with staging environment\n    if: |\n      github.event_name == 'push' ||\n      (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'staging')\n\n    environment:\n      name: staging\n      url: https://staging.example.com\n\n    steps:\n      # TODO: Checkout code\n      - name: Checkout code\n        uses: actions/checkout@v3\n\n      # TODO: Set up kubectl\n      # Install kubectl CLI\n      - name: Set up kubectl\n        uses: azure/setup-kubectl@v3\n        with:\n          version: ${{ env.KUBECTL_VERSION }}\n\n      # TODO: Set up Helm\n      # Install Helm CLI\n      - name: Set up Helm\n        uses: azure/setup-helm@v3\n        with:\n          version: ${{ env.HELM_VERSION }}\n\n      # TODO: Configure kubectl with staging cluster\n      # Create kubeconfig from secret\n      # Secret contains base64-encoded kubeconfig\n      - name: Configure kubectl\n        run: |\n          # TODO: Implement kubeconfig setup\n          # mkdir -p $HOME/.kube\n          # echo \"${{ secrets.KUBE_CONFIG_STAGING }}\" | base64 -d > $HOME/.kube/config\n          # chmod 600 $HOME/.kube/config\n          echo \"TODO: Configure kubeconfig\"\n\n      # TODO: Verify cluster connection\n      - name: Verify cluster access\n        run: |\n          # TODO: Test cluster connectivity\n          # kubectl cluster-info\n          # kubectl get nodes\n          echo \"TODO: Verify cluster\"\n\n      # TODO: Determine image tag\n      # Use manual input if provided, otherwise use git SHA\n      - name: Set image tag\n        id: image\n        run: |\n          # TODO: Determine image tag\n          # if [ \"${{ github.event_name }}\" == \"workflow_dispatch\" ]; then\n          #   IMAGE_TAG=\"${{ github.event.inputs.image_tag }}\"\n          # else\n          #   IMAGE_TAG=\"${{ github.sha }}\"\n          # fi\n          # echo \"tag=$IMAGE_TAG\" >> $GITHUB_OUTPUT\n          # echo \"Deploying image tag: $IMAGE_TAG\"\n          echo \"TODO: Set image tag\"\n\n      # TODO: Deploy with Helm\n      # helm upgrade --install with staging values\n      # Wait for rollout to complete\n      - name: Deploy with Helm\n        run: |\n          # TODO: Implement Helm deployment\n          # helm upgrade --install ml-system ./helm/ml-system \\\n          #   --namespace staging \\\n          #   --create-namespace \\\n          #   --values ./helm/ml-system/values-staging.yaml \\\n          #   --set api.image.tag=${{ steps.image.outputs.tag }} \\\n          #   --wait \\\n          #   --timeout 10m \\\n          #   --atomic  # Rollback on failure\n          echo \"TODO: Deploy with Helm\"\n\n      # TODO: Wait for deployment rollout\n      # Verify all pods are running\n      - name: Wait for rollout\n        run: |\n          # TODO: Implement rollout status check\n          # kubectl rollout status deployment/ml-system-api -n staging --timeout=5m\n          echo \"TODO: Check rollout status\"\n\n      # TODO: Get service endpoint\n      # Get LoadBalancer IP or Ingress URL\n      - name: Get service endpoint\n        id: endpoint\n        run: |\n          # TODO: Get external IP/URL\n          # ENDPOINT=$(kubectl get ingress ml-system-ingress -n staging -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')\n          # echo \"url=https://$ENDPOINT\" >> $GITHUB_OUTPUT\n          # echo \"Staging endpoint: https://$ENDPOINT\"\n          echo \"TODO: Get endpoint\"\n\n      # TODO: Run smoke tests\n      # Basic health checks to verify deployment\n      - name: Run smoke tests\n        env:\n          API_URL: ${{ steps.endpoint.outputs.url }}\n          API_KEY: ${{ secrets.STAGING_API_KEY }}\n        run: |\n          # TODO: Implement smoke tests\n          # # Wait for service to be ready\n          # sleep 30\n          #\n          # # Health check\n          # curl -f $API_URL/health || exit 1\n          #\n          # # Info endpoint\n          # curl -f -H \"X-API-Key: $API_KEY\" $API_URL/info || exit 1\n          #\n          # # Metrics endpoint\n          # curl -f $API_URL/metrics || exit 1\n          echo \"TODO: Run smoke tests\"\n\n      # TODO: Run integration tests\n      # Full API test suite\n      - name: Run integration tests\n        env:\n          API_URL: ${{ steps.endpoint.outputs.url }}\n          API_KEY: ${{ secrets.STAGING_API_KEY }}\n        run: |\n          # TODO: Run integration test suite\n          # pip install pytest requests\n          # pytest tests/integration/ -v --api-url=$API_URL --api-key=$API_KEY\n          echo \"TODO: Run integration tests\"\n\n      # TODO: Run load tests (optional)\n      # Use k6 for basic load testing\n      - name: Run load tests\n        run: |\n          # TODO: Implement load tests\n          # # Install k6\n          # curl https://github.com/grafana/k6/releases/download/v0.46.0/k6-v0.46.0-linux-amd64.tar.gz -L | tar xvz\n          # sudo mv k6-v0.46.0-linux-amd64/k6 /usr/local/bin/\n          #\n          # # Run load test\n          # k6 run tests/load/basic-load-test.js\n          echo \"TODO: Run load tests\"\n\n      # TODO: Notify team on success\n      - name: Notify deployment success\n        uses: 8398a7/action-slack@v3\n        with:\n          status: success\n          text: |\n            ✅ Staging Deployment Successful\n            Environment: Staging\n            Image: ${{ steps.image.outputs.tag }}\n            URL: ${{ steps.endpoint.outputs.url }}\n            Deployed by: ${{ github.actor }}\n          webhook_url: ${{ secrets.SLACK_WEBHOOK }}\n        if: success()\n\n      # TODO: Notify team on failure\n      - name: Notify deployment failure\n        uses: 8398a7/action-slack@v3\n        with:\n          status: failure\n          text: |\n            ❌ Staging Deployment Failed\n            Image: ${{ steps.image.outputs.tag }}\n            Error: Check GitHub Actions logs\n            Deployed by: ${{ github.actor }}\n          webhook_url: ${{ secrets.SLACK_WEBHOOK }}\n        if: failure()\n\n\n  # ==========================================================================\n  # JOB 2: DEPLOY TO PRODUCTION (MANUAL APPROVAL REQUIRED)\n  # ==========================================================================\n  deploy-production:\n    name: Deploy to Production\n    runs-on: ubuntu-latest\n    # Only run on manual workflow dispatch with production environment\n    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'production'\n\n    # Require manual approval before deploying to production\n    environment:\n      name: production\n      url: https://api.example.com\n\n    steps:\n      # TODO: Checkout code\n      - name: Checkout code\n        uses: actions/checkout@v3\n\n      # TODO: Set up kubectl and Helm\n      - name: Set up kubectl\n        uses: azure/setup-kubectl@v3\n        with:\n          version: ${{ env.KUBECTL_VERSION }}\n\n      - name: Set up Helm\n        uses: azure/setup-helm@v3\n        with:\n          version: ${{ env.HELM_VERSION }}\n\n      # TODO: Configure kubectl with production cluster\n      - name: Configure kubectl\n        run: |\n          # TODO: Setup production kubeconfig\n          # mkdir -p $HOME/.kube\n          # echo \"${{ secrets.KUBE_CONFIG_PRODUCTION }}\" | base64 -d > $HOME/.kube/config\n          # chmod 600 $HOME/.kube/config\n          echo \"TODO: Configure production kubeconfig\"\n\n      # TODO: Verify cluster connection\n      - name: Verify cluster access\n        run: |\n          # TODO: Verify production cluster\n          # kubectl cluster-info\n          # kubectl get nodes\n          echo \"TODO: Verify production cluster\"\n\n      # TODO: Backup current production deployment\n      # Save current deployment YAML for rollback if needed\n      - name: Backup current deployment\n        run: |\n          # TODO: Backup deployment\n          # kubectl get deployment ml-system-api -n production -o yaml > backup-deployment.yaml\n          # kubectl get configmap ml-model-config -n production -o yaml > backup-configmap.yaml\n          echo \"TODO: Backup deployment\"\n\n      - name: Upload backup\n        uses: actions/upload-artifact@v3\n        with:\n          name: production-backup\n          path: backup-*.yaml\n\n      # TODO: Deploy Canary (10% traffic)\n      # Deploy new version to canary pods\n      # Route 10% of traffic to canary\n      - name: Deploy Canary\n        run: |\n          # TODO: Implement canary deployment\n          # # Option 1: Using Istio/Flagger (advanced)\n          # # Option 2: Using separate deployment + service weight\n          # # Option 3: Using Argo Rollouts\n          #\n          # # Example with basic Kubernetes:\n          # helm upgrade ml-system ./helm/ml-system \\\n          #   --namespace production \\\n          #   --values ./helm/ml-system/values-production.yaml \\\n          #   --set api.image.tag=${{ github.event.inputs.image_tag }} \\\n          #   --set api.canary.enabled=true \\\n          #   --set api.canary.replicas=1 \\\n          #   --set api.canary.weight=10 \\\n          #   --wait\n          echo \"TODO: Deploy canary\"\n\n      # TODO: Monitor canary metrics\n      # Watch error rate, latency, and other metrics for 10 minutes\n      # If metrics degrade, abort and rollback\n      - name: Monitor canary\n        run: |\n          # TODO: Implement canary monitoring\n          # # Query Prometheus for canary metrics\n          # # Compare canary vs stable error rate, latency\n          # # If canary error_rate > stable error_rate * 1.5, abort\n          #\n          # python scripts/monitor_canary.py \\\n          #   --duration 600 \\\n          #   --error-threshold 0.05 \\\n          #   --latency-threshold 1.0\n          echo \"TODO: Monitor canary\"\n\n      # TODO: Promote canary to full deployment\n      # If canary is healthy, roll out to all pods\n      - name: Promote canary\n        if: success()\n        run: |\n          # TODO: Implement full rollout\n          # helm upgrade ml-system ./helm/ml-system \\\n          #   --namespace production \\\n          #   --values ./helm/ml-system/values-production.yaml \\\n          #   --set api.image.tag=${{ github.event.inputs.image_tag }} \\\n          #   --set api.canary.enabled=false \\\n          #   --wait \\\n          #   --timeout 15m\n          echo \"TODO: Promote canary\"\n\n      # TODO: Verify full deployment\n      - name: Verify deployment\n        run: |\n          # TODO: Check rollout status\n          # kubectl rollout status deployment/ml-system-api -n production\n          echo \"TODO: Verify deployment\"\n\n      # TODO: Rollback on failure\n      # Restore from backup if deployment fails\n      - name: Rollback on failure\n        if: failure()\n        run: |\n          # TODO: Implement rollback\n          # # Option 1: Helm rollback\n          # helm rollback ml-system -n production\n          #\n          # # Option 2: kubectl apply backup\n          # kubectl apply -f backup-deployment.yaml\n          # kubectl apply -f backup-configmap.yaml\n          echo \"TODO: Rollback deployment\"\n\n      # TODO: Run production smoke tests\n      - name: Production smoke tests\n        env:\n          API_URL: https://api.example.com\n          API_KEY: ${{ secrets.PRODUCTION_API_KEY }}\n        run: |\n          # TODO: Run smoke tests\n          # curl -f $API_URL/health || exit 1\n          # cur\n# … (truncated)\n"
+     }
+    },
+    {
+     "type": "spot",
+     "title": "Straight to 100%",
+     "targets": [
+      "2 bugs"
+     ],
+     "file": "cicd/.github/workflows/cd.yml",
+     "ask": "A release went to production **without ever touching staging**, and to **all users at once**. Click the **2 lines**.",
+     "code": "deploy-staging:\n  needs: build\n  if: github.ref == 'refs/heads/main'\n  run: helm upgrade --install ml-api ./charts -n staging --set image.tag=${{ github.sha }}\ndeploy-production:\n  needs: build\n  environment: production\n  steps:\n    - run: helm upgrade --install ml-api ./charts -n production --set image.tag=${{ github.sha }} --set canary.weight=100\n    - run: ./scripts/smoke-test.sh https://api.nexusai.example",
+     "bugs": [
+      {
+       "line": 6,
+       "why": "Production needs only `build`, so it can run before (or without) staging. Make it `needs: deploy-staging` so staging tests gate it."
+      },
+      {
+       "line": 9,
+       "why": "`canary.weight=100` isn't a canary. Start at `10`, watch for 10 minutes, then promote."
+      }
+     ],
+     "notes": {
+      "3": "Staging deploys only from main. Correct.",
+      "4": "Deploys the exact SHA that CI built. Good.",
+      "7": "The `production` environment is where the manual approval gate lives. Good.",
+      "10": "Smoke test against the real URL after deploying. Good."
+     },
+     "learn": "Chain the jobs: **build → staging (+ tests) → approval → canary 10% → 100%**. `needs:` is what makes it a chain.",
+     "hints": [
+      "Which job does production wait for? And how much traffic does it get?"
+     ],
+     "files": {
+      "cicd/.github/workflows/cd.yml": "name: CD Pipeline\n\n# TODO: Configure trigger conditions\n# Staging: Automatic on push to develop branch\n# Production: Manual workflow dispatch with approval\n\non:\n  push:\n    branches: [ develop ]\n  workflow_dispatch:\n    inputs:\n      environment:\n        description: 'Target environment'\n        required: true\n        type: choice\n        options:\n          - staging\n          - production\n      image_tag:\n        description: 'Docker image tag to deploy'\n        required: true\n        default: 'latest'\n\nenv:\n  KUBECTL_VERSION: 'v1.28.0'\n  HELM_VERSION: 'v3.12.0'\n\njobs:\n  # ==========================================================================\n  # JOB 1: DEPLOY TO STAGING (AUTOMATIC)\n  # ==========================================================================\n  deploy-staging:\n    name: Deploy to Staging\n    runs-on: ubuntu-latest\n    # Only run if:\n    # - Push to develop branch, OR\n    # - Manual trigger with staging environment\n    if: |\n      github.event_name == 'push' ||\n      (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'staging')\n\n    environment:\n      name: staging\n      url: https://staging.example.com\n\n    steps:\n      # TODO: Checkout code\n      - name: Checkout code\n        uses: actions/checkout@v3\n\n      # TODO: Set up kubectl\n      # Install kubectl CLI\n      - name: Set up kubectl\n        uses: azure/setup-kubectl@v3\n        with:\n          version: ${{ env.KUBECTL_VERSION }}\n\n      # TODO: Set up Helm\n      # Install Helm CLI\n      - name: Set up Helm\n        uses: azure/setup-helm@v3\n        with:\n          version: ${{ env.HELM_VERSION }}\n\n      # TODO: Configure kubectl with staging cluster\n      # Create kubeconfig from secret\n      # Secret contains base64-encoded kubeconfig\n      - name: Configure kubectl\n        run: |\n          # TODO: Implement kubeconfig setup\n          # mkdir -p $HOME/.kube\n          # echo \"${{ secrets.KUBE_CONFIG_STAGING }}\" | base64 -d > $HOME/.kube/config\n          # chmod 600 $HOME/.kube/config\n          echo \"TODO: Configure kubeconfig\"\n\n      # TODO: Verify cluster connection\n      - name: Verify cluster access\n        run: |\n          # TODO: Test cluster connectivity\n          # kubectl cluster-info\n          # kubectl get nodes\n          echo \"TODO: Verify cluster\"\n\n      # TODO: Determine image tag\n      # Use manual input if provided, otherwise use git SHA\n      - name: Set image tag\n        id: image\n        run: |\n          # TODO: Determine image tag\n          # if [ \"${{ github.event_name }}\" == \"workflow_dispatch\" ]; then\n          #   IMAGE_TAG=\"${{ github.event.inputs.image_tag }}\"\n          # else\n          #   IMAGE_TAG=\"${{ github.sha }}\"\n          # fi\n          # echo \"tag=$IMAGE_TAG\" >> $GITHUB_OUTPUT\n          # echo \"Deploying image tag: $IMAGE_TAG\"\n          echo \"TODO: Set image tag\"\n\n      # TODO: Deploy with Helm\n      # helm upgrade --install with staging values\n      # Wait for rollout to complete\n      - name: Deploy with Helm\n        run: |\n          # TODO: Implement Helm deployment\n          # helm upgrade --install ml-system ./helm/ml-system \\\n          #   --namespace staging \\\n          #   --create-namespace \\\n          #   --values ./helm/ml-system/values-staging.yaml \\\n          #   --set api.image.tag=${{ steps.image.outputs.tag }} \\\n          #   --wait \\\n          #   --timeout 10m \\\n          #   --atomic  # Rollback on failure\n          echo \"TODO: Deploy with Helm\"\n\n      # TODO: Wait for deployment rollout\n      # Verify all pods are running\n      - name: Wait for rollout\n        run: |\n          # TODO: Implement rollout status check\n          # kubectl rollout status deployment/ml-system-api -n staging --timeout=5m\n          echo \"TODO: Check rollout status\"\n\n      # TODO: Get service endpoint\n      # Get LoadBalancer IP or Ingress URL\n      - name: Get service endpoint\n        id: endpoint\n        run: |\n          # TODO: Get external IP/URL\n          # ENDPOINT=$(kubectl get ingress ml-system-ingress -n staging -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')\n          # echo \"url=https://$ENDPOINT\" >> $GITHUB_OUTPUT\n          # echo \"Staging endpoint: https://$ENDPOINT\"\n          echo \"TODO: Get endpoint\"\n\n      # TODO: Run smoke tests\n      # Basic health checks to verify deployment\n      - name: Run smoke tests\n        env:\n          API_URL: ${{ steps.endpoint.outputs.url }}\n          API_KEY: ${{ secrets.STAGING_API_KEY }}\n        run: |\n          # TODO: Implement smoke tests\n          # # Wait for service to be ready\n          # sleep 30\n          #\n          # # Health check\n          # curl -f $API_URL/health || exit 1\n          #\n          # # Info endpoint\n          # curl -f -H \"X-API-Key: $API_KEY\" $API_URL/info || exit 1\n          #\n          # # Metrics endpoint\n          # curl -f $API_URL/metrics || exit 1\n          echo \"TODO: Run smoke tests\"\n\n      # TODO: Run integration tests\n      # Full API test suite\n      - name: Run integration tests\n        env:\n          API_URL: ${{ steps.endpoint.outputs.url }}\n          API_KEY: ${{ secrets.STAGING_API_KEY }}\n        run: |\n          # TODO: Run integration test suite\n          # pip install pytest requests\n          # pytest tests/integration/ -v --api-url=$API_URL --api-key=$API_KEY\n          echo \"TODO: Run integration tests\"\n\n      # TODO: Run load tests (optional)\n      # Use k6 for basic load testing\n      - name: Run load tests\n        run: |\n          # TODO: Implement load tests\n          # # Install k6\n          # curl https://github.com/grafana/k6/releases/download/v0.46.0/k6-v0.46.0-linux-amd64.tar.gz -L | tar xvz\n          # sudo mv k6-v0.46.0-linux-amd64/k6 /usr/local/bin/\n          #\n          # # Run load test\n          # k6 run tests/load/basic-load-test.js\n          echo \"TODO: Run load tests\"\n\n      # TODO: Notify team on success\n      - name: Notify deployment success\n        uses: 8398a7/action-slack@v3\n        with:\n          status: success\n          text: |\n            ✅ Staging Deployment Successful\n            Environment: Staging\n            Image: ${{ steps.image.outputs.tag }}\n            URL: ${{ steps.endpoint.outputs.url }}\n            Deployed by: ${{ github.actor }}\n          webhook_url: ${{ secrets.SLACK_WEBHOOK }}\n        if: success()\n\n      # TODO: Notify team on failure\n      - name: Notify deployment failure\n        uses: 8398a7/action-slack@v3\n        with:\n          status: failure\n          text: |\n            ❌ Staging Deployment Failed\n            Image: ${{ steps.image.outputs.tag }}\n            Error: Check GitHub Actions logs\n            Deployed by: ${{ github.actor }}\n          webhook_url: ${{ secrets.SLACK_WEBHOOK }}\n        if: failure()\n\n\n  # ==========================================================================\n  # JOB 2: DEPLOY TO PRODUCTION (MANUAL APPROVAL REQUIRED)\n  # ==========================================================================\n  deploy-production:\n    name: Deploy to Production\n    runs-on: ubuntu-latest\n    # Only run on manual workflow dispatch with production environment\n    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'production'\n\n    # Require manual approval before deploying to production\n    environment:\n      name: production\n      url: https://api.example.com\n\n    steps:\n      # TODO: Checkout code\n      - name: Checkout code\n        uses: actions/checkout@v3\n\n      # TODO: Set up kubectl and Helm\n      - name: Set up kubectl\n        uses: azure/setup-kubectl@v3\n        with:\n          version: ${{ env.KUBECTL_VERSION }}\n\n      - name: Set up Helm\n        uses: azure/setup-helm@v3\n        with:\n          version: ${{ env.HELM_VERSION }}\n\n      # TODO: Configure kubectl with production cluster\n      - name: Configure kubectl\n        run: |\n          # TODO: Setup production kubeconfig\n          # mkdir -p $HOME/.kube\n          # echo \"${{ secrets.KUBE_CONFIG_PRODUCTION }}\" | base64 -d > $HOME/.kube/config\n          # chmod 600 $HOME/.kube/config\n          echo \"TODO: Configure production kubeconfig\"\n\n      # TODO: Verify cluster connection\n      - name: Verify cluster access\n        run: |\n          # TODO: Verify production cluster\n          # kubectl cluster-info\n          # kubectl get nodes\n          echo \"TODO: Verify production cluster\"\n\n      # TODO: Backup current production deployment\n      # Save current deployment YAML for rollback if needed\n      - name: Backup current deployment\n        run: |\n          # TODO: Backup deployment\n          # kubectl get deployment ml-system-api -n production -o yaml > backup-deployment.yaml\n          # kubectl get configmap ml-model-config -n production -o yaml > backup-configmap.yaml\n          echo \"TODO: Backup deployment\"\n\n      - name: Upload backup\n        uses: actions/upload-artifact@v3\n        with:\n          name: production-backup\n          path: backup-*.yaml\n\n      # TODO: Deploy Canary (10% traffic)\n      # Deploy new version to canary pods\n      # Route 10% of traffic to canary\n      - name: Deploy Canary\n        run: |\n          # TODO: Implement canary deployment\n          # # Option 1: Using Istio/Flagger (advanced)\n          # # Option 2: Using separate deployment + service weight\n          # # Option 3: Using Argo Rollouts\n          #\n          # # Example with basic Kubernetes:\n          # helm upgrade ml-system ./helm/ml-system \\\n          #   --namespace production \\\n          #   --values ./helm/ml-system/values-production.yaml \\\n          #   --set api.image.tag=${{ github.event.inputs.image_tag }} \\\n          #   --set api.canary.enabled=true \\\n          #   --set api.canary.replicas=1 \\\n          #   --set api.canary.weight=10 \\\n          #   --wait\n          echo \"TODO: Deploy canary\"\n\n      # TODO: Monitor canary metrics\n      # Watch error rate, latency, and other metrics for 10 minutes\n      # If metrics degrade, abort and rollback\n      - name: Monitor canary\n        run: |\n          # TODO: Implement canary monitoring\n          # # Query Prometheus for canary metrics\n          # # Compare canary vs stable error rate, latency\n          # # If canary error_rate > stable error_rate * 1.5, abort\n          #\n          # python scripts/monitor_canary.py \\\n          #   --duration 600 \\\n          #   --error-threshold 0.05 \\\n          #   --latency-threshold 1.0\n          echo \"TODO: Monitor canary\"\n\n      # TODO: Promote canary to full deployment\n      # If canary is healthy, roll out to all pods\n      - name: Promote canary\n        if: success()\n        run: |\n          # TODO: Implement full rollout\n          # helm upgrade ml-system ./helm/ml-system \\\n          #   --namespace production \\\n          #   --values ./helm/ml-system/values-production.yaml \\\n          #   --set api.image.tag=${{ github.event.inputs.image_tag }} \\\n          #   --set api.canary.enabled=false \\\n          #   --wait \\\n          #   --timeout 15m\n          echo \"TODO: Promote canary\"\n\n      # TODO: Verify full deployment\n      - name: Verify deployment\n        run: |\n          # TODO: Check rollout status\n          # kubectl rollout status deployment/ml-system-api -n production\n          echo \"TODO: Verify deployment\"\n\n      # TODO: Rollback on failure\n      # Restore from backup if deployment fails\n      - name: Rollback on failure\n        if: failure()\n        run: |\n          # TODO: Implement rollback\n          # # Option 1: Helm rollback\n          # helm rollback ml-system -n production\n          #\n          # # Option 2: kubectl apply backup\n          # kubectl apply -f backup-deployment.yaml\n          # kubectl apply -f backup-configmap.yaml\n          echo \"TODO: Rollback deployment\"\n\n      # TODO: Run production smoke tests\n      - name: Production smoke tests\n        env:\n          API_URL: https://api.example.com\n          API_KEY: ${{ secrets.PRODUCTION_API_KEY }}\n        run: |\n          # TODO: Run smoke tests\n          # curl -f $API_URL/health || exit 1\n          # cur\n# … (truncated)\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "secure",
+   "name": "Secure",
+   "icon": "shield",
+   "color": "peach",
+   "goal": "HTTPS only, default-deny networking, minimal identities, and no secrets in manifests.",
+   "story": "The security review is Friday. The spec: **HTTPS enforced**, **default-deny** network policies, a **dedicated ServiceAccount** per workload, API keys in **Secrets**.",
+   "done": "Locked down, and the review passes.",
+   "challenges": [
+    {
+     "type": "spot",
+     "title": "Security review",
+     "targets": [
+      "4 holes"
+     ],
+     "file": "kubernetes/base/*.yaml",
+     "ask": "The reviewer found **plain HTTP** works, **any pod in the cluster** can call the API, the API pod can **read other secrets**, and **API keys are in Git**. Click the **4 lines**.",
+     "code": "kind: Ingress\nmetadata:\n  annotations:\n    cert-manager.io/cluster-issuer: letsencrypt-prod\n    nginx.ingress.kubernetes.io/ssl-redirect: \"false\"\n    nginx.ingress.kubernetes.io/limit-rps: \"50\"\n---\nkind: NetworkPolicy\nspec:\n  podSelector: {matchLabels: {app: ml-api}}\n  ingress:\n  - from: [{namespaceSelector: {}}]\n---\nkind: Deployment\nspec:\n  template:\n    spec:\n      serviceAccountName: default\n      containers:\n      - name: ml-api\n        env:\n        - {name: API_KEYS, value: \"k_live_9f2c,k_live_77ab\"}",
+     "bugs": [
+      {
+       "line": 5,
+       "why": "With `ssl-redirect: \"false\"`, plain HTTP is served. Set it to `\"true\"` so every request is redirected to HTTPS."
+      },
+      {
+       "line": 12,
+       "why": "An empty `namespaceSelector` matches every namespace. Allow only the ingress controller's namespace."
+      },
+      {
+       "line": 18,
+       "why": "The `default` ServiceAccount is shared and often over-privileged. Create `ml-api` with only what it needs."
+      },
+      {
+       "line": 22,
+       "why": "Keys in the manifest end up in Git. Use `valueFrom: secretKeyRef`, filled from Vault or a sealed secret."
+      }
+     ],
+     "notes": {
+      "4": "cert-manager with Let's Encrypt for the certificate. Good.",
+      "6": "Rate limiting at the edge. Good.",
+      "10": "Applies to the API pods. Correct."
+     },
+     "learn": "**Redirect to HTTPS**, **default-deny** and allow only the ingress controller, one **ServiceAccount per workload**, and secrets via **`secretKeyRef`**, never inline.",
+     "hints": [
+      "One per kind: transport, network, identity, secrets."
+     ],
+     "badge": "locked-down",
+     "files": {
+      "security/cert-manager.yaml": "# cert-manager Configuration for TLS Certificate Management\n# ========================================================\n# This file configures cert-manager to automatically provision and renew\n# TLS certificates for the ML API using Let's Encrypt.\n\n# TODO: Install cert-manager first:\n# helm repo add jetstack https://charts.jetstack.io\n# helm repo update\n# helm install cert-manager jetstack/cert-manager \\\n#   --namespace cert-manager \\\n#   --create-namespace \\\n#   --set installCRDs=true\n\n---\n# ClusterIssuer for Let's Encrypt Staging\n# Use this for testing to avoid rate limits\napiVersion: cert-manager.io/v1\nkind: ClusterIssuer\nmetadata:\n  name: letsencrypt-staging\nspec:\n  acme:\n    # TODO: Set your email address for Let's Encrypt notifications\n    email: your-email@example.com\n\n    # Let's Encrypt staging server (for testing)\n    server: https://acme-staging-v02.api.letsencrypt.org/directory\n\n    # TODO: Create secret to store ACME account private key\n    privateKeySecretRef:\n      name: letsencrypt-staging\n\n    # TODO: Configure HTTP-01 challenge solver\n    solvers:\n      - http01:\n          ingress:\n            class: nginx\n\n---\n# ClusterIssuer for Let's Encrypt Production\n# Use this for production after testing with staging\napiVersion: cert-manager.io/v1\nkind: ClusterIssuer\nmetadata:\n  name: letsencrypt-prod\nspec:\n  acme:\n    # TODO: Set your email address\n    email: your-email@example.com\n\n    # Let's Encrypt production server\n    # WARNING: Rate limits apply (50 certificates per domain per week)\n    server: https://acme-v02.api.letsencrypt.org/directory\n\n    # TODO: Create secret to store ACME account private key\n    privateKeySecretRef:\n      name: letsencrypt-prod\n\n    # TODO: Configure HTTP-01 or DNS-01 challenge solver\n    solvers:\n      # HTTP-01 challenge (simpler, works for most cases)\n      - http01:\n          ingress:\n            class: nginx\n\n      # TODO: DNS-01 challenge (required for wildcard certificates)\n      # Uncomment and configure if you need wildcard certs\n      # - dns01:\n      #     cloudDNS:  # For Google Cloud DNS\n      #       project: your-gcp-project\n      #       serviceAccountSecretRef:\n      #         name: clouddns-dns01-solver-sa\n      #         key: key.json\n      #\n      # Or for AWS Route53:\n      # - dns01:\n      #     route53:\n      #       region: us-east-1\n      #       accessKeyID: YOUR_ACCESS_KEY_ID\n      #       secretAccessKeySecretRef:\n      #         name: route53-credentials\n      #         key: secret-access-key\n\n---\n# Example Certificate Resource (Staging)\n# This can be created automatically by Ingress annotations,\n# or manually like this for more control\napiVersion: cert-manager.io/v1\nkind: Certificate\nmetadata:\n  name: staging-tls\n  namespace: ml-system-staging\nspec:\n  # TODO: Set your staging domain\n  dnsNames:\n    - staging.example.com\n\n  # TODO: Secret name where certificate will be stored\n  secretName: staging-tls\n\n  # TODO: Reference the ClusterIssuer\n  issuerRef:\n    name: letsencrypt-staging\n    kind: ClusterIssuer\n\n  # Optional: Configure certificate renewal\n  renewBefore: 360h  # Renew 15 days before expiry\n\n  # Optional: Configure private key\n  privateKey:\n    algorithm: RSA\n    size: 2048\n\n---\n# Example Certificate Resource (Production)\napiVersion: cert-manager.io/v1\nkind: Certificate\nmetadata:\n  name: production-tls\n  namespace: ml-system-production\nspec:\n  # TODO: Set your production domain\n  dnsNames:\n    - api.example.com\n    # Add additional domains if needed:\n    # - www.example.com\n\n  # TODO: Secret name where certificate will be stored\n  secretName: production-tls\n\n  # TODO: Reference the production ClusterIssuer\n  issuerRef:\n    name: letsencrypt-prod\n    kind: ClusterIssuer\n\n  # Renew 15 days before expiry\n  renewBefore: 360h\n\n  # Use strong key\n  privateKey:\n    algorithm: RSA\n    size: 4096\n\n---\n# Example Ingress with cert-manager annotations\n# This automatically creates a Certificate resource\napiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: ml-api-ingress\n  namespace: ml-system-production\n  annotations:\n    # TODO: Add cert-manager annotation to auto-create certificate\n    cert-manager.io/cluster-issuer: letsencrypt-prod\n\n    # TODO: Add NGINX-specific annotations\n    nginx.ingress.kubernetes.io/ssl-redirect: \"true\"\n    nginx.ingress.kubernetes.io/force-ssl-redirect: \"true\"\n    nginx.ingress.kubernetes.io/ssl-protocols: \"TLSv1.2 TLSv1.3\"\n    nginx.ingress.kubernetes.io/ssl-ciphers: \"ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384\"\n\n    # TODO: Add security headers\n    nginx.ingress.kubernetes.io/configuration-snippet: |\n      more_set_headers \"Strict-Transport-Security: max-age=31536000; includeSubDomains; preload\";\n      more_set_headers \"X-Frame-Options: DENY\";\n      more_set_headers \"X-Content-Type-Options: nosniff\";\n      more_set_headers \"X-XSS-Protection: 1; mode=block\";\n\n    # TODO: Add rate limiting\n    nginx.ingress.kubernetes.io/limit-rps: \"100\"\nspec:\n  ingressClassName: nginx\n  tls:\n    # TODO: Configure TLS\n    - hosts:\n        - api.example.com\n      secretName: production-tls\n  rules:\n    # TODO: Configure routing rules\n    - host: api.example.com\n      http:\n        paths:\n          - path: /\n            pathType: Prefix\n            backend:\n              service:\n                name: ml-api\n                port:\n                  number: 80\n\n# ==============================================================================\n# STUDENT IMPLEMENTATION GUIDE\n# ==============================================================================\n\n# TODO: Implementation Steps:\n#\n# 1. Install cert-manager:\n#    helm repo add jetstack https://charts.jetstack.io\n#    helm repo update\n#    helm install cert-manager jetstack/cert-manager \\\n#      --namespace cert-manager \\\n#      --create-namespace \\\n#      --set installCRDs=true \\\n#      --version v1.13.0\n#\n# 2. Verify cert-manager installation:\n#    kubectl get pods -n cert-manager\n#    kubectl get crds | grep cert-manager\n#\n# 3. Update email address in ClusterIssuers above\n#\n# 4. Apply ClusterIssuers:\n#    kubectl apply -f security/cert-manager.yaml\n#\n# 5. Verify ClusterIssuers are ready:\n#    kubectl get clusterissuer\n#    kubectl describe clusterissuer letsencrypt-staging\n#\n# 6. Test with staging first:\n#    - Deploy to staging environment\n#    - Verify certificate is issued\n#    - Check certificate details\n#\n# 7. Check certificate status:\n#    kubectl get certificate -n ml-system-staging\n#    kubectl describe certificate staging-tls -n ml-system-staging\n#\n# 8. Check if certificate is ready:\n#    kubectl wait --for=condition=Ready certificate/staging-tls \\\n#      -n ml-system-staging --timeout=5m\n#\n# 9. View certificate details:\n#    kubectl get secret staging-tls -n ml-system-staging -o yaml\n#\n# 10. Test HTTPS endpoint:\n#     curl -v https://staging.example.com/health\n#     # Should show valid TLS connection\n#\n# 11. Deploy to production:\n#     - After staging works, use production ClusterIssuer\n#     - Update Ingress to use letsencrypt-prod\n#     - Monitor certificate issuance\n#\n# TODO: Troubleshooting:\n#\n# 1. Certificate not issuing:\n#    kubectl describe certificate <name> -n <namespace>\n#    kubectl describe certificaterequest <name> -n <namespace>\n#    kubectl describe order <name> -n <namespace>\n#    kubectl describe challenge <name> -n <namespace>\n#\n# 2. Check cert-manager logs:\n#    kubectl logs -n cert-manager deploy/cert-manager -f\n#\n# 3. Common issues:\n#    - DNS not pointing to LoadBalancer IP\n#    - Firewall blocking HTTP-01 challenge (port 80)\n#    - Rate limits hit (use staging first!)\n#    - Invalid email address\n#\n# TODO: Certificate Renewal:\n#\n# - cert-manager automatically renews certificates\n# - Renewal starts 30 days before expiry by default\n# - Configure renewBefore to customize\n# - Monitor renewal in cert-manager logs\n#\n# TODO: Security Best Practices:\n#\n# 1. Use strong TLS protocols (TLS 1.2+, prefer TLS 1.3)\n# 2. Use strong cipher suites\n# 3. Enable HSTS headers\n# 4. Redirect HTTP to HTTPS\n# 5. Monitor certificate expiry\n# 6. Have alerts for renewal failures\n# 7. Test certificate renewal in staging\n# 8. Keep cert-manager up to date\n#\n# TODO: Monitoring:\n#\n# Add Prometheus alerts for certificate expiry:\n#\n# - alert: CertificateExpiringSoon\n#   expr: certmanager_certificate_expiration_timestamp_seconds - time() < 7 * 24 * 3600\n#   for: 1h\n#   labels:\n#     severity: warning\n#   annotations:\n#     summary: Certificate expiring soon\n#     description: Certificate {{ $labels.name }} expires in less than 7 days\n",
+      "security/vault-config.yaml": "# HashiCorp Vault Configuration (Optional but Recommended)\n# =========================================================\n# This file shows how to integrate HashiCorp Vault for secrets management.\n# Vault provides dynamic secrets, encryption as a service, and audit logging.\n\n# NOTE: This is an advanced topic. For simpler projects, Kubernetes Secrets\n# with SealedSecrets is sufficient. Implement Vault for production systems\n# that require enterprise-grade secrets management.\n\n---\n# TODO: Install Vault using Helm\n# helm repo add hashicorp https://helm.releases.hashicorp.com\n# helm repo update\n# helm install vault hashicorp/vault \\\n#   --namespace vault \\\n#   --create-namespace \\\n#   --values vault-values.yaml\n\n# Example vault-values.yaml:\n# server:\n#   ha:\n#     enabled: true\n#     replicas: 3\n#   dataStorage:\n#     enabled: true\n#     size: 10Gi\n#   auditStorage:\n#     enabled: true\n#     size: 10Gi\n\n---\n# ServiceAccount for ml-api to authenticate with Vault\napiVersion: v1\nkind: ServiceAccount\nmetadata:\n  name: ml-api-vault-auth\n  namespace: ml-system-production\n\n---\n# SecretProviderClass for CSI Driver (recommended approach)\n# This uses the Secrets Store CSI Driver to mount Vault secrets\napiVersion: secrets-store.csi.x-k8s.io/v1\nkind: SecretProviderClass\nmetadata:\n  name: vault-ml-api-secrets\n  namespace: ml-system-production\nspec:\n  provider: vault\n  parameters:\n    # TODO: Configure Vault address\n    vaultAddress: \"http://vault.vault:8200\"\n\n    # TODO: Configure Vault role\n    roleName: \"ml-api-role\"\n\n    # TODO: Define secrets to fetch from Vault\n    objects: |\n      - objectName: \"api-key\"\n        secretPath: \"secret/data/ml-api/production\"\n        secretKey: \"api_key\"\n      - objectName: \"mlflow-password\"\n        secretPath: \"secret/data/ml-api/production\"\n        secretKey: \"mlflow_password\"\n      - objectName: \"db-password\"\n        secretPath: \"secret/data/ml-api/production\"\n        secretKey: \"db_password\"\n\n  # TODO: Sync secrets to Kubernetes Secret (optional)\n  secretObjects:\n    - secretName: ml-api-secrets\n      type: Opaque\n      data:\n        - objectName: api-key\n          key: API_KEY\n        - objectName: mlflow-password\n          key: MLFLOW_PASSWORD\n        - objectName: db-password\n          key: DB_PASSWORD\n\n---\n# Example Deployment using Vault secrets via CSI Driver\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: ml-api-deployment-vault-example\n  namespace: ml-system-production\nspec:\n  replicas: 3\n  selector:\n    matchLabels:\n      app: ml-api\n  template:\n    metadata:\n      labels:\n        app: ml-api\n    spec:\n      serviceAccountName: ml-api-vault-auth\n\n      # TODO: Add volumes for secrets\n      volumes:\n        - name: secrets-store\n          csi:\n            driver: secrets-store.csi.k8s.io\n            readOnly: true\n            volumeAttributes:\n              secretProviderClass: vault-ml-api-secrets\n\n      containers:\n        - name: ml-api\n          image: ghcr.io/your-org/ml-api:v1.0.0\n\n          # TODO: Mount secrets volume\n          volumeMounts:\n            - name: secrets-store\n              mountPath: \"/mnt/secrets\"\n              readOnly: true\n\n          # TODO: Reference secrets as environment variables\n          env:\n            - name: API_KEY\n              valueFrom:\n                secretKeyRef:\n                  name: ml-api-secrets\n                  key: API_KEY\n            - name: MLFLOW_PASSWORD\n              valueFrom:\n                secretKeyRef:\n                  name: ml-api-secrets\n                  key: MLFLOW_PASSWORD\n\n# ==============================================================================\n# VAULT CONFIGURATION IN VAULT SERVER\n# ==============================================================================\n\n# TODO: Initialize and unseal Vault\n# After Vault is deployed, you need to initialize and unseal it.\n# This is typically done once during initial setup.\n\n# 1. Initialize Vault:\n#    kubectl exec -n vault vault-0 -- vault operator init\n#    # Save the unseal keys and root token securely!\n\n# 2. Unseal Vault (repeat for each replica):\n#    kubectl exec -n vault vault-0 -- vault operator unseal <unseal-key-1>\n#    kubectl exec -n vault vault-0 -- vault operator unseal <unseal-key-2>\n#    kubectl exec -n vault vault-0 -- vault operator unseal <unseal-key-3>\n\n# TODO: Enable Kubernetes authentication\n# vault auth enable kubernetes\n#\n# vault write auth/kubernetes/config \\\n#   kubernetes_host=\"https://$KUBERNETES_PORT_443_TCP_ADDR:443\" \\\n#   token_reviewer_jwt=\"$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)\" \\\n#   kubernetes_ca_cert=@/var/run/secrets/kubernetes.io/serviceaccount/ca.crt\n\n# TODO: Create Vault policy for ml-api\n# cat <<EOF | vault policy write ml-api-policy -\n# path \"secret/data/ml-api/*\" {\n#   capabilities = [\"read\"]\n# }\n# EOF\n\n# TODO: Create Vault role for Kubernetes authentication\n# vault write auth/kubernetes/role/ml-api-role \\\n#   bound_service_account_names=ml-api-vault-auth \\\n#   bound_service_account_namespaces=ml-system-production \\\n#   policies=ml-api-policy \\\n#   ttl=24h\n\n# TODO: Store secrets in Vault\n# vault kv put secret/ml-api/production \\\n#   api_key=\"your-production-api-key\" \\\n#   mlflow_password=\"your-mlflow-password\" \\\n#   db_password=\"your-db-password\"\n\n# TODO: Verify secrets\n# vault kv get secret/ml-api/production\n\n# ==============================================================================\n# ALTERNATIVE: Vault Agent Sidecar Injection\n# ==============================================================================\n\n# Instead of CSI Driver, you can use Vault Agent sidecar\n# This automatically injects a Vault Agent container\n\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: ml-api-deployment-vault-agent-example\n  namespace: ml-system-production\nspec:\n  replicas: 3\n  selector:\n    matchLabels:\n      app: ml-api\n  template:\n    metadata:\n      labels:\n        app: ml-api\n      annotations:\n        # TODO: Enable Vault Agent injection\n        vault.hashicorp.com/agent-inject: \"true\"\n        vault.hashicorp.com/role: \"ml-api-role\"\n\n        # TODO: Inject specific secrets\n        vault.hashicorp.com/agent-inject-secret-api-key: \"secret/data/ml-api/production\"\n        vault.hashicorp.com/agent-inject-template-api-key: |\n          {{- with secret \"secret/data/ml-api/production\" -}}\n          export API_KEY=\"{{ .Data.data.api_key }}\"\n          {{- end }}\n\n    spec:\n      serviceAccountName: ml-api-vault-auth\n      containers:\n        - name: ml-api\n          image: ghcr.io/your-org/ml-api:v1.0.0\n          # Secrets will be available at /vault/secrets/\n\n# ==============================================================================\n# STUDENT IMPLEMENTATION NOTES\n# ==============================================================================\n\n# Vault is an advanced topic. Implement this if:\n# - You need enterprise-grade secrets management\n# - You have compliance requirements (SOC 2, HIPAA)\n# - You need dynamic secrets or encryption as a service\n# - You manage many secrets across multiple services\n#\n# For simpler projects, use:\n# - Kubernetes Secrets (baseline)\n# - SealedSecrets (safe to commit encrypted secrets)\n# - Cloud provider secret managers (AWS Secrets Manager, GCP Secret Manager)\n#\n# TODO: Implementation Steps:\n#\n# 1. Install Vault via Helm\n# 2. Initialize and unseal Vault\n# 3. Enable Kubernetes authentication\n# 4. Create policies and roles\n# 5. Store secrets in Vault\n# 6. Install Secrets Store CSI Driver:\n#    helm repo add secrets-store-csi-driver https://kubernetes-sigs.github.io/secrets-store-csi-driver/charts\n#    helm install csi-secrets-store secrets-store-csi-driver/secrets-store-csi-driver \\\n#      --namespace kube-system\n# 7. Install Vault CSI Provider:\n#    helm repo add hashicorp https://helm.releases.hashicorp.com\n#    helm install vault-csi-provider hashicorp/vault-csi-provider \\\n#      --namespace vault\n# 8. Create SecretProviderClass\n# 9. Update Deployment to use Vault secrets\n# 10. Test secret retrieval\n#\n# Resources:\n# - Vault documentation: https://www.vaultproject.io/docs\n# - Vault on Kubernetes: https://www.vaultproject.io/docs/platform/k8s\n# - CSI Driver: https://secrets-store-csi-driver.sigs.k8s.io/\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "recover",
+   "name": "Recover",
+   "icon": "backup",
+   "color": "teal",
+   "goal": "Back up the cluster and the databases, and be able to restore them.",
+   "story": "The spec: **daily automated backups**, and the database must survive an AZ failure. Backups you've never restored don't count.",
+   "done": "Daily backups of everything that matters, kept long enough to use.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "Schedule backups",
+     "targets": [
+      "all namespaces",
+      "30 days",
+      "volumes too"
+     ],
+     "ask": "Schedule a daily Velero backup at 02:00 that covers the API, the pipeline and monitoring, keeps **30 days**, and includes the **volume data**.",
+     "shell": "zsh — kubectl context: prod",
+     "lines": [
+      [
+       "velero schedule create daily --schedule=\"0 2 * * *\" --include-namespaces ",
+       {
+        "id": "ns",
+        "label": "namespaces",
+        "check": "Covers every namespace that matters",
+        "options": [
+         {
+          "v": "production",
+          "fail": "That misses `ml-pipeline` (Airflow and MLflow) and `monitoring`. The registry is gone in a disaster.",
+          "out": [
+           "Backup daily-20261208: 1 namespace",
+           "ml-pipeline: not backed up"
+          ]
+         },
+         {
+          "v": "production,ml-pipeline,monitoring"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "  --ttl ",
+       {
+        "id": "ttl",
+        "label": "keep for",
+        "check": "30 days of backups",
+        "options": [
+         {
+          "v": "24h",
+          "fail": "One day of backups: a mistake you find on Monday is already in every backup.",
+          "out": [
+           "Backups kept: 1",
+           "Friday's state: expired"
+          ]
+         },
+         {
+          "v": "720h"
+         }
+        ]
+       },
+       " ",
+       {
+        "id": "vol",
+        "label": "volumes",
+        "check": "Volume data is included",
+        "options": [
+         {
+          "v": "--snapshot-volumes=false",
+          "fail": "Only the Kubernetes objects are saved. The persistent volumes (Prometheus data, MinIO artifacts) aren't.",
+          "out": [
+           "Backup: 214 objects · 0 volume snapshots"
+          ]
+         },
+         {
+          "v": "--snapshot-volumes"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "Schedule \"daily\" created · 0 2 * * *",
+      "namespaces: production, ml-pipeline, monitoring · ttl 720h",
+      "test restore into ns restore-test: 214 objects, 6 volumes · OK"
+     ],
+     "learn": "Back up **every namespace you'd need**, keep backups **longer than it takes to notice a mistake**, include **volumes**, and **test a restore**.",
+     "hints": [
+      "What would you need after a disaster? For how long? Is the data inside volumes?"
+     ],
+     "badge": "backed-up",
+     "files": {
+      "velero/values.yaml": "# Helm values for the Velero backup tool on AWS EKS.\n#\n# Install:\n#   helm repo add vmware-tanzu https://vmware-tanzu.github.io/helm-charts\n#   helm upgrade --install velero vmware-tanzu/velero \\\n#       -n velero --create-namespace \\\n#       -f velero/values.yaml\n#\n# Prerequisites:\n#   - S3 bucket for backups (terraform-managed, versioned, encrypted)\n#   - IRSA role with permissions on that bucket and KMS key\n#   - Volume snapshot class on EKS (CSI driver)\nconfiguration:\n  backupStorageLocation:\n    - name: default\n      provider: aws\n      bucket: company-velero-ml-prod\n      config:\n        region: us-west-2\n        kmsKeyId: alias/velero-backups\n  volumeSnapshotLocation:\n    - name: default\n      provider: aws\n      config:\n        region: us-west-2\n\ncredentials:\n  useSecret: false  # IRSA instead of static credentials\n\nserviceAccount:\n  server:\n    create: true\n    name: velero\n    annotations:\n      eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/velero-prod\n\ninitContainers:\n  - name: velero-plugin-for-aws\n    image: velero/velero-plugin-for-aws:v1.9.0\n    imagePullPolicy: IfNotPresent\n    volumeMounts:\n      - mountPath: /target\n        name: plugins\n\nsnapshotsEnabled: true\ndeployNodeAgent: true\n\n# Default backup schedules. Override per-namespace by adding more entries.\nschedules:\n  cluster-daily:\n    schedule: \"0 1 * * *\"\n    template:\n      ttl: \"720h\"          # 30 days\n      includedNamespaces:\n        - \"*\"\n      excludedNamespaces:\n        - kube-system\n        - kube-public\n        - velero\n      snapshotVolumes: true\n      defaultVolumesToFsBackup: false\n      storageLocation: default\n\n  critical-hourly:\n    schedule: \"0 * * * *\"\n    template:\n      ttl: \"168h\"          # 7 days\n      includedNamespaces:\n        - model-api\n        - mlflow\n        - airflow\n      snapshotVolumes: true\n      storageLocation: default\n\n# Metrics for Prometheus.\nmetrics:\n  enabled: true\n  serviceMonitor:\n    enabled: true\n    additionalLabels:\n      release: prometheus\n\nresources:\n  requests:\n    cpu: 100m\n    memory: 256Mi\n  limits:\n    cpu: \"1\"\n    memory: 512Mi\n\nnodeAgent:\n  resources:\n    requests:\n      cpu: 100m\n      memory: 256Mi\n    limits:\n      cpu: \"1\"\n      memory: 1Gi\n  tolerations:\n    - operator: Exists\n"
+     }
+    },
+    {
+     "type": "spot",
+     "title": "The fragile database",
+     "targets": [
+      "3 bugs"
+     ],
+     "file": "terraform/modules/rds/main.tf",
+     "ask": "This RDS instance holds MLflow and Airflow metadata. It goes down with **one AZ**, has **no point-in-time recovery**, and `terraform destroy` would **delete it**. Click the **3 lines**.",
+     "code": "resource \"aws_db_instance\" \"mlflow\" {\n  engine                  = \"postgres\"\n  engine_version          = \"15.4\"\n  instance_class          = \"db.t3.medium\"\n  multi_az                = false\n  backup_retention_period = 0\n  storage_encrypted       = true\n  deletion_protection     = false\n  skip_final_snapshot     = false\n  password                = var.db_password\n}",
+     "bugs": [
+      {
+       "line": 5,
+       "why": "A single-AZ database fails with its zone. `multi_az = true` keeps a standby in another AZ for 99.9%."
+      },
+      {
+       "line": 6,
+       "why": "`0` disables automated backups and point-in-time recovery. Use `7` or more."
+      },
+      {
+       "line": 8,
+       "why": "Without deletion protection, one wrong `terraform destroy` removes production. Set it to `true`."
+      }
+     ],
+     "notes": {
+      "3": "A pinned engine version. Good.",
+      "7": "Encrypted at rest. Good.",
+      "9": "Takes a final snapshot if it's ever deleted. Good.",
+      "10": "The password comes from a variable, not a literal. Good."
+     },
+     "learn": "Production databases need **Multi-AZ**, **automated backups with PITR**, and **deletion protection**. They cost little compared with losing the registry.",
+     "hints": [
+      "Availability, recovery and accidents: one line each."
+     ],
+     "files": {
+      "terraform/modules/rds/main.tf": "terraform {\n  required_version = \">= 1.6.0\"\n  required_providers {\n    aws    = { source = \"hashicorp/aws\", version = \">= 5.0\" }\n    random = { source = \"hashicorp/random\", version = \">= 3.5\" }\n  }\n}\n\nresource \"random_password\" \"master\" {\n  length  = 32\n  special = false\n}\n\nresource \"aws_db_subnet_group\" \"this\" {\n  name       = \"${var.identifier}-subnets\"\n  subnet_ids = var.subnet_ids\n  tags       = var.tags\n}\n\nresource \"aws_security_group\" \"rds\" {\n  name        = \"${var.identifier}-sg\"\n  description = \"Postgres ingress for ${var.identifier}\"\n  vpc_id      = var.vpc_id\n\n  ingress {\n    from_port       = 5432\n    to_port         = 5432\n    protocol        = \"tcp\"\n    cidr_blocks     = var.allowed_cidrs\n  }\n\n  egress {\n    from_port   = 0\n    to_port     = 0\n    protocol    = \"-1\"\n    cidr_blocks = [\"0.0.0.0/0\"]\n  }\n\n  tags = var.tags\n}\n\nresource \"aws_db_instance\" \"this\" {\n  identifier              = var.identifier\n  engine                  = \"postgres\"\n  engine_version          = var.engine_version\n  instance_class          = var.instance_class\n  allocated_storage       = var.allocated_storage\n  max_allocated_storage   = var.max_allocated_storage\n  storage_type            = \"gp3\"\n  storage_encrypted       = true\n\n  db_name                 = var.db_name\n  username                = var.master_username\n  password                = random_password.master.result\n  port                    = 5432\n\n  db_subnet_group_name    = aws_db_subnet_group.this.name\n  vpc_security_group_ids  = [aws_security_group.rds.id]\n  multi_az                = var.multi_az\n  publicly_accessible     = false\n\n  backup_retention_period = var.backup_retention_period\n  backup_window           = \"03:00-04:00\"\n  maintenance_window      = \"Mon:04:00-Mon:05:00\"\n  deletion_protection     = var.deletion_protection\n  skip_final_snapshot     = !var.deletion_protection\n  final_snapshot_identifier = var.deletion_protection ? \"${var.identifier}-final-${formatdate(\"YYYYMMDDhhmmss\", timestamp())}\" : null\n  apply_immediately       = false\n\n  performance_insights_enabled = true\n  monitoring_interval          = 60\n\n  tags = var.tags\n\n  lifecycle {\n    ignore_changes = [final_snapshot_identifier]\n  }\n}\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "launch",
+   "name": "Launch week",
+   "icon": "rocket_launch",
+   "color": "rose",
+   "boss": true,
+   "goal": "Run the whole platform through launch week.",
+   "story": "The platform goes public on Monday. Partners integrate, traffic grows 10×, and five things go wrong. This is everything from Phase 1 at once.",
+   "done": "Launch week survived. Phase 1 complete.",
+   "challenges": [
+    {
+     "type": "incident",
+     "title": "Launch week",
+     "targets": [
+      "5 incidents",
+      "health is your error budget"
+     ],
+     "ask": "Each incident shows alerts, logs and `kubectl` output. Pick the fix from the toolbox before your health runs out. Wrong moves cost health and put that tool on cooldown.",
+     "startTitle": "Monday 08:00",
+     "startLabel": "Start launch week",
+     "startIcon": "rocket_launch",
+     "startLog": "08:00  3 AZs · 6 API pods · registry v7 · error budget 100%",
+     "endTitle": "Friday 18:00 · Launch week done",
+     "endSay": "You kept the platform up all launch week.",
+     "dash": {
+      "ok": "Availability",
+      "p95": "p95",
+      "mem": "Error budget"
+     },
+     "wrongDefault": "That doesn't fix this. Read the output again.",
+     "wrongCost": 8,
+     "start": {
+      "ok": "100%",
+      "p95": "0.21 s",
+      "mem": "100%"
+     },
+     "actions": [
+      {
+       "id": "abort",
+       "label": "Abort the canary",
+       "icon": "undo",
+       "cooldown": 4
+      },
+      {
+       "id": "cert",
+       "label": "Fix ClusterIssuer, renew cert",
+       "icon": "verified_user",
+       "cooldown": 4
+      },
+      {
+       "id": "spread",
+       "label": "Spread pods across zones",
+       "icon": "scatter_plot",
+       "cooldown": 4
+      },
+      {
+       "id": "retrain",
+       "label": "Retrain → staging → canary",
+       "icon": "model_training",
+       "cooldown": 5
+      },
+      {
+       "id": "restore",
+       "label": "Velero restore namespace",
+       "icon": "settings_backup_restore",
+       "cooldown": 5
+      },
+      {
+       "id": "scale",
+       "label": "Scale to 20 replicas",
+       "icon": "add_circle",
+       "cooldown": 4
+      },
+      {
+       "id": "http",
+       "label": "Allow plain HTTP for now",
+       "icon": "no_encryption",
+       "cooldown": 5
+      },
+      {
+       "id": "hotfix",
+       "label": "Hotfix straight to prod",
+       "icon": "bolt",
+       "cooldown": 5
+      }
+     ],
+     "incidents": [
+      {
+       "time": "Mon 10:12",
+       "title": "Canary errors",
+       "alert": "Release v2.4 is at 10%. Canary error rate **2.3%**; the stable pods are at **0.04%**.",
+       "logs": [
+        "canary ml-api-v2.4: 5xx 2.3% (SLO < 0.1%)",
+        "KeyError: 'confidence' in response serializer",
+        "stable ml-api-v2.3: 5xx 0.04%"
+       ],
+       "metrics": {
+        "ok": "99.8%",
+        "p95": "0.23 s",
+        "mem": "92%"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 1.2,
+       "fix": "abort",
+       "fixed": "Canary aborted: 100% back on v2.3 in 40 seconds. Only 10% of traffic ever saw the bug.",
+       "wrong": {
+        "scale": "More pods running the same bug.",
+        "hotfix": "Skipping staging and the canary is how a 10% problem becomes 100%."
+       }
+      },
+      {
+       "time": "Tue 00:03",
+       "title": "Certificate expired",
+       "alert": "Partners report **TLS handshake failures**. The certificate expired at midnight.",
+       "logs": [
+        "certificate api-tls: Ready=False",
+        "Order failed: issuer letsencrypt-staging (rate limited / untrusted)",
+        "renewal attempts since Nov 9: 0 successful"
+       ],
+       "metrics": {
+        "ok": "0%",
+        "p95": "—",
+        "mem": "71%"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 1.5,
+       "fix": "cert",
+       "fixed": "The ClusterIssuer points at `letsencrypt-prod` again and the certificate renews in 90 seconds. An alert on cert expiry < 14 days goes in too.",
+       "wrong": {
+        "http": "Clients are configured for HTTPS, and plain HTTP sends API keys in clear text.",
+        "scale": "The pods are fine. The certificate isn't."
+       }
+      },
+      {
+       "time": "Wed 14:40",
+       "title": "Zone outage",
+       "alert": "AWS reports problems in **us-east-1a**. The API is **down**, though 2 of 3 zones are fine.",
+       "logs": [
+        "$ kubectl get pods -o wide",
+        "ml-api-… ×6  node ip-10-0-1-x  zone us-east-1a  NotReady",
+        "no pods in us-east-1b or 1c"
+       ],
+       "metrics": {
+        "ok": "0%",
+        "p95": "—",
+        "mem": "48%"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 1.6,
+       "fix": "spread",
+       "fixed": "Topology spread constraints place pods across all 3 zones; the scheduler reschedules into 1b and 1c. One zone can fail without an outage.",
+       "wrong": {
+        "scale": "20 replicas, all scheduled into the dead zone again.",
+        "restore": "Nothing was deleted. The pods are just all in one place."
+       }
+      },
+      {
+       "time": "Thu 09:15",
+       "title": "Drift",
+       "alert": "`ModelDriftDetected` on a new partner's images. Spot-check accuracy: **0.78**.",
+       "logs": [
+        "drift score image_brightness 0.64",
+        "partner uploads: 41% of traffic since Tuesday",
+        "accuracy on labeled sample: 0.78 (SLO > 0.85)"
+       ],
+       "metrics": {
+        "ok": "100%",
+        "p95": "0.21 s",
+        "mem": "44%"
+       },
+       "bad": [],
+       "drain": 0.9,
+       "fix": "retrain",
+       "fixed": "The DAG retrains on data including the partner's images, the new version passes staging, the canary holds, and accuracy is back to 0.88.",
+       "wrong": {
+        "hotfix": "There's no code to fix. The model needs new data.",
+        "abort": "No canary is running. The serving model is just out of date."
+       }
+      },
+      {
+       "time": "Fri 16:55",
+       "title": "Namespace deleted",
+       "alert": "Someone ran `kubectl delete ns ml-pipeline` in the wrong context. **Airflow and MLflow are gone.**",
+       "logs": [
+        "namespace \"ml-pipeline\" deleted (by user dana, context prod)",
+        "last velero backup: daily-20261212 at 02:00 · Completed",
+        "RDS metadata intact (deletion_protection on)"
+       ],
+       "metrics": {
+        "ok": "100%",
+        "p95": "0.22 s",
+        "mem": "41%"
+       },
+       "bad": [],
+       "drain": 1.1,
+       "fix": "restore",
+       "fixed": "`velero restore create --from-backup daily-20261212 --include-namespaces ml-pipeline`: Airflow and MLflow are back in 6 minutes, pointed at the intact RDS data.",
+       "wrong": {
+        "retrain": "There's no pipeline left to retrain with.",
+        "hotfix": "There's nothing to hotfix. The objects are gone."
+       }
+      }
+     ],
+     "end": "Five incidents, all contained. The canary caught a bug, certs renew, zones can fail, drift leads to retraining, and a deleted namespace was back in minutes.",
+     "learn": "Everything from Phase 1 at once: **canaries limit the damage**, **automate certificates and alert before expiry**, **spread across zones**, **retrain on drift through the pipeline**, and **backups you can restore**.",
+     "hints": [
+      "Match each incident to the layer it's in: release, TLS, scheduling, model, or data.",
+      "Mon → abort · Tue → cert · Wed → spread · Thu → retrain · Fri → restore."
+     ],
+     "badge": "launch-week",
+     "files": {
+      "monitoring/slos.yaml": "# Service Level Objectives (SLOs) and Service Level Indicators (SLIs)\n# =====================================================================\n# This file defines the SLOs and SLIs for the ML API service.\n# SLOs are commitments to your users about service reliability.\n\n---\n# SLO Configuration for Prometheus/Sloth\n# This uses the Sloth SLO generator format\napiVersion: sloth.slok.dev/v1\nkind: PrometheusServiceLevel\nmetadata:\n  name: ml-api-slo\n  namespace: ml-system-production\nspec:\n  service: \"ml-api\"\n  labels:\n    owner: \"ml-team\"\n    tier: \"production\"\n\n  # TODO: Define SLOs\n  slos:\n    # ========================================================================\n    # SLO 1: AVAILABILITY / UPTIME\n    # ========================================================================\n    - name: \"requests-availability\"\n      description: \"99.9% of requests should succeed (non-5xx responses)\"\n\n      # Objective: 99.9% availability\n      # Error budget: 0.1% = 43 minutes of downtime per month\n      objective: 99.9\n\n      # SLI: Ratio of successful requests to total requests\n      sli:\n        events:\n          # TODO: Define error query (5xx responses)\n          errorQuery: |\n            sum(rate(http_requests_total{job=\"ml-api\",status=~\"5..\"}[{{.window}}]))\n\n          # TODO: Define total query (all requests)\n          totalQuery: |\n            sum(rate(http_requests_total{job=\"ml-api\"}[{{.window}}]))\n\n      # Alert windows\n      alerting:\n        name: \"ML API High Error Rate\"\n        labels:\n          category: \"availability\"\n        annotations:\n          summary: \"ML API is experiencing high error rates\"\n        # Page when burning through error budget quickly\n        pageAlert:\n          labels:\n            severity: \"critical\"\n        # Ticket when burning through error budget slowly\n        ticketAlert:\n          labels:\n            severity: \"warning\"\n\n    # ========================================================================\n    # SLO 2: LATENCY\n    # ========================================================================\n    - name: \"requests-latency-p95\"\n      description: \"95% of requests should complete within 500ms\"\n\n      # Objective: P95 latency < 500ms\n      objective: 95\n\n      # SLI: Percentage of requests faster than 500ms\n      sli:\n        events:\n          # TODO: Define fast requests query (< 500ms)\n          errorQuery: |\n            sum(rate(http_request_duration_seconds_bucket{job=\"ml-api\",le=\"0.5\"}[{{.window}}]))\n\n          # TODO: Define total requests query\n          totalQuery: |\n            sum(rate(http_request_duration_seconds_count{job=\"ml-api\"}[{{.window}}]))\n\n      alerting:\n        name: \"ML API High Latency\"\n        labels:\n          category: \"latency\"\n        annotations:\n          summary: \"ML API latency is above target\"\n        pageAlert:\n          labels:\n            severity: \"critical\"\n\n    # ========================================================================\n    # SLO 3: PREDICTION ACCURACY (ML-specific SLO)\n    # ========================================================================\n    - name: \"prediction-quality\"\n      description: \"Model predictions should maintain >85% accuracy\"\n\n      # Objective: 85% accuracy\n      objective: 85\n\n      # SLI: Model accuracy metric\n      # NOTE: This requires custom metrics from your ML system\n      sli:\n        events:\n          # TODO: Define accurate predictions query\n          errorQuery: |\n            sum(rate(model_predictions_total{job=\"ml-api\",accurate=\"true\"}[{{.window}}]))\n\n          # TODO: Define total predictions query\n          totalQuery: |\n            sum(rate(model_predictions_total{job=\"ml-api\"}[{{.window}}]))\n\n      alerting:\n        name: \"Model Accuracy Degradation\"\n        labels:\n          category: \"ml-quality\"\n        annotations:\n          summary: \"Model accuracy has dropped below SLO\"\n        pageAlert:\n          labels:\n            severity: \"warning\"\n\n---\n# Manual SLO Tracking with PrometheusRule\n# If you're not using Sloth, you can define alerts manually\n\napiVersion: monitoring.coreos.com/v1\nkind: PrometheusRule\nmetadata:\n  name: ml-api-slo-alerts\n  namespace: ml-system-production\nspec:\n  groups:\n    - name: ml-api-slos\n      interval: 30s\n      rules:\n        # TODO: Availability SLO alert\n        - alert: MLAPIHighErrorRate\n          expr: |\n            (\n              sum(rate(http_requests_total{job=\"ml-api\",status=~\"5..\"}[5m]))\n              /\n              sum(rate(http_requests_total{job=\"ml-api\"}[5m]))\n            ) > 0.01\n          for: 5m\n          labels:\n            severity: critical\n            slo: availability\n          annotations:\n            summary: \"ML API error rate is above 1%\"\n            description: \"Error rate is {{ $value | humanizePercentage }}, exceeding 1% threshold (SLO: 99.9%)\"\n\n        # TODO: Latency SLO alert\n        - alert: MLAPIHighLatency\n          expr: |\n            histogram_quantile(0.95,\n              sum(rate(http_request_duration_seconds_bucket{job=\"ml-api\"}[5m])) by (le)\n            ) > 0.5\n          for: 5m\n          labels:\n            severity: warning\n            slo: latency\n          annotations:\n            summary: \"ML API P95 latency is above 500ms\"\n            description: \"P95 latency is {{ $value | humanizeDuration }}, exceeding 500ms target\"\n\n        # TODO: Error budget burn rate alert\n        - alert: ErrorBudgetBurnRateHigh\n          expr: |\n            (\n              1 - (\n                sum(rate(http_requests_total{job=\"ml-api\",status!~\"5..\"}[1h]))\n                /\n                sum(rate(http_requests_total{job=\"ml-api\"}[1h]))\n              )\n            ) > (0.001 * 14.4)  # Burning error budget 14.4x faster than sustainable\n          for: 5m\n          labels:\n            severity: critical\n            slo: error-budget\n          annotations:\n            summary: \"Error budget is being consumed too quickly\"\n            description: \"At current rate, monthly error budget will be exhausted in {{ $value | humanizeDuration }}\"\n\n        # TODO: Model quality SLO alert\n        - alert: ModelAccuracyDegraded\n          expr: |\n            (\n              sum(rate(model_predictions_correct_total{job=\"ml-api\"}[1h]))\n              /\n              sum(rate(model_predictions_total{job=\"ml-api\"}[1h]))\n            ) < 0.85\n          for: 30m\n          labels:\n            severity: warning\n            slo: ml-quality\n          annotations:\n            summary: \"Model accuracy has degraded\"\n            description: \"Model accuracy is {{ $value | humanizePercentage }}, below 85% SLO\"\n\n---\n# SLO Dashboard ConfigMap for Grafana\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: ml-api-slo-dashboard\n  namespace: ml-system-production\n  labels:\n    grafana_dashboard: \"1\"\ndata:\n  ml-api-slo-dashboard.json: |\n    {\n      \"dashboard\": {\n        \"title\": \"ML API SLO Dashboard\",\n        \"panels\": [\n          {\n            \"title\": \"Availability SLO\",\n            \"targets\": [\n              {\n                \"expr\": \"TODO: Add Prometheus query for availability SLI\"\n              }\n            ]\n          },\n          {\n            \"title\": \"Error Budget Remaining\",\n            \"targets\": [\n              {\n                \"expr\": \"TODO: Add error budget calculation\"\n              }\n            ]\n          }\n        ]\n      }\n    }\n\n# ==============================================================================\n# SLO IMPLEMENTATION GUIDE\n# ==============================================================================\n\n# TODO: Define your SLOs based on user expectations and business requirements\n#\n# Common SLOs for ML APIs:\n#\n# 1. AVAILABILITY:\n#    - Target: 99.9% (43 min downtime/month)\n#    - Measurement: (successful requests) / (total requests)\n#    - Success criteria: HTTP status 2xx, 3xx, 4xx\n#    - Failure criteria: HTTP status 5xx, timeouts\n#\n# 2. LATENCY:\n#    - Target: 95% of requests < 500ms\n#    - Measurement: P95 of request duration\n#    - Consider separate SLOs for different endpoints:\n#      - /predict: P95 < 500ms\n#      - /health: P95 < 50ms\n#\n# 3. THROUGHPUT:\n#    - Target: Support 1000 req/sec\n#    - Measurement: Request rate without degradation\n#\n# 4. DATA FRESHNESS (ML-specific):\n#    - Target: Models updated within 7 days of training\n#    - Measurement: Time since last model deployment\n#\n# 5. PREDICTION QUALITY (ML-specific):\n#    - Target: Model accuracy > 85%\n#    - Measurement: Accuracy on validation set or A/B test results\n#\n# TODO: Calculate error budget:\n#\n# Error budget = (1 - SLO) × time period\n#\n# For 99.9% monthly SLO:\n# Error budget = (1 - 0.999) × 30 days = 0.001 × 43200 minutes = 43.2 minutes\n#\n# TODO: Monitor error budget consumption:\n#\n# - Track error budget burn rate\n# - Alert when burning too fast\n# - Slow down releases if budget is depleted\n# - Use error budget to balance innovation vs stability\n#\n# TODO: Set up burn rate alerts:\n#\n# Multiwindow multi-burn-rate alerts (Google SRE recommendation):\n#\n# - Fast burn (1 hour): Alert if burning > 14.4x sustainable rate\n# - Slow burn (6 hours): Alert if burning > 6x sustainable rate\n#\n# TODO: Create SLO reports:\n#\n# - Weekly SLO review\n# - Monthly SLO compliance report\n# - Quarterly SLO retrospective\n# - Adjust SLOs based on user feedback and business needs\n#\n# TODO: SLO best practices:\n#\n# 1. Start with achievable SLOs (e.g., 99% instead of 99.99%)\n# 2. Base SLOs on user experience, not internal metrics\n# 3. Have separate SLOs for different user journeys\n# 4. Review and adjust SLOs quarterly\n# 5. Use error budget to make risk decisions\n# 6. Don't over-achieve SLOs (slows down innovation)\n# 7. Document SLO rationale and measurement\n#\n# Resources:\n# - Google SRE Book: https://sre.google/sre-book/service-level-objectives/\n# - Sloth SLO generator: https://github.com/slok/sloth\n# - SLO templates: https://github.com/google/slo-generator\n"
+     }
+    }
+   ]
+  }
+ ]
+}

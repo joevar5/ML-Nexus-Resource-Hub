@@ -1,0 +1,109 @@
+{
+  "title": "Linux / Shell",
+  "tagline": "Small tools that each do one job, joined with pipes: the output of one is the input of the next.",
+  "zones": [
+    { "id": "files", "name": "Files & Disk", "icon": "folder", "color": "#bfdbfe", "hook": "Everything is a file: folders, devices, even running processes under /proc." },
+    { "id": "find", "name": "Find & Text", "icon": "manage_search", "color": "#bbf7d0", "hook": "find finds files, grep finds lines, awk picks columns, sort | uniq -c counts." },
+    { "id": "perms", "name": "Permissions", "icon": "lock", "color": "#fde68a", "hook": "rwx for user, group, others. r=4, w=2, x=1. Add them up per group." },
+    { "id": "procs", "name": "Processes & Services", "icon": "memory", "color": "#ddd6fe", "hook": "Every program is a process with a PID. systemd is the boss that starts and restarts them." },
+    { "id": "net", "name": "Network & SSH", "icon": "lan", "color": "#a5f3fc", "hook": "Can I reach it (ping), who answers (dig), what does it say (curl), who's listening (ss)?" },
+    { "id": "script", "name": "Bash Scripts", "icon": "code", "color": "#fecaca", "hook": "Start every script with set -euo pipefail and quote every variable." }
+  ],
+  "cards": [
+    { "zone": "files", "cmd": "ls -lah", "task": "List all files with sizes you can read", "meaning": "-l long, -a hidden too, -h human sizes", "hook": "lah, like a lazy \"la-ah\". You'll type it a thousand times." },
+    { "zone": "files", "cmd": "ls -lt", "task": "List files newest first", "meaning": "-S sorts by size instead", "hook": "-t = time." },
+    { "zone": "files", "cmd": "cd -", "task": "Jump back to the previous folder", "meaning": "Toggles between the last two", "hook": "Like the TV remote's \"last channel\" button." },
+    { "zone": "files", "cmd": "mkdir -p a/b/c", "task": "Create nested folders in one go", "meaning": "No error if they exist", "hook": "-p = parents." },
+    { "zone": "files", "cmd": "cp -a src/ dest/", "task": "Copy a folder keeping permissions, times and symlinks", "meaning": "-r copies but loses those", "hook": "-a = archive: an exact copy." },
+    { "zone": "files", "cmd": "ln -sf /opt/model-v3 /opt/model", "task": "Point a shortcut at a new target", "meaning": "-s symlink, -f replace the old one", "hook": "Argument order is like cp: real thing first, link second." },
+    { "zone": "files", "cmd": "du -sh *", "task": "See how big each item in this folder is", "meaning": "-s total per item, -h human", "hook": "du = disk usage (folders). df = disk free (whole disks)." },
+    { "zone": "files", "cmd": "df -h", "task": "See how full each disk is", "meaning": "Use% at 100 = writes start failing", "hook": "df = disk free." },
+    { "zone": "files", "cmd": "tar czf backup.tar.gz dir/", "task": "Pack and gzip a folder", "meaning": "c create, z gzip, f file name next", "hook": "c = create, x = extract, t = table of contents. z = zipped." },
+    { "zone": "files", "cmd": "tar xzf backup.tar.gz -C /dst", "task": "Unpack a .tar.gz into a chosen folder", "meaning": "-C = change to this folder first", "hook": "eXtract Ze Files." },
+    { "zone": "files", "cmd": "tail -f app.log", "task": "Watch a log file grow live", "meaning": "-n 100 for the last 100 lines", "hook": "-f = follow. The same -f as docker logs and kubectl logs." },
+
+    { "zone": "find", "cmd": "find . -name '*.log' -mtime -1", "task": "Find .log files changed in the last 24 hours", "meaning": "-mtime -1 = less than 1 day old", "hook": "Quote the pattern, or the shell expands it first." },
+    { "zone": "find", "cmd": "find . -type f -size +100M", "task": "Find files bigger than 100 MB", "meaning": "-type f = files only", "hook": "Disk full? Start here." },
+    { "zone": "find", "cmd": "grep -rn 'timeout' src/", "task": "Search every file in a folder for a word, with line numbers", "meaning": "-r recursive, -n line numbers", "hook": "-rn: recursive with numbers." },
+    { "zone": "find", "cmd": "grep -v 'healthz'", "task": "Hide lines that contain a word", "meaning": "-v = invert the match", "hook": "-v = \"everything but\". Great for filtering noisy logs." },
+    { "zone": "find", "cmd": "grep -A 3 -B 1 'Traceback'", "task": "Show lines around each match", "meaning": "3 after, 1 before", "hook": "A = After, B = Before, C = both." },
+    { "zone": "find", "cmd": "awk '{print $1, $9}' access.log", "task": "Print chosen columns of each line", "meaning": "$1 = first field, split on spaces", "hook": "awk -F',' for CSV." },
+    { "zone": "find", "cmd": "sort | uniq -c | sort -rn", "task": "Count how often each line appears, most first", "meaning": "uniq only merges lines next to each other, so sort first", "hook": "The classic top-N recipe. Learn it as one phrase." },
+    { "zone": "find", "cmd": "sed -i 's/old/new/g' config.yml", "task": "Replace text in a file in place", "meaning": "g = every match on a line", "hook": "s/find/replace/g. On macOS: sed -i ''." },
+    { "zone": "find", "cmd": "sed -n '20,40p' file", "task": "Print only lines 20 to 40 of a file", "meaning": "-n silences the rest, p prints", "hook": "Read the middle of a huge file without opening it." },
+    { "zone": "find", "cmd": "wc -l file", "task": "Count the lines in a file", "meaning": "wc = word count", "hook": "-l = lines." },
+
+    { "zone": "perms", "cmd": "chmod +x deploy.sh", "task": "Make a script runnable", "meaning": "Adds execute for everyone", "hook": "Permission denied running ./deploy.sh? It's this." },
+    { "zone": "perms", "cmd": "chmod 755 deploy.sh", "task": "Owner can do everything, others can read and run", "meaning": "rwxr-xr-x", "hook": "7 = 4+2+1 = rwx. 5 = 4+1 = r-x." },
+    { "zone": "perms", "cmd": "chmod 600 ~/.ssh/id_ed25519", "task": "Make a file readable only by you", "meaning": "rw-------", "hook": "SSH refuses keys that others can read." },
+    { "zone": "perms", "cmd": "chown -R app:app /srv/app", "task": "Give a folder and everything in it to another user", "meaning": "user:group, -R recursive", "hook": "chown = change owner. chmod = change mode." },
+    { "zone": "perms", "cmd": "stat -c '%a %U %n' file", "task": "See a file's permission number and owner", "meaning": "e.g. 644 root file", "hook": "Gives you the number to compare with what you expect." },
+    { "zone": "perms", "cmd": "namei -l /srv/app/data/model.pt", "task": "Find which folder on a path is blocking access", "meaning": "Shows permissions of every step", "hook": "You need x on every parent folder to reach a file." },
+    { "zone": "perms", "cmd": "sudo !!", "task": "Re-run the last command as root", "meaning": "!! = the previous command", "hook": "Forgot sudo? sudo bang bang." },
+
+    { "zone": "procs", "cmd": "ps aux | grep python", "task": "Find running Python processes", "meaning": "PID is the second column", "hook": "ps aux = every process, all users." },
+    { "zone": "procs", "cmd": "pgrep -af uvicorn", "task": "Find a process by its command line", "meaning": "Prints PID and full command", "hook": "pgrep = ps + grep in one." },
+    { "zone": "procs", "cmd": "kill 1234", "task": "Ask a process to stop cleanly", "meaning": "Sends SIGTERM (15)", "hook": "Plain kill asks nicely. Same signal as docker stop." },
+    { "zone": "procs", "cmd": "kill -9 1234", "task": "Force a stuck process to die", "meaning": "SIGKILL: no cleanup", "hook": "-9 is the last resort. Same signal as docker kill, exit 137." },
+    { "zone": "procs", "cmd": "htop", "task": "Watch CPU and memory per process live", "meaning": "top if htop isn't installed", "hook": "F6 sorts, F9 kills." },
+    { "zone": "procs", "cmd": "systemctl status nginx", "task": "Check whether a service is running and see its last logs", "meaning": "active (running) is good", "hook": "status shows the last 10 log lines too." },
+    { "zone": "procs", "cmd": "systemctl enable --now nginx", "task": "Start a service now and on every boot", "meaning": "enable = boot, --now = also now", "hook": "start = now. enable = at boot. --now = both." },
+    { "zone": "procs", "cmd": "systemctl daemon-reload", "task": "Make systemd notice an edited .service file", "meaning": "Then restart the service", "hook": "Edited a unit file? reload, then restart." },
+    { "zone": "procs", "cmd": "journalctl -u nginx -f", "task": "Follow a service's logs", "meaning": "--since \"1 hour ago\" to go back", "hook": "-u = unit. -f = follow, again." },
+    { "zone": "procs", "cmd": "nohup python train.py &", "task": "Keep a job running after you log out", "meaning": "Output goes to nohup.out", "hook": "Long training run? Better still: tmux." },
+
+    { "zone": "net", "cmd": "ss -tlnp", "task": "See which programs are listening on which ports", "meaning": "t TCP, l listening, n numbers, p program", "hook": "Read -tlnp as: TCP, listening, numbers, program." },
+    { "zone": "net", "cmd": "lsof -i :8080", "task": "Find what is using port 8080", "meaning": "Shows the PID to kill", "hook": "Address already in use? This finds the culprit." },
+    { "zone": "net", "cmd": "curl -sS -w '%{http_code}\\n' -o /dev/null http://localhost:8000/health", "task": "Get only the HTTP status code of a URL", "meaning": "-o /dev/null drops the body", "hook": "The one-liner health check." },
+    { "zone": "net", "cmd": "curl -X POST -H 'content-type: application/json' -d '{\"x\":1}' URL", "task": "Send JSON to an API", "meaning": "-d sets the body", "hook": "-X method, -H header, -d data." },
+    { "zone": "net", "cmd": "curl -I https://example.com", "task": "See only the response headers", "meaning": "Sends a HEAD request", "hook": "-I = Info only." },
+    { "zone": "net", "cmd": "dig +short example.com", "task": "Look up a name's IP address", "meaning": "@1.1.1.1 asks a specific DNS server", "hook": "Works by IP but not by name? It's DNS." },
+    { "zone": "net", "cmd": "ssh -L 8080:localhost:80 user@host", "task": "Reach a remote port through SSH from your laptop", "meaning": "localhost:8080 on your side → host's port 80", "hook": "-L = Local side listens. -R = Remote side listens." },
+    { "zone": "net", "cmd": "ssh-copy-id user@host", "task": "Install your public key on a server", "meaning": "Then ssh logs in without a password", "hook": "Do it once per server." },
+    { "zone": "net", "cmd": "ip a", "task": "See this machine's network interfaces and IPs", "meaning": "ip route shows the gateway", "hook": "ifconfig is the old tool." },
+
+    { "zone": "script", "cmd": "set -euo pipefail", "task": "Make a bash script stop at the first error", "meaning": "e errors, u unset vars, pipefail failing pipes", "hook": "Line 2 of every script. Without it, errors are silently ignored." },
+    { "zone": "script", "cmd": "#!/usr/bin/env bash", "task": "Make a script run with bash wherever bash is installed", "meaning": "The shebang line", "hook": "env finds bash on the PATH, so it works on macOS and Linux." },
+    { "zone": "script", "cmd": "\"$file\"", "task": "Use a variable that might contain spaces", "meaning": "Quotes keep it one argument", "hook": "Quote every variable. Always." },
+    { "zone": "script", "cmd": "${VAR:?not set}", "task": "Stop the script if a variable is empty", "meaning": "Prints the message and exits", "hook": "Guards rm -rf \"$DIR/\" from becoming rm -rf /." },
+    { "zone": "script", "cmd": "trap 'rm -f \"$tmp\"' EXIT", "task": "Clean up temp files however the script ends", "meaning": "Runs on exit, error or Ctrl+C", "hook": "trap = finally, for bash." },
+    { "zone": "script", "cmd": "while IFS= read -r line; do …; done < file", "task": "Loop over the lines of a file safely", "meaning": "Keeps spaces and backslashes", "hook": "Never for line in $(cat file): it splits on spaces." },
+    { "zone": "script", "cmd": "cmd > out.log 2>&1", "task": "Send both normal output and errors to one file", "meaning": "2>&1 = errors go where output goes", "hook": "1 = stdout, 2 = stderr. Order matters: redirect first, then 2>&1." },
+    { "zone": "script", "cmd": "Ctrl+R", "task": "Search your command history", "meaning": "Press again for older matches", "hook": "Stop pressing the up arrow 40 times." }
+  ],
+  "strips": [
+    {
+      "kind": "flow", "zone": "find", "title": "A pipe: top 5 status codes in a log",
+      "steps": [
+        { "state": "access.log" },
+        { "via": "awk '{print $9}'", "state": "200 404 200 …" },
+        { "via": "sort", "state": "200 200 404 …" },
+        { "via": "uniq -c", "state": "812 200 · 31 404" },
+        { "via": "sort -rn | head -5", "state": "top 5" }
+      ],
+      "hook": "Each tool does one job. Build pipes one step at a time and look at the output after every step."
+    },
+    {
+      "kind": "decode", "zone": "perms", "title": "Permission number decoder",
+      "rows": [
+        { "key": "7", "value": "rwx: read, write, run" },
+        { "key": "6", "value": "rw-: read and write" },
+        { "key": "5", "value": "r-x: read and run" },
+        { "key": "4", "value": "r--: read only" },
+        { "key": "755", "value": "Scripts and folders: you edit, everyone runs" },
+        { "key": "644", "value": "Normal files: you edit, everyone reads" },
+        { "key": "600", "value": "Secrets and SSH keys: only you" },
+        { "key": "777", "value": "Everyone can do everything. Almost always wrong" }
+      ],
+      "hook": "r = 4, w = 2, x = 1. Three digits = user, group, others."
+    }
+  ],
+  "pairs": [
+    { "a": { "cmd": "kill", "says": "SIGTERM: please stop and clean up" }, "b": { "cmd": "kill -9", "says": "SIGKILL: stop now, no cleanup" }, "rule": "Ask first, force only if it won't listen." },
+    { "a": { "cmd": "du", "says": "How big is this folder" }, "b": { "cmd": "df", "says": "How full is the disk" }, "rule": "du = usage, df = free." },
+    { "a": { "cmd": "systemctl start", "says": "Run it now" }, "b": { "cmd": "systemctl enable", "says": "Run it at every boot" }, "rule": "enable --now does both." },
+    { "a": { "cmd": ">", "says": "Overwrite the file" }, "b": { "cmd": ">>", "says": "Add to the end of the file" }, "rule": "One arrow replaces, two arrows append." },
+    { "a": { "cmd": "ssh -L", "says": "Your laptop listens, traffic goes to the server" }, "b": { "cmd": "ssh -R", "says": "The server listens, traffic comes to your laptop" }, "rule": "L = Local listens. R = Remote listens." },
+    { "a": { "cmd": "chmod", "says": "Changes what can be done (rwx)" }, "b": { "cmd": "chown", "says": "Changes who owns it" }, "rule": "mod = mode, own = owner." }
+  ]
+}

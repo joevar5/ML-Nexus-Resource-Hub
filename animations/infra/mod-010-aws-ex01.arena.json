@@ -1,0 +1,975 @@
+{
+ "title": "AWS Arena: Secure Account & IAM",
+ "tagline": "Your first task on the ML infrastructure team: set up an AWS account that's locked down, gives everyone just the access they need, and tells you before the bill gets scary.",
+ "outro": "You can lock down a new AWS account, give people and machines only the access they need, use roles instead of keys, tag everything and get billing alarms before the bill surprises you. **Next:** compute and storage.",
+ "ranks": [
+  {
+   "xp": 0,
+   "name": "Intern"
+  },
+  {
+   "xp": 150,
+   "name": "Junior Engineer"
+  },
+  {
+   "xp": 350,
+   "name": "Cloud Engineer"
+  },
+  {
+   "xp": 550,
+   "name": "Senior Engineer"
+  },
+  {
+   "xp": 750,
+   "name": "Cloud Architect"
+  }
+ ],
+ "badges": [
+  {
+   "id": "auditor",
+   "name": "Auditor",
+   "icon": "fact_check",
+   "desc": "Found every audit finding without a wrong click."
+  },
+  {
+   "id": "paper-trail",
+   "name": "Paper trail",
+   "icon": "history",
+   "desc": "Set up CloudTrail right on the first run."
+  },
+  {
+   "id": "who-is-who",
+   "name": "Who's who",
+   "icon": "badge",
+   "desc": "Picked user, group or role right every time."
+  },
+  {
+   "id": "keyless",
+   "name": "Keyless",
+   "icon": "key_off",
+   "desc": "Found the hard-coded keys without a wrong click."
+  },
+  {
+   "id": "least-privilege",
+   "name": "Least privilege",
+   "icon": "policy",
+   "desc": "Fixed the policy without a wrong click."
+  },
+  {
+   "id": "evaluator",
+   "name": "Policy brain",
+   "icon": "psychology",
+   "desc": "Called every request right."
+  },
+  {
+   "id": "penny-pincher",
+   "name": "Penny pincher",
+   "icon": "savings",
+   "desc": "Set up the billing alarm on the first run."
+  },
+  {
+   "id": "calm-bill",
+   "name": "Calm first bill",
+   "icon": "spa",
+   "desc": "Got through the first month without a wrong move."
+  },
+  {
+   "id": "champion",
+   "name": "Arena champion",
+   "icon": "trophy",
+   "desc": "Three stars on every level.",
+   "auto": "all3"
+  }
+ ],
+ "service": {
+  "viewBox": "20 50 520 320",
+  "parts": [
+   {
+    "id": "root",
+    "label": "Root (locked)",
+    "icon": "lock",
+    "x": 70,
+    "y": 110,
+    "color": "sky",
+    "level": "lock"
+   },
+   {
+    "id": "trail",
+    "label": "CloudTrail",
+    "icon": "history",
+    "x": 210,
+    "y": 110,
+    "color": "sky",
+    "level": "lock"
+   },
+   {
+    "id": "users",
+    "label": "Users",
+    "icon": "person",
+    "x": 70,
+    "y": 220,
+    "color": "violet",
+    "level": "who"
+   },
+   {
+    "id": "groups",
+    "label": "Groups",
+    "icon": "groups",
+    "x": 210,
+    "y": 220,
+    "color": "violet",
+    "level": "who"
+   },
+   {
+    "id": "roles",
+    "label": "Roles",
+    "icon": "badge",
+    "x": 350,
+    "y": 220,
+    "color": "violet",
+    "level": "who"
+   },
+   {
+    "id": "policy",
+    "label": "Policies",
+    "icon": "policy",
+    "x": 350,
+    "y": 110,
+    "color": "lime",
+    "level": "least"
+   },
+   {
+    "id": "tags",
+    "label": "Tags",
+    "icon": "sell",
+    "x": 490,
+    "y": 110,
+    "color": "peach",
+    "level": "cost"
+   },
+   {
+    "id": "budget",
+    "label": "Billing alarm",
+    "icon": "savings",
+    "x": 490,
+    "y": 220,
+    "color": "peach",
+    "level": "cost"
+   },
+   {
+    "id": "gd",
+    "label": "GuardDuty",
+    "icon": "shield",
+    "x": 210,
+    "y": 320,
+    "color": "rose",
+    "level": "bill"
+   }
+  ],
+  "links": [
+   [
+    "root",
+    "trail"
+   ],
+   [
+    "users",
+    "groups"
+   ],
+   [
+    "groups",
+    "policy"
+   ],
+   [
+    "roles",
+    "policy"
+   ],
+   [
+    "trail",
+    "policy"
+   ],
+   [
+    "policy",
+    "tags"
+   ],
+   [
+    "tags",
+    "budget"
+   ],
+   [
+    "gd",
+    "trail"
+   ]
+  ]
+ },
+ "levels": [
+  {
+   "id": "lock",
+   "name": "Lock it down",
+   "icon": "lock",
+   "color": "sky",
+   "goal": "Secure the root account and record every API call in every region.",
+   "story": "You're a junior AI infrastructure engineer, and your first task is a **new AWS account** for ML work. Somebody already used it for a demo. Before anyone builds anything, it needs to be locked down.",
+   "done": "Root locked away, every action recorded.",
+   "challenges": [
+    {
+     "type": "spot",
+     "title": "The security audit",
+     "targets": [
+      "3 findings"
+     ],
+     "file": "IAM credential report · account 4120-8831-0072",
+     "ask": "Run the security audit. Click the **3 lines** an attacker would love.",
+     "code": "root         MFA: off · last console login 2 hours ago\nroot         access key AKIA…7Q2E: active, used yesterday\nmaya-admin   MFA: on · console + CLI · in group ml-admins\nci-deploy    access key age: 412 days\nCloudTrail   org-trail: all regions · log validation on\nGuardDuty    enabled in every region you use\nBilling      alerts enabled · alarm at $100",
+     "bugs": [
+      {
+       "line": 1,
+       "why": "Root can do *anything*, including closing the account. It needs MFA, and you should almost never log in as root."
+      },
+      {
+       "line": 2,
+       "why": "Root access keys are a permanent key to everything. Delete them. Nothing should ever call the API as root."
+      },
+      {
+       "line": 4,
+       "why": "A key that's 412 days old has been copied to who knows where. Rotate keys every 90 days, or better, give CI a role via OIDC instead of a key."
+      }
+     ],
+     "notes": {
+      "3": "An admin with MFA, in a group. That's how it should look.",
+      "5": "All regions and log validation: attackers like quiet regions.",
+      "6": "Threat detection on. Good.",
+      "7": "You'll hear about cost spikes. Good."
+     },
+     "learn": "**Root gets MFA and no access keys**, and goes in a drawer. Day-to-day work uses IAM identities with MFA. **Old long-lived keys** are a liability: rotate them, or replace them with roles.",
+     "hints": [
+      "Look at root first. Then look at how old things are."
+     ],
+     "badge": "auditor"
+    },
+    {
+     "type": "command",
+     "title": "Record everything",
+     "targets": [
+      "all regions",
+      "tamper-evident",
+      "logging on"
+     ],
+     "ask": "Create a CloudTrail trail that records API calls in **every region** and can prove its log files **weren't altered**.",
+     "shell": "zsh — aws --profile ml-admin",
+     "lines": [
+      [
+       "aws cloudtrail create-trail --name org-trail --s3-bucket-name ml-audit-logs-4120 ",
+       {
+        "id": "region",
+        "label": "regions",
+        "check": "Records every region",
+        "options": [
+         {
+          "v": "",
+          "label": "(this region only)",
+          "fail": "A single-region trail misses everything elsewhere. Attackers launch GPUs in regions you never look at, like ap-southeast-1.",
+          "out": [
+           "Trail org-trail: IsMultiRegionTrail=false",
+           "ap-southeast-1: RunInstances ×20 (not recorded)"
+          ]
+         },
+         {
+          "v": "--is-multi-region-trail"
+         }
+        ]
+       },
+       " ",
+       {
+        "id": "valid",
+        "label": "log integrity",
+        "check": "Log files are tamper-evident",
+        "options": [
+         {
+          "v": "",
+          "label": "(no validation)",
+          "fail": "Without validation, someone who gets into the bucket can edit the logs and you'd never know.",
+          "out": [
+           "LogFileValidationEnabled: false"
+          ]
+         },
+         {
+          "v": "--enable-log-file-validation"
+         }
+        ]
+       }
+      ],
+      [
+       "aws cloudtrail start-logging --name org-trail"
+      ]
+     ],
+     "success": [
+      "Trail org-trail created · IsMultiRegionTrail: true · LogFileValidationEnabled: true",
+      "Logging started",
+      "$ aws cloudtrail get-trail-status --name org-trail → IsLogging: true"
+     ],
+     "learn": "One **multi-region** trail with **log file validation**, writing to a bucket only auditors can read. CloudTrail is how you answer *who did what, when*.",
+     "hints": [
+      "Two flags: where it records, and whether you can trust the logs later."
+     ],
+     "badge": "paper-trail"
+    }
+   ]
+  },
+  {
+   "id": "who",
+   "name": "Identities",
+   "icon": "badge",
+   "color": "violet",
+   "goal": "Give people and machines the right kind of identity, with no keys in code.",
+   "story": "Six data scientists, three developers, a CI pipeline, and EC2 instances that train models from S3 all need access. The old demo code has **access keys pasted into it**.",
+   "done": "People in groups, machines with roles, no keys in code.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Sort it",
+     "title": "User, group or role?",
+     "targets": [
+      "8 needs",
+      "≥ 6 right"
+     ],
+     "ask": "Stamp each need with the IAM identity that fits. **User**: one person who logs in. **Group**: permissions for many users. **Role**: temporary credentials for a service or machine.",
+     "seconds": 9,
+     "pass": 0.75,
+     "stamps": [
+      {
+       "v": "user",
+       "label": "User",
+       "sub": "one person"
+      },
+      {
+       "v": "group",
+       "label": "Group",
+       "sub": "many people"
+      },
+      {
+       "v": "role",
+       "label": "Role",
+       "sub": "a service"
+      }
+     ],
+     "items": [
+      {
+       "name": "Maya joins as ML engineer",
+       "meta": "console + CLI",
+       "answer": "user",
+       "why": "One person who logs in: an IAM user (or SSO identity) with MFA.",
+       "icon": "person"
+      },
+      {
+       "name": "Same access for 6 data scientists",
+       "meta": "SageMaker, S3 read",
+       "answer": "group",
+       "why": "Attach the policy to a group once, then add people to it.",
+       "icon": "groups"
+      },
+      {
+       "name": "EC2 instance reads training data",
+       "meta": "from S3",
+       "answer": "role",
+       "why": "An instance profile role: temporary credentials, rotated automatically.",
+       "icon": "dns"
+      },
+      {
+       "name": "GitHub Actions deploys",
+       "meta": "from CI",
+       "answer": "role",
+       "why": "OIDC lets CI assume a role. No long-lived key to leak.",
+       "icon": "conversion_path"
+      },
+      {
+       "name": "SageMaker job writes the model",
+       "meta": "to S3",
+       "answer": "role",
+       "why": "SageMaker assumes an execution role.",
+       "icon": "model_training"
+      },
+      {
+       "name": "Three auditors, read-only",
+       "meta": "quarterly review",
+       "answer": "group",
+       "why": "A `ViewOnlyAccess` group they're added to.",
+       "icon": "fact_check"
+      },
+      {
+       "name": "Lambda resizes uploads",
+       "meta": "S3 → S3",
+       "answer": "role",
+       "why": "Every Lambda runs with an execution role.",
+       "icon": "bolt"
+      },
+      {
+       "name": "New intern, Leo",
+       "meta": "console only",
+       "answer": "user",
+       "why": "One person: a user, added to a limited group.",
+       "icon": "school"
+      }
+     ],
+     "learn": "**People** are users, and they get permissions through **groups**. **Machines and services** use **roles**, which hand out temporary credentials. Nothing that runs code should need a long-lived key.",
+     "hints": [
+      "Is it a person, many people, or a piece of software?"
+     ],
+     "badge": "who-is-who"
+    },
+    {
+     "type": "spot",
+     "title": "Keys in the code",
+     "targets": [
+      "2 lines",
+      "0 keys in Git"
+     ],
+     "file": "train/fetch_data.py",
+     "ask": "This script runs on an EC2 training instance, and it's in a public GitHub repo. Click the **2 lines** that have to go.",
+     "code": "import boto3\n\ns3 = boto3.client(\n    \"s3\",\n    aws_access_key_id=\"AKIA4F7Q2EXAMPLE\",\n    aws_secret_access_key=\"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\",\n    region_name=\"us-east-1\",\n)\ns3.download_file(\"ml-training-data-imagenet\", \"train.tar\", \"/data/train.tar\")",
+     "bugs": [
+      {
+       "line": 5,
+       "why": "An access key in code ends up in Git, logs and screenshots. Remove it: boto3 picks up the **instance role's** credentials automatically."
+      },
+      {
+       "line": 6,
+       "why": "The secret key is the dangerous half. Delete the line, **deactivate the key now** (it's public), and attach a role to the instance."
+      }
+     ],
+     "notes": {
+      "1": "boto3 is the right library.",
+      "7": "Setting the region explicitly is fine.",
+      "9": "Reading training data from S3. That's what the role will allow."
+     },
+     "learn": "**Never put keys in code.** On EC2, Lambda, SageMaker or ECS, attach a **role**, and the SDK finds temporary credentials on its own. A key that ever reached Git must be **deactivated**, not just deleted from the file.",
+     "hints": [
+      "Which lines would let anyone who reads the repo act as you?"
+     ],
+     "badge": "keyless"
+    }
+   ]
+  },
+  {
+   "id": "least",
+   "name": "Least privilege",
+   "icon": "policy",
+   "color": "lime",
+   "goal": "Write policies that allow exactly what's needed, and predict what they decide.",
+   "story": "Data scientists need SageMaker and the training-data buckets. Last month someone launched an **ml.p4d.24xlarge** (about **$32 an hour**) and forgot it over a weekend.",
+   "done": "Policies that say yes to the work and no to everything else.",
+   "challenges": [
+    {
+     "type": "spot",
+     "title": "Too generous",
+     "targets": [
+      "3 bugs"
+     ],
+     "file": "policies/data-scientists.json",
+     "ask": "This policy lets a data scientist **delete production model buckets** and launch **$32/hour GPUs**. Click the **3 lines** to fix.",
+     "code": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Sid\": \"TrainingData\",\n      \"Effect\": \"Allow\",\n      \"Action\": \"s3:*\",\n      \"Resource\": \"*\"\n    },\n    {\n      \"Sid\": \"SageMakerTraining\",\n      \"Effect\": \"Allow\",\n      \"Action\": [\"sagemaker:CreateTrainingJob\", \"sagemaker:DescribeTrainingJob\"],\n      \"Resource\": \"*\",\n      \"Condition\": {\"ForAllValues:StringLike\": {\"sagemaker:InstanceTypes\": [\"ml.m5.*\", \"ml.p4d.*\"]}}\n    }\n  ]\n}",
+     "bugs": [
+      {
+       "line": 7,
+       "why": "`s3:*` includes `DeleteBucket` and `PutBucketPolicy`. List only what's needed: `s3:GetObject`, `s3:PutObject`, `s3:ListBucket`."
+      },
+      {
+       "line": 8,
+       "why": "`*` means every bucket in the account, production models included. Limit it to `arn:aws:s3:::ml-training-data-*` and `…/*`."
+      },
+      {
+       "line": 15,
+       "why": "`ml.p4d.*` allows the $32/hour GPU instances. Allow only `ml.t3.*` and `ml.m5.*`, and add an explicit Deny for `ml.p*`."
+      }
+     ],
+     "notes": {
+      "2": "The current policy language version. Always this date.",
+      "6": "Allow statements are fine; it's what they allow that matters.",
+      "13": "Only the actions a training workflow needs. Good."
+     },
+     "learn": "**Least privilege**: name the **actions**, narrow the **resources** with ARNs, and use **conditions** for things like instance types. Start small and add what's missing; don't start with `*`.",
+     "hints": [
+      "Look for wildcards, then for anything expensive."
+     ],
+     "badge": "least-privilege",
+     "files": {
+      "policies/data-scientists.json": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Sid\": \"TrainingData\",\n      \"Effect\": \"Allow\",\n      \"Action\": [\"s3:GetObject\", \"s3:PutObject\", \"s3:ListBucket\"],\n      \"Resource\": [\"arn:aws:s3:::ml-training-data-*\", \"arn:aws:s3:::ml-training-data-*/*\"]\n    },\n    {\n      \"Sid\": \"SageMakerSmallInstances\",\n      \"Effect\": \"Allow\",\n      \"Action\": [\"sagemaker:CreateTrainingJob\", \"sagemaker:DescribeTrainingJob\", \"sagemaker:StopTrainingJob\"],\n      \"Resource\": \"*\",\n      \"Condition\": {\"ForAllValues:StringLike\": {\"sagemaker:InstanceTypes\": [\"ml.t3.*\", \"ml.m5.*\"]}}\n    },\n    {\n      \"Sid\": \"DenyGpuTraining\",\n      \"Effect\": \"Deny\",\n      \"Action\": \"sagemaker:CreateTrainingJob\",\n      \"Resource\": \"*\",\n      \"Condition\": {\"ForAnyValue:StringLike\": {\"sagemaker:InstanceTypes\": [\"ml.p*\", \"ml.g*\"]}}\n    }\n  ]\n}\n"
+     }
+    },
+    {
+     "type": "conveyor",
+     "kind": "Call it",
+     "title": "Allowed or denied?",
+     "targets": [
+      "9 requests",
+      "≥ 7 right"
+     ],
+     "ask": "The fixed policy: **Allow** Get/Put/List on `ml-training-data-*`, **Allow** training jobs on `ml.t3.*` and `ml.m5.*`, **Deny** training on `ml.p*` and `ml.g*`. Stamp what IAM decides.",
+     "seconds": 10,
+     "pass": 0.75,
+     "stamps": [
+      {
+       "v": "allow",
+       "label": "Allowed",
+       "sub": "an Allow matches"
+      },
+      {
+       "v": "implicit",
+       "label": "Implicit deny",
+       "sub": "nothing allows it"
+      },
+      {
+       "v": "explicit",
+       "label": "Explicit deny",
+       "sub": "a Deny matches"
+      }
+     ],
+     "items": [
+      {
+       "name": "s3:GetObject",
+       "meta": "ml-training-data-imagenet/train.tar",
+       "answer": "allow",
+       "why": "The action and the bucket both match the Allow.",
+       "icon": "download"
+      },
+      {
+       "name": "s3:DeleteObject",
+       "meta": "ml-training-data-imagenet/train.tar",
+       "answer": "implicit",
+       "why": "No statement allows DeleteObject, so it's denied by default.",
+       "icon": "delete"
+      },
+      {
+       "name": "s3:PutObject",
+       "meta": "ml-models-prod/resnet50.pt",
+       "answer": "implicit",
+       "why": "PutObject is allowed only on `ml-training-data-*`.",
+       "icon": "upload"
+      },
+      {
+       "name": "CreateTrainingJob",
+       "meta": "ml.m5.xlarge",
+       "answer": "allow",
+       "why": "m5 is in the allowed instance types.",
+       "icon": "model_training"
+      },
+      {
+       "name": "CreateTrainingJob",
+       "meta": "ml.p4d.24xlarge",
+       "answer": "explicit",
+       "why": "Matches the Deny on `ml.p*`.",
+       "icon": "block"
+      },
+      {
+       "name": "ec2:RunInstances",
+       "meta": "t3.micro",
+       "answer": "implicit",
+       "why": "Nothing in this policy mentions EC2.",
+       "icon": "dns"
+      },
+      {
+       "name": "CreateTrainingJob",
+       "meta": "ml.g5.2xlarge",
+       "answer": "explicit",
+       "why": "Matches the Deny on `ml.g*`.",
+       "icon": "block"
+      },
+      {
+       "name": "s3:ListBucket",
+       "meta": "ml-training-data-coco",
+       "answer": "allow",
+       "why": "Allowed on the bucket ARN.",
+       "icon": "list"
+      },
+      {
+       "name": "p4d job by someone also in ml-admins",
+       "meta": "AdministratorAccess allows *",
+       "answer": "explicit",
+       "why": "An explicit Deny beats every Allow, even AdministratorAccess.",
+       "icon": "gavel"
+      }
+     ],
+     "learn": "IAM starts at **deny**. An **Allow** opens a door, but any matching **explicit Deny** shuts it, whatever else allows it. That's why guardrails are written as Deny statements.",
+     "hints": [
+      "First look for a Deny that matches. Then for an Allow that matches. Otherwise it's denied by default."
+     ],
+     "badge": "evaluator",
+     "files": {
+      "policies/data-scientists.json": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Sid\": \"TrainingData\",\n      \"Effect\": \"Allow\",\n      \"Action\": [\"s3:GetObject\", \"s3:PutObject\", \"s3:ListBucket\"],\n      \"Resource\": [\"arn:aws:s3:::ml-training-data-*\", \"arn:aws:s3:::ml-training-data-*/*\"]\n    },\n    {\n      \"Sid\": \"SageMakerSmallInstances\",\n      \"Effect\": \"Allow\",\n      \"Action\": [\"sagemaker:CreateTrainingJob\", \"sagemaker:DescribeTrainingJob\", \"sagemaker:StopTrainingJob\"],\n      \"Resource\": \"*\",\n      \"Condition\": {\"ForAllValues:StringLike\": {\"sagemaker:InstanceTypes\": [\"ml.t3.*\", \"ml.m5.*\"]}}\n    },\n    {\n      \"Sid\": \"DenyGpuTraining\",\n      \"Effect\": \"Deny\",\n      \"Action\": \"sagemaker:CreateTrainingJob\",\n      \"Resource\": \"*\",\n      \"Condition\": {\"ForAnyValue:StringLike\": {\"sagemaker:InstanceTypes\": [\"ml.p*\", \"ml.g*\"]}}\n    }\n  ]\n}\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "cost",
+   "name": "Cost controls",
+   "icon": "savings",
+   "color": "peach",
+   "goal": "Get warned before the bill grows, and know which project spent what.",
+   "story": "The team's budget is **$500 a month**. Finance wants to know what each project costs, and nobody wants to find out about a runaway GPU from the invoice.",
+   "done": "An alarm that reaches you, and tags that tell you who spent it.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "The billing alarm",
+     "targets": [
+      "$100 warning",
+      "us-east-1",
+      "someone is told"
+     ],
+     "ask": "Create a CloudWatch alarm that emails the team via the `billing-alerts` SNS topic when estimated charges pass **$100**.",
+     "shell": "zsh — aws --profile ml-admin",
+     "lines": [
+      [
+       "aws cloudwatch put-metric-alarm --alarm-name billing-over-100 --namespace AWS/Billing \\"
+      ],
+      [
+       "  --metric-name EstimatedCharges --dimensions Name=Currency,Value=USD --statistic Maximum --period 21600 \\"
+      ],
+      [
+       "  --threshold ",
+       {
+        "id": "thr",
+        "label": "threshold",
+        "check": "Warns at $100",
+        "options": [
+         {
+          "v": "1000",
+          "fail": "At $1,000 you're already two months over the $500 budget before anyone hears about it.",
+          "out": [
+           "alarm billing-over-100: threshold 1000.0"
+          ]
+         },
+         {
+          "v": "100"
+         }
+        ]
+       },
+       " --comparison-operator GreaterThanThreshold --region ",
+       {
+        "id": "region",
+        "label": "region",
+        "check": "Uses the region with billing data",
+        "options": [
+         {
+          "v": "eu-west-1",
+          "fail": "Billing metrics exist only in **us-east-1**. In any other region this alarm sits at *INSUFFICIENT_DATA* forever.",
+          "out": [
+           "alarm billing-over-100: INSUFFICIENT_DATA (no AWS/Billing metrics in eu-west-1)"
+          ]
+         },
+         {
+          "v": "us-east-1"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "  ",
+       {
+        "id": "act",
+        "label": "action",
+        "check": "Someone gets told",
+        "options": [
+         {
+          "v": "",
+          "label": "(no action)",
+          "fail": "The alarm turns red in a console nobody is looking at. Add an SNS action that emails people.",
+          "out": [
+           "alarm state: ALARM · actions: none",
+           "nobody notified"
+          ]
+         },
+         {
+          "v": "--alarm-actions arn:aws:sns:us-east-1:412088310072:billing-alerts"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "alarm billing-over-100 created in us-east-1",
+      "threshold: $100 · action: SNS billing-alerts",
+      "test: set-alarm-state ALARM → email delivered to team-ml@"
+     ],
+     "learn": "Billing metrics live in **us-east-1** only. Set the **threshold well below the budget** and give the alarm an **SNS action**, or it warns nobody. AWS Budgets adds forecasts on top.",
+     "hints": [
+      "Three things: how early, which region, and who hears about it."
+     ],
+     "badge": "penny-pincher",
+     "files": {
+      "TAGGING.md": "Required tags (every resource):\n  Project      ml-infrastructure | data-pipeline | model-training\n  Environment  dev | staging | prod\n  Owner        a person or team, e.g. maya, team-ml\n  CostCenter   engineering | data-science | research\nOptional: Name, ManagedBy (terraform | manual), Version\n"
+     }
+    },
+    {
+     "type": "spot",
+     "title": "Who spent it?",
+     "targets": [
+      "3 resources"
+     ],
+     "file": "aws resourcegroupstaggingapi get-resources",
+     "ask": "Cost Explorer can't put **$214** against any project. Every resource needs **Project, Environment, Owner and CostCenter**, using the allowed values. Click the **3 resources** that break the standard.",
+     "code": "i-0a1b  ml-train-cpu      Project=model-training     Environment=dev      Owner=maya     CostCenter=research\ni-0c3d  notebook-old      (no tags)\ns3      ml-training-data  Project=model-training     Environment=prod     Owner=team-ml  CostCenter=research\ni-0e5f  api-staging       Project=ml-infrastructure  Environment=Staging  Owner=bob\nrds     ml-registry       Project=ml-infrastructure  Environment=prod     Owner=team-ml  CostCenter=engineering\ni-0g7h  p3-experiment     Project=model-trainig      Environment=dev      Owner=alice    CostCenter=research",
+     "bugs": [
+      {
+       "line": 2,
+       "why": "No tags at all: nobody knows who owns it or which project pays. Tag it, or stop it."
+      },
+      {
+       "line": 4,
+       "why": "`Staging` isn't `staging` (tags are case-sensitive), and **CostCenter** is missing."
+      },
+      {
+       "line": 6,
+       "why": "`model-trainig` is a typo, so this GPU's cost lands in a project that doesn't exist."
+      }
+     ],
+     "notes": {
+      "1": "All four tags, all allowed values.",
+      "3": "Correct.",
+      "5": "Correct."
+     },
+     "learn": "Tags only work if they're **consistent**: same keys, same lowercase values, on every resource. Enforce them with a **tag policy** or in Terraform, not by hand.",
+     "hints": [
+      "Check each line for all four keys, then check the spelling of each value."
+     ],
+     "files": {
+      "TAGGING.md": "Required tags (every resource):\n  Project      ml-infrastructure | data-pipeline | model-training\n  Environment  dev | staging | prod\n  Owner        a person or team, e.g. maya, team-ml\n  CostCenter   engineering | data-science | research\nOptional: Name, ManagedBy (terraform | manual), Version\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "bill",
+   "name": "First month",
+   "icon": "receipt_long",
+   "color": "rose",
+   "boss": true,
+   "goal": "Get through the first month on the account without a security incident or a surprise bill.",
+   "story": "The account is live. The team is building, and five things go wrong in the first month.",
+   "done": "First month survived, on budget.",
+   "challenges": [
+    {
+     "type": "incident",
+     "title": "The first month",
+     "targets": [
+      "5 problems",
+      "health is your budget"
+     ],
+     "ask": "Each problem shows an alert, CloudTrail events or an error. Pick the fix from the toolbox before your health runs out. Wrong moves cost health and put that tool on cooldown.",
+     "startTitle": "Day 1",
+     "startLabel": "Start the month",
+     "startIcon": "calendar_month",
+     "startLog": "Day 1  $0 spent · GuardDuty quiet · all alarms OK",
+     "endTitle": "Day 30 · Invoice: $412",
+     "endSay": "You kept the account safe and under budget.",
+     "dash": {
+      "ok": "Spent so far",
+      "p95": "Forecast",
+      "mem": "Findings"
+     },
+     "wrongDefault": "That doesn't fix this. Read the alert again.",
+     "wrongCost": 8,
+     "start": {
+      "ok": "$0",
+      "p95": "$380",
+      "mem": "0"
+     },
+     "actions": [
+      {
+       "id": "revoke",
+       "label": "Deactivate key, terminate instances",
+       "icon": "key_off",
+       "cooldown": 4
+      },
+      {
+       "id": "stop",
+       "label": "Stop it and add auto-stop",
+       "icon": "stop_circle",
+       "cooldown": 4
+      },
+      {
+       "id": "role",
+       "label": "Attach an instance role",
+       "icon": "badge",
+       "cooldown": 4
+      },
+      {
+       "id": "restorev",
+       "label": "Restore previous S3 versions",
+       "icon": "restore",
+       "cooldown": 4
+      },
+      {
+       "id": "group",
+       "label": "Move user to a least-privilege group",
+       "icon": "group_remove",
+       "cooldown": 4
+      },
+      {
+       "id": "admin",
+       "label": "Grant AdministratorAccess",
+       "icon": "admin_panel_settings",
+       "cooldown": 5
+      },
+      {
+       "id": "envkeys",
+       "label": "Put access keys in env vars",
+       "icon": "key",
+       "cooldown": 5
+      },
+      {
+       "id": "budget",
+       "label": "Raise the budget",
+       "icon": "trending_up",
+       "cooldown": 5
+      }
+     ],
+     "incidents": [
+      {
+       "time": "Day 3",
+       "title": "AccessDenied",
+       "alert": "The new training instance fails at the first line: it can't read the training data.",
+       "logs": [
+        "botocore.exceptions.NoCredentialsError: Unable to locate credentials",
+        "(you removed the hard-coded keys, as you should)",
+        "i-0a1b IamInstanceProfile: none"
+       ],
+       "metrics": {
+        "ok": "$12",
+        "p95": "$380",
+        "mem": "0"
+       },
+       "bad": [],
+       "drain": 0.9,
+       "fix": "role",
+       "fixed": "An instance profile with a role allowing `s3:GetObject` on `ml-training-data-*`. boto3 finds the credentials on its own, and they rotate automatically.",
+       "wrong": {
+        "admin": "Admin on a training box means anyone who gets onto it owns the account.",
+        "envkeys": "Keys in env vars leak through logs and `ps`, and never rotate. That's what roles are for."
+       }
+      },
+      {
+       "time": "Day 9",
+       "title": "Budget at 80%",
+       "alert": "The **$100** alarm fired on day 6; now the forecast is **$2,400** against a $500 budget.",
+       "logs": [
+        "Cost Explorer · group by tag Project",
+        "  (untagged)      $318  ← i-0c3d notebook-old · ml.p3.2xlarge",
+        "  running 24/7 since day 1 · CPU 0.4%"
+       ],
+       "metrics": {
+        "ok": "$402",
+        "p95": "$2,400",
+        "mem": "0"
+       },
+       "bad": [
+        "p95"
+       ],
+       "drain": 1.1,
+       "fix": "stop",
+       "fixed": "Stopped the idle GPU notebook and added a lifecycle config that stops notebooks after 1 hour idle. The forecast drops to $430.",
+       "wrong": {
+        "budget": "The money is still being burned on an idle GPU.",
+        "revoke": "No key leaked here. It's a forgotten notebook."
+       }
+      },
+      {
+       "time": "Day 14",
+       "title": "Key on GitHub",
+       "alert": "GitHub secret scanning: an AWS access key was pushed to a **public repo** 6 minutes ago.",
+       "logs": [
+        "CloudTrail · AKIA4F7Q… · ap-southeast-1",
+        "RunInstances p3.16xlarge ×20 (13:02)",
+        "CreateUser backdoor-admin (13:03)",
+        "GuardDuty: UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration"
+       ],
+       "metrics": {
+        "ok": "$451",
+        "p95": "$9,800",
+        "mem": "3"
+       },
+       "bad": [
+        "p95",
+        "mem"
+       ],
+       "drain": 1.5,
+       "fix": "revoke",
+       "fixed": "Key deactivated, the 20 instances terminated, `backdoor-admin` deleted, and the key's owner moved to roles. AWS support waives most of the charge after your report.",
+       "wrong": {
+        "stop": "Stopped instances can be restarted by the attacker with the same key. Kill the key first.",
+        "budget": "This isn't a budget problem. It's an attacker.",
+        "group": "Changing groups doesn't stop a key that's already in an attacker's hands."
+       }
+      },
+      {
+       "time": "Day 20",
+       "title": "Models deleted",
+       "alert": "The production API can't load its model: `resnet50.pt` and 40 other files are **gone** from `ml-models-prod`.",
+       "logs": [
+        "CloudTrail · DeleteObject ×41 · user leo-intern · 16:44",
+        "leo-intern groups: ml-developers (AmazonS3FullAccess)",
+        "ml-models-prod versioning: Enabled"
+       ],
+       "metrics": {
+        "ok": "$468",
+        "p95": "$430",
+        "mem": "1"
+       },
+       "bad": [
+        "mem"
+       ],
+       "drain": 1.2,
+       "fix": "restorev",
+       "accept": {
+        "group": "Leo can't delete prod models any more. But they're still gone: restore the previous versions next."
+       },
+       "fixed": "Versioning kept every object: removing the delete markers brings back all 41 files. Then Leo moves to a group without delete on prod buckets.",
+       "wrong": {
+        "admin": "More permissions is the opposite of the fix.",
+        "revoke": "Leo isn't an attacker, and his key wasn't leaked."
+       }
+      },
+      {
+       "time": "Day 26",
+       "title": "Too much power",
+       "alert": "The quarterly review: an intern can **create IAM users** and **delete buckets**.",
+       "logs": [
+        "IAM Access Analyzer · leo-intern",
+        "effective permissions: iam:*, s3:*, ec2:*",
+        "source: directly attached AdministratorAccess (added on day 2 \"temporarily\")"
+       ],
+       "metrics": {
+        "ok": "$470",
+        "p95": "$430",
+        "mem": "1"
+       },
+       "bad": [
+        "mem"
+       ],
+       "drain": 0.8,
+       "fix": "group",
+       "fixed": "The direct policy is removed and Leo is in `ml-readonly` plus a sandbox group. Access now comes from groups only, and Access Analyzer is clean.",
+       "wrong": {
+        "admin": "That's the problem, not the fix.",
+        "revoke": "His access is the issue, not a leaked key.",
+        "restorev": "Nothing is deleted. The risk is what he *could* do."
+       }
+      }
+     ],
+     "end": "Five problems handled. No breach, and the bill came in at $412, under the $500 budget.",
+     "learn": "Machines get **roles**, idle resources get **stopped**, a leaked key is **deactivated first**, **versioning** undoes deletes, and people get access **through groups**, with no permanent admin \"just for now\".",
+     "hints": [
+      "Ask: is it access, cost, an attacker, lost data, or too much permission?",
+      "Day 3 → role · Day 9 → idle · Day 14 → leaked key · Day 20 → versions · Day 26 → group."
+     ],
+     "badge": "calm-bill",
+     "files": {
+      "policies/data-scientists.json": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Sid\": \"TrainingData\",\n      \"Effect\": \"Allow\",\n      \"Action\": [\"s3:GetObject\", \"s3:PutObject\", \"s3:ListBucket\"],\n      \"Resource\": [\"arn:aws:s3:::ml-training-data-*\", \"arn:aws:s3:::ml-training-data-*/*\"]\n    },\n    {\n      \"Sid\": \"SageMakerSmallInstances\",\n      \"Effect\": \"Allow\",\n      \"Action\": [\"sagemaker:CreateTrainingJob\", \"sagemaker:DescribeTrainingJob\", \"sagemaker:StopTrainingJob\"],\n      \"Resource\": \"*\",\n      \"Condition\": {\"ForAllValues:StringLike\": {\"sagemaker:InstanceTypes\": [\"ml.t3.*\", \"ml.m5.*\"]}}\n    },\n    {\n      \"Sid\": \"DenyGpuTraining\",\n      \"Effect\": \"Deny\",\n      \"Action\": \"sagemaker:CreateTrainingJob\",\n      \"Resource\": \"*\",\n      \"Condition\": {\"ForAnyValue:StringLike\": {\"sagemaker:InstanceTypes\": [\"ml.p*\", \"ml.g*\"]}}\n    }\n  ]\n}\n",
+      "TAGGING.md": "Required tags (every resource):\n  Project      ml-infrastructure | data-pipeline | model-training\n  Environment  dev | staging | prod\n  Owner        a person or team, e.g. maya, team-ml\n  CostCenter   engineering | data-science | research\nOptional: Name, ManagedBy (terraform | manual), Version\n"
+     }
+    }
+   ]
+  }
+ ]
+}

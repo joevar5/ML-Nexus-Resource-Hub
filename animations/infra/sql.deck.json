@@ -1,0 +1,94 @@
+{
+  "title": "SQL (PostgreSQL)",
+  "tagline": "You describe the rows you want; the database decides how to get them. EXPLAIN shows its plan.",
+  "zones": [
+    { "id": "read", "name": "Reading Rows", "icon": "table_rows", "color": "#bfdbfe", "hook": "SELECT columns FROM table WHERE rows ORDER BY LIMIT. Most questions are this shape." },
+    { "id": "agg", "name": "Groups & Windows", "icon": "functions", "color": "#bbf7d0", "hook": "GROUP BY squashes rows into one per group. A window function keeps every row and adds a column." },
+    { "id": "join", "name": "Joins & CTEs", "icon": "join_inner", "color": "#fde68a", "hook": "JOIN keeps matches only. LEFT JOIN keeps every left row, with NULLs where nothing matched." },
+    { "id": "write", "name": "Writing & Transactions", "icon": "edit_note", "color": "#ddd6fe", "hook": "BEGIN … COMMIT makes several changes happen together, or not at all." },
+    { "id": "schema", "name": "Tables & Indexes", "icon": "schema", "color": "#a5f3fc", "hook": "An index is a book's index: fast lookups, but every write must update it too." },
+    { "id": "psql", "name": "psql & Speed", "icon": "speed", "color": "#fecaca", "hook": "Backslash commands are psql's, not SQL. EXPLAIN ANALYZE is where speed problems get solved." }
+  ],
+  "cards": [
+    { "zone": "read", "cmd": "SELECT id, email FROM users WHERE created_at > NOW() - INTERVAL '7 days';", "task": "Get users who signed up in the last 7 days", "meaning": "INTERVAL does date maths", "hook": "Name the columns. SELECT * breaks when the table changes." },
+    { "zone": "read", "cmd": "ORDER BY created_at DESC LIMIT 50", "task": "Get the 50 newest rows", "meaning": "DESC = newest first", "hook": "Without ORDER BY, row order is random. Never trust it." },
+    { "zone": "read", "cmd": "SELECT DISTINCT country FROM users;", "task": "List each value only once", "meaning": "Removes duplicate rows", "hook": "DISTINCT on a big table is expensive. Do you really need it?" },
+    { "zone": "read", "cmd": "WHERE event_type IN ('signup', 'purchase')", "task": "Match any of several values", "meaning": "Shorter than many ORs", "hook": "IN = \"one of these\"." },
+    { "zone": "read", "cmd": "WHERE name ILIKE 'jo%'", "task": "Match text ignoring upper/lower case", "meaning": "% = any characters, _ = one", "hook": "I for Insensitive. LIKE is case-sensitive." },
+    { "zone": "read", "cmd": "WHERE deleted_at IS NULL", "task": "Find rows where a column has no value", "meaning": "= NULL never matches", "hook": "NULL means unknown, and unknown = unknown is unknown. Use IS." },
+    { "zone": "read", "cmd": "COALESCE(SUM(o.total), 0)", "task": "Show 0 instead of NULL", "meaning": "First non-NULL argument wins", "hook": "COALESCE = \"or else\"." },
+
+    { "zone": "agg", "cmd": "SELECT country, COUNT(*) FROM users GROUP BY country;", "task": "Count users per country", "meaning": "One row per country", "hook": "Every selected column is either in GROUP BY or inside an aggregate." },
+    { "zone": "agg", "cmd": "HAVING COUNT(*) > 100", "task": "Keep only groups with more than 100 rows", "meaning": "Filters after grouping", "hook": "WHERE filters rows, HAVING filters groups." },
+    { "zone": "agg", "cmd": "COUNT(DISTINCT email)", "task": "Count unique values", "meaning": "Ignores duplicates and NULLs", "hook": "COUNT(*) counts rows, COUNT(col) skips NULLs." },
+    { "zone": "agg", "cmd": "SUM(total) OVER (PARTITION BY user_id ORDER BY created_at)", "task": "Compute a running total per user", "meaning": "A window function; every row stays", "hook": "OVER = look at neighbouring rows without squashing them." },
+    { "zone": "agg", "cmd": "ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY total DESC)", "task": "Number each user's orders from biggest to smallest", "meaning": "Then WHERE rn = 1 for the top one", "hook": "PARTITION BY = GROUP BY that keeps the rows." },
+    { "zone": "agg", "cmd": "LAG(total) OVER (ORDER BY created_at)", "task": "Get the previous row's value next to each row", "meaning": "LEAD gets the next one", "hook": "LAG looks back, LEAD looks ahead." },
+    { "zone": "agg", "cmd": "SELECT DISTINCT ON (user_id) * FROM orders ORDER BY user_id, created_at DESC;", "task": "Get each user's latest order (PostgreSQL)", "meaning": "First row per user after sorting", "hook": "The ORDER BY must start with the DISTINCT ON column." },
+
+    { "zone": "join", "cmd": "FROM users u JOIN orders o ON o.user_id = u.id", "task": "Combine users with their orders", "meaning": "Users without orders disappear", "hook": "JOIN = INNER JOIN = only matches on both sides." },
+    { "zone": "join", "cmd": "FROM users u LEFT JOIN orders o ON o.user_id = u.id", "task": "List all users, with orders where they have some", "meaning": "No orders → order columns are NULL", "hook": "LEFT = keep everything on the left side." },
+    { "zone": "join", "cmd": "LEFT JOIN orders o ON … WHERE o.id IS NULL", "task": "Find users who have no orders", "meaning": "An anti-join", "hook": "LEFT JOIN, then keep the rows where nothing matched." },
+    { "zone": "join", "cmd": "WHERE NOT EXISTS (SELECT 1 FROM orders WHERE user_id = u.id)", "task": "Find users with no orders, the readable way", "meaning": "Stops at the first match", "hook": "Reads like the question you're asking." },
+    { "zone": "join", "cmd": "WITH recent AS (SELECT …) SELECT … FROM recent", "task": "Break a big query into named steps", "meaning": "A CTE", "hook": "CTEs are named sub-results. Read them top to bottom like a recipe." },
+    { "zone": "join", "cmd": "FROM users a JOIN users b ON a.referrer_id = b.id", "task": "Join a table to itself", "meaning": "Aliases tell the two copies apart", "hook": "Same table, two nicknames." },
+
+    { "zone": "write", "cmd": "INSERT INTO users (email, name) VALUES ('a@b.com', 'A');", "task": "Add a row", "meaning": "List the columns explicitly", "hook": "Name the columns so adding one later doesn't break it." },
+    { "zone": "write", "cmd": "INSERT … ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email;", "task": "Insert a row, or update it if it already exists", "meaning": "An upsert", "hook": "EXCLUDED = the row you tried to insert." },
+    { "zone": "write", "cmd": "INSERT … RETURNING id, created_at;", "task": "Get back the id the database generated", "meaning": "Works on UPDATE and DELETE too", "hook": "Saves a second query." },
+    { "zone": "write", "cmd": "UPDATE users SET name = 'X' WHERE id = 1;", "task": "Change one row", "meaning": "Without WHERE it changes every row", "hook": "Write the WHERE first, then the SET." },
+    { "zone": "write", "cmd": "DELETE FROM sessions WHERE expires_at < NOW();", "task": "Remove rows that match a condition", "meaning": "Run it as a SELECT first", "hook": "SELECT with the same WHERE before every DELETE." },
+    { "zone": "write", "cmd": "BEGIN; … COMMIT;", "task": "Make several changes succeed or fail together", "meaning": "ROLLBACK cancels everything since BEGIN", "hook": "Money moves in transactions: debit and credit, or neither." },
+    { "zone": "write", "cmd": "SAVEPOINT sp1; … ROLLBACK TO SAVEPOINT sp1;", "task": "Undo part of a transaction but keep the rest", "meaning": "A checkpoint inside BEGIN", "hook": "A save game inside a level." },
+
+    { "zone": "schema", "cmd": "id BIGSERIAL PRIMARY KEY", "task": "Give a table an auto-increasing id", "meaning": "BIGSERIAL won't run out like SERIAL", "hook": "Go BIG: 2 billion rows arrive sooner than you think." },
+    { "zone": "schema", "cmd": "created_at TIMESTAMPTZ DEFAULT NOW()", "task": "Store when a row was created, time zone safe", "meaning": "Stored as UTC", "hook": "Always TIMESTAMPTZ, never plain TIMESTAMP." },
+    { "zone": "schema", "cmd": "CREATE INDEX idx_orders_user_created ON orders (user_id, created_at DESC);", "task": "Speed up \"this user's orders, newest first\"", "meaning": "A compound B-tree index", "hook": "Column order: equality first, then range, then sort." },
+    { "zone": "schema", "cmd": "CREATE INDEX CONCURRENTLY …", "task": "Add an index to a busy table without locking writes", "meaning": "Slower to build, but no downtime", "hook": "In production, always CONCURRENTLY." },
+    { "zone": "schema", "cmd": "CREATE INDEX … USING GIN (metadata);", "task": "Speed up searches inside a JSONB column", "meaning": "GIN indexes the keys and values", "hook": "JSONB or full-text search → GIN." },
+    { "zone": "schema", "cmd": "ALTER TABLE users ADD COLUMN tier TEXT NOT NULL DEFAULT 'free';", "task": "Add a required column to an existing table", "meaning": "The default fills existing rows", "hook": "NOT NULL with no DEFAULT fails on a table that has rows." },
+    { "zone": "schema", "cmd": "metadata->>'name'", "task": "Read a JSONB field as text", "meaning": "-> returns JSONB, ->> returns text", "hook": "Two arrows = text you can compare." },
+    { "zone": "schema", "cmd": "WHERE metadata @> '{\"tier\": \"gold\"}'", "task": "Find rows whose JSONB contains a key/value", "meaning": "@> = contains; uses a GIN index", "hook": "@> looks like an arrow pointing into the box." },
+
+    { "zone": "psql", "cmd": "\\dt", "task": "List the tables in psql", "meaning": "\\l databases, \\di indexes, \\du users", "hook": "\\d = describe. \\dt = describe tables." },
+    { "zone": "psql", "cmd": "\\d users", "task": "See a table's columns and indexes", "meaning": "Types, defaults, constraints", "hook": "The first thing to run on an unknown table." },
+    { "zone": "psql", "cmd": "\\x", "task": "Show wide rows as a vertical list", "meaning": "Toggles expanded display", "hook": "Row too wide to read? \\x." },
+    { "zone": "psql", "cmd": "\\copy users TO 'users.csv' CSV HEADER", "task": "Export a table to a CSV file on your machine", "meaning": "FROM instead of TO to import", "hook": "\\copy runs on your side; COPY runs on the server." },
+    { "zone": "psql", "cmd": "EXPLAIN ANALYZE SELECT …;", "task": "See how a query actually ran and how long each step took", "meaning": "Really runs it; careful with writes", "hook": "EXPLAIN guesses, ANALYZE measures." },
+    { "zone": "psql", "cmd": "WHERE created_at < $1 ORDER BY created_at DESC LIMIT 50", "task": "Page through a huge table fast", "meaning": "Keyset pagination: start after the last row seen", "hook": "OFFSET 100000 reads 100000 rows to throw away. Keyset doesn't." },
+    { "zone": "psql", "cmd": "SELECT reltuples::bigint FROM pg_class WHERE relname = 'events';", "task": "Get a quick row-count estimate without scanning", "meaning": "From the planner's statistics", "hook": "COUNT(*) on a billion rows takes minutes. The estimate is instant." }
+  ],
+  "strips": [
+    {
+      "kind": "flow", "zone": "agg", "title": "The order the database runs a query",
+      "steps": [
+        { "state": "FROM / JOIN" },
+        { "via": "then", "state": "WHERE" },
+        { "via": "then", "state": "GROUP BY" },
+        { "via": "then", "state": "HAVING" },
+        { "via": "then", "state": "SELECT" },
+        { "via": "then", "state": "ORDER BY / LIMIT" }
+      ],
+      "hook": "You write SELECT first, but it runs fifth. That's why WHERE can't use a SELECT alias, but ORDER BY can."
+    },
+    {
+      "kind": "decode", "zone": "psql", "title": "Reading EXPLAIN",
+      "rows": [
+        { "key": "Seq Scan", "value": "Reads the whole table. Fine for small ones; on big ones, missing index" },
+        { "key": "Index Scan", "value": "Uses an index to jump to the rows. Usually what you want" },
+        { "key": "rows=10 vs 90000", "value": "Estimate far from actual → stale stats, run ANALYZE" },
+        { "key": "Sort (Disk)", "value": "Sort didn't fit in memory → raise work_mem or add an index" },
+        { "key": "Nested Loop", "value": "Great for few rows; slow if the outer side is huge" }
+      ],
+      "hook": "Read the plan from the most indented line up: that's where the work starts."
+    }
+  ],
+  "pairs": [
+    { "a": { "cmd": "WHERE", "says": "Filters rows before grouping" }, "b": { "cmd": "HAVING", "says": "Filters groups after grouping" }, "rule": "Rows → WHERE. Groups → HAVING." },
+    { "a": { "cmd": "JOIN", "says": "Only rows that match on both sides" }, "b": { "cmd": "LEFT JOIN", "says": "Every left row, NULLs if no match" }, "rule": "Missing rows in your report? You wanted LEFT." },
+    { "a": { "cmd": "COUNT(*)", "says": "Counts every row" }, "b": { "cmd": "COUNT(col)", "says": "Counts rows where col isn't NULL" }, "rule": "Different numbers? There are NULLs." },
+    { "a": { "cmd": "= NULL", "says": "Never true, not even for NULL" }, "b": { "cmd": "IS NULL", "says": "The only way to test for NULL" }, "rule": "NULL is unknown. Use IS." },
+    { "a": { "cmd": "GROUP BY", "says": "One output row per group" }, "b": { "cmd": "OVER (PARTITION BY)", "says": "Every row kept, group value added" }, "rule": "Squash vs annotate." },
+    { "a": { "cmd": "->", "says": "Returns JSONB" }, "b": { "cmd": "->>", "says": "Returns text" }, "rule": "One arrow stays JSON, two arrows give text." }
+  ]
+}

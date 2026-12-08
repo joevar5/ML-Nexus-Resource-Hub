@@ -1,0 +1,89 @@
+{
+  "title": "Prometheus + PromQL",
+  "tagline": "Prometheus visits your /metrics page every 15 s and writes down the numbers. PromQL does maths on that list.",
+  "zones": [
+    { "id": "types", "name": "Metric Types", "icon": "category", "color": "#bfdbfe", "hook": "Counter only goes up, gauge goes up and down, histogram counts into buckets." },
+    { "id": "instr", "name": "Instrument (Python)", "icon": "sensors", "color": "#bbf7d0", "hook": "Your app keeps the numbers; Prometheus only reads them from /metrics." },
+    { "id": "select", "name": "Selectors", "icon": "filter_alt", "color": "#fde68a", "hook": "metric{label=\"value\"} picks series. [5m] turns them into a window of samples." },
+    { "id": "rates", "name": "Rates & Aggregation", "icon": "functions", "color": "#ddd6fe", "hook": "rate() first, then sum(). Never the other way round." },
+    { "id": "patterns", "name": "Everyday Queries", "icon": "monitoring", "color": "#a5f3fc", "hook": "Error rate, p95 latency, saturation, is it up: four queries cover most dashboards." },
+    { "id": "rules", "name": "Rules & Alerts", "icon": "notifications_active", "color": "#fecaca", "hook": "Recording rules pre-compute. Alert rules fire when an expression stays true for a while." }
+  ],
+  "cards": [
+    { "zone": "types", "cmd": "Counter", "task": "Pick the metric type for total requests served", "meaning": "Only goes up; resets to 0 on restart", "hook": "Always query a counter through rate() or increase()." },
+    { "zone": "types", "cmd": "Gauge", "task": "Pick the metric type for requests in flight right now", "meaning": "Goes up and down; read it directly", "hook": "Like a fuel gauge: the current level." },
+    { "zone": "types", "cmd": "Histogram", "task": "Pick the metric type for request latency", "meaning": "Gives _bucket, _sum and _count series", "hook": "Histograms can be added across pods. Summaries can't." },
+    { "zone": "types", "cmd": "_total", "task": "Name a counter the standard way", "meaning": "e.g. http_requests_total", "hook": "_total on the end = counter = use rate()." },
+    { "zone": "types", "cmd": "_seconds / _bytes", "task": "Name a metric with its unit", "meaning": "Base units: seconds, not ms; bytes, not MB", "hook": "Put the unit in the name, and always the base unit." },
+    { "zone": "types", "cmd": "up", "task": "Check whether Prometheus can scrape a target", "meaning": "1 = scraped fine, 0 = failed", "hook": "Free with every target. Alert on up == 0." },
+
+    { "zone": "instr", "cmd": "Counter(\"http_requests_total\", \"Requests\", [\"path\", \"status\"])", "task": "Define a counter with labels in Python", "meaning": "From prometheus_client", "hook": "Define once at module level, not per request." },
+    { "zone": "instr", "cmd": "REQUESTS.labels(path=\"/predict\", status=\"200\").inc()", "task": "Count one request", "meaning": ".labels() picks the series, .inc() adds 1", "hook": "Labels with a few values only: path yes, user_id never." },
+    { "zone": "instr", "cmd": "with LATENCY.labels(path=\"/predict\").time():", "task": "Time a block of code into a histogram", "meaning": "Records the duration in seconds", "hook": "The with-block is the stopwatch." },
+    { "zone": "instr", "cmd": "INFLIGHT.inc() … INFLIGHT.dec()", "task": "Track how many requests are in progress", "meaning": "A gauge going up and down", "hook": "Put dec() in a finally, or errors leave it high." },
+    { "zone": "instr", "cmd": "start_http_server(8000)", "task": "Serve /metrics from a Python process", "meaning": "Runs a small server in a thread", "hook": "FastAPI? prometheus-fastapi-instrumentator does it for you." },
+    { "zone": "instr", "cmd": "curl localhost:8000/metrics", "task": "Check what your app actually exposes", "meaning": "Plain text, one line per series", "hook": "If it's not on this page, Prometheus can't see it." },
+    { "zone": "instr", "cmd": "scrape_interval: 15s", "task": "Set how often Prometheus scrapes", "meaning": "In the global block of prometheus.yml", "hook": "Your rate() windows should be at least 4 × this." },
+
+    { "zone": "select", "cmd": "http_requests_total{status=\"500\"}", "task": "Select only the series with status 500", "meaning": "Exact label match", "hook": "Curly braces = filter by label." },
+    { "zone": "select", "cmd": "http_requests_total{status=~\"5..\"}", "task": "Select every 5xx status", "meaning": "=~ is a regex match", "hook": "=~ regex, !~ not regex, != not equal." },
+    { "zone": "select", "cmd": "http_requests_total[5m]", "task": "Get the last 5 minutes of samples", "meaning": "A range vector, input for rate()", "hook": "Square brackets = a window of time." },
+    { "zone": "select", "cmd": "http_requests_total offset 1h", "task": "Look at a metric as it was an hour ago", "meaning": "Compare now with before", "hook": "offset = time machine." },
+    { "zone": "select", "cmd": "{job=\"model-api\"}", "task": "Select every metric from one job", "meaning": "No metric name, only labels", "hook": "Handy to explore what a target exposes." },
+
+    { "zone": "rates", "cmd": "rate(http_requests_total[5m])", "task": "Turn a counter into requests per second", "meaning": "Average per-second rate over 5 min", "hook": "Counter → rate(). Handles restarts for you." },
+    { "zone": "rates", "cmd": "increase(http_requests_total[1h])", "task": "Count how many requests happened in the last hour", "meaning": "= rate × seconds in the window", "hook": "increase for \"how many\", rate for \"how fast\"." },
+    { "zone": "rates", "cmd": "irate(http_requests_total[5m])", "task": "Show a spiky per-second rate on a graph", "meaning": "Uses only the last two samples", "hook": "irate for graphs, rate for alerts." },
+    { "zone": "rates", "cmd": "sum(rate(http_requests_total[5m]))", "task": "Get total requests per second across all pods", "meaning": "Adds every series together", "hook": "rate inside, sum outside. Always." },
+    { "zone": "rates", "cmd": "sum by (status) (rate(http_requests_total[5m]))", "task": "Get requests per second split by status code", "meaning": "One line per status", "hook": "by (label) = keep this label, drop the rest." },
+    { "zone": "rates", "cmd": "topk(5, sum by (path) (rate(http_requests_total[5m])))", "task": "Find the 5 busiest endpoints", "meaning": "bottomk for the quietest", "hook": "topk = top k." },
+    { "zone": "rates", "cmd": "avg without (instance) (…)", "task": "Average across pods but keep every other label", "meaning": "without = drop only these labels", "hook": "by keeps listed labels, without drops listed labels." },
+
+    { "zone": "patterns", "cmd": "sum(rate(http_requests_total{status=~\"5..\"}[5m])) / sum(rate(http_requests_total[5m]))", "task": "Compute the error rate", "meaning": "Errors ÷ all requests; × 100 for %", "hook": "Bad over total. Both sides summed the same way." },
+    { "zone": "patterns", "cmd": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))", "task": "Get p95 latency across all pods", "meaning": "le = the bucket boundary label", "hook": "Keep le in the by(), or the quantile breaks." },
+    { "zone": "patterns", "cmd": "histogram_quantile(0.95, sum by (path, le) (rate(…_bucket[5m])))", "task": "Get p95 latency per endpoint", "meaning": "Add path next to le", "hook": "Whatever you split by, le comes along." },
+    { "zone": "patterns", "cmd": "sum(rate(…_sum[5m])) / sum(rate(…_count[5m]))", "task": "Get the average latency from a histogram", "meaning": "Total time ÷ number of requests", "hook": "Averages hide the slow ones. Prefer p95." },
+    { "zone": "patterns", "cmd": "up{job=\"model-api\"} == 0", "task": "Find targets Prometheus can't reach", "meaning": "Returns only the down ones", "hook": "A comparison filters: only matching series remain." },
+    { "zone": "patterns", "cmd": "changes(kube_pod_container_status_restarts_total[1h]) > 0", "task": "Find pods that restarted in the last hour", "meaning": "changes counts value changes", "hook": "Restarting pods are quietly broken pods." },
+    { "zone": "patterns", "cmd": "sum(scrape_series_added)", "task": "Spot a label explosion", "meaning": "How many new series appear per scrape", "hook": "Every new label value is a new series. Watch for user_id." },
+
+    { "zone": "rules", "cmd": "record: model_api:request_rate:rate5m", "task": "Pre-compute an expensive query for dashboards", "meaning": "A recording rule with an expr:", "hook": "Name it level:metric:operation." },
+    { "zone": "rules", "cmd": "alert: HighErrorRate", "task": "Start an alerting rule", "meaning": "Then expr:, for:, labels:, annotations:", "hook": "Name it after the symptom users feel." },
+    { "zone": "rules", "cmd": "for: 5m", "task": "Only alert if the problem lasts 5 minutes", "meaning": "Pending until then, then firing", "hook": "for: stops one blip from waking you at 3 am." },
+    { "zone": "rules", "cmd": "labels: {severity: critical}", "task": "Tell Alertmanager how urgent an alert is", "meaning": "Labels drive routing", "hook": "labels route the alert. annotations explain it." },
+    { "zone": "rules", "cmd": "annotations: {runbook_url: …}", "task": "Tell the on-call person what to do", "meaning": "summary, description, runbook link", "hook": "An alert without a runbook is a riddle at 3 am." },
+    { "zone": "rules", "cmd": "promtool check rules rules/*.yml", "task": "Validate alert and recording rules before deploying", "meaning": "promtool check config for prometheus.yml", "hook": "Put it in CI." }
+  ],
+  "strips": [
+    {
+      "kind": "flow", "zone": "rates", "title": "From counter to a useful number",
+      "steps": [
+        { "state": "http_requests_total" },
+        { "via": "[5m]", "state": "5 min of samples" },
+        { "via": "rate()", "state": "req/s per pod" },
+        { "via": "sum by (status)", "state": "req/s per status" },
+        { "via": "/ total", "state": "error rate" }
+      ],
+      "hook": "Read every query inside-out: select, window, rate, aggregate, divide."
+    },
+    {
+      "kind": "decode", "zone": "types", "title": "Which function goes with which type?",
+      "rows": [
+        { "key": "Counter", "value": "rate(), increase(), irate()" },
+        { "key": "Gauge", "value": "Use the value; avg_over_time(), max_over_time()" },
+        { "key": "Histogram", "value": "histogram_quantile() over rate(…_bucket)" },
+        { "key": "_sum/_count", "value": "rate(_sum) / rate(_count) = average" },
+        { "key": "Summary", "value": "Read its quantile label; can't add across pods" }
+      ],
+      "hook": "rate() on a gauge gives nonsense, and a counter without rate() only ever goes up."
+    }
+  ],
+  "pairs": [
+    { "a": { "cmd": "rate()", "says": "Per-second average over the window" }, "b": { "cmd": "irate()", "says": "Per-second from the last two samples only" }, "rule": "rate for alerts and trends, irate for spiky graphs." },
+    { "a": { "cmd": "rate()", "says": "How fast: per second" }, "b": { "cmd": "increase()", "says": "How many: total in the window" }, "rule": "Speed vs distance." },
+    { "a": { "cmd": "sum(rate(x))", "says": "Correct: rate each series, then add" }, "b": { "cmd": "rate(sum(x))", "says": "Wrong: one restart breaks the whole sum" }, "rule": "rate inside, sum outside." },
+    { "a": { "cmd": "Histogram", "says": "Buckets, can be summed across pods" }, "b": { "cmd": "Summary", "says": "Pre-computed quantiles, can't be summed" }, "rule": "Prefer histograms." },
+    { "a": { "cmd": "by (path)", "says": "Keep only path" }, "b": { "cmd": "without (pod)", "says": "Keep everything except pod" }, "rule": "by lists what stays, without lists what goes." },
+    { "a": { "cmd": "labels:", "says": "Machine-readable, used for routing" }, "b": { "cmd": "annotations:", "says": "Human-readable text for the alert" }, "rule": "Labels route, annotations explain." }
+  ]
+}

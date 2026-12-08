@@ -1,3 +1,8 @@
+---
+deck: infra/docker.deck.json
+read: 5
+---
+
 # Docker Cheat Sheet
 
 Quick reference guide for essential Docker commands and concepts.

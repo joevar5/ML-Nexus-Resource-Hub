@@ -61,4 +61,4 @@ Hands-on exercises on a real AWS account. Watch the bill: tear down what you cre
 
 ## What this module unlocks
 
-Cloud builds on [Docker](../mod-005-docker-containers/README.md) and [Kubernetes](../mod-006-kubernetes-intro/README.md), and prepares you for the [**Production ML Capstone**](../../projects/project-05-production-ml-capstone/5.0-README.md), where your system runs on a managed Kubernetes cluster in the cloud.
+Cloud builds on [Docker](../mod-005-docker-containers/README.md) and [Kubernetes](../mod-006-kubernetes-intro/README.md), and prepares you for the [**Production ML Capstone**](../../projects/project-05-production-ml-capstone/arena.md), where your system runs on a managed Kubernetes cluster in the cloud.

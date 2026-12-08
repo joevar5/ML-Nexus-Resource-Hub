@@ -64,4 +64,4 @@ Hands-on exercises on a real database. Do them after the lesson they build on.
 
 ## What this module unlocks
 
-Together with [Git](../mod-003-git-version-control/README.md), this module prepares you for [**ML Pipeline with Experiment Tracking**](../../projects/project-03-ml-pipeline-tracking/3.0-README.md), where PostgreSQL stores experiment runs and features.
+Together with [Git](../mod-003-git-version-control/README.md), this module prepares you for [**ML Pipeline with Experiment Tracking**](../../projects/project-03-ml-pipeline-tracking/arena.md), where PostgreSQL stores experiment runs and features.

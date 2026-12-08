@@ -31,6 +31,7 @@
             const rows = d.cards.filter(c => c.zone === z.id).map((c, j) => `
                 <li style="--j:${j}" data-k="${esc(c.cmd)}">
                     <button type="button" class="dk-row" aria-expanded="false"><code>${esc(c.cmd)}</code><span>${esc(c.meaning)}</span></button>
+                    <button type="button" class="dk-tick" aria-pressed="false" aria-label="Mark ${esc(c.cmd)} as learned" title="Mark as learned">${ico('check')}</button>
                     <div class="dk-more" hidden>
                         <p>${ico('lightbulb')}${esc(c.hook)}</p>
                         <button type="button" class="dk-copy">${ico('content_copy')}Copy</button>
@@ -110,6 +111,7 @@
         const learned = c => st.boxes[c.cmd] === logic.LEARNED;
         function progress() {
             setText($('.dk-score b'), String(d.cards.filter(learned).length));
+            $$('.dk-zone li').forEach(li => li.querySelector('.dk-tick').setAttribute('aria-pressed', String(st.boxes[li.dataset.k] === logic.LEARNED)));
             $$('.dk-zone').forEach(z => {
                 const cards = d.cards.filter(c => c.zone === z.dataset.zone), n = cards.filter(learned).length;
                 const ring = z.querySelector('.dk-ring');
@@ -127,12 +129,21 @@
         const show = v => {
             slot.dataset.view = v; st.view = v; persist();
             $$('.dk-tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.view === v)));
-            if (v === 'practice' && !queue.length) deal();
+            if (v === 'practice') deal(); // re-deal so ticks made on the Sheet count
         };
         $$('.dk-tabs button').forEach(b => b.onclick = () => { show(b.dataset.view); if (b.dataset.view === 'practice') $('.dk-stage').focus({ preventScroll: true }); });
 
         // ---- sheet: expand a row, copy, search ----
         $('.dk-sheet').addEventListener('click', e => {
+            const tick = e.target.closest('.dk-tick');
+            if (tick) {
+                const cmd = tick.closest('li').dataset.k, on = st.boxes[cmd] !== logic.LEARNED;
+                if (on) st.boxes[cmd] = logic.LEARNED; else delete st.boxes[cmd];
+                persist(); progress();
+                const left = d.cards.length - d.cards.filter(learned).length;
+                say(on ? (left ? `Learned: ${cmd} · ${left} to go` : 'All commands learned 🎉') : 'Unmarked: ' + cmd);
+                return;
+            }
             const row = e.target.closest('.dk-row'), copy = e.target.closest('.dk-copy');
             if (row) {
                 const open = row.getAttribute('aria-expanded') !== 'true';
@@ -188,7 +199,7 @@
                 front.innerHTML = `<p class="dk-tag">${ico(z.icon)}${esc(z.name)}${st.boxes[c.cmd] === 1 ? ' · again' : ''}</p><p class="dk-q">How do you…</p><p class="dk-task">${esc(c.task)}?</p><p class="dk-hint">${ico('touch_app')}Say it out loud, then flip</p>`;
                 back.innerHTML = `<p class="dk-tag">${ico(z.icon)}${esc(z.name)}</p><code class="dk-cmd">${esc(c.cmd)}</code><p class="dk-mean">${esc(c.meaning)}</p><p class="dk-hook">${ico('lightbulb')}${esc(c.hook)}</p>`;
             }
-            card.style.animation = 'none'; void card.offsetWidth; card.style.animation = '';
+            const stage = $('.dk-stage'); stage.style.animation = 'none'; void stage.offsetWidth; stage.style.animation = '';
             requestAnimationFrame(() => delete card.dataset.snap);
             progress();
         }

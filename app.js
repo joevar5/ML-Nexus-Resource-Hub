@@ -1215,8 +1215,10 @@ async function renderMissionOutline(phaseNode, container, phasePath) {
                 label: isProject ? `Project · ${/arena/i.test(g.steps[0].name) ? folderName(g.module) : projectName(g.steps[0].name)}` : `${++moduleNo} · ${prettyModule(g.module).replace(/^\d+ · /, '')}`, children: kids };
         })
     }));
-    const extras = [['assessments', 'Exams & rubrics', 'fact_check'], ['resources', 'Cheat sheets & reading', 'menu_book']];
-    for (const [name, label, icon] of extras) { const d = child(phaseNode, [name]); if (d) nodes.push({ ...d, label, icon }); }
+    const exams = child(phaseNode, ['assessments']);
+    if (exams) nodes.push({ ...exams, label: 'Exams & rubrics', icon: 'fact_check' });
+    const sheets = child(phaseNode, ['resources', 'cheat-sheets']); // only cheat sheets; reading lists/tools/README stay out of the sidebar
+    if (sheets) nodes.push({ ...sheets, label: 'Cheat sheets', icon: 'menu_book' });
     renderSidebar(nodes, container, phasePath);
     if (currentFilePath) highlightActiveFileInSidebar(currentFilePath);
 }

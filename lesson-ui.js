@@ -185,6 +185,19 @@
             head.after(ar);
             InfraArena.mount(ar, ANIM + meta.arena);
         }
+        if (meta.deck && window.InfraDeck) { // a cheat sheet played as a deck (deck.js); the long markdown waits behind a link
+            const dk = document.createElement('div');
+            dk.id = 'deck-slot';
+            head.after(dk);
+            InfraDeck.mount(dk, ANIM + meta.deck);
+            const full = document.createDocumentFragment();
+            while (dk.nextSibling) full.append(dk.nextSibling);
+            const more = document.createElement('button');
+            more.type = 'button'; more.className = 'lab-written';
+            more.innerHTML = '<span class="material-symbols-outlined">description</span>Show the full reference';
+            more.onclick = () => { more.replaceWith(full); };
+            dk.after(more);
+        }
         if (meta.lab) {
             const lb = document.createElement('div');
             lb.id = 'try-it-slot';

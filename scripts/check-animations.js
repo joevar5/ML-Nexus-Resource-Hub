@@ -200,6 +200,34 @@ function checkArena(file, d) {
     for (const [a, b] of d.service?.links || []) if (!parts.has(a) || !parts.has(b)) say(file, `service link ${a}-${b} names an unknown part`);
 }
 
+// Cheat Deck (*.deck.json): every card complete and in a known zone; commands unique (they key saved progress).
+function checkDeck(file, d) {
+    const zones = new Set((d.zones || []).map(z => z.id)), seen = new Set();
+    for (const z of d.zones || []) if (!z.name || !z.icon || !z.color || !z.hook) say(file, `zone ${z.id}: needs name, icon, color and hook`);
+    for (const c of d.cards || []) {
+        if (!zones.has(c.zone)) say(file, `card "${c.cmd}": unknown zone "${c.zone}"`);
+        for (const k of ['cmd', 'task', 'meaning', 'hook']) if (!c[k]) say(file, `card "${c.cmd}": missing ${k}`);
+        if (seen.has(c.cmd)) say(file, `card "${c.cmd}": duplicate command`);
+        seen.add(c.cmd);
+    }
+    for (const z of zones) if (!(d.cards || []).some(c => c.zone === z)) say(file, `zone ${z}: has no cards`);
+    for (const s of d.strips || []) {
+        if (!zones.has(s.zone)) say(file, `strip "${s.title}": unknown zone "${s.zone}"`);
+        const list = { flow: s.steps, stack: s.layers, decode: s.rows }[s.kind];
+        if (!Array.isArray(list) || !list.length) say(file, `strip "${s.title}": kind must be flow, stack or decode with items`);
+    }
+    for (const p of d.pairs || []) if (!p.a?.cmd || !p.b?.cmd || !p.rule) say(file, 'pair: needs a.cmd, b.cmd and rule');
+}
+// Practice queue logic in deck.js: "Again" comes back 3 cards later, "Got it" retires the card, missed cards lead.
+{
+    const L = require('../deck.js'), cs = ['a', 'b', 'c', 'd', 'e'].map(cmd => ({ cmd }));
+    const ids = q => q.map(c => c.cmd).join('');
+    if (ids(L.answer(cs, false)) !== 'bcdae') problems.push(`deck.js: "Again" should requeue 3 later, got ${ids(L.answer(cs, false))}`);
+    if (ids(L.answer(cs, true)) !== 'bcde') problems.push('deck.js: "Got it" should retire the card');
+    const q = L.queue(cs, { a: 2, d: 1 });
+    if (q.length !== 4 || q[0].cmd !== 'd') problems.push('deck.js: queue should drop learned cards and put missed ones first');
+}
+
 // 1. every animation file parses and is internally consistent
 for (const file of walk(ANIM).filter(f => f.endsWith('.lab.js'))) checkLab(file);
 for (const file of walk(ANIM).filter(f => f.endsWith('.json'))) {
@@ -209,7 +237,8 @@ for (const file of walk(ANIM).filter(f => f.endsWith('.json'))) {
     else if (file.endsWith('.game.json')) checkGame(file, d);
     else if (file.endsWith('.sim.json')) checkSim(file, d);
     else if (file.endsWith('.arena.json')) checkArena(file, d);
-    else say(file, 'name it *.scenes.json, *.game.json, *.sim.json or *.arena.json');
+    else if (file.endsWith('.deck.json')) checkDeck(file, d);
+    else say(file, 'name it *.scenes.json, *.game.json, *.sim.json, *.arena.json or *.deck.json');
 }
 
 // 2. every lesson header points at a file that exists
@@ -217,7 +246,7 @@ let lessons = 0;
 for (const file of walk(ROOT).filter(f => f.endsWith('.md') && !f.startsWith(ANIM))) {
     const m = fs.readFileSync(file, 'utf8').match(/^---\r?\n([\s\S]*?)\r?\n---/);
     if (!m) continue;
-    for (const [, key, val] of m[1].matchAll(/^(scenes|game|lab|sim|arena):\s*(.+)$/gm)) {
+    for (const [, key, val] of m[1].matchAll(/^(scenes|game|lab|sim|arena|deck):\s*(.+)$/gm)) {
         lessons++;
         if (!fs.existsSync(path.join(ANIM, val.trim()))) say(file, `${key}: animations/${val.trim()} does not exist`);
     }

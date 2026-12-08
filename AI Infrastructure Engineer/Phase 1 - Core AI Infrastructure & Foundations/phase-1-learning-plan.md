@@ -64,21 +64,21 @@ Each mission is one **project**, plus the short **modules** that hand you the to
     <strong>Scale it on Kubernetes</strong>
     <span class="cp-desc"><em>Survive the lunch rush.</em> Run replicas on Kubernetes with autoscaling and health checks.</span>
     <span class="cp-mods">Learn: <a href="lessons/mod-006-kubernetes-intro/README.md">Kubernetes</a></span>
-    <a class="cp-foot" href="projects/project-02-kubernetes-serving/2.0-README.md">Build: Kubernetes Serving <em>Open →</em></a>
+    <a class="cp-foot" href="projects/project-02-kubernetes-serving/arena.md">Build: Kubernetes Serving <em>Open →</em></a>
   </div>
   <div class="course-phase">
     <span class="cp-num">Mission 4</span>
     <strong>Automate training</strong>
     <span class="cp-desc"><em>Keep a recipe notebook.</em> Track experiments and data versions, and retrain on a schedule.</span>
     <span class="cp-mods">Learn: <a href="lessons/mod-003-git-version-control/README.md">Git</a> · <a href="lessons/mod-008-databases-sql/README.md">SQL</a></span>
-    <a class="cp-foot" href="projects/project-03-ml-pipeline-tracking/3.0-README.md">Build: ML Pipeline &amp; Tracking <em>Open →</em></a>
+    <a class="cp-foot" href="projects/project-03-ml-pipeline-tracking/arena.md">Build: ML Pipeline &amp; Tracking <em>Open →</em></a>
   </div>
   <div class="course-phase">
     <span class="cp-num">Mission 5 · Capstone</span>
     <strong>Ship it to the cloud</strong>
     <span class="cp-desc"><em>Open the real restaurant.</em> Deploy on the cloud with Terraform and CI/CD.</span>
     <span class="cp-mods">Learn: <a href="lessons/mod-010-cloud-platforms/README.md">Cloud platforms</a></span>
-    <a class="cp-foot" href="projects/project-05-production-ml-capstone/5.0-README.md">Build: Production ML Capstone <em>Open →</em></a>
+    <a class="cp-foot" href="projects/project-05-production-ml-capstone/arena.md">Build: Production ML Capstone <em>Open →</em></a>
   </div>
 </div>
 

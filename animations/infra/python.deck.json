@@ -1,0 +1,91 @@
+{
+  "title": "Python for Infra",
+  "tagline": "Infra Python is defensive Python: pinned packages, timeouts on every call, logs instead of prints.",
+  "zones": [
+    { "id": "env", "name": "Environments", "icon": "inventory", "color": "#bfdbfe", "hook": "One project, one virtual environment, one pinned requirements file." },
+    { "id": "files", "name": "Files & Data", "icon": "description", "color": "#bbf7d0", "hook": "pathlib for paths, json and yaml.safe_load for data, write to a temp file then rename." },
+    { "id": "robust", "name": "Logging & Errors", "icon": "shield", "color": "#fde68a", "hook": "log, don't print. Catch what you can handle, re-raise the rest." },
+    { "id": "io", "name": "HTTP & Subprocess", "icon": "swap_horiz", "color": "#ddd6fe", "hook": "Anything that talks to the outside world gets a timeout and a status check." },
+    { "id": "conc", "name": "Concurrency", "icon": "alt_route", "color": "#a5f3fc", "hook": "Waiting on network or disk? async or threads. Crunching numbers? processes." },
+    { "id": "test", "name": "Testing & Tools", "icon": "verified", "color": "#fecaca", "hook": "pytest runs it, ruff tidies it, mypy checks the types, pre-commit runs them all." }
+  ],
+  "cards": [
+    { "zone": "env", "cmd": "python -m venv .venv", "task": "Create a virtual environment for a project", "meaning": "A private folder of packages", "hook": "-m venv = run the venv module. .venv = the usual name." },
+    { "zone": "env", "cmd": "source .venv/bin/activate", "task": "Turn on the project's virtual environment", "meaning": "Your prompt shows (.venv)", "hook": "Wrong package version? Check you activated first." },
+    { "zone": "env", "cmd": "pip install -r requirements.txt", "task": "Install a project's pinned packages", "meaning": "-r = read from a file", "hook": "-r = requirements." },
+    { "zone": "env", "cmd": "pip freeze > requirements.txt", "task": "Save the exact versions you have installed", "meaning": "package==1.2.3, one per line", "hook": "freeze = take a snapshot of today's versions." },
+    { "zone": "env", "cmd": "uv pip install -r requirements.txt", "task": "Install packages much faster than pip", "meaning": "uv is a drop-in replacement", "hook": "Same commands, put uv in front." },
+    { "zone": "env", "cmd": "uv pip compile requirements.in -o requirements.txt", "task": "Turn loose top-level deps into a fully pinned list", "meaning": "requirements.in lists what you asked for", "hook": ".in = what you want, .txt = what you get." },
+    { "zone": "env", "cmd": "pyproject.toml", "task": "Keep project metadata and tool settings in one file", "meaning": "Name, deps, ruff/pytest/mypy config", "hook": "One config file to rule them all." },
+    { "zone": "env", "cmd": "src/mypackage/", "task": "Lay out a package so tests import the installed code", "meaning": "The src layout", "hook": "src/ stops Python importing from the current folder by accident." },
+
+    { "zone": "files", "cmd": "Path(\"/data/raw\") / \"events.json\"", "task": "Join file paths safely", "meaning": "pathlib; works on every OS", "hook": "The / operator joins paths. No more os.path.join." },
+    { "zone": "files", "cmd": "p.read_text()", "task": "Read a whole text file in one line", "meaning": "p.write_text(s) to write", "hook": "Opens and closes the file for you." },
+    { "zone": "files", "cmd": "Path(\".\").rglob(\"*.parquet\")", "task": "Find every .parquet file in all subfolders", "meaning": "glob = this folder only", "hook": "r = recursive." },
+    { "zone": "files", "cmd": "tmp.write_text(data); tmp.replace(p)", "task": "Write a file so readers never see it half-written", "meaning": "Write to a temp file, then rename", "hook": "Rename is all or nothing. A crash leaves the old file, not half a new one." },
+    { "zone": "files", "cmd": "json.dumps(data, indent=2, default=str)", "task": "Turn data with datetimes into JSON", "meaning": "default=str converts what JSON can't", "hook": "dumps = dump to string. loads = load from string." },
+    { "zone": "files", "cmd": "yaml.safe_load(f)", "task": "Read a YAML config file safely", "meaning": "Plain data only", "hook": "Never yaml.load: it can run code from the file." },
+    { "zone": "files", "cmd": "with open(\"f.txt\") as f:", "task": "Open a file so it's always closed afterwards", "meaning": "Closed even if an error happens", "hook": "with = automatic cleanup." },
+
+    { "zone": "robust", "cmd": "logger = logging.getLogger(__name__)", "task": "Get a logger for this module", "meaning": "Named after the module", "hook": "One per file, at the top." },
+    { "zone": "robust", "cmd": "logger.info(\"loaded\", extra={\"version\": \"v3\"})", "task": "Log a message with structured fields", "meaning": "JSON formatters turn extra into fields", "hook": "print goes nowhere in production. Logs get collected." },
+    { "zone": "robust", "cmd": "DEBUG < INFO < WARNING < ERROR < CRITICAL", "task": "Remember the logging levels in order", "meaning": "Setting INFO hides DEBUG", "hook": "Production runs at INFO. DEBUG only while hunting." },
+    { "zone": "robust", "cmd": "except (TimeoutError, ConnectionError):", "task": "Catch only the errors you can handle", "meaning": "A tuple catches several types", "hook": "Name the errors. Never a bare except." },
+    { "zone": "robust", "cmd": "raise", "task": "Re-raise the current error after logging it", "meaning": "Keeps the original traceback", "hook": "A bare raise inside except passes the error on untouched." },
+    { "zone": "robust", "cmd": "raise InvalidInput(str(e)) from e", "task": "Wrap an error in your own type but keep the cause", "meaning": "\"The above exception was the direct cause…\"", "hook": "from e keeps the chain, so you can still find the root cause." },
+    { "zone": "robust", "cmd": "finally:", "task": "Run cleanup whether or not an error happened", "meaning": "Runs after try and except", "hook": "finally always runs." },
+
+    { "zone": "io", "cmd": "requests.post(url, json=payload, timeout=(3, 10))", "task": "Call an API without risking hanging forever", "meaning": "(connect, read) timeouts in seconds", "hook": "No timeout = it can wait forever." },
+    { "zone": "io", "cmd": "resp.raise_for_status()", "task": "Turn a 4xx or 5xx response into an exception", "meaning": "Otherwise errors look like success", "hook": "requests doesn't raise on 500. You have to ask." },
+    { "zone": "io", "cmd": "resp.json()", "task": "Read a JSON response body", "meaning": "Raises if the body isn't JSON", "hook": "Check the status first, then parse." },
+    { "zone": "io", "cmd": "subprocess.run([\"kubectl\", \"get\", \"pods\"], check=True, capture_output=True, text=True, timeout=30)", "task": "Run a shell command safely from Python", "meaning": "check raises on non-zero exit", "hook": "A list of args, not one string. And never shell=True with user input." },
+    { "zone": "io", "cmd": "res.stdout", "task": "Read what a subprocess printed", "meaning": "A string thanks to text=True", "hook": "capture_output=True or stdout is None." },
+    { "zone": "io", "cmd": "parser.add_argument(\"--threshold\", type=float, default=0.5)", "task": "Add a typed command-line option to a script", "meaning": "argparse converts and validates", "hook": "type= does the conversion and the error message for you." },
+    { "zone": "io", "cmd": "os.environ.get(\"MODEL_PATH\", \"/models\")", "task": "Read config from an environment variable with a default", "meaning": "os.environ[\"X\"] raises if missing", "hook": ".get for optional, [] for required." },
+
+    { "zone": "conc", "cmd": "asyncio.gather(*(fetch(u) for u in urls))", "task": "Run many network calls at the same time", "meaning": "Waits for all, returns results in order", "hook": "gather = start them all, wait for all." },
+    { "zone": "conc", "cmd": "asyncio.run(main())", "task": "Start an async program from normal code", "meaning": "Once, at the entry point", "hook": "The on-switch for async." },
+    { "zone": "conc", "cmd": "async with httpx.AsyncClient() as client:", "task": "Make HTTP calls that don't block the event loop", "meaning": "requests blocks; httpx has async", "hook": "Inside async code, every slow call needs await." },
+    { "zone": "conc", "cmd": "ThreadPoolExecutor(max_workers=8)", "task": "Run a few blocking I/O jobs in parallel the simple way", "meaning": "From concurrent.futures", "hook": "Threads are fine for waiting, useless for crunching (the GIL)." },
+    { "zone": "conc", "cmd": "ProcessPoolExecutor()", "task": "Use all CPU cores for heavy computation", "meaning": "Each worker is a separate process", "hook": "CPU-bound = processes. They dodge the GIL." },
+    { "zone": "conc", "cmd": "@functools.lru_cache(maxsize=128)", "task": "Cache the results of an expensive function", "meaning": "Same arguments → stored answer", "hook": "Arguments must be hashable." },
+
+    { "zone": "test", "cmd": "pytest -v", "task": "Run the tests and see each one's name", "meaning": "Finds test_*.py files", "hook": "-x stops at the first failure, -k picks tests by name." },
+    { "zone": "test", "cmd": "@pytest.mark.parametrize(\"inp,expected\", [...])", "task": "Run one test with several inputs", "meaning": "One test case per tuple", "hook": "Copy-pasted tests? parametrize." },
+    { "zone": "test", "cmd": "@pytest.fixture", "task": "Share setup code between tests", "meaning": "Tests ask for it by argument name", "hook": "yield in a fixture = setup before, teardown after." },
+    { "zone": "test", "cmd": "pytest --cov=src --cov-report=term-missing", "task": "See which lines no test runs", "meaning": "Needs pytest-cov", "hook": "term-missing lists the line numbers." },
+    { "zone": "test", "cmd": "ruff check . --fix", "task": "Lint and auto-fix the code", "meaning": "Replaces flake8, isort and more", "hook": "ruff format formats too." },
+    { "zone": "test", "cmd": "mypy src/", "task": "Check type hints before running anything", "meaning": "pyright is the alternative", "hook": "Treat type errors like failing tests." },
+    { "zone": "test", "cmd": "pre-commit install", "task": "Run linters automatically on every commit", "meaning": "Reads .pre-commit-config.yaml", "hook": "Robots nag, so reviewers don't have to." }
+  ],
+  "strips": [
+    {
+      "kind": "flow", "zone": "robust", "title": "How an error should travel",
+      "steps": [
+        { "state": "risky()" },
+        { "via": "except Timeout", "state": "log + retry" },
+        { "via": "still failing", "state": "raise … from e" },
+        { "via": "top-level handler", "state": "HTTP 503 + log" }
+      ],
+      "hook": "Handle errors where you can do something about them. Everywhere else, let them rise with their traceback."
+    },
+    {
+      "kind": "decode", "zone": "conc", "title": "Which concurrency tool?",
+      "rows": [
+        { "key": "many I/O", "value": "Thousands of API calls → asyncio + httpx" },
+        { "key": "few I/O", "value": "A handful of blocking calls → ThreadPoolExecutor" },
+        { "key": "CPU", "value": "Number crunching → ProcessPoolExecutor" },
+        { "key": "mixed", "value": "Event loop + loop.run_in_executor(process pool)" }
+      ],
+      "hook": "Ask: is my program waiting or working? Waiting → async/threads. Working → processes."
+    }
+  ],
+  "pairs": [
+    { "a": { "cmd": "is", "says": "Same object in memory" }, "b": { "cmd": "==", "says": "Equal value" }, "rule": "Use is only for None, True and False." },
+    { "a": { "cmd": "def f(x=[])", "says": "One list shared by every call" }, "b": { "cmd": "def f(x=None)", "says": "Make a new list inside: x = x or []" }, "rule": "Defaults are made once, when the function is defined." },
+    { "a": { "cmd": "yaml.load", "says": "Can build any Python object, even run code" }, "b": { "cmd": "yaml.safe_load", "says": "Plain data only" }, "rule": "Always safe_load." },
+    { "a": { "cmd": "threads", "says": "Share memory; GIL blocks CPU parallelism" }, "b": { "cmd": "processes", "says": "Separate memory; real parallel CPU" }, "rule": "Threads to wait, processes to work." },
+    { "a": { "cmd": "print()", "says": "Text to stdout, no level, no time" }, "b": { "cmd": "logger.info()", "says": "Level, timestamp, module, fields" }, "rule": "print for scripts, logging for services." },
+    { "a": { "cmd": "0.1 + 0.2 == 0.3", "says": "False: floats are approximate" }, "b": { "cmd": "math.isclose(0.1 + 0.2, 0.3)", "says": "True" }, "rule": "Never == on floats. Decimal for money." }
+  ]
+}

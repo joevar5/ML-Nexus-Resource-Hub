@@ -1,0 +1,100 @@
+{
+  "title": "Git",
+  "tagline": "Three boxes: working folder → staging area → commits. Every command moves changes between them.",
+  "zones": [
+    { "id": "setup", "name": "Setup", "icon": "settings", "color": "#bfdbfe", "hook": "Tell Git who you are once, and it stamps every commit with it." },
+    { "id": "save", "name": "Stage & Commit", "icon": "save", "color": "#bbf7d0", "hook": "add puts changes in the staging tray. commit takes a photo of the tray." },
+    { "id": "branch", "name": "Branches", "icon": "account_tree", "color": "#fde68a", "hook": "A branch is a sticky note pointing at a commit. Making one is free." },
+    { "id": "remote", "name": "Remotes", "icon": "cloud_sync", "color": "#ddd6fe", "hook": "origin is just a nickname for the server copy. fetch looks, pull takes, push gives." },
+    { "id": "undo", "name": "Undo", "icon": "undo", "color": "#fecaca", "hook": "restore fixes files, reset moves the branch, revert adds an opposite commit." },
+    { "id": "history", "name": "History", "icon": "history", "color": "#a5f3fc", "hook": "Git never forgets: log shows the story, reflog shows every move you made." }
+  ],
+  "cards": [
+    { "zone": "setup", "cmd": "git config --global user.name \"Your Name\"", "task": "Set the name Git puts on your commits", "meaning": "--global = for every repo on this machine", "hook": "Leave out --global to set it for this repo only." },
+    { "zone": "setup", "cmd": "git config --global user.email \"you@example.com\"", "task": "Set the email Git puts on your commits", "meaning": "Use the email your GitHub account knows", "hook": "Wrong email = commits that GitHub doesn't link to you." },
+    { "zone": "setup", "cmd": "git config --global init.defaultBranch main", "task": "Make new repos start on a branch called main", "meaning": "Instead of the old default, master", "hook": "Set it once and forget it." },
+    { "zone": "setup", "cmd": "git config --list", "task": "See every Git setting in effect", "meaning": "Add --show-origin to see which file set it", "hook": "When Git behaves oddly, read the config first." },
+    { "zone": "setup", "cmd": "git init", "task": "Turn the current folder into a Git repository", "meaning": "Creates a hidden .git folder", "hook": "The whole history lives in .git. Delete it and the repo is gone." },
+    { "zone": "setup", "cmd": "git clone <url>", "task": "Download a repository with its full history", "meaning": "Also sets up origin pointing at the URL", "hook": "clone = init + add origin + fetch + checkout, in one go." },
+    { "zone": "setup", "cmd": "ssh-keygen -t ed25519 -C \"you@example.com\"", "task": "Create an SSH key to push without a password", "meaning": "Paste the .pub file into GitHub's SSH settings", "hook": "Give away the .pub (padlock), keep the private key (the key)." },
+    { "zone": "setup", "cmd": "git config --global alias.lg \"log --oneline --graph --all\"", "task": "Make a short alias for a long Git command", "meaning": "Now git lg runs the long one", "hook": "Type it a lot? Alias it." },
+
+    { "zone": "save", "cmd": "git status", "task": "See what changed and what is staged", "meaning": "Red = not staged, green = staged", "hook": "When in doubt, git status. It also tells you what to type next." },
+    { "zone": "save", "cmd": "git add app.py", "task": "Stage one file for the next commit", "meaning": "Copies its current state to the staging area", "hook": "add = put it in the tray. Nothing is saved yet." },
+    { "zone": "save", "cmd": "git add -A", "task": "Stage every change, deletions included", "meaning": "git add . does the same for the current folder", "hook": "-A = All. Check git status first so no secrets sneak in." },
+    { "zone": "save", "cmd": "git diff", "task": "See changes you have NOT staged yet", "meaning": "Working folder vs staging area", "hook": "Plain diff = what add would pick up." },
+    { "zone": "save", "cmd": "git diff --staged", "task": "See changes that ARE staged", "meaning": "Staging area vs last commit", "hook": "--staged = what commit would save. Check it before every commit." },
+    { "zone": "save", "cmd": "git commit -m \"Add health check\"", "task": "Save the staged changes as a commit", "meaning": "Short message in the imperative mood", "hook": "Finish the sentence \"This commit will…\"." },
+    { "zone": "save", "cmd": "git commit -am \"Fix typo\"", "task": "Stage changes to tracked files and commit in one step", "meaning": "New files are NOT included", "hook": "-a skips the tray, but only for files Git already knows." },
+    { "zone": "save", "cmd": "git commit --amend --no-edit", "task": "Add forgotten changes to the last commit", "meaning": "Rewrites the last commit, keeps its message", "hook": "Only before pushing: amend makes a new commit ID." },
+    { "zone": "save", "cmd": "git rm --cached .env", "task": "Stop tracking a file but keep it on disk", "meaning": "Then add it to .gitignore", "hook": "--cached = only out of Git, not out of your folder." },
+    { "zone": "save", "cmd": "git stash", "task": "Park unfinished changes to get a clean folder", "meaning": "git stash pop brings them back", "hook": "A drawer for half-done work. stash puts in, pop takes out." },
+
+    { "zone": "branch", "cmd": "git branch", "task": "List the local branches", "meaning": "* marks the one you're on; -a shows remote ones too", "hook": "No name = list. With a name = create." },
+    { "zone": "branch", "cmd": "git switch -c feature/login", "task": "Create a new branch and move onto it", "meaning": "Old form: git checkout -b feature/login", "hook": "-c = create." },
+    { "zone": "branch", "cmd": "git switch main", "task": "Move to an existing branch", "meaning": "Old form: git checkout main", "hook": "switch is for branches, restore is for files. checkout did both." },
+    { "zone": "branch", "cmd": "git merge feature/login", "task": "Bring another branch's commits into the current branch", "meaning": "Switch to the receiving branch first", "hook": "You merge INTO where you stand." },
+    { "zone": "branch", "cmd": "git merge --abort", "task": "Give up on a merge that has conflicts", "meaning": "Back to how things were before the merge", "hook": "Every scary in-progress state has --abort." },
+    { "zone": "branch", "cmd": "git rebase main", "task": "Replay your branch's commits on top of the latest main", "meaning": "Gives a straight-line history", "hook": "Never rebase commits other people already pulled." },
+    { "zone": "branch", "cmd": "git rebase -i HEAD~3", "task": "Squash or reword your last 3 commits", "meaning": "Opens an editor: pick, squash, reword, drop", "hook": "HEAD~3 = three steps back from where you are." },
+    { "zone": "branch", "cmd": "git branch -d feature/login", "task": "Delete a branch that has been merged", "meaning": "-D forces it even if not merged", "hook": "Small d is safe, big D is the sledgehammer." },
+    { "zone": "branch", "cmd": "git cherry-pick a1b2c3d", "task": "Copy one commit from another branch onto this one", "meaning": "Makes a new commit with the same change", "hook": "Pick one cherry, not the whole tree." },
+
+    { "zone": "remote", "cmd": "git remote -v", "task": "See which servers this repo pushes to and pulls from", "meaning": "Usually just origin", "hook": "-v = verbose, shows the URLs." },
+    { "zone": "remote", "cmd": "git remote add origin <url>", "task": "Connect a local repo to a server repo", "meaning": "origin is the usual name", "hook": "origin is only a nickname. You could call it anything." },
+    { "zone": "remote", "cmd": "git fetch", "task": "Download new commits without changing your files", "meaning": "Updates origin/main, not main", "hook": "fetch looks, it never touches your work." },
+    { "zone": "remote", "cmd": "git pull", "task": "Download and merge the server's new commits", "meaning": "= fetch + merge", "hook": "pull = fetch + merge. --rebase swaps the merge for a rebase." },
+    { "zone": "remote", "cmd": "git push -u origin feature/login", "task": "Push a new branch and remember where it goes", "meaning": "-u sets upstream, so later just git push", "hook": "-u once, then plain push forever." },
+    { "zone": "remote", "cmd": "git push --force-with-lease", "task": "Overwrite the server branch safely after a rebase", "meaning": "Refuses if someone else pushed meanwhile", "hook": "Never plain --force on a shared branch. The lease checks first." },
+    { "zone": "remote", "cmd": "git push origin --delete feature/login", "task": "Delete a branch on the server", "meaning": "Your local branch is untouched", "hook": "Local delete: branch -d. Server delete: push --delete." },
+    { "zone": "remote", "cmd": "git branch -vv", "task": "See which server branch each local branch tracks", "meaning": "Shows ahead/behind counts", "hook": "ahead 2 = you have 2 commits to push." },
+
+    { "zone": "undo", "cmd": "git restore app.py", "task": "Throw away unstaged edits to a file", "meaning": "Back to the staged or committed version", "hook": "The edits are gone for good. There is no undo for this one." },
+    { "zone": "undo", "cmd": "git restore --staged app.py", "task": "Unstage a file but keep your edits", "meaning": "Takes it out of the tray", "hook": "--staged = out of the tray, still on your desk." },
+    { "zone": "undo", "cmd": "git reset --soft HEAD~1", "task": "Undo the last commit but keep its changes staged", "meaning": "The branch moves back one commit", "hook": "soft = the changes land softly in the tray." },
+    { "zone": "undo", "cmd": "git reset HEAD~1", "task": "Undo the last commit and unstage its changes", "meaning": "--mixed is the default", "hook": "mixed = changes back on your desk, not in the tray." },
+    { "zone": "undo", "cmd": "git reset --hard HEAD~1", "task": "Delete the last commit AND its changes", "meaning": "Your files change too", "hook": "hard = hard to get back. Only reflog can save you." },
+    { "zone": "undo", "cmd": "git revert a1b2c3d", "task": "Undo a commit that is already pushed", "meaning": "Adds a new commit that does the opposite", "hook": "Pushed? revert. Not pushed? reset is fine." },
+    { "zone": "undo", "cmd": "git clean -n", "task": "Preview which untracked files would be deleted", "meaning": "-n = dry run, -f actually deletes", "hook": "Always -n before -f." },
+
+    { "zone": "history", "cmd": "git log --oneline --graph --all", "task": "See all branches as a compact graph", "meaning": "One line per commit, branches drawn", "hook": "The map of your repo." },
+    { "zone": "history", "cmd": "git log -p app.py", "task": "See every change ever made to one file", "meaning": "-p shows the patch for each commit", "hook": "-p = patch." },
+    { "zone": "history", "cmd": "git log -S \"load_model\"", "task": "Find the commit that added or removed some code", "meaning": "Searches the changes, not the messages", "hook": "-S = Search the code. --grep searches messages." },
+    { "zone": "history", "cmd": "git show HEAD", "task": "See exactly what the last commit changed", "meaning": "Works with any commit ID", "hook": "HEAD = where you are now. HEAD~1 = one before." },
+    { "zone": "history", "cmd": "git blame app.py", "task": "See who last changed each line of a file", "meaning": "Commit, author and date per line", "hook": "Blame finds the commit to ask about, not someone to blame." },
+    { "zone": "history", "cmd": "git reflog", "task": "Find a commit you lost after a reset or rebase", "meaning": "Every place HEAD has been, ~90 days", "hook": "The black box recorder. Lost work is almost never lost." },
+    { "zone": "history", "cmd": "git bisect start", "task": "Binary-search the history for the commit that broke something", "meaning": "Mark good and bad; Git halves the range", "hook": "1000 commits = about 10 tests." }
+  ],
+  "strips": [
+    {
+      "kind": "flow", "zone": "save", "title": "Where your changes live",
+      "steps": [
+        { "state": "working folder" },
+        { "via": "git add", "state": "staging area" },
+        { "via": "git commit", "state": "local repo" },
+        { "via": "git push", "state": "origin" }
+      ],
+      "hook": "Going back: git pull brings origin down, restore --staged empties the tray, restore throws away desk edits."
+    },
+    {
+      "kind": "decode", "zone": "undo", "title": "Which undo do I need?",
+      "rows": [
+        { "key": "edit", "value": "Edited, not staged → git restore <file>" },
+        { "key": "staged", "value": "Staged, not committed → git restore --staged <file>" },
+        { "key": "commit", "value": "Committed, not pushed → git reset --soft HEAD~1" },
+        { "key": "pushed", "value": "Already pushed → git revert <commit>" },
+        { "key": "message", "value": "Wrong commit message → git commit --amend" },
+        { "key": "lost", "value": "Lost a commit → git reflog, then git reset --hard <id>" }
+      ],
+      "hook": "The further the change travelled, the gentler the undo must be. Once pushed, only add new commits."
+    }
+  ],
+  "pairs": [
+    { "a": { "cmd": "git fetch", "says": "Downloads new commits, changes nothing of yours" }, "b": { "cmd": "git pull", "says": "Downloads AND merges into your branch" }, "rule": "fetch looks, pull takes." },
+    { "a": { "cmd": "git merge", "says": "Joins histories with a merge commit" }, "b": { "cmd": "git rebase", "says": "Replays your commits on top, straight line" }, "rule": "Rebase your own branch. Merge shared ones." },
+    { "a": { "cmd": "git reset", "says": "Moves the branch back; commits disappear" }, "b": { "cmd": "git revert", "says": "Adds a new commit that undoes an old one" }, "rule": "reset rewrites history, revert writes more of it." },
+    { "a": { "cmd": "git switch", "says": "Changes branches" }, "b": { "cmd": "git restore", "says": "Changes files" }, "rule": "checkout did both. The new commands split the jobs." },
+    { "a": { "cmd": "git diff", "says": "Unstaged changes" }, "b": { "cmd": "git diff --staged", "says": "Staged changes, what commit will save" }, "rule": "Plain = desk. --staged = tray." },
+    { "a": { "cmd": "--force", "says": "Overwrites the server, no questions" }, "b": { "cmd": "--force-with-lease", "says": "Overwrites only if nobody pushed since you fetched" }, "rule": "Always the lease." }
+  ]
+}

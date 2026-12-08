@@ -1,3 +1,8 @@
+---
+deck: infra/kubernetes.deck.json
+read: 5
+---
+
 # Kubernetes Cheat Sheet
 
 Quick reference guide for essential kubectl commands and Kubernetes concepts.

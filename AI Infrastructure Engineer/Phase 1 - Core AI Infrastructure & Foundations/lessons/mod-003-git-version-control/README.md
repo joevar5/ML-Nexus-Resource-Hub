@@ -66,4 +66,4 @@ Hands-on exercises in a real repo. Do them after the lesson they build on.
 
 ## What this module unlocks
 
-Git is used in every project from here on. Together with [Databases and SQL](../mod-008-databases-sql/README.md) it prepares you for [**ML Pipeline with Experiment Tracking**](../../projects/project-03-ml-pipeline-tracking/3.0-README.md), where DVC versions your data next to your code.
+Git is used in every project from here on. Together with [Databases and SQL](../mod-008-databases-sql/README.md) it prepares you for [**ML Pipeline with Experiment Tracking**](../../projects/project-03-ml-pipeline-tracking/arena.md), where DVC versions your data next to your code.

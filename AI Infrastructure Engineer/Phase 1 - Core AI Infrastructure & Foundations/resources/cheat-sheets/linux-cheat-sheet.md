@@ -1,3 +1,8 @@
+---
+deck: infra/linux.deck.json
+read: 5
+---
+
 # Linux / Shell Cheat Sheet — AI Infrastructure Edition
 
 Commands and patterns you will use daily on a Linux-based infra job.

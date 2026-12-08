@@ -1,3 +1,8 @@
+---
+deck: infra/python.deck.json
+read: 5
+---
+
 # Python Cheat Sheet — AI Infrastructure Edition
 
 Quick reference for Python features and libraries you'll use in ML infrastructure work. Not a tutorial — assumes you've completed Module 001.

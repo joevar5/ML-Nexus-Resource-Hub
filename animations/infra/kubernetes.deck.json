@@ -1,0 +1,95 @@
+{
+  "title": "Kubernetes",
+  "tagline": "You write down what you want (YAML). Kubernetes keeps fixing the cluster until it matches.",
+  "zones": [
+    { "id": "basics", "name": "kubectl Basics", "icon": "terminal", "color": "#bfdbfe", "hook": "Every command is a verb + a thing: get pods, describe svc, delete deploy." },
+    { "id": "pods", "name": "Pods", "icon": "deployed_code", "color": "#bbf7d0", "hook": "A pod wraps one or more containers that share an IP. Pods are cattle, not pets." },
+    { "id": "deploy", "name": "Deployments", "icon": "stacks", "color": "#fde68a", "hook": "A Deployment keeps N copies of your pod alive and swaps them out one by one on update." },
+    { "id": "svc", "name": "Services", "icon": "lan", "color": "#ddd6fe", "hook": "Pods come and go with new IPs. A Service is the one stable name in front of them." },
+    { "id": "config", "name": "Config & Secrets", "icon": "key", "color": "#a5f3fc", "hook": "Keep settings out of the image: ConfigMap for plain values, Secret for passwords." },
+    { "id": "debug", "name": "Debug", "icon": "bug_report", "color": "#fecaca", "hook": "get → describe (read Events) → logs → exec. In that order." }
+  ],
+  "cards": [
+    { "zone": "basics", "cmd": "kubectl config get-contexts", "task": "See which clusters kubectl can talk to", "meaning": "* marks the current one", "hook": "A context = cluster + user + namespace." },
+    { "zone": "basics", "cmd": "kubectl config use-context prod", "task": "Point kubectl at another cluster", "meaning": "Every command after this hits that cluster", "hook": "Check the context before you delete anything." },
+    { "zone": "basics", "cmd": "kubectl config set-context --current --namespace=ml", "task": "Change the default namespace for your commands", "meaning": "No more -n ml on every command", "hook": "Tired of typing -n? Set it once." },
+    { "zone": "basics", "cmd": "kubectl get pods -A", "task": "List pods in every namespace", "meaning": "-A = --all-namespaces", "hook": "-A = All namespaces. -n picks one." },
+    { "zone": "basics", "cmd": "kubectl get pods -o wide", "task": "List pods with their node and IP", "meaning": "-o yaml gives the full object", "hook": "-o = output: wide, yaml, json." },
+    { "zone": "basics", "cmd": "kubectl get pods -w", "task": "Watch pods change status live", "meaning": "Ctrl+C to stop", "hook": "-w = watch. Great during a rollout." },
+    { "zone": "basics", "cmd": "kubectl get pods -l app=model-api", "task": "List only the pods with a given label", "meaning": "-l = label selector", "hook": "Labels are how everything in Kubernetes finds everything else." },
+    { "zone": "basics", "cmd": "kubectl apply -f deploy.yaml", "task": "Create or update resources from a YAML file", "meaning": "Works the first time and every time after", "hook": "apply = make it look like this file. Run it as often as you like." },
+    { "zone": "basics", "cmd": "kubectl delete -f deploy.yaml", "task": "Delete everything a YAML file created", "meaning": "Or kubectl delete pod <name>", "hook": "The same file that made it can unmake it." },
+    { "zone": "basics", "cmd": "kubectl explain deployment.spec.replicas", "task": "Look up what a YAML field means", "meaning": "Built-in docs for every field", "hook": "Docs without leaving the terminal." },
+
+    { "zone": "pods", "cmd": "kubectl run tmp --rm -it --image=busybox -- sh", "task": "Start a throwaway pod with a shell", "meaning": "--rm deletes it when you exit", "hook": "Same -it and --rm as docker run." },
+    { "zone": "pods", "cmd": "kubectl logs model-api-7d9f -f", "task": "Follow a pod's logs", "meaning": "-c picks a container in multi-container pods", "hook": "Same -f as docker logs." },
+    { "zone": "pods", "cmd": "kubectl logs model-api-7d9f --previous", "task": "Read the logs of the container that just crashed", "meaning": "The current one may have only just restarted", "hook": "CrashLoopBackOff? The answer is in --previous." },
+    { "zone": "pods", "cmd": "kubectl exec -it model-api-7d9f -- bash", "task": "Open a shell inside a running pod", "meaning": "Use sh if the image has no bash", "hook": "The -- separates kubectl's flags from your command." },
+    { "zone": "pods", "cmd": "kubectl port-forward pod/model-api-7d9f 8000:8000", "task": "Reach a pod from your laptop without a Service", "meaning": "localhost:8000 → pod port 8000", "hook": "LOCAL:REMOTE, the same order as docker -p." },
+    { "zone": "pods", "cmd": "kubectl cp model-api-7d9f:/app/out.csv ./out.csv", "task": "Copy a file out of a pod", "meaning": "Needs tar inside the image", "hook": "pod:path marks the pod side." },
+    { "zone": "pods", "cmd": "kubectl top pods", "task": "See CPU and memory used by each pod", "meaning": "Needs metrics-server", "hook": "top, but for pods." },
+
+    { "zone": "deploy", "cmd": "kubectl create deployment api --image=model-api:1.0", "task": "Create a Deployment from the command line", "meaning": "Add --dry-run=client -o yaml to get YAML instead", "hook": "Let kubectl write your first YAML: --dry-run=client -o yaml." },
+    { "zone": "deploy", "cmd": "kubectl scale deploy/api --replicas=5", "task": "Run 5 copies of your app", "meaning": "The Deployment adds or removes pods", "hook": "Next apply of the old YAML scales it back. Change the file too." },
+    { "zone": "deploy", "cmd": "kubectl set image deploy/api api=model-api:1.1", "task": "Roll out a new image version", "meaning": "container-name=new-image", "hook": "Starts a rolling update: new pods up, old pods down, one by one." },
+    { "zone": "deploy", "cmd": "kubectl rollout status deploy/api", "task": "Wait and watch until a rollout finishes", "meaning": "Exits non-zero if it fails", "hook": "Put it in CI after every deploy." },
+    { "zone": "deploy", "cmd": "kubectl rollout undo deploy/api", "task": "Go back to the previous version of a Deployment", "meaning": "--to-revision=N for an older one", "hook": "The panic button. Learn it before you need it." },
+    { "zone": "deploy", "cmd": "kubectl rollout history deploy/api", "task": "List a Deployment's past versions", "meaning": "One revision per rollout", "hook": "Pick the revision number for undo here." },
+    { "zone": "deploy", "cmd": "kubectl rollout restart deploy/api", "task": "Restart every pod of a Deployment without downtime", "meaning": "Rolling, like an update", "hook": "Picks up a changed ConfigMap or Secret." },
+    { "zone": "deploy", "cmd": "kubectl autoscale deploy/api --min=2 --max=10 --cpu-percent=70", "task": "Scale pods automatically on CPU use", "meaning": "Creates a HorizontalPodAutoscaler", "hook": "HPA needs CPU requests set on the pods, or it can't do the maths." },
+
+    { "zone": "svc", "cmd": "kubectl expose deploy/api --port=80 --target-port=8000", "task": "Give a Deployment a stable address inside the cluster", "meaning": "Creates a ClusterIP Service", "hook": "port = what callers use. targetPort = what the container listens on." },
+    { "zone": "svc", "cmd": "kubectl get svc", "task": "List Services and their IPs and ports", "meaning": "EXTERNAL-IP is filled for LoadBalancers", "hook": "<pending> EXTERNAL-IP on a laptop cluster is normal." },
+    { "zone": "svc", "cmd": "kubectl get endpoints api", "task": "Check which pods a Service is actually sending to", "meaning": "Empty = the selector matches no ready pod", "hook": "Service not working? Empty endpoints is the #1 cause." },
+    { "zone": "svc", "cmd": "kubectl port-forward svc/api 8080:80", "task": "Reach a Service from your laptop", "meaning": "localhost:8080 → Service port 80", "hook": "Forwarding a svc picks one of its pods for you." },
+    { "zone": "svc", "cmd": "http://api.ml.svc.cluster.local", "task": "Call a Service in another namespace by DNS name", "meaning": "Same namespace: just http://api", "hook": "name.namespace.svc.cluster.local. Same namespace = name only." },
+
+    { "zone": "config", "cmd": "kubectl create configmap app-config --from-literal=LOG_LEVEL=info", "task": "Store plain settings in a ConfigMap", "meaning": "--from-file= for whole files", "hook": "ConfigMap = settings you'd happily show on a slide." },
+    { "zone": "config", "cmd": "kubectl create secret generic db --from-literal=password=s3cret", "task": "Store a password in a Secret", "meaning": "Kept base64-encoded, not encrypted by default", "hook": "base64 is a costume, not a lock. Control who can read Secrets." },
+    { "zone": "config", "cmd": "kubectl get secret db -o jsonpath='{.data.password}' | base64 -d", "task": "Read the value stored in a Secret", "meaning": "Decode the base64", "hook": "If you can do this, so can anyone with the same access." },
+    { "zone": "config", "cmd": "envFrom: [{configMapRef: {name: app-config}}]", "task": "Load every key of a ConfigMap as env vars in a pod", "meaning": "Goes in the container spec", "hook": "envFrom = all keys. env + valueFrom = one key." },
+    { "zone": "config", "cmd": "kubectl create namespace ml", "task": "Make a separate space for a team or app", "meaning": "Names only need to be unique inside it", "hook": "Namespaces are folders for resources." },
+    { "zone": "config", "cmd": "resources: {requests: {cpu: 250m}, limits: {memory: 512Mi}}", "task": "Tell Kubernetes how much CPU and memory a container needs", "meaning": "250m = a quarter of a CPU core", "hook": "requests = what you're promised. limits = what you can't go over." },
+
+    { "zone": "debug", "cmd": "kubectl describe pod model-api-7d9f", "task": "Find out why a pod is stuck", "meaning": "Read the Events at the bottom", "hook": "Scroll to the bottom. Events tell the story." },
+    { "zone": "debug", "cmd": "kubectl get events --sort-by=.lastTimestamp", "task": "See recent cluster events in order", "meaning": "Scheduling, pulls, kills, probe failures", "hook": "The cluster's diary. Newest at the bottom." },
+    { "zone": "debug", "cmd": "kubectl describe node worker-1", "task": "Check whether a node has room for more pods", "meaning": "See Allocated resources", "hook": "Pending pods? The nodes may be full." },
+    { "zone": "debug", "cmd": "kubectl get pod model-api-7d9f -o yaml", "task": "See a pod's full live spec and status", "meaning": "Includes the reason for the last restart", "hook": "lastState.terminated.reason says OOMKilled or Error." },
+    { "zone": "debug", "cmd": "kubectl auth can-i create pods", "task": "Check whether you are allowed to do something", "meaning": "yes or no", "hook": "Forbidden error? Ask can-i." },
+    { "zone": "debug", "cmd": "kubectl debug -it model-api-7d9f --image=busybox", "task": "Attach a tools container to a pod whose image has no shell", "meaning": "An ephemeral container shares the pod", "hook": "Distroless image, no shell? Bring your own with debug." }
+  ],
+  "strips": [
+    {
+      "kind": "flow", "zone": "deploy", "title": "What apply sets off",
+      "steps": [
+        { "state": "your YAML" },
+        { "via": "kubectl apply", "state": "Deployment" },
+        { "via": "creates", "state": "ReplicaSet" },
+        { "via": "creates", "state": "Pods" },
+        { "via": "scheduled to", "state": "Node" }
+      ],
+      "hook": "You only touch the top. Each layer watches the one above and fixes the one below: delete a pod and the ReplicaSet makes a new one."
+    },
+    {
+      "kind": "decode", "zone": "debug", "title": "Pod status decoder",
+      "rows": [
+        { "key": "Pending", "value": "Not on a node yet: no room, or a PVC/selector can't be met → describe pod" },
+        { "key": "ContainerCreating", "value": "Pulling the image or mounting volumes; stuck = check Events" },
+        { "key": "ImagePullBackOff", "value": "Can't get the image: typo in name/tag or no registry credentials" },
+        { "key": "CrashLoopBackOff", "value": "Starts then dies, again and again → logs --previous" },
+        { "key": "OOMKilled", "value": "Went over its memory limit (exit 137) → raise the limit or fix the leak" },
+        { "key": "Running 0/1", "value": "Up but readiness probe failing: gets no traffic" },
+        { "key": "Completed", "value": "Exited 0. Normal for Jobs, a bug for a web server" }
+      ],
+      "hook": "BackOff means Kubernetes keeps retrying with longer and longer waits. The fix is never to wait longer."
+    }
+  ],
+  "pairs": [
+    { "a": { "cmd": "kubectl apply", "says": "Create or update to match the file" }, "b": { "cmd": "kubectl create", "says": "Create only; errors if it exists" }, "rule": "apply for files you keep in Git, create for quick one-offs." },
+    { "a": { "cmd": "requests", "says": "What the scheduler reserves for the pod" }, "b": { "cmd": "limits", "says": "The ceiling: CPU is throttled, memory is killed" }, "rule": "Over the CPU limit = slow. Over the memory limit = dead." },
+    { "a": { "cmd": "readinessProbe", "says": "Fails → no traffic, pod stays" }, "b": { "cmd": "livenessProbe", "says": "Fails → container is restarted" }, "rule": "Readiness says \"not now\", liveness says \"start over\"." },
+    { "a": { "cmd": "ClusterIP", "says": "Reachable only inside the cluster" }, "b": { "cmd": "LoadBalancer", "says": "Gets a public IP from the cloud" }, "rule": "NodePort sits between: a port on every node." },
+    { "a": { "cmd": "ConfigMap", "says": "Plain settings" }, "b": { "cmd": "Secret", "says": "Sensitive values, base64-encoded" }, "rule": "Would you paste it in Slack? ConfigMap. No? Secret." },
+    { "a": { "cmd": "kubectl logs", "says": "The current container's output" }, "b": { "cmd": "kubectl logs --previous", "says": "The output of the one that crashed" }, "rule": "After a restart, the clue is in --previous." }
+  ]
+}

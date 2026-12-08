@@ -1,3 +1,8 @@
+---
+deck: infra/git.deck.json
+read: 5
+---
+
 # Git Cheat Sheet
 
 Quick reference guide for essential Git commands and workflows.

@@ -1,0 +1,1159 @@
+{
+ "title": "Project 3 Arena: ML Pipeline & Tracking",
+ "tagline": "\"Which hyperparameters gave us that 92% model? Which dataset was it trained on?\" Nobody knows. Build the pipeline that always knows: validated data, versioned datasets, tracked runs, a model registry and a weekly DAG.",
+ "outro": "That's Project 3 shipped: bad data stops the pipeline, every dataset has a version, every run records what produced it, models move through a registry, and Airflow retrains weekly. **Next:** Mission 5 and the capstone.",
+ "ranks": [
+  {
+   "xp": 0,
+   "name": "Intern"
+  },
+  {
+   "xp": 200,
+   "name": "Junior Engineer"
+  },
+  {
+   "xp": 450,
+   "name": "MLOps Engineer"
+  },
+  {
+   "xp": 700,
+   "name": "Senior Engineer"
+  },
+  {
+   "xp": 950,
+   "name": "Platform Lead"
+  }
+ ],
+ "badges": [
+  {
+   "id": "gatekeeper",
+   "name": "Data gatekeeper",
+   "icon": "fact_check",
+   "desc": "Called every batch right."
+  },
+  {
+   "id": "no-leaks",
+   "name": "No leaks",
+   "icon": "water_drop",
+   "desc": "Found both split bugs without a wrong click."
+  },
+  {
+   "id": "versioned",
+   "name": "Versioned",
+   "icon": "commit",
+   "desc": "Versioned the dataset right on the first run."
+  },
+  {
+   "id": "cache-sense",
+   "name": "Cache sense",
+   "icon": "cached",
+   "desc": "Predicted every dvc repro right."
+  },
+  {
+   "id": "reproducible",
+   "name": "Reproducible",
+   "icon": "science",
+   "desc": "Fixed the tracking without a wrong click."
+  },
+  {
+   "id": "registrar",
+   "name": "Registrar",
+   "icon": "inventory_2",
+   "desc": "Promoted the model right on the first run."
+  },
+  {
+   "id": "dag-builder",
+   "name": "DAG builder",
+   "icon": "account_tree",
+   "desc": "Built the DAG on the first run."
+  },
+  {
+   "id": "quiet-night",
+   "name": "Quiet retrain",
+   "icon": "bedtime",
+   "desc": "Got through retraining night without a wrong move."
+  },
+  {
+   "id": "champion",
+   "name": "Arena champion",
+   "icon": "trophy",
+   "desc": "Three stars on every level.",
+   "auto": "all3"
+  }
+ ],
+ "service": {
+  "viewBox": "20 50 520 320",
+  "parts": [
+   {
+    "id": "src",
+    "label": "Raw data",
+    "icon": "folder_open",
+    "x": 70,
+    "y": 110,
+    "color": "sky",
+    "level": "data"
+   },
+   {
+    "id": "ge",
+    "label": "Validation",
+    "icon": "fact_check",
+    "x": 210,
+    "y": 110,
+    "color": "sky",
+    "level": "data"
+   },
+   {
+    "id": "dvc",
+    "label": "DVC + MinIO",
+    "icon": "commit",
+    "x": 350,
+    "y": 110,
+    "color": "violet",
+    "level": "version"
+   },
+   {
+    "id": "train",
+    "label": "Training",
+    "icon": "model_training",
+    "x": 490,
+    "y": 110,
+    "color": "lime",
+    "level": "track"
+   },
+   {
+    "id": "mlflow",
+    "label": "MLflow runs",
+    "icon": "science",
+    "x": 490,
+    "y": 220,
+    "color": "lime",
+    "level": "track"
+   },
+   {
+    "id": "reg",
+    "label": "Registry",
+    "icon": "inventory_2",
+    "x": 350,
+    "y": 220,
+    "color": "peach",
+    "level": "registry"
+   },
+   {
+    "id": "af",
+    "label": "Airflow DAG",
+    "icon": "account_tree",
+    "x": 210,
+    "y": 220,
+    "color": "teal",
+    "level": "orchestrate"
+   },
+   {
+    "id": "cron",
+    "label": "Weekly retrain",
+    "icon": "event_repeat",
+    "x": 210,
+    "y": 320,
+    "color": "rose",
+    "level": "retrain"
+   }
+  ],
+  "links": [
+   [
+    "src",
+    "ge"
+   ],
+   [
+    "ge",
+    "dvc"
+   ],
+   [
+    "dvc",
+    "train"
+   ],
+   [
+    "train",
+    "mlflow"
+   ],
+   [
+    "mlflow",
+    "reg"
+   ],
+   [
+    "af",
+    "ge"
+   ],
+   [
+    "af",
+    "reg"
+   ],
+   [
+    "cron",
+    "af"
+   ]
+  ]
+ },
+ "levels": [
+  {
+   "id": "data",
+   "name": "Clean data",
+   "icon": "fact_check",
+   "color": "sky",
+   "goal": "Stop bad data before it costs a training run, and split it reproducibly.",
+   "story": "The data science team trains an image classifier on **cat, dog, bird and fish** photos. New batches arrive weekly from three sources. Last month a bad batch trained for 6 hours before anyone noticed the labels were wrong.",
+   "done": "Bad batches halt the pipeline. Splits are fair and repeatable.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Call it",
+     "title": "Pass or halt?",
+     "targets": [
+      "9 batches",
+      "≥ 7 right"
+     ],
+     "ask": "The Great Expectations suite: **1,000 to 1,000,000 rows**, `image_path` never null, `label` in **cat, dog, bird, fish**, `split` in train/val/test. Stamp each batch.",
+     "seconds": 9,
+     "pass": 0.75,
+     "stamps": [
+      {
+       "v": "pass",
+       "label": "Pass",
+       "sub": "train on it"
+      },
+      {
+       "v": "halt",
+       "label": "Halt",
+       "sub": "stop the pipeline"
+      }
+     ],
+     "items": [
+      {
+       "name": "52,000 rows",
+       "meta": "every check green",
+       "answer": "pass",
+       "why": "In range and every column valid.",
+       "icon": "check_circle"
+      },
+      {
+       "name": "420 rows",
+       "meta": "export cut off early",
+       "answer": "halt",
+       "why": "Below the 1,000-row minimum: something upstream broke.",
+       "icon": "content_cut"
+      },
+      {
+       "name": "label = 'horse' × 1,200",
+       "meta": "a new class appeared",
+       "answer": "halt",
+       "why": "Not in the label set. Adding a class is a decision, not a surprise.",
+       "icon": "pets"
+      },
+      {
+       "name": "image_path null in 3%",
+       "meta": "1,560 rows",
+       "answer": "halt",
+       "why": "`image_path` must never be null.",
+       "icon": "link_off"
+      },
+      {
+       "name": "0.4% duplicate rows",
+       "meta": "schema fine",
+       "answer": "pass",
+       "why": "Duplicates are removed in preprocessing. Not a reason to halt.",
+       "icon": "content_copy"
+      },
+      {
+       "name": "2.4 million rows",
+       "meta": "a join exploded",
+       "answer": "halt",
+       "why": "Above the 1,000,000 maximum: likely a bad join duplicating rows.",
+       "icon": "call_split"
+      },
+      {
+       "name": "labels 'Cat', 'DOG'",
+       "meta": "new export tool",
+       "answer": "halt",
+       "why": "Case matters: 'Cat' isn't 'cat'. Fix the export, don't guess.",
+       "icon": "text_fields"
+      },
+      {
+       "name": "notes column empty",
+       "meta": "optional column",
+       "answer": "pass",
+       "why": "Nothing checks an optional free-text column.",
+       "icon": "notes"
+      },
+      {
+       "name": "split = 'validation'",
+       "meta": "instead of 'val'",
+       "answer": "halt",
+       "why": "Not in train/val/test: the splitter would drop those rows.",
+       "icon": "call_split"
+      }
+     ],
+     "learn": "Validate **before** spending compute: row count bounds, required columns, and allowed values. A halted pipeline costs minutes; training on bad data costs hours and a bad model.",
+     "hints": [
+      "Check each batch against the four rules. Duplicates and optional columns aren't rules."
+     ],
+     "badge": "gatekeeper",
+     "files": {
+      "great_expectations/great_expectations.yml": "# Great Expectations project configuration.\n# This is the project-level config for the validation stage in the DVC pipeline.\n#\n# Full reference: https://docs.greatexpectations.io/docs/reference/\nconfig_version: 3.0\ndatasources:\n  training_data:\n    class_name: Datasource\n    module_name: great_expectations.datasource\n    execution_engine:\n      class_name: PandasExecutionEngine\n      module_name: great_expectations.execution_engine\n    data_connectors:\n      default_inferred:\n        class_name: InferredAssetFilesystemDataConnector\n        base_directory: ../data/processed\n        default_regex:\n          pattern: (.*)\\.parquet\n          group_names:\n            - data_asset_name\n\nstores:\n  expectations_store:\n    class_name: ExpectationsStore\n    store_backend:\n      class_name: TupleFilesystemStoreBackend\n      base_directory: expectations/\n  validations_store:\n    class_name: ValidationsStore\n    store_backend:\n      class_name: TupleFilesystemStoreBackend\n      base_directory: uncommitted/validations/\n  checkpoint_store:\n    class_name: CheckpointStore\n    store_backend:\n      class_name: TupleFilesystemStoreBackend\n      base_directory: checkpoints/\n  evaluation_parameter_store:\n    class_name: EvaluationParameterStore\n\nexpectations_store_name: expectations_store\nvalidations_store_name: validations_store\nevaluation_parameter_store_name: evaluation_parameter_store\ncheckpoint_store_name: checkpoint_store\n\ndata_docs_sites:\n  local_site:\n    class_name: SiteBuilder\n    show_how_to_buttons: true\n    store_backend:\n      class_name: TupleFilesystemStoreBackend\n      base_directory: uncommitted/data_docs/local_site/\n    site_index_builder:\n      class_name: DefaultSiteIndexBuilder\n"
+     }
+    },
+    {
+     "type": "spot",
+     "title": "Can't get 92% again",
+     "targets": [
+      "2 bugs",
+      "seed 42",
+      "no leakage"
+     ],
+     "file": "src/preprocessing.py",
+     "ask": "Every run gets a **different** test set, so nobody can reproduce last week's 92%, and test accuracy looks suspiciously good. Click the **2 lines**.",
+     "code": "df = df.drop_duplicates(subset=[\"image_path\"])\ndf = df.dropna(subset=[\"image_path\", \"label\"])\ntrain, rest = train_test_split(df, test_size=0.30)\nval, test = train_test_split(rest, test_size=0.50, random_state=42, stratify=rest[\"label\"])\nscaler = StandardScaler().fit(df[NUMERIC_COLS])\njoblib.dump(scaler, \"artifacts/scaler.joblib\")",
+     "bugs": [
+      {
+       "line": 3,
+       "why": "No `random_state` and no `stratify`: a different split every run, and class ratios drift. Use `random_state=42, stratify=df[\"label\"]`."
+      },
+      {
+       "line": 5,
+       "why": "The scaler is fit on **all** rows, test included, so test statistics leak into training. Fit it on `train` only."
+      }
+     ],
+     "notes": {
+      "1": "Dedup on image path first. Fine.",
+      "2": "Drop rows missing required fields. Fine.",
+      "4": "Seeded and stratified. This one's right.",
+      "6": "Save the fitted scaler so serving uses the same one. Good."
+     },
+     "learn": "Reproducible splits need a **fixed seed** and **stratification**. Fit every preprocessing step on **training data only**, then apply it to val and test.",
+     "hints": [
+      "Compare line 3 with line 4. Then ask which rows the scaler sees."
+     ],
+     "badge": "no-leaks",
+     "files": {
+      "src/preprocessing.py": "\"\"\"\nData Preprocessing Module\n\nThis module handles cleaning and transforming raw data for model training.\n\nLearning Objectives:\n- Implement data cleaning (duplicates, missing values)\n- Encode categorical variables\n- Create train/validation/test splits\n- Save preprocessing artifacts for reproducibility\n\nTODO: Complete all sections marked with TODO\n\"\"\"\n\nimport pandas as pd\nimport numpy as np\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.preprocessing import LabelEncoder, StandardScaler\nfrom pathlib import Path\nfrom typing import Dict, Any, Tuple, Optional, List\nimport joblib\nimport logging\nimport json\n\n# Configure logging\nlogging.basicConfig(\n    level=logging.INFO,\n    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'\n)\nlogger = logging.getLogger(__name__)\n\n\nclass DataPreprocessor:\n    \"\"\"\n    Handles data preprocessing for ML pipelines.\n\n    This class provides methods to clean data, encode labels, create splits,\n    and save preprocessing artifacts for reproducibility.\n\n    Attributes:\n        config (Dict[str, Any]): Configuration dictionary\n        label_encoder (LabelEncoder): Encoder for categorical labels\n        scaler (StandardScaler): Scaler for numerical features\n    \"\"\"\n\n    def __init__(self, config: Dict[str, Any]) -> None:\n        \"\"\"\n        Initialize DataPreprocessor with configuration.\n\n        Args:\n            config: Configuration dictionary containing:\n                - processed_data_path: Path to save processed data\n                - artifacts_path: Path to save preprocessing artifacts\n                - required_columns: List of required column names\n                - test_size: Test set fraction (default: 0.2)\n                - val_size: Validation set fraction (default: 0.1)\n                - random_state: Random seed for reproducibility (default: 42)\n\n        TODO:\n        1. Extract configuration parameters\n        2. Create output directories if they don't exist\n        3. Initialize label encoder and scaler\n        4. Log initialization\n        \"\"\"\n        self.config = config\n\n        # TODO: Extract paths from config\n        self.processed_data_path = None  # Replace with Path(config.get('processed_data_path'))\n        self.artifacts_path = None  # Replace with Path(config.get('artifacts_path'))\n\n        # TODO: Create directories\n        # Hint: Use .mkdir(parents=True, exist_ok=True)\n\n        # TODO: Initialize encoders and scalers\n        self.label_encoder = None  # Replace with LabelEncoder()\n        self.scaler = None  # Replace with StandardScaler()\n\n        # TODO: Extract configuration parameters with defaults\n        self.required_columns = config.get('required_columns', [])\n        self.test_size = 0.2  # TODO: Get from config\n        self.val_size = 0.1   # TODO: Get from config\n        self.random_state = 42  # TODO: Get from config\n\n        logger.info(\"DataPreprocessor initialized\")\n\n    def clean_data(self, df: pd.DataFrame) -> pd.DataFrame:\n        \"\"\"\n        Clean data by removing duplicates and handling missing values.\n\n        Args:\n            df: Raw DataFrame to clean\n\n        Returns:\n            Cleaned DataFrame\n\n        TODO:\n        1. Log initial data shape\n        2. Remove exact duplicate rows\n        3. Log number of duplicates removed\n        4. Handle missing values in required columns (drop rows)\n        5. Log number of rows with missing values removed\n        6. Reset index\n        7. Log final data shape\n        8. Return cleaned DataFrame\n\n        Cleaning Steps:\n        - Remove exact duplicates (keep first occurrence)\n        - Drop rows with missing values in required columns\n        - Keep rows with missing values in optional columns\n        - Reset index after dropping rows\n\n        Example:\n            >>> preprocessor = DataPreprocessor(config)\n            >>> df_clean = preprocessor.clean_data(df_raw)\n            >>> print(f\"Cleaned: {len(df_raw)} -> {len(df_clean)} rows\")\n            Cleaned: 52000 -> 50000 rows\n        \"\"\"\n        logger.info(f\"Starting data cleaning. Initial shape: {df.shape}\")\n\n        # TODO: Store initial row count\n        initial_rows = len(df)\n\n        # TODO: Remove duplicates\n        # Hint: df = df.drop_duplicates()\n        # TODO: Calculate and log duplicates removed\n        duplicates_removed = 0  # Replace with actual count\n\n        logger.info(f\"Removed {duplicates_removed} duplicate rows\")\n\n        # TODO: Handle missing values in required columns\n        # Hint: df = df.dropna(subset=self.required_columns)\n        # TODO: Calculate and log missing values removed\n        missing_removed = 0  # Replace with actual count\n\n        logger.info(f\"Removed {missing_removed} rows with missing required values\")\n\n        # TODO: Reset index\n        # Hint: df = df.reset_index(drop=True)\n\n        logger.info(f\"Data cleaning complete. Final shape: {df.shape}\")\n\n        return df\n\n    def encode_labels(\n        self,\n        df: pd.DataFrame,\n        label_column: str = 'label'\n    ) -> pd.DataFrame:\n        \"\"\"\n        Encode categorical labels to integers.\n\n        Args:\n            df: DataFrame with categorical labels\n            label_column: Name of the label column\n\n        Returns:\n            DataFrame with encoded labels in new column\n\n        TODO:\n        1. Check if label_column exists\n        2. Fit label encoder on unique labels\n        3. Transform labels to integers\n        4. Add encoded column (e.g., 'label_encoded')\n        5. Save label encoder to artifacts directory\n        6. Save label mapping (original -> encoded) as JSON\n        7. Log encoding information\n        8. Return DataFrame with new column\n\n        The label encoder should be saved for use during inference.\n\n        Example:\n            >>> preprocessor = DataPreprocessor(config)\n            >>> df = preprocessor.encode_labels(df, 'label')\n            >>> print(df[['label', 'label_encoded']].head())\n               label  label_encoded\n            0    cat              0\n            1    dog              1\n            2   bird              2\n        \"\"\"\n        logger.info(f\"Encoding labels from column: {label_column}\")\n\n        # TODO: Check if column exists\n        if label_column not in df.columns:\n            raise ValueError(f\"Column '{label_column}' not found in DataFrame\")\n\n        # TODO: Get unique labels before encoding\n        unique_labels = None  # Replace with df[label_column].unique()\n\n        # TODO: Fit and transform labels\n        # Hint: encoded = self.label_encoder.fit_transform(df[label_column])\n\n        # TODO: Add encoded column to DataFrame\n        encoded_column_name = f\"{label_column}_encoded\"\n        # df[encoded_column_name] = encoded\n\n        # TODO: Save label encoder\n        encoder_path = self.artifacts_path / 'label_encoder.pkl'\n        # Hint: joblib.dump(self.label_encoder, encoder_path)\n\n        # TODO: Create and save label mapping\n        label_mapping = {}  # TODO: Create dict mapping original labels to encoded values\n        # Hint: {label: encoded for label, encoded in zip(unique_labels, range(len(unique_labels)))}\n\n        mapping_path = self.artifacts_path / 'label_mapping.json'\n        # TODO: Save mapping as JSON\n\n        logger.info(f\"Encoded {len(unique_labels)} unique labels\")\n        logger.info(f\"Saved label encoder to {encoder_path}\")\n        logger.info(f\"Label mapping: {label_mapping}\")\n\n        return df\n\n    def normalize_features(\n        self,\n        df: pd.DataFrame,\n        feature_columns: List[str]\n    ) -> pd.DataFrame:\n        \"\"\"\n        Normalize numerical features using StandardScaler.\n\n        Args:\n            df: DataFrame with numerical features\n            feature_columns: List of column names to normalize\n\n        Returns:\n            DataFrame with normalized features\n\n        TODO:\n        1. Validate that feature columns exist\n        2. Fit scaler on feature columns\n        3. Transform features\n        4. Replace original columns with normalized values\n        5. Save scaler to artifacts directory\n        6. Log normalization statistics (mean, std)\n        7. Return DataFrame\n\n        Note: Only use this if your model requires normalized features.\n        For image classification with pretrained models, this may not be needed.\n\n        Example:\n            >>> preprocessor = DataPreprocessor(config)\n            >>> df = preprocessor.normalize_features(df, ['height', 'width'])\n            >>> print(df[['height', 'width']].describe())\n        \"\"\"\n        logger.info(f\"Normalizing {len(feature_columns)} features\")\n\n        # TODO: Validate columns exist\n        missing_cols = [col for col in feature_columns if col not in df.columns]\n        if missing_cols:\n            raise ValueError(f\"Columns not found: {missing_cols}\")\n\n        # TODO: Fit and transform features\n        # Hint: df[feature_columns] = self.scaler.fit_transform(df[feature_columns])\n\n        # TODO: Save scaler\n        scaler_path = self.artifacts_path / 'scaler.pkl'\n        # Hint: joblib.dump(self.scaler, scaler_path)\n\n        # TODO: Log statistics\n        logger.info(f\"Saved scaler to {scaler_path}\")\n\n        return df\n\n    def create_train_test_split(\n        self,\n        df: pd.DataFrame,\n        stratify_column: Optional[str] = 'label_encoded'\n    ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:\n        \"\"\"\n        Create train, validation, and test splits.\n\n        Args:\n            df: DataFrame to split\n            stratify_column: Column to use for stratified splitting\n\n        Returns:\n            Tuple of (train_df, val_df, test_df)\n\n        TODO:\n        1. Validate stratify_column exists\n        2. First split: separate test set from train+val\n        3. Second split: separate train and validation sets\n        4. Verify stratification worked (similar class distributions)\n        5. Log split sizes and class distributions\n        6. Return three DataFrames\n\n        Splitting Strategy:\n        - Use stratified splitting to preserve class balance\n        - Default split: 70% train, 15% val, 15% test\n        - Set random_state for reproducibility\n\n        Example:\n            >>> preprocessor = DataPreprocessor(config)\n            >>> train, val, test = preprocessor.create_train_test_split(df)\n            >>> print(f\"Train: {len(train)}, Val: {len(val)}, Test: {len(test)}\")\n            Train: 35000, Val: 7500, Test: 7500\n        \"\"\"\n        logger.info(\"Creating train/validation/test splits\")\n\n        # TODO: Validate stratify column\n        if stratify_column and stratify_column not in df.columns:\n            logger.warning(f\"Stratify column '{stratify_column}' not found. Using random split.\")\n            stratify_column = None\n\n        # TODO: Get stratify array if column exists\n        stratify_array = None\n        if stratify_column:\n            stratify_array = df[stratify_column]\n\n        # TODO: First split: train+val vs test\n        # Hint: train_val, test = train_test_split(\n        #     df,\n        #     test_size=self.test_size,\n        #     random_state=self.random_state,\n        #     stratify=stratify_array\n        # )\n\n        # TODO: Calculate validation size relative to train+val\n        # If total is 100%, test is 20%, then train+val is 80%\n        # We want val to be 15% of total, so 15/80 = 0.1875 of train+val\n        val_ratio = 0.0  # TODO: Calculate as self.val_size / (1 - self.test_size)\n\n        # TODO: Second split: train vs val\n        # Hint: train, val = train_test_split(\n        #     train_val,\n        #     test_size=val_ratio,\n        #     random_state=self.random_state,\n        #     stratify=train_val[stratify_column] if stratify_column else None\n        # )\n\n        # TODO: Log split sizes\n        logger.info(f\"Split sizes - Train: {0}, Val: {0}, Test: {0}\")\n\n        # TODO: Log class distributions if stratifying\n        if stratify_column:\n            # TODO: Calculate and log class distributions for each split\n            pass\n\n        # TODO: Return splits (\n# … (truncated)\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "version",
+   "name": "Version data",
+   "icon": "commit",
+   "color": "violet",
+   "goal": "Version every dataset with DVC, and know what a re-run will do.",
+   "story": "\"Did we train on v1.2 or v1.3 of the dataset?\" The data is 12 GB, too big for Git. DVC keeps a small pointer in Git and the data in MinIO.",
+   "done": "Every dataset has a version in Git. Re-runs only redo what changed.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "Version the dataset",
+     "targets": [
+      "pointer in Git",
+      "data in MinIO"
+     ],
+     "ask": "Version this week's dataset so a teammate can check out **exactly** this data with `git checkout` + `dvc pull`.",
+     "shell": "zsh — ~/project-03",
+     "lines": [
+      [
+       "dvc add data/raw"
+      ],
+      [
+       "git add ",
+       {
+        "id": "what",
+        "label": "what to commit",
+        "check": "Git holds the pointer, not the data",
+        "options": [
+         {
+          "v": "data/raw",
+          "fail": "DVC already ignores `data/raw`, and forcing it in would put 12 GB into Git. Commit the `.dvc` pointer.",
+          "out": [
+           "The following paths are ignored by one of your .gitignore files: data/raw",
+           "nothing added"
+          ]
+         },
+         {
+          "v": "data/raw.dvc data/.gitignore"
+         }
+        ]
+       },
+       " && git commit -m \"Data v1.3: 52k images, labels cleaned\""
+      ],
+      [
+       {
+        "id": "push",
+        "label": "share it",
+        "check": "Teammates can pull the data",
+        "options": [
+         {
+          "v": "git push",
+          "fail": "Teammates get the pointer, but the data never left your laptop: `dvc pull` fails with *missing cache files*.",
+          "out": [
+           "$ dvc pull   (teammate)",
+           "ERROR: failed to pull data: 1 file missing from remote minio"
+          ]
+         },
+         {
+          "v": "dvc push && git push"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "Adding 'data/raw' to cache · 52,000 files",
+      "[main 9e4c1a2] Data v1.3: 52k images, labels cleaned",
+      "52,000 files pushed to minio://dvc-store · main → origin"
+     ],
+     "learn": "**`dvc add`** writes a small `.dvc` pointer; **commit the pointer** to Git; **`dvc push`** sends the data to the remote. Then any commit means one exact dataset.",
+     "hints": [
+      "Git gets something small. The data goes somewhere else."
+     ],
+     "badge": "versioned",
+     "files": {
+      "dvc/dvc.yaml": "# DVC pipeline for Project 03\n#\n# This file defines the stages that make up the end-to-end ML pipeline.\n# Each stage declares its command, its input dependencies, its outputs,\n# its parameters, and its metrics. DVC builds the DAG from these\n# declarations and re-runs only the stages whose dependencies have\n# changed.\n#\n# Run a stage:\n#   dvc repro ingest\n#\n# Run the whole pipeline:\n#   dvc repro\n#\n# Visualize:\n#   dvc dag\nstages:\n  ingest:\n    cmd: python -m src.data_ingestion --output data/raw\n    deps:\n      - src/data_ingestion.py\n    params:\n      - ingest.source_uri\n      - ingest.sample_fraction\n    outs:\n      - data/raw\n\n  preprocess:\n    cmd: python -m src.preprocessing --input data/raw --output data/processed\n    deps:\n      - data/raw\n      - src/preprocessing.py\n    params:\n      - preprocess.fillna_strategy\n      - preprocess.train_test_split\n      - preprocess.random_seed\n    outs:\n      - data/processed/train.parquet\n      - data/processed/test.parquet\n      - data/processed/feature_schema.json\n\n  validate:\n    cmd: python -m great_expectations.cli.cli checkpoint run training_data_checkpoint\n    deps:\n      - data/processed/train.parquet\n      - great_expectations/expectations\n      - great_expectations/checkpoints\n    metrics:\n      - data/processed/validation_report.json:\n          cache: false\n\n  train:\n    cmd: python -m src.training --train data/processed/train.parquet --output models/current\n    deps:\n      - data/processed/train.parquet\n      - src/training.py\n    params:\n      - train.algorithm\n      - train.hyperparameters\n      - train.random_seed\n    outs:\n      - models/current/model.pkl\n    metrics:\n      - models/current/training_metrics.json:\n          cache: false\n\n  evaluate:\n    cmd: python -m src.evaluation --model models/current/model.pkl --test data/processed/test.parquet --output models/current/evaluation.json\n    deps:\n      - models/current/model.pkl\n      - data/processed/test.parquet\n      - src/evaluation.py\n    metrics:\n      - models/current/evaluation.json:\n          cache: false\n    plots:\n      - models/current/roc_curve.json:\n          cache: false\n          x: fpr\n          y: tpr\n      - models/current/confusion_matrix.json:\n          cache: false\n",
+      "dvc/params.yaml": "# Centralized hyperparameters and tunable settings for the DVC pipeline.\n# Edit values here, then `dvc repro` re-runs only the stages that depend on them.\ningest:\n  source_uri: \"s3://example-bucket/raw/transactions.csv\"\n  sample_fraction: 1.0\n\npreprocess:\n  fillna_strategy: median\n  train_test_split: 0.2\n  random_seed: 42\n\ntrain:\n  algorithm: gradient_boosting\n  random_seed: 42\n  hyperparameters:\n    learning_rate: 0.05\n    n_estimators: 400\n    max_depth: 6\n    min_samples_leaf: 50\n    subsample: 0.8\n\nevaluate:\n  primary_metric: roc_auc\n  thresholds:\n    roc_auc_min: 0.85\n    precision_min: 0.80\n    recall_min: 0.70\n"
+     }
+    },
+    {
+     "type": "conveyor",
+     "kind": "Call it",
+     "title": "What does dvc repro redo?",
+     "targets": [
+      "8 cases",
+      "≥ 6 right"
+     ],
+     "ask": "Stages: **ingest → preprocess → validate → train**. Each card says what changed and names one stage. Does `dvc repro` re-run that stage, or skip it from cache?",
+     "seconds": 10,
+     "pass": 0.75,
+     "stamps": [
+      {
+       "v": "run",
+       "label": "Re-runs",
+       "sub": "inputs changed"
+      },
+      {
+       "v": "skip",
+       "label": "Skipped",
+       "sub": "cached"
+      }
+     ],
+     "items": [
+      {
+       "name": "train",
+       "meta": "after editing src/training.py",
+       "answer": "run",
+       "why": "The stage's own code is a dependency.",
+       "icon": "model_training"
+      },
+      {
+       "name": "ingest",
+       "meta": "after editing src/training.py",
+       "answer": "skip",
+       "why": "Nothing ingest depends on changed.",
+       "icon": "download"
+      },
+      {
+       "name": "preprocess",
+       "meta": "after changing preprocess.random_seed",
+       "answer": "run",
+       "why": "That parameter is declared for this stage.",
+       "icon": "tune"
+      },
+      {
+       "name": "train",
+       "meta": "after changing preprocess.random_seed",
+       "answer": "run",
+       "why": "Its input, train.parquet, changed upstream.",
+       "icon": "model_training"
+      },
+      {
+       "name": "ingest",
+       "meta": "after changing preprocess.random_seed",
+       "answer": "skip",
+       "why": "Upstream of the change: cached.",
+       "icon": "download"
+      },
+      {
+       "name": "preprocess",
+       "meta": "after editing README.md",
+       "answer": "skip",
+       "why": "README isn't a dependency of anything.",
+       "icon": "description"
+      },
+      {
+       "name": "validate",
+       "meta": "after changing ingest.sample_fraction",
+       "answer": "run",
+       "why": "New raw data → new processed data → validate again.",
+       "icon": "fact_check"
+      },
+      {
+       "name": "train",
+       "meta": "nothing changed since last run",
+       "answer": "skip",
+       "why": "Every hash matches dvc.lock: nothing to do.",
+       "icon": "check"
+      }
+     ],
+     "learn": "DVC re-runs a stage when its **code, data or params** change, and everything **downstream** of it. Unchanged stages come from **cache**, so a full pipeline re-run costs only what changed.",
+     "hints": [
+      "Find the stage that changed, then follow the arrows downstream."
+     ],
+     "badge": "cache-sense",
+     "files": {
+      "dvc/dvc.yaml": "# DVC pipeline for Project 03\n#\n# This file defines the stages that make up the end-to-end ML pipeline.\n# Each stage declares its command, its input dependencies, its outputs,\n# its parameters, and its metrics. DVC builds the DAG from these\n# declarations and re-runs only the stages whose dependencies have\n# changed.\n#\n# Run a stage:\n#   dvc repro ingest\n#\n# Run the whole pipeline:\n#   dvc repro\n#\n# Visualize:\n#   dvc dag\nstages:\n  ingest:\n    cmd: python -m src.data_ingestion --output data/raw\n    deps:\n      - src/data_ingestion.py\n    params:\n      - ingest.source_uri\n      - ingest.sample_fraction\n    outs:\n      - data/raw\n\n  preprocess:\n    cmd: python -m src.preprocessing --input data/raw --output data/processed\n    deps:\n      - data/raw\n      - src/preprocessing.py\n    params:\n      - preprocess.fillna_strategy\n      - preprocess.train_test_split\n      - preprocess.random_seed\n    outs:\n      - data/processed/train.parquet\n      - data/processed/test.parquet\n      - data/processed/feature_schema.json\n\n  validate:\n    cmd: python -m great_expectations.cli.cli checkpoint run training_data_checkpoint\n    deps:\n      - data/processed/train.parquet\n      - great_expectations/expectations\n      - great_expectations/checkpoints\n    metrics:\n      - data/processed/validation_report.json:\n          cache: false\n\n  train:\n    cmd: python -m src.training --train data/processed/train.parquet --output models/current\n    deps:\n      - data/processed/train.parquet\n      - src/training.py\n    params:\n      - train.algorithm\n      - train.hyperparameters\n      - train.random_seed\n    outs:\n      - models/current/model.pkl\n    metrics:\n      - models/current/training_metrics.json:\n          cache: false\n\n  evaluate:\n    cmd: python -m src.evaluation --model models/current/model.pkl --test data/processed/test.parquet --output models/current/evaluation.json\n    deps:\n      - models/current/model.pkl\n      - data/processed/test.parquet\n      - src/evaluation.py\n    metrics:\n      - models/current/evaluation.json:\n          cache: false\n    plots:\n      - models/current/roc_curve.json:\n          cache: false\n          x: fpr\n          y: tpr\n      - models/current/confusion_matrix.json:\n          cache: false\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "track",
+   "name": "Track",
+   "icon": "science",
+   "color": "lime",
+   "goal": "Record everything that produced a model: code, data, params, metrics and the model itself.",
+   "story": "MLflow is running at `http://mlflow:5000`, with Postgres for metadata and MinIO for artifacts. The training script logs *something*, but a run from last week can't be reproduced and its model file is gone.",
+   "done": "Every run says exactly what produced it, and keeps the model.",
+   "challenges": [
+    {
+     "type": "spot",
+     "title": "Lost in MLflow",
+     "targets": [
+      "3 bugs",
+      "reproducible runs"
+     ],
+     "file": "src/training.py",
+     "ask": "In the MLflow UI, the accuracy curve is **one dot**, nobody knows which **data or code** made the best run, and its **model file is gone**. Click the **3 lines**.",
+     "code": "mlflow.set_experiment(\"image_classification_pipeline\")\nwith mlflow.start_run():\n    mlflow.log_params({\"lr\": lr, \"batch_size\": bs, \"optimizer\": opt, \"epochs\": epochs})\n    for epoch in range(epochs):\n        loss, acc = train_one_epoch(model, train_loader, optimizer)\n        mlflow.log_metric(\"val_accuracy\", acc)\n    torch.save(model.state_dict(), \"model.pth\")\n    mlflow.log_dict(report, \"eval/report.json\")",
+     "bugs": [
+      {
+       "line": 3,
+       "why": "Params alone can't reproduce a run. Also log `dataset_version` (the DVC hash) and `git_commit`."
+      },
+      {
+       "line": 6,
+       "why": "Without `step=epoch`, every value lands on step 0, so there's no curve. Use `mlflow.log_metric(\"val_accuracy\", acc, step=epoch)`."
+      },
+      {
+       "line": 7,
+       "why": "Saved to the container's disk, which vanishes with it. Use `mlflow.pytorch.log_model(model, \"model\")` so it's stored as an artifact in MinIO."
+      }
+     ],
+     "notes": {
+      "1": "One experiment for the pipeline. Fine.",
+      "2": "A run per training job. Good.",
+      "5": "The training step itself.",
+      "8": "The evaluation report as an artifact. Good."
+     },
+     "learn": "Log **params + data version + git commit**, metrics **per step**, and the **model as an artifact**. Then any run can be explained, compared and rebuilt.",
+     "hints": [
+      "What would you need to rebuild this run in six months? Is it all logged?"
+     ],
+     "badge": "reproducible",
+     "files": {
+      "src/training.py": "\"\"\"\nModel Training Module with MLflow Tracking\n\nThis module handles model training with comprehensive MLflow experiment tracking.\n\nLearning Objectives:\n- Implement PyTorch training loops\n- Integrate MLflow for experiment tracking\n- Log parameters, metrics, and artifacts\n- Save and version models\n- Implement early stopping\n\nTODO: Complete all sections marked with TODO\n\"\"\"\n\nimport torch\nimport torch.nn as nn\nimport torch.optim as optim\nfrom torch.utils.data import DataLoader, Dataset\nimport torchvision.models as models\nimport torchvision.transforms as transforms\nfrom typing import Dict, Any, Tuple, Optional\nimport logging\nfrom pathlib import Path\nimport time\nimport mlflow\nimport mlflow.pytorch\nfrom datetime import datetime\n\n# Configure logging\nlogging.basicConfig(\n    level=logging.INFO,\n    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'\n)\nlogger = logging.getLogger(__name__)\n\n\nclass MLflowTracker:\n    \"\"\"\n    Wrapper for MLflow tracking operations.\n\n    This class provides a clean interface for all MLflow operations,\n    making it easy to track experiments, log metrics, and register models.\n\n    Attributes:\n        tracking_uri (str): MLflow tracking server URI\n        experiment_name (str): Name of the MLflow experiment\n    \"\"\"\n\n    def __init__(self, tracking_uri: str, experiment_name: str) -> None:\n        \"\"\"\n        Initialize MLflow tracker.\n\n        Args:\n            tracking_uri: URL of MLflow tracking server (e.g., 'http://localhost:5000')\n            experiment_name: Name of the experiment\n\n        TODO:\n        1. Set MLflow tracking URI\n        2. Set or create experiment\n        3. Store experiment name\n        4. Log initialization\n        \"\"\"\n        # TODO: Set tracking URI\n        # Hint: mlflow.set_tracking_uri(tracking_uri)\n\n        # TODO: Set experiment (creates if doesn't exist)\n        # Hint: mlflow.set_experiment(experiment_name)\n\n        self.experiment_name = experiment_name\n        self.tracking_uri = tracking_uri\n\n        logger.info(f\"Initialized MLflow tracker for experiment: {experiment_name}\")\n\n    def start_run(\n        self,\n        run_name: Optional[str] = None,\n        tags: Optional[Dict[str, str]] = None\n    ) -> mlflow.ActiveRun:\n        \"\"\"\n        Start an MLflow run.\n\n        Args:\n            run_name: Optional name for the run\n            tags: Optional tags to attach to the run\n\n        Returns:\n            Active MLflow run object\n\n        TODO:\n        1. Start MLflow run with optional name and tags\n        2. Log run start\n        3. Return run object\n        \"\"\"\n        # TODO: Start run\n        # Hint: run = mlflow.start_run(run_name=run_name, tags=tags)\n\n        # TODO: Log run ID\n        # logger.info(f\"Started MLflow run: {run.info.run_id}\")\n\n        # TODO: Return run\n        return None  # Replace with actual run\n\n    def log_params(self, params: Dict[str, Any]) -> None:\n        \"\"\"\n        Log parameters to MLflow.\n\n        Args:\n            params: Dictionary of parameter name -> value pairs\n\n        TODO:\n        1. Log all parameters using mlflow.log_params()\n        2. Log number of parameters logged\n        \"\"\"\n        # TODO: Log parameters\n        # Hint: mlflow.log_params(params)\n\n        logger.info(f\"Logged {len(params)} parameters to MLflow\")\n\n    def log_metrics(\n        self,\n        metrics: Dict[str, float],\n        step: Optional[int] = None\n    ) -> None:\n        \"\"\"\n        Log metrics to MLflow.\n\n        Args:\n            metrics: Dictionary of metric name -> value pairs\n            step: Optional step number (e.g., epoch number)\n\n        TODO:\n        1. Log all metrics using mlflow.log_metrics()\n        2. Include step if provided\n        \"\"\"\n        # TODO: Log metrics\n        # Hint: mlflow.log_metrics(metrics, step=step)\n\n        # Optional: Log individual metric log message\n        if step is not None:\n            logger.debug(f\"Logged metrics at step {step}: {metrics}\")\n\n    def log_artifact(self, artifact_path: str) -> None:\n        \"\"\"\n        Log an artifact file to MLflow.\n\n        Args:\n            artifact_path: Path to the artifact file\n\n        TODO:\n        1. Log artifact using mlflow.log_artifact()\n        2. Log the artifact path\n        \"\"\"\n        # TODO: Log artifact\n        # Hint: mlflow.log_artifact(artifact_path)\n\n        logger.info(f\"Logged artifact: {artifact_path}\")\n\n    def log_model(\n        self,\n        model: nn.Module,\n        artifact_path: str,\n        **kwargs\n    ) -> None:\n        \"\"\"\n        Log a PyTorch model to MLflow.\n\n        Args:\n            model: PyTorch model to log\n            artifact_path: Path within run to save model\n            **kwargs: Additional arguments for mlflow.pytorch.log_model()\n\n        TODO:\n        1. Log model using mlflow.pytorch.log_model()\n        2. Log success message\n        \"\"\"\n        # TODO: Log model\n        # Hint: mlflow.pytorch.log_model(model, artifact_path, **kwargs)\n\n        logger.info(f\"Logged model to {artifact_path}\")\n\n    def end_run(self) -> None:\n        \"\"\"\n        End the current MLflow run.\n\n        TODO:\n        1. End MLflow run\n        2. Log end message\n        \"\"\"\n        # TODO: End run\n        # Hint: mlflow.end_run()\n\n        logger.info(\"Ended MLflow run\")\n\n\nclass ModelTrainer:\n    \"\"\"\n    Train image classification models with MLflow tracking.\n\n    This class handles the complete training loop with validation,\n    early stopping, and comprehensive MLflow logging.\n\n    Attributes:\n        config (Dict[str, Any]): Configuration dictionary\n        tracker (MLflowTracker): MLflow tracker instance\n        device (torch.device): Device for training (CPU/GPU)\n    \"\"\"\n\n    def __init__(\n        self,\n        config: Dict[str, Any],\n        mlflow_tracker: MLflowTracker\n    ) -> None:\n        \"\"\"\n        Initialize ModelTrainer.\n\n        Args:\n            config: Configuration dictionary\n            mlflow_tracker: Initialized MLflowTracker instance\n\n        TODO:\n        1. Store config and tracker\n        2. Determine device (GPU if available, else CPU)\n        3. Log device information\n        \"\"\"\n        self.config = config\n        self.tracker = mlflow_tracker\n\n        # TODO: Set device\n        # Hint: self.device = torch.device(\"cuda\" if torch.cuda.is_available() else \"cpu\")\n        self.device = None\n\n        logger.info(f\"ModelTrainer initialized. Using device: {self.device}\")\n\n    def create_model(\n        self,\n        num_classes: int,\n        model_name: str = \"resnet18\"\n    ) -> nn.Module:\n        \"\"\"\n        Create a model architecture.\n\n        Args:\n            num_classes: Number of output classes\n            model_name: Model architecture name ('resnet18', 'mobilenet_v2')\n\n        Returns:\n            PyTorch model\n\n        TODO:\n        1. Create model based on model_name\n        2. Modify final layer for num_classes\n        3. Move model to device\n        4. Log model architecture\n        5. Return model\n\n        Supported models:\n        - resnet18: Good baseline, 11M parameters\n        - mobilenet_v2: Lightweight, 3.5M parameters\n        \"\"\"\n        logger.info(f\"Creating {model_name} model with {num_classes} classes\")\n\n        # TODO: Create model based on name\n        if model_name == \"resnet18\":\n            # TODO: Load pretrained ResNet18\n            # Hint: model = models.resnet18(pretrained=True)\n            # TODO: Get number of input features to final layer\n            # Hint: num_features = model.fc.in_features\n            # TODO: Replace final layer\n            # Hint: model.fc = nn.Linear(num_features, num_classes)\n            pass\n\n        elif model_name == \"mobilenet_v2\":\n            # TODO: Load pretrained MobileNetV2\n            # Hint: model = models.mobilenet_v2(pretrained=True)\n            # TODO: Get number of input features\n            # Hint: num_features = model.classifier[1].in_features\n            # TODO: Replace final layer\n            # Hint: model.classifier[1] = nn.Linear(num_features, num_classes)\n            pass\n\n        else:\n            raise ValueError(f\"Unknown model: {model_name}\")\n\n        # TODO: Move model to device\n        # Hint: model = model.to(self.device)\n\n        # TODO: Log model info\n        # total_params = sum(p.numel() for p in model.parameters())\n        # logger.info(f\"Created {model_name} with {total_params:,} parameters\")\n\n        return None  # Replace with actual model\n\n    def train_epoch(\n        self,\n        model: nn.Module,\n        train_loader: DataLoader,\n        criterion: nn.Module,\n        optimizer: torch.optim.Optimizer\n    ) -> Tuple[float, float]:\n        \"\"\"\n        Train for one epoch.\n\n        Args:\n            model: PyTorch model\n            train_loader: Training data loader\n            criterion: Loss function\n            optimizer: Optimizer\n\n        Returns:\n            Tuple of (average_loss, accuracy)\n\n        TODO:\n        1. Set model to training mode\n        2. Initialize metrics (loss, correct predictions)\n        3. Iterate through batches\n        4. For each batch:\n           - Move data to device\n           - Forward pass\n           - Compute loss\n           - Backward pass\n           - Update weights\n           - Track metrics\n        5. Calculate epoch statistics\n        6. Return average loss and accuracy\n        \"\"\"\n        # TODO: Set model to training mode\n        # Hint: model.train()\n\n        running_loss = 0.0\n        correct = 0\n        total = 0\n\n        # TODO: Iterate through batches\n        for batch_idx, (inputs, targets) in enumerate(train_loader):\n            # TODO: Move data to device\n            # Hint: inputs, targets = inputs.to(self.device), targets.to(self.device)\n\n            # TODO: Zero gradients\n            # Hint: optimizer.zero_grad()\n\n            # TODO: Forward pass\n            # Hint: outputs = model(inputs)\n\n            # TODO: Compute loss\n            # Hint: loss = criterion(outputs, targets)\n\n            # TODO: Backward pass\n            # Hint: loss.backward()\n\n            # TODO: Update weights\n            # Hint: optimizer.step()\n\n            # TODO: Track metrics\n            # running_loss += loss.item()\n            # _, predicted = outputs.max(1)\n            # total += targets.size(0)\n            # correct += predicted.eq(targets).sum().item()\n\n            # Optional: Log progress every N batches\n            if batch_idx % 10 == 0:\n                logger.debug(f\"Batch {batch_idx}/{len(train_loader)}, Loss: {0:.4f}\")\n\n        # TODO: Calculate epoch statistics\n        epoch_loss = 0.0  # Replace with running_loss / len(train_loader)\n        epoch_acc = 0.0   # Replace with 100.0 * correct / total\n\n        return epoch_loss, epoch_acc\n\n    def validate(\n        self,\n        model: nn.Module,\n        val_loader: DataLoader,\n        criterion: nn.Module\n    ) -> Tuple[float, float]:\n        \"\"\"\n        Validate the model.\n\n        Args:\n            model: PyTorch model\n            val_loader: Validation data loader\n            criterion: Loss function\n\n        Returns:\n            Tuple of (average_loss, accuracy)\n\n        TODO:\n        1. Set model to evaluation mode\n        2. Disable gradient computation\n        3. Iterate through batches\n        4. For each batch:\n           - Move data to device\n           - Forward pass (no backward pass!)\n           - Compute loss\n           - Track metrics\n        5. Calculate validation statistics\n        6. Return average loss and accuracy\n        \"\"\"\n        # TODO: Set model to evaluation mode\n        # Hint: model.eval()\n\n        val_loss = 0.0\n        correct = 0\n        total = 0\n\n        # TODO: Disable gradient computation\n        # Hint: with torch.no_grad():\n        for inputs, targets in val_loader:\n            # TODO: Move data to device\n            # inputs, targets = inputs.to(self.device), targets.to(self.device)\n\n            # TODO: Forward pass\n            # outputs = model(inputs)\n\n            # TODO: Compute loss\n            # loss = criterion(outputs, targets)\n\n         \n# … (truncated)\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "registry",
+   "name": "Registry",
+   "icon": "inventory_2",
+   "color": "peach",
+   "goal": "Move models through Staging and Production, with one Production model at a time.",
+   "story": "The registered model is `image_classifier`. Stages: **None → Staging → Production → Archived**. The pipeline only promotes a version to Staging if accuracy is at least **0.85**; Production needs approval.",
+   "done": "One Production model, and the serving API always loads it.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Call it",
+     "title": "Which stage?",
+     "targets": [
+      "8 versions",
+      "≥ 6 right"
+     ],
+     "ask": "Stamp the stage each model version should be in **right now**.",
+     "seconds": 9,
+     "pass": 0.75,
+     "stamps": [
+      {
+       "v": "none",
+       "label": "None",
+       "sub": "registered only"
+      },
+      {
+       "v": "staging",
+       "label": "Staging",
+       "sub": "being tested"
+      },
+      {
+       "v": "prod",
+       "label": "Production",
+       "sub": "serving"
+      },
+      {
+       "v": "archived",
+       "label": "Archived",
+       "sub": "retired"
+      }
+     ],
+     "items": [
+      {
+       "name": "v7 · acc 0.89",
+       "meta": "just registered by the pipeline",
+       "answer": "staging",
+       "why": "Above 0.85: the pipeline promotes it to Staging for testing.",
+       "icon": "science"
+      },
+      {
+       "name": "v8 · acc 0.81",
+       "meta": "just registered",
+       "answer": "none",
+       "why": "Below the 0.85 gate: it stays registered but unpromoted.",
+       "icon": "block"
+      },
+      {
+       "name": "v7 · acc 0.89",
+       "meta": "passed staging tests, approved",
+       "answer": "prod",
+       "why": "Tested and approved: Production.",
+       "icon": "rocket_launch"
+      },
+      {
+       "name": "v6 · acc 0.87",
+       "meta": "was Production until v7 went live",
+       "answer": "archived",
+       "why": "Only one Production version: the old one is archived, kept for rollback.",
+       "icon": "archive"
+      },
+      {
+       "name": "v5 · acc 0.84",
+       "meta": "superseded in March",
+       "answer": "archived",
+       "why": "Old and replaced.",
+       "icon": "archive"
+      },
+      {
+       "name": "v9 · acc 0.90",
+       "meta": "registered, staging tests running",
+       "answer": "staging",
+       "why": "In testing: Staging.",
+       "icon": "pending"
+      },
+      {
+       "name": "v9 · acc 0.90",
+       "meta": "failed the latency test (220 ms)",
+       "answer": "archived",
+       "why": "Failed testing: archive it with a note, don't ship it.",
+       "icon": "timer_off"
+      },
+      {
+       "name": "v10 · acc 0.86",
+       "meta": "trained on data v1.2 by mistake",
+       "answer": "none",
+       "why": "Registered, but never promote a model trained on the wrong data.",
+       "icon": "error"
+      }
+     ],
+     "learn": "**Staging** is for testing, **Production** is exactly one approved version, and **Archived** keeps old versions for rollback. A gate (accuracy, tests, approval) guards every promotion.",
+     "hints": [
+      "Read the note on each card: just registered, tested, replaced, or failed?"
+     ],
+     "files": {}
+    },
+    {
+     "type": "command",
+     "title": "Promote v7",
+     "targets": [
+      "one Production model",
+      "API loads Production"
+     ],
+     "ask": "v7 is approved. Promote it so there's **exactly one** Production version, and make the API load **whatever is in Production**, not a hard-coded version.",
+     "shell": "python — promote.py",
+     "lines": [
+      [
+       "client.transition_model_version_stage(\"image_classifier\", version=7, stage=\"Production\","
+      ],
+      [
+       "    archive_existing_versions=",
+       {
+        "id": "arch",
+        "label": "archive old",
+        "check": "Exactly one Production version",
+        "options": [
+         {
+          "v": "False",
+          "fail": "v6 stays in Production too: two Production versions, and which one the API loads depends on luck.",
+          "out": [
+           "Production: v6, v7"
+          ]
+         },
+         {
+          "v": "True"
+         }
+        ]
+       },
+       ")"
+      ],
+      [
+       "model = mlflow.pyfunc.load_model(\"models:/image_classifier/",
+       {
+        "id": "uri",
+        "label": "which model",
+        "check": "The API follows the Production stage",
+        "options": [
+         {
+          "v": "latest",
+          "fail": "`latest` is the newest version: today that's v10, trained on the wrong data and never promoted.",
+          "out": [
+           "loaded image_classifier v10 (stage: None)",
+           "accuracy on canary photos: 0.79"
+          ]
+         },
+         {
+          "v": "7",
+          "fail": "Pinning v7 works today, but the next promotion needs a code change and redeploy. Load by stage.",
+          "out": [
+           "loaded image_classifier v7",
+           "(next promotion: edit code and redeploy)"
+          ]
+         },
+         {
+          "v": "Production"
+         }
+        ]
+       },
+       "\")"
+      ]
+     ],
+     "success": [
+      "v7 → Production · v6 → Archived",
+      "loaded models:/image_classifier/Production (v7)",
+      "Production versions: 1"
+     ],
+     "learn": "Promote with **`archive_existing_versions=True`** so there's one Production version, and serve **`models:/name/Production`** so promotions and rollbacks need no code change.",
+     "hints": [
+      "Two questions: what happens to v6, and what does the API ask for?"
+     ],
+     "badge": "registrar",
+     "files": {
+      "src/evaluation.py": "\"\"\"\nModel Evaluation Module\n\nThis module handles comprehensive model evaluation with metrics computation\nand visualization.\n\nLearning Objectives:\n- Compute multiple evaluation metrics\n- Generate confusion matrices\n- Create classification reports\n- Visualize model performance\n- Log results to MLflow\n\nTODO: Complete all sections marked with TODO\n\"\"\"\n\nimport torch\nimport torch.nn as nn\nfrom torch.utils.data import DataLoader\nimport numpy as np\nfrom sklearn.metrics import (\n    accuracy_score, precision_score, recall_score, f1_score,\n    confusion_matrix, classification_report\n)\nimport matplotlib.pyplot as plt\nimport seaborn as sns\nfrom typing import Dict, Any, List, Tuple\nimport logging\nfrom pathlib import Path\nimport json\n\n# Configure logging\nlogging.basicConfig(\n    level=logging.INFO,\n    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'\n)\nlogger = logging.getLogger(__name__)\n\n\nclass ModelEvaluator:\n    \"\"\"\n    Evaluates models on test set with comprehensive metrics.\n\n    This class computes multiple metrics, generates visualizations,\n    and logs everything to MLflow for tracking.\n\n    Attributes:\n        config (Dict[str, Any]): Configuration dictionary\n        device (torch.device): Device for inference (CPU/GPU)\n        class_names (List[str]): List of class names\n    \"\"\"\n\n    def __init__(\n        self,\n        config: Dict[str, Any],\n        class_names: List[str]\n    ) -> None:\n        \"\"\"\n        Initialize ModelEvaluator.\n\n        Args:\n            config: Configuration dictionary\n            class_names: List of class names for visualization\n\n        TODO:\n        1. Store configuration\n        2. Determine device (GPU if available)\n        3. Store class names\n        4. Create output directory for plots\n        5. Log initialization\n        \"\"\"\n        self.config = config\n        self.class_names = class_names\n\n        # TODO: Set device\n        # Hint: self.device = torch.device(\"cuda\" if torch.cuda.is_available() else \"cpu\")\n        self.device = None\n\n        # TODO: Create plots directory\n        self.plots_dir = Path(config.get('plots_dir', 'plots'))\n        # self.plots_dir.mkdir(parents=True, exist_ok=True)\n\n        logger.info(f\"ModelEvaluator initialized with {len(class_names)} classes\")\n\n    def predict(\n        self,\n        model: nn.Module,\n        test_loader: DataLoader\n    ) -> Tuple[np.ndarray, np.ndarray]:\n        \"\"\"\n        Generate predictions on test set.\n\n        Args:\n            model: Trained PyTorch model\n            test_loader: Test data loader\n\n        Returns:\n            Tuple of (true_labels, predicted_labels) as numpy arrays\n\n        TODO:\n        1. Set model to evaluation mode\n        2. Move model to device\n        3. Iterate through test data\n        4. Generate predictions (no gradients needed)\n        5. Collect true and predicted labels\n        6. Convert to numpy arrays\n        7. Return both arrays\n        \"\"\"\n        logger.info(\"Generating predictions on test set...\")\n\n        # TODO: Set model to eval mode and move to device\n        # model.eval()\n        # model = model.to(self.device)\n\n        y_true = []\n        y_pred = []\n\n        # TODO: Disable gradient computation\n        # with torch.no_grad():\n        for inputs, targets in test_loader:\n            # TODO: Move data to device\n            # inputs, targets = inputs.to(self.device), targets.to(self.device)\n\n            # TODO: Forward pass\n            # outputs = model(inputs)\n\n            # TODO: Get predictions\n            # _, predicted = outputs.max(1)\n\n            # TODO: Collect labels\n            # y_true.extend(targets.cpu().numpy())\n            # y_pred.extend(predicted.cpu().numpy())\n            pass\n\n        # TODO: Convert to numpy arrays\n        y_true = np.array(y_true) if y_true else np.array([])\n        y_pred = np.array(y_pred) if y_pred else np.array([])\n\n        logger.info(f\"Generated predictions for {len(y_true)} samples\")\n\n        return y_true, y_pred\n\n    def compute_metrics(\n        self,\n        y_true: np.ndarray,\n        y_pred: np.ndarray\n    ) -> Dict[str, float]:\n        \"\"\"\n        Compute comprehensive evaluation metrics.\n\n        Args:\n            y_true: True labels\n            y_pred: Predicted labels\n\n        Returns:\n            Dictionary of metric name -> value\n\n        TODO:\n        1. Compute overall accuracy\n        2. Compute macro-averaged precision, recall, F1\n        3. Compute per-class precision, recall, F1\n        4. Organize into dictionary\n        5. Log metrics summary\n        6. Return metrics dictionary\n\n        Metrics to compute:\n        - test_accuracy\n        - test_precision (macro)\n        - test_recall (macro)\n        - test_f1 (macro)\n        - per_class_precision (list)\n        - per_class_recall (list)\n        - per_class_f1 (list)\n        \"\"\"\n        logger.info(\"Computing evaluation metrics...\")\n\n        metrics = {}\n\n        # TODO: Compute overall metrics\n        # metrics['test_accuracy'] = accuracy_score(y_true, y_pred)\n        # metrics['test_precision'] = precision_score(y_true, y_pred, average='macro')\n        # metrics['test_recall'] = recall_score(y_true, y_pred, average='macro')\n        # metrics['test_f1'] = f1_score(y_true, y_pred, average='macro')\n\n        # TODO: Compute per-class metrics\n        # per_class_precision = precision_score(y_true, y_pred, average=None)\n        # per_class_recall = recall_score(y_true, y_pred, average=None)\n        # per_class_f1 = f1_score(y_true, y_pred, average=None)\n\n        # TODO: Store per-class metrics\n        # for i, class_name in enumerate(self.class_names):\n        #     metrics[f'{class_name}_precision'] = per_class_precision[i]\n        #     metrics[f'{class_name}_recall'] = per_class_recall[i]\n        #     metrics[f'{class_name}_f1'] = per_class_f1[i]\n\n        # TODO: Log summary\n        logger.info(f\"Test Accuracy: {metrics.get('test_accuracy', 0):.4f}\")\n        logger.info(f\"Test F1 Score: {metrics.get('test_f1', 0):.4f}\")\n\n        return metrics\n\n    def generate_confusion_matrix(\n        self,\n        y_true: np.ndarray,\n        y_pred: np.ndarray\n    ) -> np.ndarray:\n        \"\"\"\n        Generate confusion matrix.\n\n        Args:\n            y_true: True labels\n            y_pred: Predicted labels\n\n        Returns:\n            Confusion matrix as numpy array\n\n        TODO:\n        1. Compute confusion matrix\n        2. Log matrix dimensions\n        3. Return matrix\n        \"\"\"\n        logger.info(\"Generating confusion matrix...\")\n\n        # TODO: Compute confusion matrix\n        # cm = confusion_matrix(y_true, y_pred)\n\n        # TODO: Log\n        # logger.info(f\"Confusion matrix shape: {cm.shape}\")\n\n        return None  # Replace with cm\n\n    def plot_confusion_matrix(\n        self,\n        cm: np.ndarray,\n        save_path: Optional[Path] = None\n    ) -> Path:\n        \"\"\"\n        Plot confusion matrix as heatmap.\n\n        Args:\n            cm: Confusion matrix\n            save_path: Optional path to save plot\n\n        Returns:\n            Path to saved plot\n\n        TODO:\n        1. Create figure\n        2. Plot heatmap with seaborn\n        3. Add labels, title, colorbar\n        4. Save figure\n        5. Close figure\n        6. Return path\n        \"\"\"\n        logger.info(\"Plotting confusion matrix...\")\n\n        # TODO: Create figure\n        # plt.figure(figsize=(10, 8))\n\n        # TODO: Create heatmap\n        # sns.heatmap(\n        #     cm,\n        #     annot=True,\n        #     fmt='d',\n        #     cmap='Blues',\n        #     xticklabels=self.class_names,\n        #     yticklabels=self.class_names\n        # )\n\n        # TODO: Add labels\n        # plt.title('Confusion Matrix')\n        # plt.ylabel('True Label')\n        # plt.xlabel('Predicted Label')\n\n        # TODO: Save figure\n        if save_path is None:\n            save_path = self.plots_dir / 'confusion_matrix.png'\n\n        # plt.tight_layout()\n        # plt.savefig(save_path, dpi=300, bbox_inches='tight')\n        # plt.close()\n\n        logger.info(f\"Saved confusion matrix plot to {save_path}\")\n\n        return save_path\n\n    def generate_classification_report(\n        self,\n        y_true: np.ndarray,\n        y_pred: np.ndarray,\n        save_path: Optional[Path] = None\n    ) -> str:\n        \"\"\"\n        Generate detailed classification report.\n\n        Args:\n            y_true: True labels\n            y_pred: Predicted labels\n            save_path: Optional path to save report\n\n        Returns:\n            Classification report as string\n\n        TODO:\n        1. Generate classification report with sklearn\n        2. Save to file if path provided\n        3. Log report\n        4. Return report string\n        \"\"\"\n        logger.info(\"Generating classification report...\")\n\n        # TODO: Generate report\n        # report = classification_report(\n        #     y_true,\n        #     y_pred,\n        #     target_names=self.class_names,\n        #     digits=4\n        # )\n\n        # TODO: Save to file\n        # if save_path:\n        #     save_path = Path(save_path)\n        #     save_path.parent.mkdir(parents=True, exist_ok=True)\n        #     with open(save_path, 'w') as f:\n        #         f.write(report)\n\n        # TODO: Log report\n        # logger.info(f\"\\nClassification Report:\\n{report}\")\n\n        return \"\"  # Replace with report\n\n    def save_metrics(\n        self,\n        metrics: Dict[str, float],\n        save_path: Path\n    ) -> None:\n        \"\"\"\n        Save metrics to JSON file.\n\n        Args:\n            metrics: Dictionary of metrics\n            save_path: Path to save JSON file\n\n        TODO:\n        1. Create parent directories\n        2. Save metrics as JSON\n        3. Log save location\n        \"\"\"\n        logger.info(\"Saving metrics to file...\")\n\n        # TODO: Create directories\n        # save_path.parent.mkdir(parents=True, exist_ok=True)\n\n        # TODO: Save as JSON\n        # with open(save_path, 'w') as f:\n        #     json.dump(metrics, f, indent=2)\n\n        logger.info(f\"Saved metrics to {save_path}\")\n\n    def evaluate(\n        self,\n        model: nn.Module,\n        test_loader: DataLoader,\n        mlflow_tracker: Optional[Any] = None\n    ) -> Dict[str, float]:\n        \"\"\"\n        Run complete evaluation pipeline.\n\n        Args:\n            model: Trained model to evaluate\n            test_loader: Test data loader\n            mlflow_tracker: Optional MLflow tracker for logging\n\n        Returns:\n            Dictionary of all computed metrics\n\n        TODO:\n        1. Generate predictions\n        2. Compute metrics\n        3. Generate confusion matrix\n        4. Plot confusion matrix\n        5. Generate classification report\n        6. Save all artifacts\n        7. Log to MLflow if tracker provided\n        8. Return metrics\n\n        This is the main entry point that runs all evaluation steps.\n        \"\"\"\n        logger.info(\"Starting comprehensive model evaluation...\")\n\n        # TODO: Step 1 - Generate predictions\n        # y_true, y_pred = self.predict(model, test_loader)\n\n        # TODO: Step 2 - Compute metrics\n        # metrics = self.compute_metrics(y_true, y_pred)\n\n        # TODO: Step 3 - Generate confusion matrix\n        # cm = self.generate_confusion_matrix(y_true, y_pred)\n\n        # TODO: Step 4 - Plot confusion matrix\n        # cm_plot_path = self.plot_confusion_matrix(cm)\n\n        # TODO: Step 5 - Generate classification report\n        # report_path = self.plots_dir / 'classification_report.txt'\n        # report = self.generate_classification_report(y_true, y_pred, report_path)\n\n        # TODO: Step 6 - Save metrics\n        # metrics_path = self.plots_dir / 'test_metrics.json'\n        # self.save_metrics(metrics, metrics_path)\n\n        # TODO: Step 7 - Log to MLflow if available\n        # if mlflow_tracker:\n        #     mlflow_tracker.log_metrics(metrics)\n        #     mlflow_tracker.log_artifact(str(cm_plot_path))\n        #     mlflow_tracker.log_artifact(str(report_path))\n        #     mlflow_tracker.log_artifact(str(met\n# … (truncated)\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "orchestrate",
+   "name": "Orchestrate",
+   "icon": "account_tree",
+   "color": "teal",
+   "goal": "Run the whole pipeline as a weekly Airflow DAG that fails fast and retries what's worth retrying.",
+   "story": "\"Someone needs to retrain the model weekly\" was the plan. Airflow does it now: one DAG, scheduled weekly, one run at a time, with an email on failure.",
+   "done": "Retraining happens every week without anyone remembering to do it.",
+   "challenges": [
+    {
+     "type": "pipeline",
+     "kind": "DAG builder",
+     "title": "The weekly DAG",
+     "targets": [
+      "8 tasks",
+      "3 traps"
+     ],
+     "ask": "Order the DAG's tasks from fresh data to a registered model and a notification. Some blocks are traps.",
+     "blocks": [
+      {
+       "id": "ingest",
+       "label": "ingest_data",
+       "icon": "download",
+       "need": "Start by pulling this week's data."
+      },
+      {
+       "id": "validate",
+       "label": "validate_data",
+       "icon": "fact_check",
+       "sub": "retries=0",
+       "need": "Validate right after ingest, before any expensive step."
+      },
+      {
+       "id": "prep",
+       "label": "preprocess_data",
+       "icon": "tune",
+       "need": "Clean and split validated data."
+      },
+      {
+       "id": "dvc",
+       "label": "version_data_dvc",
+       "icon": "commit",
+       "need": "Version the processed data before training on it."
+      },
+      {
+       "id": "train",
+       "label": "train_model",
+       "icon": "model_training",
+       "need": "Train on the versioned data."
+      },
+      {
+       "id": "eval",
+       "label": "evaluate_model",
+       "icon": "insights",
+       "need": "Evaluate on the held-out test set."
+      },
+      {
+       "id": "register",
+       "label": "register_model",
+       "icon": "inventory_2",
+       "sub": "→ Staging if acc ≥ 0.85",
+       "need": "Register only after evaluation passes."
+      },
+      {
+       "id": "notify",
+       "label": "send_success_email",
+       "icon": "mail",
+       "need": "Last: tell the team, with the model URI and test metrics."
+      },
+      {
+       "id": "prod",
+       "label": "promote_to_production",
+       "icon": "rocket_launch",
+       "fail": "Production needs tests and approval. The DAG stops at Staging.",
+       "metric": "unapproved prod"
+      },
+      {
+       "id": "raw",
+       "label": "train_on_raw",
+       "icon": "warning",
+       "fail": "Training on raw data skips validation and cleaning: the bad-label batch from last month all over again.",
+       "metric": "dirty data"
+      },
+      {
+       "id": "cleanup",
+       "label": "delete_old_runs",
+       "icon": "delete_sweep",
+       "fail": "Old runs are how you compare and roll back. Never part of training.",
+       "metric": "history lost"
+      }
+     ],
+     "answer": [
+      "ingest",
+      "validate",
+      "prep",
+      "dvc",
+      "train",
+      "eval",
+      "register",
+      "notify"
+     ],
+     "checks": [
+      {
+       "label": "Validate before anything expensive",
+       "steps": [
+        0,
+        1
+       ]
+      },
+      {
+       "label": "Versioned, clean data goes into training",
+       "steps": [
+        2,
+        3,
+        4
+       ]
+      },
+      {
+       "label": "Only evaluated models get registered",
+       "steps": [
+        5,
+        6,
+        7
+       ]
+      }
+     ],
+     "photos": 8,
+     "runLabel": "Trigger the DAG",
+     "flow": "fresh data in → registered model out",
+     "metric": {
+      "label": "Tasks succeeded",
+      "ok": "100%",
+      "fail": "38%"
+     },
+     "learn": "**ingest → validate → preprocess → version → train → evaluate → register → notify.** Validate first so bad data fails fast, and stop at **Staging**: Production is a human decision.",
+     "hints": [
+      "Eight tasks, three traps.",
+      "The order of the FR-4 diagram, plus a notification at the end."
+     ],
+     "badge": "dag-builder",
+     "files": {
+      "dags/ml_pipeline_dag.py": "\"\"\"Airflow DAG for the end-to-end ML training pipeline.\n\nPipeline stages (in execution order):\n    ingest_data  -> validate_data  -> preprocess_data  -> version_data_dvc\n                  -> train_model   -> evaluate_model    -> register_model\n                  -> send_success_email\n\nTask callables push their useful outputs to XCom so downstream tasks can\npick them up without re-reading from disk.\n\nThe DAG is written to fail fast on data-quality issues (validation has\n``retries=0``) but tolerate transient ingestion / training problems with\nexponential backoff.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport logging\nimport os\nimport subprocess\nimport sys\nfrom datetime import datetime, timedelta\nfrom pathlib import Path\nfrom typing import Any, Dict\n\nfrom airflow import DAG\nfrom airflow.operators.email import EmailOperator\nfrom airflow.operators.python import PythonOperator\nfrom airflow.utils.dates import days_ago\n\n# Allow the DAG to import from the project's ``src`` directory regardless\n# of which directory Airflow loads DAGs from.\n_PROJECT_ROOT = Path(__file__).resolve().parents[1]\nif str(_PROJECT_ROOT) not in sys.path:\n    sys.path.insert(0, str(_PROJECT_ROOT))\n\n\nlogger = logging.getLogger(__name__)\n\n\n# ---------------------------------------------------------------------------\n# Configuration\n# ---------------------------------------------------------------------------\n\nPIPELINE_CONFIG: Dict[str, Any] = {\n    \"raw_data_path\": \"/opt/airflow/data/raw\",\n    \"processed_data_path\": \"/opt/airflow/data/processed\",\n    \"model_save_path\": \"/opt/airflow/models\",\n    \"artifacts_path\": \"/opt/airflow/artifacts\",\n    \"source_csv\": \"/opt/airflow/data/source/dataset.csv\",\n    \"mlflow_tracking_uri\": os.getenv(\"MLFLOW_TRACKING_URI\", \"http://mlflow:5000\"),\n    \"experiment_name\": \"image_classification_pipeline\",\n    \"registered_model_name\": \"image_classifier\",\n    \"accuracy_threshold\": 0.85,\n    \"class_names\": [\"cat\", \"dog\", \"bird\", \"fish\"],\n    \"notify_email\": os.getenv(\"ML_NOTIFY_EMAIL\", \"mlops@example.com\"),\n}\n\nDEFAULT_ARGS: Dict[str, Any] = {\n    \"owner\": \"ml-team\",\n    \"depends_on_past\": False,\n    \"email\": [PIPELINE_CONFIG[\"notify_email\"]],\n    \"email_on_failure\": True,\n    \"email_on_retry\": False,\n    \"retries\": 3,\n    \"retry_delay\": timedelta(minutes=5),\n    \"retry_exponential_backoff\": True,\n    \"max_retry_delay\": timedelta(minutes=30),\n    \"execution_timeout\": timedelta(hours=2),\n}\n\n\n# ---------------------------------------------------------------------------\n# Task functions\n# ---------------------------------------------------------------------------\n\n\ndef ingest_data(**context: Any) -> str:\n    \"\"\"Ingest the source CSV into the raw-data lake.\"\"\"\n    from src.data_ingestion import DataIngestion  # local import = fast DAG load\n\n    logger.info(\"Starting data ingestion...\")\n    ingestion = DataIngestion(PIPELINE_CONFIG)\n    df = ingestion.ingest_from_csv(PIPELINE_CONFIG[\"source_csv\"])\n    output_path = ingestion.save_raw_data(df, \"raw_dataset.csv\")\n    context[\"task_instance\"].xcom_push(key=\"raw_data_path\", value=str(output_path))\n    context[\"task_instance\"].xcom_push(key=\"row_count\", value=len(df))\n    logger.info(\"Data ingestion complete: %d rows -> %s\", len(df), output_path)\n    return f\"Ingested {len(df)} rows\"\n\n\ndef validate_data(**context: Any) -> str:\n    \"\"\"Run Great Expectations against the freshly-ingested data.\"\"\"\n    import pandas as pd\n\n    from src.data_validation import DataValidator\n\n    raw_data_path = context[\"task_instance\"].xcom_pull(\n        task_ids=\"ingest_data\", key=\"raw_data_path\"\n    )\n    if not raw_data_path:\n        raise ValueError(\"ingest_data did not push raw_data_path; cannot validate.\")\n\n    logger.info(\"Validating %s\", raw_data_path)\n    df = pd.read_csv(raw_data_path)\n    validator = DataValidator()\n    suite_name = \"data_quality_suite\"\n    validator.create_expectation_suite(suite_name)\n    validation_passed = validator.validate_data(df, suite_name)\n    if not validation_passed:\n        # Validation failure is a fast-fail signal: training on bad data\n        # wastes GPU budget. Don't retry — surface the issue.\n        raise ValueError(\"Data validation failed — check Great Expectations report.\")\n    context[\"task_instance\"].xcom_push(key=\"validation_passed\", value=True)\n    return \"Validation passed\"\n\n\ndef preprocess_data(**context: Any) -> str:\n    \"\"\"Clean + split the raw dataset into train/val/test.\"\"\"\n    import pandas as pd\n\n    from src.preprocessing import DataPreprocessor\n\n    raw_data_path = context[\"task_instance\"].xcom_pull(\n        task_ids=\"ingest_data\", key=\"raw_data_path\"\n    )\n    if not raw_data_path:\n        raise ValueError(\"ingest_data did not push raw_data_path; cannot preprocess.\")\n\n    df = pd.read_csv(raw_data_path)\n    preprocessor = DataPreprocessor(PIPELINE_CONFIG)\n    train, val, test = preprocessor.run_pipeline(df, label_column=\"label\")\n    context[\"task_instance\"].xcom_push(\n        key=\"split_sizes\",\n        value={\"train\": len(train), \"val\": len(val), \"test\": len(test)},\n    )\n    return (\n        f\"Preprocessing complete: train={len(train)} val={len(val)} test={len(test)}\"\n    )\n\n\ndef version_data_dvc(**context: Any) -> str:\n    \"\"\"Track the processed dataset with DVC + Git.\"\"\"\n    commands = [\n        [\"dvc\", \"add\", \"data/processed\"],\n        [\"dvc\", \"push\"],\n        [\"git\", \"add\", \"data/processed.dvc\", \".gitignore\"],\n        [\n            \"git\",\n            \"commit\",\n            \"-m\",\n            f\"Pipeline data version {datetime.utcnow().isoformat()}\",\n        ],\n    ]\n    cwd = str(_PROJECT_ROOT)\n    for cmd in commands:\n        logger.info(\"Running: %s\", \" \".join(cmd))\n        try:\n            subprocess.run(cmd, cwd=cwd, check=True, capture_output=True, text=True)\n        except subprocess.CalledProcessError as exc:\n            # ``git commit`` with no changes returns non-zero. Treat that\n            # case as a soft success because it means the dataset is\n            # unchanged from the previous run.\n            if cmd[0] == \"git\" and cmd[1] == \"commit\" and \"nothing to commit\" in (\n                exc.stdout or \"\"\n            ):\n                logger.info(\"No data changes since previous run; skipping commit.\")\n                break\n            logger.error(\"Command failed: %s\\nstderr: %s\", cmd, exc.stderr)\n            raise\n    return \"DVC versioning complete\"\n\n\ndef train_model(**context: Any) -> str:\n    \"\"\"Train a fresh model and log everything to MLflow.\"\"\"\n    import pandas as pd\n    import torch\n    from torch.utils.data import DataLoader\n\n    from src.training import ImageDataset, MLflowTracker, ModelTrainer\n\n    processed = Path(PIPELINE_CONFIG[\"processed_data_path\"])\n    train_df = pd.read_csv(processed / \"train.csv\")\n    val_df = pd.read_csv(processed / \"val.csv\")\n\n    train_loader = DataLoader(\n        ImageDataset(train_df),\n        batch_size=32,\n        shuffle=True,\n        num_workers=2,\n        pin_memory=torch.cuda.is_available(),\n    )\n    val_loader = DataLoader(\n        ImageDataset(val_df),\n        batch_size=64,\n        shuffle=False,\n        num_workers=2,\n        pin_memory=torch.cuda.is_available(),\n    )\n\n    tracker = MLflowTracker(\n        tracking_uri=PIPELINE_CONFIG[\"mlflow_tracking_uri\"],\n        experiment_name=PIPELINE_CONFIG[\"experiment_name\"],\n    )\n    params = {\n        \"model_name\": \"resnet18\",\n        \"num_epochs\": 10,\n        \"batch_size\": 32,\n        \"learning_rate\": 0.001,\n        \"optimizer\": \"adam\",\n        \"lr_step_size\": 5,\n        \"lr_gamma\": 0.1,\n        \"early_stopping_patience\": 3,\n    }\n    trainer = ModelTrainer(PIPELINE_CONFIG, tracker)\n    _, best_val_acc, run_id = trainer.train(\n        train_loader=train_loader,\n        val_loader=val_loader,\n        num_classes=len(PIPELINE_CONFIG[\"class_names\"]),\n        params=params,\n    )\n    context[\"task_instance\"].xcom_push(key=\"best_val_acc\", value=best_val_acc)\n    context[\"task_instance\"].xcom_push(key=\"mlflow_run_id\", value=run_id)\n    return f\"Training complete: best_val_acc={best_val_acc:.4f}\"\n\n\ndef evaluate_model(**context: Any) -> str:\n    \"\"\"Evaluate the latest model against the held-out test set.\"\"\"\n    import pandas as pd\n    import torch\n    from torch.utils.data import DataLoader\n\n    from src.evaluation import ModelEvaluator\n    from src.training import ImageDataset\n\n    processed = Path(PIPELINE_CONFIG[\"processed_data_path\"])\n    test_df = pd.read_csv(processed / \"test.csv\")\n    test_loader = DataLoader(\n        ImageDataset(test_df), batch_size=64, shuffle=False\n    )\n\n    model_path = Path(PIPELINE_CONFIG[\"model_save_path\"]) / \"best_model.pth\"\n    model = torch.load(model_path, map_location=\"cpu\")\n    evaluator = ModelEvaluator(PIPELINE_CONFIG, PIPELINE_CONFIG[\"class_names\"])\n    metrics = evaluator.evaluate(model, test_loader)\n    context[\"task_instance\"].xcom_push(key=\"test_metrics\", value=metrics)\n    return f\"Evaluation complete: test_accuracy={metrics['test_accuracy']:.4f}\"\n\n\ndef register_model(**context: Any) -> str:\n    \"\"\"Register the model with MLflow if it clears the accuracy bar.\"\"\"\n    import mlflow\n    from mlflow.tracking import MlflowClient\n\n    test_metrics = context[\"task_instance\"].xcom_pull(\n        task_ids=\"evaluate_model\", key=\"test_metrics\"\n    )\n    if not test_metrics:\n        raise ValueError(\"evaluate_model did not push test_metrics.\")\n\n    accuracy = test_metrics.get(\"test_accuracy\", 0.0)\n    threshold = PIPELINE_CONFIG[\"accuracy_threshold\"]\n    if accuracy < threshold:\n        logger.info(\n            \"Skipping registration: accuracy %.4f below threshold %.4f\",\n            accuracy,\n            threshold,\n        )\n        return f\"Not registered — accuracy {accuracy:.4f} < {threshold:.4f}\"\n\n    run_id = context[\"task_instance\"].xcom_pull(\n        task_ids=\"train_model\", key=\"mlflow_run_id\"\n    )\n    if not run_id:\n        # Fallback: look up the latest run in the experiment.\n        mlflow.set_tracking_uri(PIPELINE_CONFIG[\"mlflow_tracking_uri\"])\n        experiment = mlflow.get_experiment_by_name(PIPELINE_CONFIG[\"experiment_name\"])\n        runs = mlflow.search_runs(\n            experiment_ids=[experiment.experiment_id],\n            order_by=[\"start_time DESC\"],\n            max_results=1,\n        )\n        run_id = runs.iloc[0][\"run_id\"]\n\n    model_uri = f\"runs:/{run_id}/model\"\n    registration = mlflow.register_model(\n        model_uri=model_uri, name=PIPELINE_CONFIG[\"registered_model_name\"]\n    )\n\n    client = MlflowClient(tracking_uri=PIPELINE_CONFIG[\"mlflow_tracking_uri\"])\n    client.transition_model_version_stage(\n        name=PIPELINE_CONFIG[\"registered_model_name\"],\n        version=registration.version,\n        stage=\"Staging\",\n        archive_existing_versions=False,\n    )\n    logger.info(\n        \"Registered %s version %s -> Staging\",\n        PIPELINE_CONFIG[\"registered_model_name\"],\n        registration.version,\n    )\n    return f\"Registered version {registration.version} (Staging)\"\n\n\n# ---------------------------------------------------------------------------\n# DAG definition\n# ---------------------------------------------------------------------------\n\ndag = DAG(\n    dag_id=\"ml_training_pipeline\",\n    default_args=DEFAULT_ARGS,\n    description=\"End-to-end ML training pipeline with MLflow tracking\",\n    schedule_interval=\"0 0 * * 0\",  # Sunday 00:00 UTC.\n    start_date=days_ago(1),\n    catchup=False,\n    max_active_runs=1,\n    tags=[\"ml\", \"training\", \"production\"],\n    doc_md=__doc__,\n)\n\n\nwith dag:\n    task_ingest = PythonOperator(\n        task_id=\"ingest_data\",\n        python_callable=ingest_data,\n    )\n\n    task_validate = PythonOperator(\n        task_id=\"validate_data\",\n        python_callable=validate_data,\n        # Validation failures should fail fast, not retry against the\n        # same broken dataset.\n        retries=0,\n    )\n\n    task_preprocess = PythonOperator(\n        task_id=\"preprocess_data\",\n        python_callable=preprocess_data,\n    )\n\n    task_dvc = PythonOperator(\n        task_id=\"version_data_dvc\",\n        python_callable=vers\n# … (truncated)\n"
+     }
+    },
+    {
+     "type": "spot",
+     "title": "The DAG that ate the cluster",
+     "targets": [
+      "3 bugs"
+     ],
+     "file": "dags/ml_pipeline_dag.py",
+     "ask": "On first deploy, Airflow queued **~100 runs** at once, three trained in parallel and starved the cluster, and a bad batch was **retried 3 times** before failing. Click the **3 lines**.",
+     "code": "with DAG(\n    dag_id=\"ml_training_pipeline\",\n    schedule=\"@weekly\",\n    start_date=datetime(2024, 1, 1),\n    catchup=True,\n    max_active_runs=3,\n    default_args=DEFAULT_ARGS,\n) as dag:\n    validate = PythonOperator(task_id=\"validate_data\", python_callable=validate_data,\n                              retries=3)\n    train = PythonOperator(task_id=\"train_model\", python_callable=train_model,\n                           execution_timeout=timedelta(hours=2))",
+     "bugs": [
+      {
+       "line": 5,
+       "why": "`catchup=True` with a 2024 start date backfills every missed week. Use `catchup=False`."
+      },
+      {
+       "line": 6,
+       "why": "The spec says `max_active_runs=1`: training runs compete for the same CPUs and GPUs."
+      },
+      {
+       "line": 10,
+       "why": "Bad data won't fix itself on retry. Validation uses `retries=0` and fails fast; transient steps keep their retries."
+      }
+     ],
+     "notes": {
+      "3": "Weekly, as the spec asks.",
+      "7": "Shared defaults: 3 retries with backoff for transient failures, email on failure.",
+      "12": "A 2-hour ceiling on training. Good."
+     },
+     "learn": "**`catchup=False`** unless you really want a backfill, **`max_active_runs=1`** for heavy pipelines, and **no retries on validation**: retries are for flaky networks, not bad data.",
+     "hints": [
+      "One line queues the past, one lets runs pile up, and one retries something that can't succeed."
+     ],
+     "files": {
+      "dags/ml_pipeline_dag.py": "\"\"\"Airflow DAG for the end-to-end ML training pipeline.\n\nPipeline stages (in execution order):\n    ingest_data  -> validate_data  -> preprocess_data  -> version_data_dvc\n                  -> train_model   -> evaluate_model    -> register_model\n                  -> send_success_email\n\nTask callables push their useful outputs to XCom so downstream tasks can\npick them up without re-reading from disk.\n\nThe DAG is written to fail fast on data-quality issues (validation has\n``retries=0``) but tolerate transient ingestion / training problems with\nexponential backoff.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport logging\nimport os\nimport subprocess\nimport sys\nfrom datetime import datetime, timedelta\nfrom pathlib import Path\nfrom typing import Any, Dict\n\nfrom airflow import DAG\nfrom airflow.operators.email import EmailOperator\nfrom airflow.operators.python import PythonOperator\nfrom airflow.utils.dates import days_ago\n\n# Allow the DAG to import from the project's ``src`` directory regardless\n# of which directory Airflow loads DAGs from.\n_PROJECT_ROOT = Path(__file__).resolve().parents[1]\nif str(_PROJECT_ROOT) not in sys.path:\n    sys.path.insert(0, str(_PROJECT_ROOT))\n\n\nlogger = logging.getLogger(__name__)\n\n\n# ---------------------------------------------------------------------------\n# Configuration\n# ---------------------------------------------------------------------------\n\nPIPELINE_CONFIG: Dict[str, Any] = {\n    \"raw_data_path\": \"/opt/airflow/data/raw\",\n    \"processed_data_path\": \"/opt/airflow/data/processed\",\n    \"model_save_path\": \"/opt/airflow/models\",\n    \"artifacts_path\": \"/opt/airflow/artifacts\",\n    \"source_csv\": \"/opt/airflow/data/source/dataset.csv\",\n    \"mlflow_tracking_uri\": os.getenv(\"MLFLOW_TRACKING_URI\", \"http://mlflow:5000\"),\n    \"experiment_name\": \"image_classification_pipeline\",\n    \"registered_model_name\": \"image_classifier\",\n    \"accuracy_threshold\": 0.85,\n    \"class_names\": [\"cat\", \"dog\", \"bird\", \"fish\"],\n    \"notify_email\": os.getenv(\"ML_NOTIFY_EMAIL\", \"mlops@example.com\"),\n}\n\nDEFAULT_ARGS: Dict[str, Any] = {\n    \"owner\": \"ml-team\",\n    \"depends_on_past\": False,\n    \"email\": [PIPELINE_CONFIG[\"notify_email\"]],\n    \"email_on_failure\": True,\n    \"email_on_retry\": False,\n    \"retries\": 3,\n    \"retry_delay\": timedelta(minutes=5),\n    \"retry_exponential_backoff\": True,\n    \"max_retry_delay\": timedelta(minutes=30),\n    \"execution_timeout\": timedelta(hours=2),\n}\n\n\n# ---------------------------------------------------------------------------\n# Task functions\n# ---------------------------------------------------------------------------\n\n\ndef ingest_data(**context: Any) -> str:\n    \"\"\"Ingest the source CSV into the raw-data lake.\"\"\"\n    from src.data_ingestion import DataIngestion  # local import = fast DAG load\n\n    logger.info(\"Starting data ingestion...\")\n    ingestion = DataIngestion(PIPELINE_CONFIG)\n    df = ingestion.ingest_from_csv(PIPELINE_CONFIG[\"source_csv\"])\n    output_path = ingestion.save_raw_data(df, \"raw_dataset.csv\")\n    context[\"task_instance\"].xcom_push(key=\"raw_data_path\", value=str(output_path))\n    context[\"task_instance\"].xcom_push(key=\"row_count\", value=len(df))\n    logger.info(\"Data ingestion complete: %d rows -> %s\", len(df), output_path)\n    return f\"Ingested {len(df)} rows\"\n\n\ndef validate_data(**context: Any) -> str:\n    \"\"\"Run Great Expectations against the freshly-ingested data.\"\"\"\n    import pandas as pd\n\n    from src.data_validation import DataValidator\n\n    raw_data_path = context[\"task_instance\"].xcom_pull(\n        task_ids=\"ingest_data\", key=\"raw_data_path\"\n    )\n    if not raw_data_path:\n        raise ValueError(\"ingest_data did not push raw_data_path; cannot validate.\")\n\n    logger.info(\"Validating %s\", raw_data_path)\n    df = pd.read_csv(raw_data_path)\n    validator = DataValidator()\n    suite_name = \"data_quality_suite\"\n    validator.create_expectation_suite(suite_name)\n    validation_passed = validator.validate_data(df, suite_name)\n    if not validation_passed:\n        # Validation failure is a fast-fail signal: training on bad data\n        # wastes GPU budget. Don't retry — surface the issue.\n        raise ValueError(\"Data validation failed — check Great Expectations report.\")\n    context[\"task_instance\"].xcom_push(key=\"validation_passed\", value=True)\n    return \"Validation passed\"\n\n\ndef preprocess_data(**context: Any) -> str:\n    \"\"\"Clean + split the raw dataset into train/val/test.\"\"\"\n    import pandas as pd\n\n    from src.preprocessing import DataPreprocessor\n\n    raw_data_path = context[\"task_instance\"].xcom_pull(\n        task_ids=\"ingest_data\", key=\"raw_data_path\"\n    )\n    if not raw_data_path:\n        raise ValueError(\"ingest_data did not push raw_data_path; cannot preprocess.\")\n\n    df = pd.read_csv(raw_data_path)\n    preprocessor = DataPreprocessor(PIPELINE_CONFIG)\n    train, val, test = preprocessor.run_pipeline(df, label_column=\"label\")\n    context[\"task_instance\"].xcom_push(\n        key=\"split_sizes\",\n        value={\"train\": len(train), \"val\": len(val), \"test\": len(test)},\n    )\n    return (\n        f\"Preprocessing complete: train={len(train)} val={len(val)} test={len(test)}\"\n    )\n\n\ndef version_data_dvc(**context: Any) -> str:\n    \"\"\"Track the processed dataset with DVC + Git.\"\"\"\n    commands = [\n        [\"dvc\", \"add\", \"data/processed\"],\n        [\"dvc\", \"push\"],\n        [\"git\", \"add\", \"data/processed.dvc\", \".gitignore\"],\n        [\n            \"git\",\n            \"commit\",\n            \"-m\",\n            f\"Pipeline data version {datetime.utcnow().isoformat()}\",\n        ],\n    ]\n    cwd = str(_PROJECT_ROOT)\n    for cmd in commands:\n        logger.info(\"Running: %s\", \" \".join(cmd))\n        try:\n            subprocess.run(cmd, cwd=cwd, check=True, capture_output=True, text=True)\n        except subprocess.CalledProcessError as exc:\n            # ``git commit`` with no changes returns non-zero. Treat that\n            # case as a soft success because it means the dataset is\n            # unchanged from the previous run.\n            if cmd[0] == \"git\" and cmd[1] == \"commit\" and \"nothing to commit\" in (\n                exc.stdout or \"\"\n            ):\n                logger.info(\"No data changes since previous run; skipping commit.\")\n                break\n            logger.error(\"Command failed: %s\\nstderr: %s\", cmd, exc.stderr)\n            raise\n    return \"DVC versioning complete\"\n\n\ndef train_model(**context: Any) -> str:\n    \"\"\"Train a fresh model and log everything to MLflow.\"\"\"\n    import pandas as pd\n    import torch\n    from torch.utils.data import DataLoader\n\n    from src.training import ImageDataset, MLflowTracker, ModelTrainer\n\n    processed = Path(PIPELINE_CONFIG[\"processed_data_path\"])\n    train_df = pd.read_csv(processed / \"train.csv\")\n    val_df = pd.read_csv(processed / \"val.csv\")\n\n    train_loader = DataLoader(\n        ImageDataset(train_df),\n        batch_size=32,\n        shuffle=True,\n        num_workers=2,\n        pin_memory=torch.cuda.is_available(),\n    )\n    val_loader = DataLoader(\n        ImageDataset(val_df),\n        batch_size=64,\n        shuffle=False,\n        num_workers=2,\n        pin_memory=torch.cuda.is_available(),\n    )\n\n    tracker = MLflowTracker(\n        tracking_uri=PIPELINE_CONFIG[\"mlflow_tracking_uri\"],\n        experiment_name=PIPELINE_CONFIG[\"experiment_name\"],\n    )\n    params = {\n        \"model_name\": \"resnet18\",\n        \"num_epochs\": 10,\n        \"batch_size\": 32,\n        \"learning_rate\": 0.001,\n        \"optimizer\": \"adam\",\n        \"lr_step_size\": 5,\n        \"lr_gamma\": 0.1,\n        \"early_stopping_patience\": 3,\n    }\n    trainer = ModelTrainer(PIPELINE_CONFIG, tracker)\n    _, best_val_acc, run_id = trainer.train(\n        train_loader=train_loader,\n        val_loader=val_loader,\n        num_classes=len(PIPELINE_CONFIG[\"class_names\"]),\n        params=params,\n    )\n    context[\"task_instance\"].xcom_push(key=\"best_val_acc\", value=best_val_acc)\n    context[\"task_instance\"].xcom_push(key=\"mlflow_run_id\", value=run_id)\n    return f\"Training complete: best_val_acc={best_val_acc:.4f}\"\n\n\ndef evaluate_model(**context: Any) -> str:\n    \"\"\"Evaluate the latest model against the held-out test set.\"\"\"\n    import pandas as pd\n    import torch\n    from torch.utils.data import DataLoader\n\n    from src.evaluation import ModelEvaluator\n    from src.training import ImageDataset\n\n    processed = Path(PIPELINE_CONFIG[\"processed_data_path\"])\n    test_df = pd.read_csv(processed / \"test.csv\")\n    test_loader = DataLoader(\n        ImageDataset(test_df), batch_size=64, shuffle=False\n    )\n\n    model_path = Path(PIPELINE_CONFIG[\"model_save_path\"]) / \"best_model.pth\"\n    model = torch.load(model_path, map_location=\"cpu\")\n    evaluator = ModelEvaluator(PIPELINE_CONFIG, PIPELINE_CONFIG[\"class_names\"])\n    metrics = evaluator.evaluate(model, test_loader)\n    context[\"task_instance\"].xcom_push(key=\"test_metrics\", value=metrics)\n    return f\"Evaluation complete: test_accuracy={metrics['test_accuracy']:.4f}\"\n\n\ndef register_model(**context: Any) -> str:\n    \"\"\"Register the model with MLflow if it clears the accuracy bar.\"\"\"\n    import mlflow\n    from mlflow.tracking import MlflowClient\n\n    test_metrics = context[\"task_instance\"].xcom_pull(\n        task_ids=\"evaluate_model\", key=\"test_metrics\"\n    )\n    if not test_metrics:\n        raise ValueError(\"evaluate_model did not push test_metrics.\")\n\n    accuracy = test_metrics.get(\"test_accuracy\", 0.0)\n    threshold = PIPELINE_CONFIG[\"accuracy_threshold\"]\n    if accuracy < threshold:\n        logger.info(\n            \"Skipping registration: accuracy %.4f below threshold %.4f\",\n            accuracy,\n            threshold,\n        )\n        return f\"Not registered — accuracy {accuracy:.4f} < {threshold:.4f}\"\n\n    run_id = context[\"task_instance\"].xcom_pull(\n        task_ids=\"train_model\", key=\"mlflow_run_id\"\n    )\n    if not run_id:\n        # Fallback: look up the latest run in the experiment.\n        mlflow.set_tracking_uri(PIPELINE_CONFIG[\"mlflow_tracking_uri\"])\n        experiment = mlflow.get_experiment_by_name(PIPELINE_CONFIG[\"experiment_name\"])\n        runs = mlflow.search_runs(\n            experiment_ids=[experiment.experiment_id],\n            order_by=[\"start_time DESC\"],\n            max_results=1,\n        )\n        run_id = runs.iloc[0][\"run_id\"]\n\n    model_uri = f\"runs:/{run_id}/model\"\n    registration = mlflow.register_model(\n        model_uri=model_uri, name=PIPELINE_CONFIG[\"registered_model_name\"]\n    )\n\n    client = MlflowClient(tracking_uri=PIPELINE_CONFIG[\"mlflow_tracking_uri\"])\n    client.transition_model_version_stage(\n        name=PIPELINE_CONFIG[\"registered_model_name\"],\n        version=registration.version,\n        stage=\"Staging\",\n        archive_existing_versions=False,\n    )\n    logger.info(\n        \"Registered %s version %s -> Staging\",\n        PIPELINE_CONFIG[\"registered_model_name\"],\n        registration.version,\n    )\n    return f\"Registered version {registration.version} (Staging)\"\n\n\n# ---------------------------------------------------------------------------\n# DAG definition\n# ---------------------------------------------------------------------------\n\ndag = DAG(\n    dag_id=\"ml_training_pipeline\",\n    default_args=DEFAULT_ARGS,\n    description=\"End-to-end ML training pipeline with MLflow tracking\",\n    schedule_interval=\"0 0 * * 0\",  # Sunday 00:00 UTC.\n    start_date=days_ago(1),\n    catchup=False,\n    max_active_runs=1,\n    tags=[\"ml\", \"training\", \"production\"],\n    doc_md=__doc__,\n)\n\n\nwith dag:\n    task_ingest = PythonOperator(\n        task_id=\"ingest_data\",\n        python_callable=ingest_data,\n    )\n\n    task_validate = PythonOperator(\n        task_id=\"validate_data\",\n        python_callable=validate_data,\n        # Validation failures should fail fast, not retry against the\n        # same broken dataset.\n        retries=0,\n    )\n\n    task_preprocess = PythonOperator(\n        task_id=\"preprocess_data\",\n        python_callable=preprocess_data,\n    )\n\n    task_dvc = PythonOperator(\n        task_id=\"version_data_dvc\",\n        python_callable=vers\n# … (truncated)\n",
+      "dags/retraining_dag.py": "\"\"\"Scheduled retraining DAG.\n\nThis DAG runs the full training pipeline on a recurring schedule, gated by data\nquality checks. It is intentionally separate from ``ml_pipeline_dag.py`` so that\nad-hoc / triggered runs and scheduled retraining can have different policies\n(schedule interval, alerting, promotion rules).\n\nSchedule\n--------\n- Weekly retraining on Sunday at 02:00 UTC.\n- Triggered retraining on data drift detection (sensor task).\n\nPromotion policy\n----------------\nAfter training and evaluation, a candidate model is promoted to \"Staging\" in the\nMLflow Model Registry only if it meets all thresholds in ``dvc/params.yaml``.\nA separate human-gated approval step (not shown) moves Staging -> Production.\n\"\"\"\nfrom __future__ import annotations\n\nimport json\nfrom datetime import datetime, timedelta\nfrom pathlib import Path\n\nimport mlflow\nfrom airflow import DAG\nfrom airflow.exceptions import AirflowFailException\nfrom airflow.operators.bash import BashOperator\nfrom airflow.operators.python import PythonOperator\nfrom airflow.sensors.python import PythonSensor\n\n\nPROJECT_ROOT = Path(__file__).resolve().parent.parent\nPARAMS_FILE = PROJECT_ROOT / \"dvc\" / \"params.yaml\"\nEVAL_FILE = PROJECT_ROOT / \"models\" / \"current\" / \"evaluation.json\"\n\nDEFAULT_ARGS = {\n    \"owner\": \"ml-platform\",\n    \"depends_on_past\": False,\n    \"email_on_failure\": True,\n    \"email_on_retry\": False,\n    \"retries\": 2,\n    \"retry_delay\": timedelta(minutes=10),\n    \"execution_timeout\": timedelta(hours=3),\n}\n\n\ndef detect_drift(**_context) -> bool:\n    \"\"\"Sensor: returns True when retraining should proceed.\n\n    In production this would query a drift monitor (e.g., Evidently, Arize, or\n    a custom Prometheus rule). For the curriculum project we keep a\n    placeholder that returns True on the scheduled cadence.\n    \"\"\"\n    # TODO: replace with real drift check, e.g.:\n    # return drift_client.psi(feature=\"amount\", window=\"7d\") > 0.2\n    return True\n\n\ndef promote_to_staging(**_context) -> None:\n    \"\"\"Promote the just-trained model to MLflow's Staging stage iff it passes thresholds.\"\"\"\n    import yaml\n\n    if not EVAL_FILE.exists():\n        raise AirflowFailException(\"evaluation.json not produced by training stage\")\n\n    eval_results = json.loads(EVAL_FILE.read_text())\n    thresholds = yaml.safe_load(PARAMS_FILE.read_text())[\"evaluate\"][\"thresholds\"]\n\n    failed = [\n        f\"{metric} = {eval_results.get(metric):.4f} < min {threshold}\"\n        for metric, threshold in (\n            (\"roc_auc\", thresholds[\"roc_auc_min\"]),\n            (\"precision\", thresholds[\"precision_min\"]),\n            (\"recall\", thresholds[\"recall_min\"]),\n        )\n        if eval_results.get(metric, 0) < threshold\n    ]\n    if failed:\n        raise AirflowFailException(\"Promotion blocked: \" + \"; \".join(failed))\n\n    run_id = eval_results[\"mlflow_run_id\"]\n    client = mlflow.MlflowClient()\n    model_version = client.create_model_version(\n        name=\"fraud-detector\",\n        source=f\"runs:/{run_id}/model\",\n        run_id=run_id,\n    )\n    client.transition_model_version_stage(\n        name=\"fraud-detector\",\n        version=model_version.version,\n        stage=\"Staging\",\n        archive_existing_versions=True,\n    )\n    print(f\"Promoted version {model_version.version} to Staging.\")\n\n\nwith DAG(\n    dag_id=\"model_retraining\",\n    description=\"Weekly retraining with drift-triggered runs and gated promotion\",\n    schedule=\"0 2 * * 0\",\n    start_date=datetime(2026, 1, 1),\n    catchup=False,\n    max_active_runs=1,\n    default_args=DEFAULT_ARGS,\n    tags=[\"ml\", \"retraining\", \"project-03\"],\n) as dag:\n\n    drift_check = PythonSensor(\n        task_id=\"drift_check\",\n        python_callable=detect_drift,\n        poke_interval=60,\n        timeout=60 * 60,\n        mode=\"reschedule\",\n    )\n\n    ingest = BashOperator(\n        task_id=\"ingest\",\n        bash_command=f\"cd {PROJECT_ROOT} && dvc repro ingest\",\n    )\n\n    preprocess = BashOperator(\n        task_id=\"preprocess\",\n        bash_command=f\"cd {PROJECT_ROOT} && dvc repro preprocess\",\n    )\n\n    validate = BashOperator(\n        task_id=\"validate_with_great_expectations\",\n        bash_command=f\"cd {PROJECT_ROOT} && dvc repro validate\",\n    )\n\n    train = BashOperator(\n        task_id=\"train\",\n        bash_command=f\"cd {PROJECT_ROOT} && dvc repro train\",\n    )\n\n    evaluate = BashOperator(\n        task_id=\"evaluate\",\n        bash_command=f\"cd {PROJECT_ROOT} && dvc repro evaluate\",\n    )\n\n    promote = PythonOperator(\n        task_id=\"promote_to_staging\",\n        python_callable=promote_to_staging,\n    )\n\n    drift_check >> ingest >> preprocess >> validate >> train >> evaluate >> promote\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "retrain",
+   "name": "Retraining night",
+   "icon": "event_repeat",
+   "color": "rose",
+   "boss": true,
+   "goal": "Get through a week of automated retraining with the pipeline you built.",
+   "story": "The weekly DAG runs at 02:00 on Sunday. This week, five things go wrong, and none of them tells you which level it came from.",
+   "done": "Retraining week survived. Project 3 shipped.",
+   "challenges": [
+    {
+     "type": "incident",
+     "title": "Retraining week",
+     "targets": [
+      "5 problems",
+      "health is your error budget"
+     ],
+     "ask": "Each problem shows Airflow logs, MLflow runs or registry state. Pick the fix from the toolbox before your health runs out. Wrong moves cost health and put that tool on cooldown.",
+     "startTitle": "Sunday 01:55",
+     "startLabel": "Start the week",
+     "startIcon": "event_repeat",
+     "startLog": "01:55  DAG ml_training_pipeline · next run 02:00 · registry: v7 in Production",
+     "endTitle": "Saturday · Week done",
+     "endSay": "You kept the pipeline honest all week.",
+     "dash": {
+      "ok": "Pipeline",
+      "p95": "Prod accuracy",
+      "mem": "Runs queued"
+     },
+     "wrongDefault": "That doesn't fix this. Read the logs again.",
+     "wrongCost": 8,
+     "start": {
+      "ok": "green",
+      "p95": "0.89",
+      "mem": "0"
+     },
+     "actions": [
+      {
+       "id": "fixsrc",
+       "label": "Fix the export, re-run",
+       "icon": "build",
+       "cooldown": 4
+      },
+      {
+       "id": "pin",
+       "label": "Log data version + seeds",
+       "icon": "push_pin",
+       "cooldown": 4
+      },
+      {
+       "id": "rollback",
+       "label": "Roll registry back to v7",
+       "icon": "history",
+       "cooldown": 4
+      },
+      {
+       "id": "catchup",
+       "label": "catchup=False, clear queue",
+       "icon": "playlist_remove",
+       "cooldown": 4
+      },
+      {
+       "id": "artifacts",
+       "label": "Store artifacts in MinIO",
+       "icon": "cloud_upload",
+       "cooldown": 4
+      },
+      {
+       "id": "skipval",
+       "label": "Skip validation this once",
+       "icon": "warning",
+       "cooldown": 5
+      },
+      {
+       "id": "retry",
+       "label": "Clear and retry the task",
+       "icon": "replay",
+       "cooldown": 5
+      },
+      {
+       "id": "retrain",
+       "label": "Retrain right now",
+       "icon": "model_training",
+       "cooldown": 5
+      }
+     ],
+     "incidents": [
+      {
+       "time": "Sun 02:04",
+       "title": "Validation failed",
+       "alert": "The DAG halted at `validate_data`. Email: *expect_column_values_to_be_in_set failed on label*.",
+       "logs": [
+        "validate_data: 18,402 of 52,310 rows failed",
+        "unexpected values: 'Cat', 'DOG', 'Bird'",
+        "source: new CSV export tool (deployed Friday)"
+       ],
+       "metrics": {
+        "ok": "halted",
+        "p95": "0.89",
+        "mem": "0"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 0.9,
+       "fix": "fixsrc",
+       "fixed": "The export tool lowercases labels again, and the DAG re-runs clean. The halt did its job: nothing trained on bad labels.",
+       "wrong": {
+        "skipval": "Then 18,402 mislabelled rows go straight into training.",
+        "retry": "Same data, same failure. Retries don't fix data."
+       }
+      },
+      {
+       "time": "Mon 10:20",
+       "title": "Can't reproduce",
+       "alert": "Two runs with **identical params**: 0.921 and 0.884. Which one is real?",
+       "logs": [
+        "run a41f: lr=0.001 bs=32 adam · val_acc 0.921",
+        "run 7be2: lr=0.001 bs=32 adam · val_acc 0.884",
+        "params logged: lr, batch_size, optimizer (no data version, no seed)"
+       ],
+       "metrics": {
+        "ok": "green",
+        "p95": "0.89",
+        "mem": "0"
+       },
+       "bad": [],
+       "drain": 0.8,
+       "fix": "pin",
+       "fixed": "Runs now log the DVC hash and git commit, and seed everything with 42. The 0.921 run turns out to be on data v1.2, which had an easier test set.",
+       "wrong": {
+        "retrain": "Another unpinned run just adds a third number.",
+        "rollback": "Production isn't the problem. The runs can't be explained."
+       }
+      },
+      {
+       "time": "Wed 03:10",
+       "title": "Prod got worse",
+       "alert": "Canary accuracy dropped from **0.89 to 0.83** overnight. Nobody approved a release.",
+       "logs": [
+        "registry: v11 → Production at 03:02 by airflow",
+        "retraining_dag: promote_to_production task (added Tuesday)",
+        "v7 → Archived"
+       ],
+       "metrics": {
+        "ok": "green",
+        "p95": "0.83",
+        "mem": "0"
+       },
+       "bad": [
+        "p95"
+       ],
+       "drain": 1.2,
+       "fix": "rollback",
+       "fixed": "v7 back in Production in one call; the API follows the stage. The auto-promote task is removed: the DAG stops at Staging.",
+       "wrong": {
+        "retrain": "A new model won't undo the unapproved one already serving.",
+        "skipval": "The data was fine. The promotion wasn't."
+       }
+      },
+      {
+       "time": "Thu 09:00",
+       "title": "Queue explosion",
+       "alert": "After someone unpaused the DAG, **96 runs** are queued and the training nodes are pegged.",
+       "logs": [
+        "DAG ml_training_pipeline: start_date 2024-01-01, catchup=True",
+        "96 runs queued (2024-01-07 … 2025-11-30)",
+        "max_active_runs=3 · 3 training at once"
+       ],
+       "metrics": {
+        "ok": "degraded",
+        "p95": "0.89",
+        "mem": "96"
+       },
+       "bad": [
+        "ok",
+        "mem"
+       ],
+       "drain": 1.1,
+       "fix": "catchup",
+       "fixed": "`catchup=False`, `max_active_runs=1`, and the 95 backfill runs cleared. One run, next Sunday.",
+       "wrong": {
+        "retry": "Retrying adds more runs to the pile.",
+        "retrain": "A manual run joins a queue of 96."
+       }
+      },
+      {
+       "time": "Fri 14:30",
+       "title": "Model file 404",
+       "alert": "The ML team opens the best run in MLflow: **Artifacts: failed to load**.",
+       "logs": [
+        "artifact_uri: file:///mlruns/3/a41f/artifacts",
+        "(local disk of the old MLflow container, replaced Thursday)",
+        "MLFLOW_S3_ENDPOINT_URL not set"
+       ],
+       "metrics": {
+        "ok": "green",
+        "p95": "0.89",
+        "mem": "0"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 0.9,
+       "fix": "artifacts",
+       "fixed": "`--default-artifact-root s3://mlflow-artifacts` on MinIO with a persistent volume. New runs keep their models across restarts.",
+       "wrong": {
+        "retry": "The files are gone from that disk. Retrying a read won't bring them back.",
+        "rollback": "The registry is fine. Artifacts need durable storage."
+       }
+      }
+     ],
+     "end": "Five problems, zero bad models served. The pipeline halts on bad data, runs are reproducible, and Production only changes on purpose.",
+     "learn": "Let validation **halt** and fix the source; **pin data and seeds**; keep Production **behind approval** with a one-call rollback; **no catchup**; and put artifacts on **durable storage**.",
+     "hints": [
+      "Ask: is it data, reproducibility, an unapproved release, scheduling, or storage?",
+      "Sun → source · Mon → pin · Wed → rollback · Thu → catchup · Fri → artifacts."
+     ],
+     "badge": "quiet-night",
+     "files": {
+      "dags/ml_pipeline_dag.py": "\"\"\"Airflow DAG for the end-to-end ML training pipeline.\n\nPipeline stages (in execution order):\n    ingest_data  -> validate_data  -> preprocess_data  -> version_data_dvc\n                  -> train_model   -> evaluate_model    -> register_model\n                  -> send_success_email\n\nTask callables push their useful outputs to XCom so downstream tasks can\npick them up without re-reading from disk.\n\nThe DAG is written to fail fast on data-quality issues (validation has\n``retries=0``) but tolerate transient ingestion / training problems with\nexponential backoff.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport logging\nimport os\nimport subprocess\nimport sys\nfrom datetime import datetime, timedelta\nfrom pathlib import Path\nfrom typing import Any, Dict\n\nfrom airflow import DAG\nfrom airflow.operators.email import EmailOperator\nfrom airflow.operators.python import PythonOperator\nfrom airflow.utils.dates import days_ago\n\n# Allow the DAG to import from the project's ``src`` directory regardless\n# of which directory Airflow loads DAGs from.\n_PROJECT_ROOT = Path(__file__).resolve().parents[1]\nif str(_PROJECT_ROOT) not in sys.path:\n    sys.path.insert(0, str(_PROJECT_ROOT))\n\n\nlogger = logging.getLogger(__name__)\n\n\n# ---------------------------------------------------------------------------\n# Configuration\n# ---------------------------------------------------------------------------\n\nPIPELINE_CONFIG: Dict[str, Any] = {\n    \"raw_data_path\": \"/opt/airflow/data/raw\",\n    \"processed_data_path\": \"/opt/airflow/data/processed\",\n    \"model_save_path\": \"/opt/airflow/models\",\n    \"artifacts_path\": \"/opt/airflow/artifacts\",\n    \"source_csv\": \"/opt/airflow/data/source/dataset.csv\",\n    \"mlflow_tracking_uri\": os.getenv(\"MLFLOW_TRACKING_URI\", \"http://mlflow:5000\"),\n    \"experiment_name\": \"image_classification_pipeline\",\n    \"registered_model_name\": \"image_classifier\",\n    \"accuracy_threshold\": 0.85,\n    \"class_names\": [\"cat\", \"dog\", \"bird\", \"fish\"],\n    \"notify_email\": os.getenv(\"ML_NOTIFY_EMAIL\", \"mlops@example.com\"),\n}\n\nDEFAULT_ARGS: Dict[str, Any] = {\n    \"owner\": \"ml-team\",\n    \"depends_on_past\": False,\n    \"email\": [PIPELINE_CONFIG[\"notify_email\"]],\n    \"email_on_failure\": True,\n    \"email_on_retry\": False,\n    \"retries\": 3,\n    \"retry_delay\": timedelta(minutes=5),\n    \"retry_exponential_backoff\": True,\n    \"max_retry_delay\": timedelta(minutes=30),\n    \"execution_timeout\": timedelta(hours=2),\n}\n\n\n# ---------------------------------------------------------------------------\n# Task functions\n# ---------------------------------------------------------------------------\n\n\ndef ingest_data(**context: Any) -> str:\n    \"\"\"Ingest the source CSV into the raw-data lake.\"\"\"\n    from src.data_ingestion import DataIngestion  # local import = fast DAG load\n\n    logger.info(\"Starting data ingestion...\")\n    ingestion = DataIngestion(PIPELINE_CONFIG)\n    df = ingestion.ingest_from_csv(PIPELINE_CONFIG[\"source_csv\"])\n    output_path = ingestion.save_raw_data(df, \"raw_dataset.csv\")\n    context[\"task_instance\"].xcom_push(key=\"raw_data_path\", value=str(output_path))\n    context[\"task_instance\"].xcom_push(key=\"row_count\", value=len(df))\n    logger.info(\"Data ingestion complete: %d rows -> %s\", len(df), output_path)\n    return f\"Ingested {len(df)} rows\"\n\n\ndef validate_data(**context: Any) -> str:\n    \"\"\"Run Great Expectations against the freshly-ingested data.\"\"\"\n    import pandas as pd\n\n    from src.data_validation import DataValidator\n\n    raw_data_path = context[\"task_instance\"].xcom_pull(\n        task_ids=\"ingest_data\", key=\"raw_data_path\"\n    )\n    if not raw_data_path:\n        raise ValueError(\"ingest_data did not push raw_data_path; cannot validate.\")\n\n    logger.info(\"Validating %s\", raw_data_path)\n    df = pd.read_csv(raw_data_path)\n    validator = DataValidator()\n    suite_name = \"data_quality_suite\"\n    validator.create_expectation_suite(suite_name)\n    validation_passed = validator.validate_data(df, suite_name)\n    if not validation_passed:\n        # Validation failure is a fast-fail signal: training on bad data\n        # wastes GPU budget. Don't retry — surface the issue.\n        raise ValueError(\"Data validation failed — check Great Expectations report.\")\n    context[\"task_instance\"].xcom_push(key=\"validation_passed\", value=True)\n    return \"Validation passed\"\n\n\ndef preprocess_data(**context: Any) -> str:\n    \"\"\"Clean + split the raw dataset into train/val/test.\"\"\"\n    import pandas as pd\n\n    from src.preprocessing import DataPreprocessor\n\n    raw_data_path = context[\"task_instance\"].xcom_pull(\n        task_ids=\"ingest_data\", key=\"raw_data_path\"\n    )\n    if not raw_data_path:\n        raise ValueError(\"ingest_data did not push raw_data_path; cannot preprocess.\")\n\n    df = pd.read_csv(raw_data_path)\n    preprocessor = DataPreprocessor(PIPELINE_CONFIG)\n    train, val, test = preprocessor.run_pipeline(df, label_column=\"label\")\n    context[\"task_instance\"].xcom_push(\n        key=\"split_sizes\",\n        value={\"train\": len(train), \"val\": len(val), \"test\": len(test)},\n    )\n    return (\n        f\"Preprocessing complete: train={len(train)} val={len(val)} test={len(test)}\"\n    )\n\n\ndef version_data_dvc(**context: Any) -> str:\n    \"\"\"Track the processed dataset with DVC + Git.\"\"\"\n    commands = [\n        [\"dvc\", \"add\", \"data/processed\"],\n        [\"dvc\", \"push\"],\n        [\"git\", \"add\", \"data/processed.dvc\", \".gitignore\"],\n        [\n            \"git\",\n            \"commit\",\n            \"-m\",\n            f\"Pipeline data version {datetime.utcnow().isoformat()}\",\n        ],\n    ]\n    cwd = str(_PROJECT_ROOT)\n    for cmd in commands:\n        logger.info(\"Running: %s\", \" \".join(cmd))\n        try:\n            subprocess.run(cmd, cwd=cwd, check=True, capture_output=True, text=True)\n        except subprocess.CalledProcessError as exc:\n            # ``git commit`` with no changes returns non-zero. Treat that\n            # case as a soft success because it means the dataset is\n            # unchanged from the previous run.\n            if cmd[0] == \"git\" and cmd[1] == \"commit\" and \"nothing to commit\" in (\n                exc.stdout or \"\"\n            ):\n                logger.info(\"No data changes since previous run; skipping commit.\")\n                break\n            logger.error(\"Command failed: %s\\nstderr: %s\", cmd, exc.stderr)\n            raise\n    return \"DVC versioning complete\"\n\n\ndef train_model(**context: Any) -> str:\n    \"\"\"Train a fresh model and log everything to MLflow.\"\"\"\n    import pandas as pd\n    import torch\n    from torch.utils.data import DataLoader\n\n    from src.training import ImageDataset, MLflowTracker, ModelTrainer\n\n    processed = Path(PIPELINE_CONFIG[\"processed_data_path\"])\n    train_df = pd.read_csv(processed / \"train.csv\")\n    val_df = pd.read_csv(processed / \"val.csv\")\n\n    train_loader = DataLoader(\n        ImageDataset(train_df),\n        batch_size=32,\n        shuffle=True,\n        num_workers=2,\n        pin_memory=torch.cuda.is_available(),\n    )\n    val_loader = DataLoader(\n        ImageDataset(val_df),\n        batch_size=64,\n        shuffle=False,\n        num_workers=2,\n        pin_memory=torch.cuda.is_available(),\n    )\n\n    tracker = MLflowTracker(\n        tracking_uri=PIPELINE_CONFIG[\"mlflow_tracking_uri\"],\n        experiment_name=PIPELINE_CONFIG[\"experiment_name\"],\n    )\n    params = {\n        \"model_name\": \"resnet18\",\n        \"num_epochs\": 10,\n        \"batch_size\": 32,\n        \"learning_rate\": 0.001,\n        \"optimizer\": \"adam\",\n        \"lr_step_size\": 5,\n        \"lr_gamma\": 0.1,\n        \"early_stopping_patience\": 3,\n    }\n    trainer = ModelTrainer(PIPELINE_CONFIG, tracker)\n    _, best_val_acc, run_id = trainer.train(\n        train_loader=train_loader,\n        val_loader=val_loader,\n        num_classes=len(PIPELINE_CONFIG[\"class_names\"]),\n        params=params,\n    )\n    context[\"task_instance\"].xcom_push(key=\"best_val_acc\", value=best_val_acc)\n    context[\"task_instance\"].xcom_push(key=\"mlflow_run_id\", value=run_id)\n    return f\"Training complete: best_val_acc={best_val_acc:.4f}\"\n\n\ndef evaluate_model(**context: Any) -> str:\n    \"\"\"Evaluate the latest model against the held-out test set.\"\"\"\n    import pandas as pd\n    import torch\n    from torch.utils.data import DataLoader\n\n    from src.evaluation import ModelEvaluator\n    from src.training import ImageDataset\n\n    processed = Path(PIPELINE_CONFIG[\"processed_data_path\"])\n    test_df = pd.read_csv(processed / \"test.csv\")\n    test_loader = DataLoader(\n        ImageDataset(test_df), batch_size=64, shuffle=False\n    )\n\n    model_path = Path(PIPELINE_CONFIG[\"model_save_path\"]) / \"best_model.pth\"\n    model = torch.load(model_path, map_location=\"cpu\")\n    evaluator = ModelEvaluator(PIPELINE_CONFIG, PIPELINE_CONFIG[\"class_names\"])\n    metrics = evaluator.evaluate(model, test_loader)\n    context[\"task_instance\"].xcom_push(key=\"test_metrics\", value=metrics)\n    return f\"Evaluation complete: test_accuracy={metrics['test_accuracy']:.4f}\"\n\n\ndef register_model(**context: Any) -> str:\n    \"\"\"Register the model with MLflow if it clears the accuracy bar.\"\"\"\n    import mlflow\n    from mlflow.tracking import MlflowClient\n\n    test_metrics = context[\"task_instance\"].xcom_pull(\n        task_ids=\"evaluate_model\", key=\"test_metrics\"\n    )\n    if not test_metrics:\n        raise ValueError(\"evaluate_model did not push test_metrics.\")\n\n    accuracy = test_metrics.get(\"test_accuracy\", 0.0)\n    threshold = PIPELINE_CONFIG[\"accuracy_threshold\"]\n    if accuracy < threshold:\n        logger.info(\n            \"Skipping registration: accuracy %.4f below threshold %.4f\",\n            accuracy,\n            threshold,\n        )\n        return f\"Not registered — accuracy {accuracy:.4f} < {threshold:.4f}\"\n\n    run_id = context[\"task_instance\"].xcom_pull(\n        task_ids=\"train_model\", key=\"mlflow_run_id\"\n    )\n    if not run_id:\n        # Fallback: look up the latest run in the experiment.\n        mlflow.set_tracking_uri(PIPELINE_CONFIG[\"mlflow_tracking_uri\"])\n        experiment = mlflow.get_experiment_by_name(PIPELINE_CONFIG[\"experiment_name\"])\n        runs = mlflow.search_runs(\n            experiment_ids=[experiment.experiment_id],\n            order_by=[\"start_time DESC\"],\n            max_results=1,\n        )\n        run_id = runs.iloc[0][\"run_id\"]\n\n    model_uri = f\"runs:/{run_id}/model\"\n    registration = mlflow.register_model(\n        model_uri=model_uri, name=PIPELINE_CONFIG[\"registered_model_name\"]\n    )\n\n    client = MlflowClient(tracking_uri=PIPELINE_CONFIG[\"mlflow_tracking_uri\"])\n    client.transition_model_version_stage(\n        name=PIPELINE_CONFIG[\"registered_model_name\"],\n        version=registration.version,\n        stage=\"Staging\",\n        archive_existing_versions=False,\n    )\n    logger.info(\n        \"Registered %s version %s -> Staging\",\n        PIPELINE_CONFIG[\"registered_model_name\"],\n        registration.version,\n    )\n    return f\"Registered version {registration.version} (Staging)\"\n\n\n# ---------------------------------------------------------------------------\n# DAG definition\n# ---------------------------------------------------------------------------\n\ndag = DAG(\n    dag_id=\"ml_training_pipeline\",\n    default_args=DEFAULT_ARGS,\n    description=\"End-to-end ML training pipeline with MLflow tracking\",\n    schedule_interval=\"0 0 * * 0\",  # Sunday 00:00 UTC.\n    start_date=days_ago(1),\n    catchup=False,\n    max_active_runs=1,\n    tags=[\"ml\", \"training\", \"production\"],\n    doc_md=__doc__,\n)\n\n\nwith dag:\n    task_ingest = PythonOperator(\n        task_id=\"ingest_data\",\n        python_callable=ingest_data,\n    )\n\n    task_validate = PythonOperator(\n        task_id=\"validate_data\",\n        python_callable=validate_data,\n        # Validation failures should fail fast, not retry against the\n        # same broken dataset.\n        retries=0,\n    )\n\n    task_preprocess = PythonOperator(\n        task_id=\"preprocess_data\",\n        python_callable=preprocess_data,\n    )\n\n    task_dvc = PythonOperator(\n        task_id=\"version_data_dvc\",\n        python_callable=vers\n# … (truncated)\n",
+      "dags/retraining_dag.py": "\"\"\"Scheduled retraining DAG.\n\nThis DAG runs the full training pipeline on a recurring schedule, gated by data\nquality checks. It is intentionally separate from ``ml_pipeline_dag.py`` so that\nad-hoc / triggered runs and scheduled retraining can have different policies\n(schedule interval, alerting, promotion rules).\n\nSchedule\n--------\n- Weekly retraining on Sunday at 02:00 UTC.\n- Triggered retraining on data drift detection (sensor task).\n\nPromotion policy\n----------------\nAfter training and evaluation, a candidate model is promoted to \"Staging\" in the\nMLflow Model Registry only if it meets all thresholds in ``dvc/params.yaml``.\nA separate human-gated approval step (not shown) moves Staging -> Production.\n\"\"\"\nfrom __future__ import annotations\n\nimport json\nfrom datetime import datetime, timedelta\nfrom pathlib import Path\n\nimport mlflow\nfrom airflow import DAG\nfrom airflow.exceptions import AirflowFailException\nfrom airflow.operators.bash import BashOperator\nfrom airflow.operators.python import PythonOperator\nfrom airflow.sensors.python import PythonSensor\n\n\nPROJECT_ROOT = Path(__file__).resolve().parent.parent\nPARAMS_FILE = PROJECT_ROOT / \"dvc\" / \"params.yaml\"\nEVAL_FILE = PROJECT_ROOT / \"models\" / \"current\" / \"evaluation.json\"\n\nDEFAULT_ARGS = {\n    \"owner\": \"ml-platform\",\n    \"depends_on_past\": False,\n    \"email_on_failure\": True,\n    \"email_on_retry\": False,\n    \"retries\": 2,\n    \"retry_delay\": timedelta(minutes=10),\n    \"execution_timeout\": timedelta(hours=3),\n}\n\n\ndef detect_drift(**_context) -> bool:\n    \"\"\"Sensor: returns True when retraining should proceed.\n\n    In production this would query a drift monitor (e.g., Evidently, Arize, or\n    a custom Prometheus rule). For the curriculum project we keep a\n    placeholder that returns True on the scheduled cadence.\n    \"\"\"\n    # TODO: replace with real drift check, e.g.:\n    # return drift_client.psi(feature=\"amount\", window=\"7d\") > 0.2\n    return True\n\n\ndef promote_to_staging(**_context) -> None:\n    \"\"\"Promote the just-trained model to MLflow's Staging stage iff it passes thresholds.\"\"\"\n    import yaml\n\n    if not EVAL_FILE.exists():\n        raise AirflowFailException(\"evaluation.json not produced by training stage\")\n\n    eval_results = json.loads(EVAL_FILE.read_text())\n    thresholds = yaml.safe_load(PARAMS_FILE.read_text())[\"evaluate\"][\"thresholds\"]\n\n    failed = [\n        f\"{metric} = {eval_results.get(metric):.4f} < min {threshold}\"\n        for metric, threshold in (\n            (\"roc_auc\", thresholds[\"roc_auc_min\"]),\n            (\"precision\", thresholds[\"precision_min\"]),\n            (\"recall\", thresholds[\"recall_min\"]),\n        )\n        if eval_results.get(metric, 0) < threshold\n    ]\n    if failed:\n        raise AirflowFailException(\"Promotion blocked: \" + \"; \".join(failed))\n\n    run_id = eval_results[\"mlflow_run_id\"]\n    client = mlflow.MlflowClient()\n    model_version = client.create_model_version(\n        name=\"fraud-detector\",\n        source=f\"runs:/{run_id}/model\",\n        run_id=run_id,\n    )\n    client.transition_model_version_stage(\n        name=\"fraud-detector\",\n        version=model_version.version,\n        stage=\"Staging\",\n        archive_existing_versions=True,\n    )\n    print(f\"Promoted version {model_version.version} to Staging.\")\n\n\nwith DAG(\n    dag_id=\"model_retraining\",\n    description=\"Weekly retraining with drift-triggered runs and gated promotion\",\n    schedule=\"0 2 * * 0\",\n    start_date=datetime(2026, 1, 1),\n    catchup=False,\n    max_active_runs=1,\n    default_args=DEFAULT_ARGS,\n    tags=[\"ml\", \"retraining\", \"project-03\"],\n) as dag:\n\n    drift_check = PythonSensor(\n        task_id=\"drift_check\",\n        python_callable=detect_drift,\n        poke_interval=60,\n        timeout=60 * 60,\n        mode=\"reschedule\",\n    )\n\n    ingest = BashOperator(\n        task_id=\"ingest\",\n        bash_command=f\"cd {PROJECT_ROOT} && dvc repro ingest\",\n    )\n\n    preprocess = BashOperator(\n        task_id=\"preprocess\",\n        bash_command=f\"cd {PROJECT_ROOT} && dvc repro preprocess\",\n    )\n\n    validate = BashOperator(\n        task_id=\"validate_with_great_expectations\",\n        bash_command=f\"cd {PROJECT_ROOT} && dvc repro validate\",\n    )\n\n    train = BashOperator(\n        task_id=\"train\",\n        bash_command=f\"cd {PROJECT_ROOT} && dvc repro train\",\n    )\n\n    evaluate = BashOperator(\n        task_id=\"evaluate\",\n        bash_command=f\"cd {PROJECT_ROOT} && dvc repro evaluate\",\n    )\n\n    promote = PythonOperator(\n        task_id=\"promote_to_staging\",\n        python_callable=promote_to_staging,\n    )\n\n    drift_check >> ingest >> preprocess >> validate >> train >> evaluate >> promote\n"
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,3 +1,8 @@
+---
+deck: infra/sql.deck.json
+read: 5
+---
+
 # SQL Cheat Sheet — PostgreSQL Focus
 
 Quick reference for SQL syntax and PostgreSQL-specific features. Assumes you've completed Module 008.

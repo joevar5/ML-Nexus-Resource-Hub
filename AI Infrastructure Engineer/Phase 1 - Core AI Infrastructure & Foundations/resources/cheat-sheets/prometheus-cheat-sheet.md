@@ -1,3 +1,8 @@
+---
+deck: infra/prometheus.deck.json
+read: 5
+---
+
 # Prometheus + PromQL Cheat Sheet
 
 Quick reference for Prometheus scrape configs and PromQL queries. Assumes you've completed Module 009.
