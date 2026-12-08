@@ -102,7 +102,7 @@ function checkSim(file, d, where = '') {
 
 // Project Arena (*.arena.json): every challenge must be solvable with its intended answer, and must not start solved.
 function checkArena(file, d) {
-    const logic = require('../arena.js');
+    const logic = require('../js/arena.js');
     const TYPES = ['command', 'spot', 'pipeline', 'dockerfile', 'conveyor', 'pack', 'tune', 'incident', 'design'];
     const badges = new Set((d.badges || []).map(b => b.id)), levelIds = new Set();
     // Arcade score rules: 100 + time bonus, times the first-try streak (capped at 4); a mistake resets it
@@ -220,7 +220,7 @@ function checkDeck(file, d) {
 }
 // Practice queue logic in deck.js: "Again" comes back 3 cards later, "Got it" retires the card, missed cards lead.
 {
-    const L = require('../deck.js'), cs = ['a', 'b', 'c', 'd', 'e'].map(cmd => ({ cmd }));
+    const L = require('../js/deck.js'), cs = ['a', 'b', 'c', 'd', 'e'].map(cmd => ({ cmd }));
     const ids = q => q.map(c => c.cmd).join('');
     if (ids(L.answer(cs, false)) !== 'bcdae') problems.push(`deck.js: "Again" should requeue 3 later, got ${ids(L.answer(cs, false))}`);
     if (ids(L.answer(cs, true)) !== 'bcde') problems.push('deck.js: "Got it" should retire the card');
