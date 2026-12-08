@@ -787,9 +787,12 @@
         const from = parseFloat((el.dataset.v || '0').replace(/,/g, '')) || 0;
         if (!m || ms <= 0 || /\..*\./.test(m[2])) { el.textContent = to; el.dataset.v = m ? m[2] : 0; return; } // "1.2.0" is a version, not a number
         const target = parseFloat(m[2].replace(/,/g, '')), dec = (m[2].split('.')[1] || '').length, t0 = performance.now();
+        // edit the text node, not textContent: Tailwind's CDN rescans the whole page on every childList mutation (100ms+ per frame)
+        if (el.childNodes.length !== 1 || el.firstChild.nodeType !== 3) el.textContent = ' ';
+        const txt = el.firstChild;
         const step = now => {
             const k = Math.min(1, (now - t0) / ms), v = from + (target - from) * (1 - Math.pow(1 - k, 3));
-            el.textContent = m[1] + v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + m[3];
+            txt.data = m[1] + v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + m[3];
             if (k < 1) el._raf = requestAnimationFrame(step);
         };
         cancelAnimationFrame(el._raf); el._raf = requestAnimationFrame(step);

@@ -1,0 +1,949 @@
+{
+ "title": "SQL Arena: ML Training Registry",
+ "tagline": "Hundreds of training jobs a day, and nobody can say which run produced which model. Build the registry in PostgreSQL: create the table, load it, query it, change it safely, then survive Monday.",
+ "outro": "You can run Postgres in Docker, design a table that rejects bad data, write correct SELECTs with GROUP BY and HAVING, change data inside transactions, and recover when it goes wrong. **Next:** designing a full model registry.",
+ "ranks": [
+  {
+   "xp": 0,
+   "name": "Intern"
+  },
+  {
+   "xp": 150,
+   "name": "Junior Engineer"
+  },
+  {
+   "xp": 350,
+   "name": "Infra Engineer"
+  },
+  {
+   "xp": 550,
+   "name": "Senior Engineer"
+  },
+  {
+   "xp": 750,
+   "name": "Staff Engineer"
+  }
+ ],
+ "badges": [
+  {
+   "id": "db-up",
+   "name": "DB up",
+   "icon": "database",
+   "desc": "Started Postgres right on the first run."
+  },
+  {
+   "id": "guardrails",
+   "name": "Guardrails",
+   "icon": "shield",
+   "desc": "Found every missing constraint without a wrong click."
+  },
+  {
+   "id": "gatekeeper",
+   "name": "Gatekeeper",
+   "icon": "fact_check",
+   "desc": "Called every INSERT right."
+  },
+  {
+   "id": "query-fixer",
+   "name": "Query fixer",
+   "icon": "search",
+   "desc": "Fixed every broken query without a wrong click."
+  },
+  {
+   "id": "clause-order",
+   "name": "Clause order",
+   "icon": "format_list_numbered",
+   "desc": "Built the report query on the first run."
+  },
+  {
+   "id": "safe-hands",
+   "name": "Safe hands",
+   "icon": "front_hand",
+   "desc": "Cleaned up the table on the first run."
+  },
+  {
+   "id": "calm-monday",
+   "name": "Calm Monday",
+   "icon": "spa",
+   "desc": "Handled Monday without a wrong move."
+  },
+  {
+   "id": "champion",
+   "name": "Arena champion",
+   "icon": "trophy",
+   "desc": "Three stars on every level.",
+   "auto": "all3"
+  }
+ ],
+ "service": {
+  "viewBox": "20 50 520 320",
+  "parts": [
+   {
+    "id": "pg",
+    "label": "PostgreSQL",
+    "icon": "database",
+    "x": 70,
+    "y": 110,
+    "color": "sky",
+    "level": "create"
+   },
+   {
+    "id": "tbl",
+    "label": "training_runs",
+    "icon": "table",
+    "x": 210,
+    "y": 110,
+    "color": "sky",
+    "level": "create"
+   },
+   {
+    "id": "rows",
+    "label": "Rows",
+    "icon": "add_box",
+    "x": 350,
+    "y": 110,
+    "color": "violet",
+    "level": "insert"
+   },
+   {
+    "id": "q",
+    "label": "Queries",
+    "icon": "search",
+    "x": 490,
+    "y": 110,
+    "color": "lime",
+    "level": "query"
+   },
+   {
+    "id": "tx",
+    "label": "Transactions",
+    "icon": "sync_lock",
+    "x": 350,
+    "y": 220,
+    "color": "peach",
+    "level": "change"
+   },
+   {
+    "id": "idx",
+    "label": "Index",
+    "icon": "bolt",
+    "x": 210,
+    "y": 220,
+    "color": "rose",
+    "level": "monday"
+   },
+   {
+    "id": "bak",
+    "label": "Backups",
+    "icon": "backup",
+    "x": 70,
+    "y": 220,
+    "color": "rose",
+    "level": "monday"
+   }
+  ],
+  "links": [
+   [
+    "pg",
+    "tbl"
+   ],
+   [
+    "tbl",
+    "rows"
+   ],
+   [
+    "rows",
+    "q"
+   ],
+   [
+    "tx",
+    "rows"
+   ],
+   [
+    "idx",
+    "tbl"
+   ],
+   [
+    "bak",
+    "pg"
+   ]
+  ]
+ },
+ "levels": [
+  {
+   "id": "create",
+   "name": "Create",
+   "icon": "database",
+   "color": "sky",
+   "goal": "Run Postgres in Docker and create a table that rejects bad data.",
+   "story": "Your platform runs **hundreds of training jobs a day** on Kubernetes, AWS Batch and Vertex AI. Today their results live in Slack messages. You're building the **ML Training Registry**: one table, `training_runs`, as the source of truth.",
+   "done": "Postgres runs, keeps its data, and the table refuses garbage.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "Start Postgres",
+     "targets": [
+      "port 5432",
+      "data survives",
+      "pinned version"
+     ],
+     "ask": "Start PostgreSQL so `psql` on your laptop can connect on **5432**, the data survives removing the container, and next month's `docker pull` doesn't jump a major version.",
+     "shell": "zsh — ~/ml-registry",
+     "lines": [
+      [
+       "docker run -d --name ml-db -e POSTGRES_PASSWORD=devpass ",
+       {
+        "id": "port",
+        "label": "port",
+        "check": "psql connects on 5432",
+        "options": [
+         {
+          "v": "",
+          "label": "(no -p)",
+          "fail": "Without `-p`, the port stays inside the container: `psql -h localhost` gets *connection refused*.",
+          "out": [
+           "$ psql -h localhost -U postgres",
+           "psql: error: connection to server at \"localhost\" (::1), port 5432 failed: Connection refused"
+          ]
+         },
+         {
+          "v": "-p 5432:5432"
+         }
+        ]
+       }
+      ],
+      [
+       "  ",
+       {
+        "id": "vol",
+        "label": "data volume",
+        "check": "Data survives a new container",
+        "options": [
+         {
+          "v": "",
+          "label": "(no volume)",
+          "fail": "The data lives in the container. `docker rm ml-db` and every training run you loaded is gone.",
+          "out": [
+           "$ docker rm -f ml-db && docker run … ",
+           "SELECT count(*) FROM training_runs; → ERROR: relation \"training_runs\" does not exist"
+          ]
+         },
+         {
+          "v": "-v pgdata:/var/lib/postgresql/data"
+         }
+        ]
+       },
+       " postgres:",
+       {
+        "id": "tag",
+        "label": "version",
+        "check": "A pinned major version",
+        "options": [
+         {
+          "v": "latest",
+          "fail": "`latest` moves to the next major version one day, and Postgres 17 can't open a data directory written by 16 without an upgrade.",
+          "out": [
+           "FATAL: database files are incompatible with server",
+           "DETAIL: The data directory was initialized by PostgreSQL version 16"
+          ]
+         },
+         {
+          "v": "16"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "a3f1c9e2… started",
+      "$ psql -h localhost -U postgres",
+      "postgres=# SELECT version(); → PostgreSQL 16.4"
+     ],
+     "learn": "Publish the port with **`-p 5432:5432`**, keep data on a **named volume**, and **pin the major version**: a database's files are tied to it.",
+     "hints": [
+      "Three parts: how your laptop reaches it, where the data lives, and which version."
+     ],
+     "badge": "db-up",
+     "files": {
+      "sql/01_create_training_runs.sql": "CREATE TABLE training_runs (\n    run_id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),\n    model_name      TEXT NOT NULL,\n    framework       TEXT NOT NULL\n                    CHECK (framework IN ('pytorch','tensorflow','sklearn','xgboost','jax')),\n    status          TEXT NOT NULL DEFAULT 'queued'\n                    CHECK (status IN ('queued','running','succeeded','failed','cancelled','timeout')),\n    accuracy        NUMERIC(5,4) CHECK (accuracy BETWEEN 0 AND 1),\n    dataset         TEXT NOT NULL,\n    compute_target  TEXT NOT NULL,\n    gpu_hours       NUMERIC(8,2) DEFAULT 0 CHECK (gpu_hours >= 0),\n    parameters      JSONB DEFAULT '{}'::jsonb,\n    created_at      TIMESTAMPTZ DEFAULT NOW(),\n    started_at      TIMESTAMPTZ,\n    completed_at    TIMESTAMPTZ\n);\nCREATE INDEX idx_runs_status_created ON training_runs (status, created_at);\n"
+     }
+    },
+    {
+     "type": "spot",
+     "title": "Garbage got in",
+     "targets": [
+      "3 bugs",
+      "bad rows rejected"
+     ],
+     "file": "sql/01_create_training_runs.sql",
+     "ask": "Yesterday's load put in runs with **no model name**, a status of **`succeded`** (typo), and an accuracy of **1.5**. Click the **3 lines** that should have refused them.",
+     "code": "CREATE TABLE training_runs (\n    run_id       UUID PRIMARY KEY DEFAULT gen_random_uuid(),\n    model_name   TEXT,\n    framework    TEXT NOT NULL,\n    status       TEXT NOT NULL DEFAULT 'queued',\n    accuracy     NUMERIC(5,4) CHECK (accuracy BETWEEN 0 AND 100),\n    gpu_hours    NUMERIC(8,2) DEFAULT 0 CHECK (gpu_hours >= 0),\n    parameters   JSONB DEFAULT '{}'::jsonb,\n    created_at   TIMESTAMPTZ DEFAULT NOW(),\n    completed_at TIMESTAMPTZ\n);",
+     "bugs": [
+      {
+       "line": 3,
+       "why": "Without `NOT NULL`, runs with no model name get in, and nobody can say what they trained. Use `TEXT NOT NULL`."
+      },
+      {
+       "line": 5,
+       "why": "Any text is a valid status, typos included. Add `CHECK (status IN ('queued','running','succeeded','failed','cancelled','timeout'))`."
+      },
+      {
+       "line": 6,
+       "why": "Accuracy is a fraction, 0 to 1. `BETWEEN 0 AND 100` lets 1.5 through. Use `CHECK (accuracy BETWEEN 0 AND 1)`."
+      }
+     ],
+     "notes": {
+      "2": "UUIDs are safe to generate on many machines at once. Good choice.",
+      "4": "Required, as it should be.",
+      "7": "GPU hours can't be negative. Good.",
+      "8": "JSONB for hyperparameters that differ per model. Good.",
+      "9": "`TIMESTAMPTZ` stores the time zone. Always use it."
+     },
+     "learn": "Let the database enforce the rules: **`NOT NULL`** for required columns, **`CHECK`** for allowed values and ranges. Bad data rejected at insert never reaches a dashboard.",
+     "hints": [
+      "Match each bad row to the column it got through."
+     ],
+     "badge": "guardrails",
+     "files": {
+      "sql/01_create_training_runs.sql": "CREATE TABLE training_runs (\n    run_id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),\n    model_name      TEXT NOT NULL,\n    framework       TEXT NOT NULL\n                    CHECK (framework IN ('pytorch','tensorflow','sklearn','xgboost','jax')),\n    status          TEXT NOT NULL DEFAULT 'queued'\n                    CHECK (status IN ('queued','running','succeeded','failed','cancelled','timeout')),\n    accuracy        NUMERIC(5,4) CHECK (accuracy BETWEEN 0 AND 1),\n    dataset         TEXT NOT NULL,\n    compute_target  TEXT NOT NULL,\n    gpu_hours       NUMERIC(8,2) DEFAULT 0 CHECK (gpu_hours >= 0),\n    parameters      JSONB DEFAULT '{}'::jsonb,\n    created_at      TIMESTAMPTZ DEFAULT NOW(),\n    started_at      TIMESTAMPTZ,\n    completed_at    TIMESTAMPTZ\n);\nCREATE INDEX idx_runs_status_created ON training_runs (status, created_at);\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "insert",
+   "name": "Insert",
+   "icon": "add_box",
+   "color": "violet",
+   "goal": "Load the seed data, and predict which rows the table accepts.",
+   "story": "The fixed table is live. Training jobs start writing rows, some well, some not. Every rejected row is one bad record that never reaches a dashboard.",
+   "done": "You can tell at a glance what the table will accept.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Call it",
+     "title": "Will it insert?",
+     "targets": [
+      "9 inserts",
+      "≥ 7 right"
+     ],
+     "ask": "Each card is one `INSERT` into the fixed table. Stamp what Postgres does: **Inserted**, **Rejected** by a constraint, or **Error** in the SQL itself.",
+     "seconds": 10,
+     "pass": 0.75,
+     "stamps": [
+      {
+       "v": "ok",
+       "label": "Inserted",
+       "sub": "1 row"
+      },
+      {
+       "v": "rejected",
+       "label": "Rejected",
+       "sub": "constraint"
+      },
+      {
+       "v": "error",
+       "label": "Error",
+       "sub": "bad SQL"
+      }
+     ],
+     "items": [
+      {
+       "name": "resnet50 · pytorch · queued",
+       "meta": "dataset, compute_target set",
+       "answer": "ok",
+       "why": "Every required column is set and every value is allowed.",
+       "icon": "check"
+      },
+      {
+       "name": "framework = 'keras'",
+       "meta": "everything else valid",
+       "answer": "rejected",
+       "why": "Not in the framework CHECK list.",
+       "icon": "block"
+      },
+      {
+       "name": "model_name = NULL",
+       "meta": "everything else valid",
+       "answer": "rejected",
+       "why": "`model_name` is NOT NULL.",
+       "icon": "block"
+      },
+      {
+       "name": "accuracy = 0.9234",
+       "meta": "status succeeded",
+       "answer": "ok",
+       "why": "Between 0 and 1, and fits NUMERIC(5,4).",
+       "icon": "check"
+      },
+      {
+       "name": "accuracy = 1.2",
+       "meta": "status succeeded",
+       "answer": "rejected",
+       "why": "Fails `CHECK (accuracy BETWEEN 0 AND 1)`.",
+       "icon": "block"
+      },
+      {
+       "name": "gpu_hours = -3",
+       "meta": "a clock bug in the job",
+       "answer": "rejected",
+       "why": "Fails `CHECK (gpu_hours >= 0)`.",
+       "icon": "block"
+      },
+      {
+       "name": "VALUES (\"bert\", …)",
+       "meta": "double quotes",
+       "answer": "error",
+       "why": "Double quotes mean a column name: *column \"bert\" does not exist*. Strings use single quotes.",
+       "icon": "error"
+      },
+      {
+       "name": "parameters = '{\"lr\": 0.001}'",
+       "meta": "valid JSON",
+       "answer": "ok",
+       "why": "Valid JSON goes into JSONB.",
+       "icon": "data_object"
+      },
+      {
+       "name": "VALUES ('vit' 'pytorch', …)",
+       "meta": "missing comma",
+       "answer": "error",
+       "why": "A syntax error: Postgres even joins the two strings, then the column count is wrong.",
+       "icon": "error"
+      }
+     ],
+     "learn": "Constraints reject **bad values**; the parser rejects **bad SQL**. Strings take **single quotes**, and JSONB accepts any valid JSON.",
+     "hints": [
+      "First check the SQL itself, then each value against the table's rules."
+     ],
+     "badge": "gatekeeper",
+     "files": {
+      "sql/01_create_training_runs.sql": "CREATE TABLE training_runs (\n    run_id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),\n    model_name      TEXT NOT NULL,\n    framework       TEXT NOT NULL\n                    CHECK (framework IN ('pytorch','tensorflow','sklearn','xgboost','jax')),\n    status          TEXT NOT NULL DEFAULT 'queued'\n                    CHECK (status IN ('queued','running','succeeded','failed','cancelled','timeout')),\n    accuracy        NUMERIC(5,4) CHECK (accuracy BETWEEN 0 AND 1),\n    dataset         TEXT NOT NULL,\n    compute_target  TEXT NOT NULL,\n    gpu_hours       NUMERIC(8,2) DEFAULT 0 CHECK (gpu_hours >= 0),\n    parameters      JSONB DEFAULT '{}'::jsonb,\n    created_at      TIMESTAMPTZ DEFAULT NOW(),\n    started_at      TIMESTAMPTZ,\n    completed_at    TIMESTAMPTZ\n);\nCREATE INDEX idx_runs_status_created ON training_runs (status, created_at);\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "query",
+   "name": "Query",
+   "icon": "search",
+   "color": "lime",
+   "goal": "Answer real questions with SELECT, WHERE, GROUP BY and HAVING.",
+   "story": "The table has **4,812 runs**. Data scientists, platform engineers and finance all have questions, and some queries are quietly giving wrong answers.",
+   "done": "Queries that return the right answer, not just an answer.",
+   "challenges": [
+    {
+     "type": "spot",
+     "title": "Quietly wrong",
+     "targets": [
+      "3 bugs"
+     ],
+     "file": "queries.sql",
+     "ask": "Query 1 returns **0 rows** although 37 runs have no completion time. Query 3 **errors**. Query 4 returns **finished TensorFlow runs** too. Click the **3 broken queries**.",
+     "code": "-- 1. runs still missing a completion time\nSELECT run_id FROM training_runs WHERE completed_at = NULL;\n-- 2. the 5 most accurate runs\nSELECT model_name, accuracy FROM training_runs ORDER BY accuracy DESC NULLS LAST LIMIT 5;\n-- 3. average accuracy per model\nSELECT model_name, AVG(accuracy) FROM training_runs;\n-- 4. failed or timed-out PyTorch runs\nSELECT * FROM training_runs WHERE status = 'failed' OR status = 'timeout' AND framework = 'pytorch';\n-- 5. GPU hours this month\nSELECT SUM(gpu_hours) FROM training_runs WHERE created_at >= date_trunc('month', NOW());",
+     "bugs": [
+      {
+       "line": 2,
+       "why": "Nothing equals NULL, not even NULL: `= NULL` is never true. Use `completed_at IS NULL`."
+      },
+      {
+       "line": 6,
+       "why": "`model_name` is neither grouped nor aggregated: *must appear in the GROUP BY clause*. Add `GROUP BY model_name`."
+      },
+      {
+       "line": 8,
+       "why": "`AND` binds tighter than `OR`, so this reads `failed OR (timeout AND pytorch)`. Use `status IN ('failed','timeout') AND framework = 'pytorch'`."
+      }
+     ],
+     "notes": {
+      "4": "`NULLS LAST` keeps unfinished runs out of the top 5. Correct.",
+      "10": "`date_trunc('month', NOW())` is the first instant of this month. Correct."
+     },
+     "learn": "Use **`IS NULL`**, never `= NULL`. Every selected column is either **grouped or aggregated**. And when you mix `AND` with `OR`, use **`IN (...)` or parentheses**.",
+     "hints": [
+      "NULL, grouping, and operator precedence: one bug each."
+     ],
+     "badge": "query-fixer",
+     "files": {
+      "sql/01_create_training_runs.sql": "CREATE TABLE training_runs (\n    run_id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),\n    model_name      TEXT NOT NULL,\n    framework       TEXT NOT NULL\n                    CHECK (framework IN ('pytorch','tensorflow','sklearn','xgboost','jax')),\n    status          TEXT NOT NULL DEFAULT 'queued'\n                    CHECK (status IN ('queued','running','succeeded','failed','cancelled','timeout')),\n    accuracy        NUMERIC(5,4) CHECK (accuracy BETWEEN 0 AND 1),\n    dataset         TEXT NOT NULL,\n    compute_target  TEXT NOT NULL,\n    gpu_hours       NUMERIC(8,2) DEFAULT 0 CHECK (gpu_hours >= 0),\n    parameters      JSONB DEFAULT '{}'::jsonb,\n    created_at      TIMESTAMPTZ DEFAULT NOW(),\n    started_at      TIMESTAMPTZ,\n    completed_at    TIMESTAMPTZ\n);\nCREATE INDEX idx_runs_status_created ON training_runs (status, created_at);\n"
+     }
+    },
+    {
+     "type": "pipeline",
+     "kind": "Query builder",
+     "title": "The leaderboard query",
+     "targets": [
+      "7 clauses",
+      "5 rows",
+      "3 traps"
+     ],
+     "ask": "Finance wants the **top 5 frameworks by average accuracy** of **succeeded** runs, counting only frameworks with **at least 10 runs**. Put the clauses in order. Some blocks are traps.",
+     "blocks": [
+      {
+       "id": "select",
+       "label": "SELECT framework, AVG(accuracy) AS avg_acc",
+       "icon": "view_column",
+       "need": "SELECT comes first: the grouped column and the aggregate."
+      },
+      {
+       "id": "from",
+       "label": "FROM training_runs",
+       "icon": "table",
+       "need": "Then where the rows come from."
+      },
+      {
+       "id": "where",
+       "label": "WHERE status = 'succeeded'",
+       "icon": "filter_alt",
+       "need": "WHERE filters single rows, before grouping."
+      },
+      {
+       "id": "group",
+       "label": "GROUP BY framework",
+       "icon": "workspaces",
+       "need": "GROUP BY makes one group per framework."
+      },
+      {
+       "id": "having",
+       "label": "HAVING COUNT(*) >= 10",
+       "icon": "filter_list",
+       "need": "HAVING filters groups, after they exist."
+      },
+      {
+       "id": "order",
+       "label": "ORDER BY avg_acc DESC",
+       "icon": "sort",
+       "need": "Sort by the aggregate, best first."
+      },
+      {
+       "id": "limit",
+       "label": "LIMIT 5",
+       "icon": "format_list_numbered",
+       "need": "LIMIT comes last."
+      },
+      {
+       "id": "wherecount",
+       "label": "WHERE COUNT(*) >= 10",
+       "icon": "filter_alt_off",
+       "fail": "Aggregates aren't allowed in WHERE: rows are filtered before groups exist. Use HAVING.",
+       "metric": "ERROR"
+      },
+      {
+       "id": "star",
+       "label": "SELECT *",
+       "icon": "select_all",
+       "fail": "With GROUP BY you can only select grouped columns and aggregates.",
+       "metric": "ERROR"
+      },
+      {
+       "id": "orderacc",
+       "label": "ORDER BY accuracy DESC",
+       "icon": "sort",
+       "fail": "`accuracy` isn't grouped. Order by the aggregate, `avg_acc`.",
+       "metric": "ERROR"
+      }
+     ],
+     "answer": [
+      "select",
+      "from",
+      "where",
+      "group",
+      "having",
+      "order",
+      "limit"
+     ],
+     "checks": [
+      {
+       "label": "The right rows: succeeded runs",
+       "steps": [
+        0,
+        1,
+        2
+       ]
+      },
+      {
+       "label": "One row per framework with ≥ 10 runs",
+       "steps": [
+        3,
+        4
+       ]
+      },
+      {
+       "label": "Best 5 first",
+       "steps": [
+        5,
+        6
+       ]
+      }
+     ],
+     "photos": 5,
+     "runLabel": "Run the query",
+     "flow": "4,812 rows in → top 5 out",
+     "metric": {
+      "label": "Rows returned",
+      "ok": "100%",
+      "fail": "0%"
+     },
+     "learn": "Write clauses in this order: **SELECT → FROM → WHERE → GROUP BY → HAVING → ORDER BY → LIMIT**. **WHERE** filters rows, **HAVING** filters groups.",
+     "hints": [
+      "Seven clauses, three traps.",
+      "Rows are filtered before they're grouped; groups are filtered after."
+     ],
+     "badge": "clause-order",
+     "files": {
+      "sql/01_create_training_runs.sql": "CREATE TABLE training_runs (\n    run_id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),\n    model_name      TEXT NOT NULL,\n    framework       TEXT NOT NULL\n                    CHECK (framework IN ('pytorch','tensorflow','sklearn','xgboost','jax')),\n    status          TEXT NOT NULL DEFAULT 'queued'\n                    CHECK (status IN ('queued','running','succeeded','failed','cancelled','timeout')),\n    accuracy        NUMERIC(5,4) CHECK (accuracy BETWEEN 0 AND 1),\n    dataset         TEXT NOT NULL,\n    compute_target  TEXT NOT NULL,\n    gpu_hours       NUMERIC(8,2) DEFAULT 0 CHECK (gpu_hours >= 0),\n    parameters      JSONB DEFAULT '{}'::jsonb,\n    created_at      TIMESTAMPTZ DEFAULT NOW(),\n    started_at      TIMESTAMPTZ,\n    completed_at    TIMESTAMPTZ\n);\nCREATE INDEX idx_runs_status_created ON training_runs (status, created_at);\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "change",
+   "name": "Update & delete",
+   "icon": "edit_note",
+   "color": "peach",
+   "goal": "Change and delete rows safely, inside a transaction you can check before committing.",
+   "story": "A node crashed overnight: **14 runs** are stuck in `running` since yesterday. And retention policy says failed and cancelled runs older than **90 days** go.",
+   "done": "Exactly the right rows changed, checked before commit.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "Clean up, safely",
+     "targets": [
+      "14 stuck runs",
+      "old failures only",
+      "checked before commit"
+     ],
+     "ask": "Mark the **14 stuck runs** as failed and delete **failed or cancelled runs older than 90 days**, inside a transaction, then make it permanent once the counts look right.",
+     "shell": "psql — ml_registry",
+     "lines": [
+      [
+       "BEGIN;"
+      ],
+      [
+       "UPDATE training_runs SET status = 'failed', completed_at = NOW() ",
+       {
+        "id": "upd",
+        "label": "which rows",
+        "check": "Only the 14 stuck runs change",
+        "options": [
+         {
+          "v": ";",
+          "label": "(no WHERE)",
+          "fail": "No WHERE means every row: all 4,812 runs are now *failed*.",
+          "out": [
+           "UPDATE 4812",
+           "every run in the registry is now failed"
+          ]
+         },
+         {
+          "v": "WHERE status = 'running';",
+          "fail": "That also catches the 6 runs that started 10 minutes ago and are training fine.",
+          "out": [
+           "UPDATE 20",
+           "6 healthy runs marked failed"
+          ]
+         },
+         {
+          "v": "WHERE status = 'running' AND started_at < NOW() - INTERVAL '24 hours';"
+         }
+        ]
+       }
+      ],
+      [
+       "DELETE FROM training_runs WHERE status IN ('failed','cancelled') ",
+       {
+        "id": "del",
+        "label": "how old",
+        "check": "Only runs older than 90 days go",
+        "options": [
+         {
+          "v": ";",
+          "label": "(no age limit)",
+          "fail": "That deletes yesterday's failures too, including the 14 you just marked and are about to debug.",
+          "out": [
+           "DELETE 1206",
+           "including runs from this week"
+          ]
+         },
+         {
+          "v": "AND created_at < NOW() - INTERVAL '90 days';"
+         }
+        ]
+       }
+      ],
+      [
+       "SELECT status, count(*) FROM training_runs GROUP BY status;  -- check before you decide"
+      ],
+      [
+       {
+        "id": "end",
+        "label": "finish",
+        "check": "The changes are kept",
+        "options": [
+         {
+          "v": "ROLLBACK;",
+          "fail": "ROLLBACK undoes the whole transaction: the stuck runs are still `running` and nothing was deleted.",
+          "out": [
+           "ROLLBACK",
+           "14 runs still stuck in running"
+          ]
+         },
+         {
+          "v": "COMMIT;"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "BEGIN",
+      "UPDATE 14",
+      "DELETE 312",
+      " running | 6 · succeeded | 3,402 · failed | 708 · …",
+      "COMMIT"
+     ],
+     "learn": "Wrap changes in **`BEGIN … COMMIT`**, make every UPDATE and DELETE's **WHERE** as specific as the problem, **check the counts**, and only then commit. `ROLLBACK` is your undo until you do.",
+     "hints": [
+      "Check each WHERE: does it catch only the rows you mean?",
+      "COMMIT keeps it. ROLLBACK throws it away."
+     ],
+     "badge": "safe-hands",
+     "files": {
+      "sql/01_create_training_runs.sql": "CREATE TABLE training_runs (\n    run_id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),\n    model_name      TEXT NOT NULL,\n    framework       TEXT NOT NULL\n                    CHECK (framework IN ('pytorch','tensorflow','sklearn','xgboost','jax')),\n    status          TEXT NOT NULL DEFAULT 'queued'\n                    CHECK (status IN ('queued','running','succeeded','failed','cancelled','timeout')),\n    accuracy        NUMERIC(5,4) CHECK (accuracy BETWEEN 0 AND 1),\n    dataset         TEXT NOT NULL,\n    compute_target  TEXT NOT NULL,\n    gpu_hours       NUMERIC(8,2) DEFAULT 0 CHECK (gpu_hours >= 0),\n    parameters      JSONB DEFAULT '{}'::jsonb,\n    created_at      TIMESTAMPTZ DEFAULT NOW(),\n    started_at      TIMESTAMPTZ,\n    completed_at    TIMESTAMPTZ\n);\nCREATE INDEX idx_runs_status_created ON training_runs (status, created_at);\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "monday",
+   "name": "Monday",
+   "icon": "calendar_month",
+   "color": "rose",
+   "boss": true,
+   "goal": "Keep the registry correct and fast through a busy Monday.",
+   "story": "Monday: a weekend of training runs landed, finance wants its report by noon, and five teams are using your registry. Five things go wrong.",
+   "done": "Monday survived. The registry is trustworthy.",
+   "challenges": [
+    {
+     "type": "incident",
+     "title": "Monday",
+     "targets": [
+      "5 problems",
+      "health is your error budget"
+     ],
+     "ask": "Each problem shows a query, its output or an error. Pick the fix from the toolbox before your health runs out. Wrong moves cost health and put that tool on cooldown.",
+     "startTitle": "Monday 08:55",
+     "startLabel": "Start Monday",
+     "startIcon": "calendar_month",
+     "startLog": "08:55  4,812 runs · backups ok · all checks green",
+     "endTitle": "17:30 · Monday done",
+     "endSay": "You kept the registry correct all day.",
+     "dash": {
+      "ok": "Rows correct",
+      "p95": "Query time",
+      "mem": "Disk"
+     },
+     "wrongDefault": "That doesn't fix this. Read the output again.",
+     "wrongCost": 8,
+     "start": {
+      "ok": "100%",
+      "p95": "12 ms",
+      "mem": "1.2 GB"
+     },
+     "actions": [
+      {
+       "id": "isnull",
+       "label": "Use IS NULL",
+       "icon": "help_center",
+       "cooldown": 4
+      },
+      {
+       "id": "rollback",
+       "label": "ROLLBACK",
+       "icon": "undo",
+       "cooldown": 4
+      },
+      {
+       "id": "index",
+       "label": "CREATE INDEX (status, created_at)",
+       "icon": "bolt",
+       "cooldown": 4
+      },
+      {
+       "id": "check",
+       "label": "Add a CHECK constraint",
+       "icon": "shield",
+       "cooldown": 4
+      },
+      {
+       "id": "restore",
+       "label": "Point-in-time restore",
+       "icon": "backup",
+       "cooldown": 5
+      },
+      {
+       "id": "vacuum",
+       "label": "VACUUM FULL",
+       "icon": "cleaning_services",
+       "cooldown": 5
+      },
+      {
+       "id": "drop",
+       "label": "DROP TABLE and reload",
+       "icon": "delete_forever",
+       "cooldown": 5
+      },
+      {
+       "id": "restart",
+       "label": "Restart Postgres",
+       "icon": "restart_alt",
+       "cooldown": 5
+      }
+     ],
+     "incidents": [
+      {
+       "time": "09:05",
+       "title": "Zero unfinished runs?",
+       "alert": "The ops dashboard says **0 runs without a completion time**. The cluster shows 6 training right now.",
+       "logs": [
+        "SELECT count(*) FROM training_runs",
+        "  WHERE completed_at = NULL;",
+        " count",
+        "-------",
+        "     0"
+       ],
+       "metrics": {
+        "ok": "wrong",
+        "p95": "12 ms",
+        "mem": "1.2 GB"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 0.9,
+       "fix": "isnull",
+       "fixed": "`WHERE completed_at IS NULL` returns 6. Comparing anything with `= NULL` is never true.",
+       "wrong": {
+        "restart": "Postgres is fine. The query is wrong.",
+        "check": "The data is fine. The query is wrong."
+       }
+      },
+      {
+       "time": "09:40",
+       "title": "UPDATE 4812",
+       "alert": "A teammate meant to cancel one run and forgot the WHERE. They're still **inside the transaction**: nothing is committed.",
+       "logs": [
+        "ml_registry=*# BEGIN;",
+        "ml_registry=*# UPDATE training_runs SET status = 'cancelled';",
+        "UPDATE 4812",
+        "(transaction still open)"
+       ],
+       "metrics": {
+        "ok": "0% (uncommitted)",
+        "p95": "12 ms",
+        "mem": "1.2 GB"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 1.3,
+       "fix": "rollback",
+       "fixed": "`ROLLBACK` and every row is exactly as it was. That's what the BEGIN was for.",
+       "wrong": {
+        "restore": "A restore loses this morning's inserts, and nothing has been committed yet.",
+        "drop": "That destroys the very data you're trying to save."
+       }
+      },
+      {
+       "time": "10:30",
+       "title": "14-second dashboard",
+       "alert": "The *runs this week by status* panel takes **14 s** and times out for finance.",
+       "logs": [
+        "EXPLAIN ANALYZE SELECT … WHERE status = 'failed' AND created_at > NOW() - '7 days'",
+        "Seq Scan on training_runs (rows=2,104,331)",
+        "  Filter: status = 'failed' AND created_at > …",
+        "Execution Time: 14,212 ms"
+       ],
+       "metrics": {
+        "ok": "100%",
+        "p95": "14.2 s",
+        "mem": "1.4 GB"
+       },
+       "bad": [
+        "p95"
+       ],
+       "drain": 1.0,
+       "fix": "index",
+       "fixed": "`CREATE INDEX CONCURRENTLY ON training_runs (status, created_at)`: an Index Scan in 9 ms.",
+       "wrong": {
+        "vacuum": "VACUUM FULL locks the table for minutes and doesn't add the index it needs.",
+        "restart": "A restart just empties the cache: the next query is even slower."
+       }
+      },
+      {
+       "time": "13:15",
+       "title": "Accuracy 87.5",
+       "alert": "A new training job reports accuracy as **percent**. The leaderboard shows a run with accuracy **87.5**.",
+       "logs": [
+        "SELECT model_name, accuracy FROM training_runs ORDER BY accuracy DESC LIMIT 1;",
+        " vit-base | 87.5000",
+        "(the table on staging was created without the CHECK)"
+       ],
+       "metrics": {
+        "ok": "98%",
+        "p95": "9 ms",
+        "mem": "1.4 GB"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 0.8,
+       "fix": "check",
+       "fixed": "You fix the 3 bad rows (÷100) and add `CHECK (accuracy BETWEEN 0 AND 1)`. The job's next insert is rejected, and its owner fixes the units.",
+       "wrong": {
+        "restore": "The bad rows would come straight back on the next run.",
+        "rollback": "Those inserts were committed hours ago."
+       }
+      },
+      {
+       "time": "15:40",
+       "title": "Last week is gone",
+       "alert": "Someone ran a DELETE outside a transaction at **15:32**. Every run from last week is gone, and finance needs them.",
+       "logs": [
+        "15:32:07 DELETE FROM training_runs WHERE created_at < '2026-12-07';",
+        "DELETE 1,904 (autocommit)",
+        "WAL archiving: on · last base backup Sun 02:00"
+       ],
+       "metrics": {
+        "ok": "61%",
+        "p95": "9 ms",
+        "mem": "1.4 GB"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 1.2,
+       "fix": "restore",
+       "fixed": "Point-in-time restore to 15:32:06 on a side server, then copy the 1,904 rows back. Finance gets its report.",
+       "wrong": {
+        "rollback": "It ran in autocommit: there's no open transaction to roll back.",
+        "drop": "Dropping the table loses today's rows too.",
+        "vacuum": "VACUUM reclaims the deleted rows' space. That makes recovery harder, not easier."
+       }
+      }
+     ],
+     "end": "Five problems, no data lost. The registry is right, fast, and recoverable.",
+     "learn": "**IS NULL**, not `= NULL`. **BEGIN** before risky changes so you can **ROLLBACK**. **Index** the columns your dashboards filter on. **CHECK** constraints keep units honest. And keep **backups with WAL** for the mistakes a transaction can't catch.",
+     "hints": [
+      "Ask: is the data wrong, the query wrong, or the speed wrong? Is the change committed?",
+      "09:05 → NULL · 09:40 → still in a transaction · 10:30 → seq scan · 13:15 → units · 15:40 → committed delete."
+     ],
+     "badge": "calm-monday",
+     "files": {
+      "sql/01_create_training_runs.sql": "CREATE TABLE training_runs (\n    run_id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),\n    model_name      TEXT NOT NULL,\n    framework       TEXT NOT NULL\n                    CHECK (framework IN ('pytorch','tensorflow','sklearn','xgboost','jax')),\n    status          TEXT NOT NULL DEFAULT 'queued'\n                    CHECK (status IN ('queued','running','succeeded','failed','cancelled','timeout')),\n    accuracy        NUMERIC(5,4) CHECK (accuracy BETWEEN 0 AND 1),\n    dataset         TEXT NOT NULL,\n    compute_target  TEXT NOT NULL,\n    gpu_hours       NUMERIC(8,2) DEFAULT 0 CHECK (gpu_hours >= 0),\n    parameters      JSONB DEFAULT '{}'::jsonb,\n    created_at      TIMESTAMPTZ DEFAULT NOW(),\n    started_at      TIMESTAMPTZ,\n    completed_at    TIMESTAMPTZ\n);\nCREATE INDEX idx_runs_status_created ON training_runs (status, created_at);\n"
+     }
+    }
+   ]
+  }
+ ]
+}

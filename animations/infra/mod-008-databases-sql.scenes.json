@@ -1,0 +1,838 @@
+{
+ "title": "Databases and SQL",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "app0",
+   "label": "ml_metadata",
+   "sub": "PostgreSQL database",
+   "icon": "database",
+   "x": 500,
+   "y": 280,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "you",
+   "label": "You",
+   "sub": "psql",
+   "icon": "person",
+   "x": 100,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "pg",
+   "label": "PostgreSQL",
+   "sub": ":5432",
+   "icon": "database",
+   "x": 400,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "mod",
+   "label": "models",
+   "sub": "id · name · framework",
+   "icon": "table",
+   "x": 700,
+   "y": 200,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "exp",
+   "label": "experiments",
+   "sub": "model_id → models.id",
+   "icon": "table",
+   "x": 700,
+   "y": 420,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "flat",
+   "label": "One wide table",
+   "sub": "model info on every row",
+   "icon": "table_rows",
+   "x": 130,
+   "y": 200,
+   "color": "peach",
+   "hidden": true
+  },
+  {
+   "id": "er",
+   "label": "ER model",
+   "sub": "entities + relationships",
+   "icon": "schema",
+   "x": 400,
+   "y": 200,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "m2",
+   "label": "models",
+   "sub": "one row per model",
+   "icon": "table",
+   "x": 700,
+   "y": 200,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "tg",
+   "label": "model_tags",
+   "sub": "many-to-many",
+   "icon": "sell",
+   "x": 700,
+   "y": 420,
+   "color": "lime",
+   "hidden": true
+  },
+  {
+   "id": "p2",
+   "label": "predictions",
+   "sub": "model_id foreign key",
+   "icon": "table",
+   "x": 400,
+   "y": 420,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "q",
+   "label": "Query",
+   "sub": "WHERE accuracy > 0.90",
+   "icon": "search",
+   "x": 100,
+   "y": 200,
+   "color": "slate",
+   "hidden": true
+  },
+  {
+   "id": "seq",
+   "label": "Seq Scan",
+   "sub": "cost 35.50",
+   "icon": "hourglass_top",
+   "x": 400,
+   "y": 200,
+   "color": "peach",
+   "hidden": true
+  },
+  {
+   "id": "idx",
+   "label": "CREATE INDEX",
+   "sub": "idx_experiments_accuracy",
+   "icon": "construction",
+   "x": 400,
+   "y": 420,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "isc",
+   "label": "Index Scan",
+   "sub": "cost 8.17",
+   "icon": "bolt",
+   "x": 700,
+   "y": 420,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "py",
+   "label": "Python app",
+   "sub": "session.add(Model(...))",
+   "icon": "code",
+   "x": 100,
+   "y": 200,
+   "color": "slate",
+   "hidden": true
+  },
+  {
+   "id": "orm",
+   "label": "SQLAlchemy",
+   "sub": "objects ↔ rows",
+   "icon": "sync_alt",
+   "x": 360,
+   "y": 200,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "pool",
+   "label": "Connection pool",
+   "sub": "5 open + 10 overflow",
+   "icon": "hub",
+   "x": 620,
+   "y": 200,
+   "color": "lime",
+   "hidden": true
+  },
+  {
+   "id": "pg4",
+   "label": "PostgreSQL",
+   "sub": ":5432",
+   "icon": "database",
+   "x": 880,
+   "y": 200,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "alm",
+   "label": "Alembic",
+   "sub": "upgrade head",
+   "icon": "upgrade",
+   "x": 880,
+   "y": 420,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "api",
+   "label": "Model API",
+   "sub": "reads ≫ writes",
+   "icon": "dns",
+   "x": 100,
+   "y": 200,
+   "color": "slate",
+   "hidden": true
+  },
+  {
+   "id": "rc",
+   "label": "Redis cache",
+   "sub": "hot results",
+   "icon": "memory",
+   "x": 360,
+   "y": 200,
+   "color": "peach",
+   "hidden": true
+  },
+  {
+   "id": "pri",
+   "label": "Primary",
+   "sub": "all writes",
+   "icon": "database",
+   "x": 360,
+   "y": 420,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "r1",
+   "label": "Replica 1",
+   "sub": "reads",
+   "icon": "database",
+   "x": 620,
+   "y": 420,
+   "color": "sky",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "r2",
+   "label": "Replica 2",
+   "sub": "reads",
+   "icon": "database",
+   "x": 800,
+   "y": 420,
+   "color": "sky",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "api6",
+   "label": "Prediction API",
+   "sub": "one request",
+   "icon": "dns",
+   "x": 500,
+   "y": 310,
+   "color": "slate",
+   "hidden": true
+  },
+  {
+   "id": "rd6",
+   "label": "Redis",
+   "sub": "features:user:42 · TTL 60 s",
+   "icon": "memory",
+   "x": 150,
+   "y": 200,
+   "color": "peach",
+   "hidden": true
+  },
+  {
+   "id": "vec",
+   "label": "Vector DB",
+   "sub": "HNSW nearest neighbours",
+   "icon": "scatter_plot",
+   "x": 850,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "mg",
+   "label": "MongoDB",
+   "sub": "configs as documents",
+   "icon": "description",
+   "x": 150,
+   "y": 420,
+   "color": "lime",
+   "hidden": true
+  },
+  {
+   "id": "pg6",
+   "label": "PostgreSQL",
+   "sub": "models · runs",
+   "icon": "database",
+   "x": 850,
+   "y": 420,
+   "color": "sky",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "you",
+   "pg"
+  ],
+  [
+   "pg",
+   "mod"
+  ],
+  [
+   "pg",
+   "exp"
+  ],
+  [
+   "exp",
+   "mod"
+  ],
+  [
+   "flat",
+   "er"
+  ],
+  [
+   "er",
+   "m2"
+  ],
+  [
+   "er",
+   "tg"
+  ],
+  [
+   "er",
+   "p2"
+  ],
+  [
+   "tg",
+   "m2"
+  ],
+  [
+   "q",
+   "seq"
+  ],
+  [
+   "seq",
+   "idx"
+  ],
+  [
+   "idx",
+   "isc"
+  ],
+  [
+   "py",
+   "orm"
+  ],
+  [
+   "orm",
+   "pool"
+  ],
+  [
+   "pool",
+   "pg4"
+  ],
+  [
+   "alm",
+   "pg4"
+  ],
+  [
+   "api",
+   "rc"
+  ],
+  [
+   "api",
+   "pri"
+  ],
+  [
+   "pri",
+   "r1"
+  ],
+  [
+   "pri",
+   "r2"
+  ],
+  [
+   "rc",
+   "r1"
+  ],
+  [
+   "api6",
+   "rd6"
+  ],
+  [
+   "api6",
+   "vec"
+  ],
+  [
+   "api6",
+   "mg"
+  ],
+  [
+   "api6",
+   "pg6"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lesson",
+   "label": "Lesson"
+  },
+  {
+   "id": "tables",
+   "label": "Tables"
+  },
+  {
+   "id": "cost",
+   "label": "Query cost"
+  },
+  {
+   "id": "conns",
+   "label": "Connections"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "Module 008 · Databases and SQL: six lessons",
+   "show": [
+    "app0"
+   ],
+   "active": [
+    "app0"
+   ],
+   "flows": [],
+   "caption": "Your ML platform's memory: which models exist, how they scored, what they predicted.",
+   "explain": [
+    "Every scene uses one database: **ml_metadata**, with a `models` table and an `experiments` table.",
+    "Watch the tables, the query cost and the connections: the numbers that decide whether it stays fast."
+   ],
+   "counters": {
+    "lesson": "0/6",
+    "tables": "—",
+    "cost": "—",
+    "conns": "—"
+   }
+  },
+  {
+   "name": "Lesson 1",
+   "icon": "table",
+   "title": "Lesson 1 · Database Fundamentals & SQL Basics",
+   "show": [
+    "you",
+    "pg",
+    "mod",
+    "exp"
+   ],
+   "active": [
+    "you",
+    "pg",
+    "mod",
+    "exp"
+   ],
+   "flows": [
+    {
+     "from": "you",
+     "to": "pg",
+     "label": "CREATE TABLE",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "pg",
+     "to": "mod",
+     "label": "models",
+     "delay": 0.8,
+     "dur": 3
+    },
+    {
+     "from": "pg",
+     "to": "exp",
+     "label": "experiments",
+     "delay": 1.2,
+     "dur": 3
+    },
+    {
+     "from": "exp",
+     "to": "mod",
+     "label": "FOREIGN KEY",
+     "delay": 2,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Tables of rows, linked by keys, queried with SQL.",
+   "explain": [
+    "A **primary key** identifies each row. A **foreign key** (`experiments.model_id`) points at a row in another table, so every experiment belongs to a real model.",
+    "`SELECT` reads, `WHERE` filters, `ORDER BY` sorts, `LIMIT` trims."
+   ],
+   "counters": {
+    "lesson": "1/6",
+    "tables": "2",
+    "cost": "—",
+    "conns": "1"
+   },
+   "callouts": [
+    {
+     "on": "pg",
+     "title": "psql",
+     "code": "SELECT * FROM models\nWHERE accuracy > 0.9;",
+     "width": 260,
+     "dx": -230,
+     "dy": 331
+    }
+   ]
+  },
+  {
+   "name": "Lesson 2",
+   "icon": "schema",
+   "title": "Lesson 2 · Database Design & Normalization",
+   "show": [
+    "flat",
+    "er",
+    "m2",
+    "tg",
+    "p2"
+   ],
+   "active": [
+    "er",
+    "m2",
+    "tg",
+    "p2"
+   ],
+   "flows": [
+    {
+     "from": "flat",
+     "to": "er",
+     "label": "find the entities",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "er",
+     "to": "m2",
+     "label": "1 row per model",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "er",
+     "to": "p2",
+     "label": "predictions",
+     "delay": 2.2,
+     "dur": 3
+    },
+    {
+     "from": "er",
+     "to": "tg",
+     "label": "tags",
+     "delay": 1.6,
+     "dur": 3
+    },
+    {
+     "from": "tg",
+     "to": "m2",
+     "label": "model_id",
+     "delay": 2.6,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Store each fact once. Link the rest with keys.",
+   "explain": [
+    "A wide table repeats model details on every prediction row, so one rename means thousands of updates and a chance to miss one.",
+    "**Normalization** (1NF → 2NF → 3NF → BCNF) splits it into `models`, `predictions` and a `model_tags` link table for many-to-many."
+   ],
+   "counters": {
+    "lesson": "2/6",
+    "tables": "1 → 3",
+    "cost": "—",
+    "conns": "1"
+   },
+   "warn": [
+    "flat"
+   ],
+   "tags": [
+    {
+     "on": "flat",
+     "text": "info repeated",
+     "kind": "err"
+    }
+   ]
+  },
+  {
+   "name": "Lesson 3",
+   "icon": "bolt",
+   "title": "Lesson 3 · Advanced SQL & Query Optimization",
+   "show": [
+    "q",
+    "seq",
+    "idx",
+    "isc"
+   ],
+   "active": [
+    "q",
+    "idx",
+    "isc"
+   ],
+   "flows": [
+    {
+     "from": "q",
+     "to": "seq",
+     "label": "EXPLAIN",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "seq",
+     "to": "idx",
+     "label": "add an index",
+     "delay": 1.2,
+     "dur": 3
+    },
+    {
+     "from": "idx",
+     "to": "isc",
+     "label": "EXPLAIN again",
+     "delay": 2.2,
+     "dur": 3
+    }
+   ],
+   "caption": "Read the query plan before you guess. One index turned a full scan into a lookup.",
+   "explain": [
+    "`EXPLAIN` shows the plan: **Seq Scan** reads every row of `experiments` (cost 35.50).",
+    "After `CREATE INDEX idx_experiments_accuracy`, the same query is an **Index Scan** (cost 8.17). JOINs, CTEs and window functions follow the same rule: check the plan."
+   ],
+   "counters": {
+    "lesson": "3/6",
+    "tables": "3",
+    "cost": "35.50 → 8.17",
+    "conns": "1"
+   },
+   "warn": [
+    "seq"
+   ]
+  },
+  {
+   "name": "Lesson 4",
+   "icon": "sync_alt",
+   "title": "Lesson 4 · ORMs and Database Integration",
+   "show": [
+    "py",
+    "orm",
+    "pool",
+    "pg4",
+    "alm"
+   ],
+   "active": [
+    "py",
+    "orm",
+    "pool",
+    "pg4",
+    "alm"
+   ],
+   "flows": [
+    {
+     "from": "py",
+     "to": "orm",
+     "label": "session.commit()",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "orm",
+     "to": "pool",
+     "label": "INSERT …",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "pool",
+     "to": "pg4",
+     "label": "reuse a connection",
+     "delay": 1.8,
+     "dur": 3
+    },
+    {
+     "from": "alm",
+     "to": "pg4",
+     "label": "add accuracy column",
+     "delay": 2.6,
+     "dur": 3
+    }
+   ],
+   "caption": "Python objects in, SQL out, connections reused, schema changes versioned.",
+   "explain": [
+    "**SQLAlchemy** maps classes to tables, so `session.add(Model(...))` becomes an `INSERT`.",
+    "A **connection pool** keeps 5 connections open with 10 more for bursts. **Alembic** migrations change the schema step by step: `alembic upgrade head`."
+   ],
+   "counters": {
+    "lesson": "4/6",
+    "tables": "3",
+    "cost": "8.17",
+    "conns": "5 + 10"
+   }
+  },
+  {
+   "name": "Lesson 5",
+   "icon": "dns",
+   "title": "Lesson 5 · Database Scaling and Performance for ML Workloads",
+   "show": [
+    "api",
+    "rc",
+    "pri",
+    "r1",
+    "r2"
+   ],
+   "active": [
+    "api",
+    "rc",
+    "pri",
+    "r1",
+    "r2"
+   ],
+   "flows": [
+    {
+     "from": "api",
+     "to": "rc",
+     "label": "read · cache hit",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "rc",
+     "to": "r1",
+     "label": "miss → replica",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "api",
+     "to": "pri",
+     "label": "write",
+     "delay": 1.8,
+     "dur": 3
+    },
+    {
+     "from": "pri",
+     "to": "r1",
+     "label": "WAL stream",
+     "delay": 2.6,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "pri",
+     "to": "r2",
+     "label": "WAL stream",
+     "delay": 2.8,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Writes go to one primary. Reads spread over replicas and a cache.",
+   "explain": [
+    "ML APIs read far more than they write. **Read replicas** copy the primary through its WAL and serve the reads.",
+    "A **cache** answers repeat reads without touching the database. When one primary can't hold it all, **sharding** splits rows across servers."
+   ],
+   "counters": {
+    "lesson": "5/6",
+    "tables": "3",
+    "cost": "8.17",
+    "conns": "3 servers"
+   }
+  },
+  {
+   "name": "Lesson 6",
+   "icon": "category",
+   "title": "Lesson 6 · NoSQL Basics",
+   "show": [
+    "api6",
+    "rd6",
+    "vec",
+    "mg",
+    "pg6"
+   ],
+   "active": [
+    "api6",
+    "rd6",
+    "vec",
+    "mg",
+    "pg6"
+   ],
+   "flows": [
+    {
+     "from": "api6",
+     "to": "rd6",
+     "label": "GET features:user:42",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "api6",
+     "to": "vec",
+     "label": "top-5 similar",
+     "delay": 0.8,
+     "dur": 3
+    },
+    {
+     "from": "api6",
+     "to": "mg",
+     "label": "load config",
+     "delay": 1.6,
+     "dur": 3
+    },
+    {
+     "from": "api6",
+     "to": "pg6",
+     "label": "which model?",
+     "delay": 2.4,
+     "dur": 3
+    }
+   ],
+   "caption": "Use each store for what it's good at. Keep the source of truth in Postgres.",
+   "explain": [
+    "**Redis** keeps hot features in memory with a TTL (`ex=60`). **MongoDB** stores flexible documents. A **vector DB** finds nearest neighbours with HNSW.",
+    "The **CAP theorem**: during a network split, choose consistency or availability. Most ML systems mix stores, called polyglot persistence."
+   ],
+   "counters": {
+    "lesson": "6/6",
+    "tables": "3",
+    "cost": "8.17",
+    "conns": "4 stores"
+   }
+  }
+ ]
+}

@@ -27,7 +27,6 @@ path:
   - projects/project-02-kubernetes-serving
   - lessons/mod-003-git-version-control
   - lessons/mod-008-databases-sql
-  - projects/project-03-ml-pipeline-tracking/3.0-tool-primer.md
   - projects/project-03-ml-pipeline-tracking
   - lessons/mod-010-cloud-platforms
   - projects/project-05-production-ml-capstone
@@ -71,7 +70,7 @@ Each mission is one **project**, plus the short **modules** that hand you the to
     <span class="cp-num">Mission 4</span>
     <strong>Automate training</strong>
     <span class="cp-desc"><em>Keep a recipe notebook.</em> Track experiments and data versions, and retrain on a schedule.</span>
-    <span class="cp-mods">Learn: <a href="lessons/mod-003-git-version-control/README.md">Git</a> · <a href="lessons/mod-008-databases-sql/README.md">SQL</a> · <a href="projects/project-03-ml-pipeline-tracking/3.0-tool-primer.md">Airflow primer</a></span>
+    <span class="cp-mods">Learn: <a href="lessons/mod-003-git-version-control/README.md">Git</a> · <a href="lessons/mod-008-databases-sql/README.md">SQL</a></span>
     <a class="cp-foot" href="projects/project-03-ml-pipeline-tracking/3.0-README.md">Build: ML Pipeline &amp; Tracking <em>Open →</em></a>
   </div>
   <div class="course-phase">
@@ -94,15 +93,6 @@ Each mission is one **project**, plus the short **modules** that hand you the to
 | **Check** | The module quiz. Pass it, then move to the next module. |
 
 Already know a topic? Take its quiz first. If you pass, skip the module.
-
----
-
-## Check yourself
-
-- **Before you start:** the [prerequisites quiz](assessments/quizzes/prerequisites-quiz.md) tells you if you are ready.
-- **After Mission 2:** the [midterm practical](assessments/practical-exams/midterm-practical.md).
-- **After Mission 5:** the [final practical](assessments/practical-exams/final-practical.md).
-- **Grade your projects** against the [project rubrics](assessments/rubrics/project-rubrics.md).
 
 ---
 

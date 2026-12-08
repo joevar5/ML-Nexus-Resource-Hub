@@ -134,7 +134,10 @@
         el.dataset.v = to;
         if (reduced() || from === to) { el.textContent = fmt(to); return; }
         const t0 = performance.now();
-        const step = t => { const k = Math.min(1, (t - t0) / ms), e = 1 - (1 - k) ** 3; el.textContent = fmt(from + (to - from) * e); if (k < 1 && el.isConnected) requestAnimationFrame(step); };
+        // text node, not textContent: Tailwind's CDN rescans the page on every childList mutation
+        if (el.childNodes.length !== 1 || el.firstChild.nodeType !== 3) el.textContent = ' ';
+        const txt = el.firstChild;
+        const step = t => { const k = Math.min(1, (t - t0) / ms), e = 1 - (1 - k) ** 3; txt.data = fmt(from + (to - from) * e); if (k < 1 && el.isConnected) requestAnimationFrame(step); };
         requestAnimationFrame(step);
     }
     const store = {
@@ -146,6 +149,7 @@
         dockerfile: ['Dockerfile stack', 'layers'], conveyor: ['Upload conveyor', 'conveyor_belt'], pack: ['Pack the image', 'inventory_2'],
         tune: ['Tune under load', 'tune'], incident: ['Incident', 'crisis_alert'], design: ['Design it', 'schema'],
     };
+    const kindOf = c => c.kind || TYPES[c.type][0]; // a challenge may rename its type, e.g. a conveyor of alerts
 
     // Pointer drag that works for mouse, pen and touch. A press without movement stays a normal click.
     function dragSort(container, itemSel, onDrop, onMove) {
@@ -310,7 +314,7 @@
             const hintsLeft = ch && !run.solved ? (ch.hints || []).length - run.shownHints : 0;
             const p = inLevel ? run.primary : null;
             hud.innerHTML = `<div class="ar-hud-l"><span class="ar-tag">Arena</span>
-                    <div class="ar-crumb">${inLevel ? `<small>Level ${run.li + 1} · ${esc(run.level.name)}${ch ? ` / ${TYPES[ch.type][0]}` : ''}</small><b>${esc(ch ? ch.title : run.level.name)}</b>` : `<small>Project Arena</small><b>${esc(d.title)}</b>`}</div></div>
+                    <div class="ar-crumb">${inLevel ? `<small>Level ${run.li + 1} · ${esc(run.level.name)}${ch ? ` / ${kindOf(ch)}` : ''}</small><b>${esc(ch ? ch.title : run.level.name)}</b>` : `<small>Project Arena</small><b>${esc(d.title)}</b>`}</div></div>
                 ${inLevel ? `<div class="ar-hud-c"><div class="ar-health ${run.health <= 30 ? 'low' : ''}" role="meter" aria-label="Service health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(run.health)}">
                         ${icon('favorite')}<span class="ar-health-bar"><i style="transform:scaleX(${Math.max(0, run.health) / 100})"></i></span><b data-v="${Math.round(run.health)}">${Math.max(0, Math.round(run.health))}</b></div>
                         <span class="ar-stars" aria-label="${stars} of 3 stars">${starRow(stars)}</span>
@@ -394,7 +398,7 @@
                     <header class="ar-ch-head"><p class="ar-eyebrow">${icon(l.icon)}Level ${li + 1} of ${d.levels.length}${l.boss ? ' · boss level' : ''}${levelDone(l.id) ? ` · ${starRow(prog.levels[l.id].stars)}` : ''}</p>
                         <h2 class="ar-lobby-h" tabindex="-1">${esc(l.name)}</h2><p class="ar-ask">${md(l.story)}</p>
                         <p class="ar-goal">${icon('flag')}<span><b>Goal</b> ${md(l.goal)}</span></p></header>
-                    <ol class="ar-chcards">${l.challenges.map((c, i) => `<li style="--i:${i}"><span class="ar-chcard-ico">${icon(TYPES[c.type][1])}</span><div><small>${i + 1} · ${TYPES[c.type][0]}</small><b>${esc(c.title)}</b>
+                    <ol class="ar-chcards">${l.challenges.map((c, i) => `<li style="--i:${i}"><span class="ar-chcard-ico">${icon(TYPES[c.type][1])}</span><div><small>${i + 1} · ${kindOf(c)}</small><b>${esc(c.title)}</b>
                         ${c.targets?.length ? `<div class="ar-targets">${c.targets.map(t => `<span>${md(t)}</span>`).join('')}</div>` : ''}</div></li>`).join('')}</ol>
                     <button type="button" class="ar-btn primary big" data-ar="go" data-i="${li}">Start level ${li + 1} ${icon('play_arrow')}</button>
                     <p class="ar-label">${icon('hub')}Your service</p>
@@ -446,12 +450,12 @@
             screen(`<div class="ar-ws">
                 <aside class="ar-rail" aria-label="Level progress">
                     <p class="ar-label">${icon(run.level.icon)}Level ${run.li + 1} · ${esc(run.level.name)}</p>
-                    <ol class="ar-steps">${run.level.challenges.map((c, i) => `<li class="${i < ci ? 'done' : i === ci ? 'now' : ''}"><span>${icon(i < ci ? 'check' : TYPES[c.type][1])}</span><div><small>${TYPES[c.type][0]}</small><b>${esc(c.title)}</b></div></li>`).join('')}</ol>
+                    <ol class="ar-steps">${run.level.challenges.map((c, i) => `<li class="${i < ci ? 'done' : i === ci ? 'now' : ''}"><span>${icon(i < ci ? 'check' : TYPES[c.type][1])}</span><div><small>${kindOf(c)}</small><b>${esc(c.title)}</b></div></li>`).join('')}</ol>
                     <p class="ar-label">${icon('hub')}Your service</p>
                     <div class="ar-rail-svc">${serviceSvg(d.service, lv => levelDone(lv))}</div>
                 </aside>
                 <section class="ar-stage">
-                    <header class="ar-ch-head"><p class="ar-eyebrow">${icon(TYPES[ch.type][1])}${TYPES[ch.type][0]} · ${ci + 1} of ${run.level.challenges.length}</p>
+                    <header class="ar-ch-head"><p class="ar-eyebrow">${icon(TYPES[ch.type][1])}${kindOf(ch)} · ${ci + 1} of ${run.level.challenges.length}</p>
                         <p class="ar-ask" tabindex="-1">${md(ch.ask)}</p>
                         ${ch.targets?.length ? `<div class="ar-targets">${ch.targets.map(t => `<span>${md(t)}</span>`).join('')}</div>` : ''}</header>
                     <div class="ar-play"></div>
@@ -752,7 +756,7 @@
                 const draw = () => {
                     A.el.innerHTML = `<p class="ar-label">${icon('inventory')}Building blocks <span class="ar-muted">· click to add, or drag onto a step</span></p>
                         <div class="ar-pool" data-drop="pool">${pool.map(id => chip(id, 'pool')).join('') || '<span class="ar-muted">All placed.</span>'}</div>
-                        <p class="ar-label">${icon('account_tree')}Your pipeline <span class="ar-muted">· photo in → labels out · click a block to take it out</span></p>
+                        <p class="ar-label">${icon('account_tree')}Your pipeline <span class="ar-muted">· ${esc(ch.flow || 'photo in → labels out')} · click a block to take it out</span></p>
                         <ol class="ar-pipe">${slots.map((id, i) => `<li class="ar-pslot ${id ? 'full' : ''}" data-drop="slot" data-i="${i}"><span class="ar-pn">${i + 1}</span>${id ? chip(id, 'slot') : '<span class="ar-empty">empty</span>'}</li>`).join('')}</ol>
                         <div class="ar-result"></div>
                         <div class="ar-actions"><button type="button" class="ar-btn" id="ar-clear">${icon('restart_alt')}Clear</button></div>`;
@@ -1015,7 +1019,7 @@
                 A.el.innerHTML = `<div class="ar-ops">${A.arcade() ? `<div class="ar-boss" role="meter" aria-label="Incidents left" aria-valuemin="0" aria-valuemax="${ch.incidents.length}" aria-valuenow="${ch.incidents.length}">
                         <span>${icon('skull')}Boss · ${esc(ch.title)}</span><div class="ar-boss-bar"><i></i></div><b>${ch.incidents.length} left</b></div>` : ''}
                     <div class="ar-alert" aria-live="assertive"><div>${icon('nights_stay')}<p><b>${esc(ch.startTitle || 'Before the day starts')}</b>Read each alert and the logs, then pick a fix from the toolbox. The longer an incident runs, the more health it drains.</p></div></div>
-                    <div class="ar-opsgrid"><div class="ar-dash">${['ok', 'p95', 'mem'].map(m => `<div class="ar-metric"><span>${{ ok: 'Requests OK', p95: 'p95 latency', mem: 'Memory' }[m]}</span><b data-m="${m}">—</b></div>`).join('')}
+                    <div class="ar-opsgrid"><div class="ar-dash">${['ok', 'p95', 'mem'].map(m => `<div class="ar-metric"><span>${esc((ch.dash || { ok: 'Requests OK', p95: 'p95 latency', mem: 'Memory' })[m])}</span><b data-m="${m}">—</b></div>`).join('')}
                         <div class="ar-logs" aria-label="Logs" aria-live="polite"></div></div>
                         <div class="ar-tools"><p class="ar-label">${icon('construction')}Toolbox</p><div class="ar-toolgrid">${ch.actions.map(a => `<button type="button" class="ar-tool" data-a="${esc(a.id)}" disabled>${icon(a.icon)}<b>${esc(a.label)}</b><i class="ar-cd"></i></button>`).join('')}</div></div></div></div>`;
                 const logs = A.el.querySelector('.ar-logs'), alert = A.el.querySelector('.ar-alert');
@@ -1036,7 +1040,7 @@
                     for (const line of inc.logs) { if (!A.alive()) return; log(`${inc.time}  ${line}`, /error|5\d\d|timeout|kill|oom|fail|wrong/i.test(line) ? 'err' : ''); await sleep(reduced() ? 0 : 260); }
                     active = true; tools(true); checks();
                 }
-                A.primary({ label: 'Start the day', icon: 'wb_sunny', fn: () => { A.primary({ hidden: true }); started = true; log('09:00  traffic starting · all checks green', 'ok'); metrics(ch.start); setTimeout(() => A.alive() && next(), reduced() ? 0 : 800); } });
+                A.primary({ label: ch.startLabel || 'Start the day', icon: ch.startIcon || 'wb_sunny', fn: () => { A.primary({ hidden: true }); started = true; log(ch.startLog || '09:00  traffic starting · all checks green', 'ok'); metrics(ch.start); setTimeout(() => A.alive() && next(), reduced() ? 0 : 800); } });
                 checks();
                 A.el.querySelector('.ar-toolgrid').addEventListener('click', e => {
                     const b = e.target.closest('.ar-tool');

@@ -1,0 +1,1316 @@
+{
+ "title": "Project 2 Arena: Kubernetes Serving",
+ "tagline": "Your Project 1 API was a hit. Now it needs 99.9% uptime, 1,000 requests a second at peak and deploys nobody notices. Put it on Kubernetes, then survive launch-night traffic.",
+ "outro": "That's Project 2 shipped: pods that start and stay healthy, traffic routed through an Ingress, an autoscaler that reacts in seconds, rollouts with zero downtime and a one-command rollback, and config kept out of the image. **Next:** Mission 4, where you automate training.",
+ "ranks": [
+  {
+   "xp": 0,
+   "name": "Intern"
+  },
+  {
+   "xp": 200,
+   "name": "Junior Engineer"
+  },
+  {
+   "xp": 450,
+   "name": "Infra Engineer"
+  },
+  {
+   "xp": 700,
+   "name": "Senior Engineer"
+  },
+  {
+   "xp": 950,
+   "name": "Platform Engineer"
+  }
+ ],
+ "badges": [
+  {
+   "id": "first-pods",
+   "name": "First pods",
+   "icon": "deployed_code",
+   "desc": "Got 3 pods Running on the first try."
+  },
+  {
+   "id": "crash-doctor",
+   "name": "Crash doctor",
+   "icon": "healing",
+   "desc": "Found both CrashLoop causes without a wrong click."
+  },
+  {
+   "id": "traffic-cop",
+   "name": "Traffic cop",
+   "icon": "alt_route",
+   "desc": "Designed the traffic path on the first test run."
+  },
+  {
+   "id": "autoscaler",
+   "name": "Autoscaler",
+   "icon": "trending_up",
+   "desc": "Called every HPA decision right."
+  },
+  {
+   "id": "zero-downtime",
+   "name": "Zero downtime",
+   "icon": "published_with_changes",
+   "desc": "Planned the rollout on the first run."
+  },
+  {
+   "id": "secret-keeper",
+   "name": "Secret keeper",
+   "icon": "key",
+   "desc": "Put every setting in the right place."
+  },
+  {
+   "id": "helmsman",
+   "name": "Helmsman",
+   "icon": "sailing",
+   "desc": "Installed the chart right on the first run."
+  },
+  {
+   "id": "peak-hours",
+   "name": "Peak hours",
+   "icon": "local_fire_department",
+   "desc": "Survived launch night without a wrong move."
+  },
+  {
+   "id": "champion",
+   "name": "Arena champion",
+   "icon": "trophy",
+   "desc": "Three stars on every level.",
+   "auto": "all3"
+  }
+ ],
+ "service": {
+  "viewBox": "20 50 520 320",
+  "parts": [
+   {
+    "id": "pods",
+    "label": "3 pods",
+    "icon": "deployed_code",
+    "x": 350,
+    "y": 110,
+    "color": "sky",
+    "level": "deploy"
+   },
+   {
+    "id": "cfg",
+    "label": "ConfigMap",
+    "icon": "settings",
+    "x": 490,
+    "y": 110,
+    "color": "sky",
+    "level": "deploy"
+   },
+   {
+    "id": "users",
+    "label": "Users",
+    "icon": "groups",
+    "x": 70,
+    "y": 110,
+    "color": "slate",
+    "level": "route"
+   },
+   {
+    "id": "ing",
+    "label": "Ingress",
+    "icon": "lan",
+    "x": 210,
+    "y": 110,
+    "color": "violet",
+    "level": "route"
+   },
+   {
+    "id": "svc",
+    "label": "Service",
+    "icon": "hub",
+    "x": 210,
+    "y": 220,
+    "color": "violet",
+    "level": "route"
+   },
+   {
+    "id": "hpa",
+    "label": "HPA 3–10",
+    "icon": "trending_up",
+    "x": 350,
+    "y": 220,
+    "color": "lime",
+    "level": "scale"
+   },
+   {
+    "id": "rs",
+    "label": "Revisions",
+    "icon": "history",
+    "x": 490,
+    "y": 220,
+    "color": "peach",
+    "level": "rollout"
+   },
+   {
+    "id": "helm",
+    "label": "Helm chart",
+    "icon": "sailing",
+    "x": 490,
+    "y": 320,
+    "color": "teal",
+    "level": "config"
+   },
+   {
+    "id": "sec",
+    "label": "Secret",
+    "icon": "key",
+    "x": 350,
+    "y": 320,
+    "color": "teal",
+    "level": "config"
+   },
+   {
+    "id": "peak",
+    "label": "1k req/s",
+    "icon": "local_fire_department",
+    "x": 70,
+    "y": 220,
+    "color": "rose",
+    "level": "peak"
+   }
+  ],
+  "links": [
+   [
+    "users",
+    "ing"
+   ],
+   [
+    "ing",
+    "svc"
+   ],
+   [
+    "svc",
+    "pods"
+   ],
+   [
+    "cfg",
+    "pods"
+   ],
+   [
+    "hpa",
+    "pods"
+   ],
+   [
+    "rs",
+    "pods"
+   ],
+   [
+    "helm",
+    "rs"
+   ],
+   [
+    "sec",
+    "pods"
+   ],
+   [
+    "peak",
+    "svc"
+   ]
+  ]
+ },
+ "levels": [
+  {
+   "id": "deploy",
+   "name": "Deploy",
+   "icon": "deployed_code",
+   "color": "sky",
+   "goal": "Get 3 healthy replicas of the Project 1 API running in the `ml-serving` namespace.",
+   "story": "Your Project 1 API was a hit. The business wants **99.9% uptime** and **1,000+ requests a second** at peak. You have a local Minikube cluster and the image from Project 1.",
+   "done": "Three pods Running, Ready and staying up.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "First pods",
+     "targets": [
+      "3 replicas",
+      "ml-serving",
+      "image found"
+     ],
+     "ask": "Build the image into Minikube and start **3 replicas** in the `ml-serving` namespace, without Kubernetes trying to pull it from Docker Hub.",
+     "shell": "zsh — ~/project-02",
+     "lines": [
+      [
+       "eval $(minikube docker-env) && docker build -t model-api:",
+       {
+        "id": "tag",
+        "label": "image tag",
+        "check": "The image is found locally",
+        "options": [
+         {
+          "v": "latest",
+          "fail": "With the `:latest` tag Kubernetes defaults to `imagePullPolicy: Always`, so it pulls from Docker Hub, where your image doesn't exist.",
+          "out": [
+           "Successfully tagged model-api:latest",
+           "model-api-7d9c… 0/1 ErrImagePull: pull access denied for model-api"
+          ]
+         },
+         {
+          "v": "v1.0"
+         }
+        ]
+       },
+       " ."
+      ],
+      [
+       "kubectl apply -f kubernetes/ -n ",
+       {
+        "id": "ns",
+        "label": "namespace",
+        "check": "Everything lands in ml-serving",
+        "options": [
+         {
+          "v": "default",
+          "fail": "The manifests say `namespace: ml-serving`, so kubectl refuses: *the namespace from the provided object does not match*. Use the namespace from the spec.",
+          "out": [
+           "error: the namespace from the provided object \"ml-serving\" does not match the namespace \"default\""
+          ]
+         },
+         {
+          "v": "ml-serving"
+         }
+        ]
+       }
+      ],
+      [
+       "kubectl scale deployment/model-api -n ml-serving --replicas=",
+       {
+        "id": "rep",
+        "label": "replicas",
+        "check": "3 replicas for high availability",
+        "options": [
+         {
+          "v": "1",
+          "fail": "One pod is a single point of failure: when its node restarts, the API is down. The spec asks for 3.",
+          "out": [
+           "deployment.apps/model-api scaled",
+           "model-api-7d9c-x2k1 1/1 Running   (1 replica: no failover)"
+          ]
+         },
+         {
+          "v": "3"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "Successfully tagged model-api:v1.0",
+      "deployment.apps/model-api created · service/model-api created",
+      "model-api-7d9c-x2k1  1/1 Running",
+      "model-api-7d9c-p8m4  1/1 Running",
+      "model-api-7d9c-q5n7  1/1 Running"
+     ],
+     "learn": "Build the image **inside Minikube's Docker** and give it a **fixed tag**, apply into the **namespace the manifests name**, and run **3 replicas** so one failure isn't an outage.",
+     "hints": [
+      "Three parts: what tag the image gets, which namespace, and how many copies.",
+      "`:latest` changes how Kubernetes pulls images."
+     ],
+     "badge": "first-pods",
+     "files": {
+      "kubernetes/deployment.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: model-api\n  namespace: ml-serving\n  labels:\n    app: model-api\n    version: v1.0\n    component: inference\nspec:\n  replicas: 3\n  selector:\n    matchLabels:\n      app: model-api\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxSurge: 1\n      maxUnavailable: 0\n  template:\n    metadata:\n      labels:\n        app: model-api\n        version: v1.0\n      annotations:\n        prometheus.io/scrape: \"true\"\n        prometheus.io/port: \"8000\"\n        prometheus.io/path: \"/metrics\"\n    spec:\n      containers:\n      - name: model-api\n        image: model-api:v1.0\n        imagePullPolicy: IfNotPresent\n        ports:\n        - name: http\n          containerPort: 5000\n          protocol: TCP\n        - name: metrics\n          containerPort: 8000\n          protocol: TCP\n        env:\n        - name: MODEL_NAME\n          valueFrom:\n            configMapKeyRef:\n              name: model-api-config\n              key: model_name\n        - name: MODEL_DEVICE\n          value: \"cpu\"\n        - name: LOG_LEVEL\n          valueFrom:\n            configMapKeyRef:\n              name: model-api-config\n              key: log_level\n        - name: WORKERS\n          value: \"4\"\n        resources:\n          requests:\n            cpu: 500m\n            memory: 1Gi\n          limits:\n            cpu: 1000m\n            memory: 2Gi\n        livenessProbe:\n          httpGet:\n            path: /health\n            port: 5000\n          initialDelaySeconds: 30\n          periodSeconds: 10\n          timeoutSeconds: 5\n          failureThreshold: 3\n        readinessProbe:\n          httpGet:\n            path: /health\n            port: 5000\n          initialDelaySeconds: 20\n          periodSeconds: 5\n          timeoutSeconds: 3\n          failureThreshold: 3\n        volumeMounts:\n        - name: cache\n          mountPath: /tmp/cache\n      volumes:\n      - name: cache\n        emptyDir: {}\n      securityContext:\n        runAsNonRoot: true\n        runAsUser: 1000\n        fsGroup: 1000\n",
+      "kubernetes/configmap.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: model-api-config\n  namespace: ml-serving\ndata:\n  model_name: \"resnet50\"\n  log_level: \"INFO\"\n  max_file_size: \"10485760\"\n  request_timeout: \"30\"\n---\napiVersion: v1\nkind: Namespace\nmetadata:\n  name: ml-serving\n  labels:\n    name: ml-serving\n    purpose: ml-inference\n"
+     }
+    },
+    {
+     "type": "spot",
+     "title": "CrashLoopBackOff",
+     "targets": [
+      "2 bugs",
+      "pods stay up"
+     ],
+     "file": "kubernetes/deployment.yaml",
+     "ask": "Pods restart every minute. `kubectl describe` shows **OOMKilled** on some and **Liveness probe failed** on others. ResNet-50 takes about **25 s** to load and about **1.2 GB** of memory. Click the **2 lines** to fix.",
+     "code": "containers:\n- name: model-api\n  image: model-api:v1.0\n  ports:\n  - containerPort: 5000\n  resources:\n    requests: {cpu: 500m, memory: 512Mi}\n    limits:   {cpu: 1000m, memory: 512Mi}\n  livenessProbe:\n    httpGet: {path: /health, port: 5000}\n    initialDelaySeconds: 5\n    periodSeconds: 10\n    failureThreshold: 3\n  readinessProbe:\n    httpGet: {path: /health, port: 5000}\n    initialDelaySeconds: 10\n    periodSeconds: 5",
+     "bugs": [
+      {
+       "line": 8,
+       "why": "A 512Mi limit is below the ~1.2 GB the model needs, so the kernel kills the container (**OOMKilled**, exit 137). Set the limit to `2Gi` and the request to `1Gi`, as the spec says."
+      },
+      {
+       "line": 11,
+       "why": "Liveness starts checking after 5 s, but the model needs ~25 s. Three failures and Kubernetes restarts the pod mid-load, forever. Use `initialDelaySeconds: 30`."
+      }
+     ],
+     "notes": {
+      "3": "A fixed tag. Good.",
+      "5": "The container listens on 5000. Correct.",
+      "7": "The CPU request matches the spec. The memory request goes up to `1Gi` along with the limit.",
+      "15": "Readiness on `/health`: no traffic until the model is loaded. Correct.",
+      "16": "A readiness delay of 10 s only delays traffic, it never restarts the pod. Fine."
+     },
+     "learn": "**Memory limits** must cover what the model really uses, or the pod is OOMKilled. **Liveness** must wait for the slowest startup, or Kubernetes kills pods that are still loading. Readiness only gates traffic.",
+     "hints": [
+      "One problem is memory. The other is a timer that's shorter than the model's load time."
+     ],
+     "badge": "crash-doctor",
+     "files": {
+      "kubernetes/deployment.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: model-api\n  namespace: ml-serving\n  labels:\n    app: model-api\n    version: v1.0\n    component: inference\nspec:\n  replicas: 3\n  selector:\n    matchLabels:\n      app: model-api\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxSurge: 1\n      maxUnavailable: 0\n  template:\n    metadata:\n      labels:\n        app: model-api\n        version: v1.0\n      annotations:\n        prometheus.io/scrape: \"true\"\n        prometheus.io/port: \"8000\"\n        prometheus.io/path: \"/metrics\"\n    spec:\n      containers:\n      - name: model-api\n        image: model-api:v1.0\n        imagePullPolicy: IfNotPresent\n        ports:\n        - name: http\n          containerPort: 5000\n          protocol: TCP\n        - name: metrics\n          containerPort: 8000\n          protocol: TCP\n        env:\n        - name: MODEL_NAME\n          valueFrom:\n            configMapKeyRef:\n              name: model-api-config\n              key: model_name\n        - name: MODEL_DEVICE\n          value: \"cpu\"\n        - name: LOG_LEVEL\n          valueFrom:\n            configMapKeyRef:\n              name: model-api-config\n              key: log_level\n        - name: WORKERS\n          value: \"4\"\n        resources:\n          requests:\n            cpu: 500m\n            memory: 1Gi\n          limits:\n            cpu: 1000m\n            memory: 2Gi\n        livenessProbe:\n          httpGet:\n            path: /health\n            port: 5000\n          initialDelaySeconds: 30\n          periodSeconds: 10\n          timeoutSeconds: 5\n          failureThreshold: 3\n        readinessProbe:\n          httpGet:\n            path: /health\n            port: 5000\n          initialDelaySeconds: 20\n          periodSeconds: 5\n          timeoutSeconds: 3\n          failureThreshold: 3\n        volumeMounts:\n        - name: cache\n          mountPath: /tmp/cache\n      volumes:\n      - name: cache\n        emptyDir: {}\n      securityContext:\n        runAsNonRoot: true\n        runAsUser: 1000\n        fsGroup: 1000\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "route",
+   "name": "Route traffic",
+   "icon": "lan",
+   "color": "violet",
+   "goal": "Send outside traffic through an Ingress to a Service that load-balances the pods.",
+   "story": "The pods are up, but nothing outside the cluster can reach them. The mobile app calls `http://model-api.local/predict` with photos up to **10 MB**.",
+   "done": "Users reach the API through one Ingress, spread across every Ready pod.",
+   "challenges": [
+    {
+     "type": "design",
+     "title": "Wire up traffic",
+     "targets": [
+      "Ingress in front",
+      "load-balanced",
+      "autoscaled",
+      "≤ $160/mo"
+     ],
+     "ask": "Design how requests reach `model-api` and what keeps it sized. Drag blocks onto the canvas and connect them, from the caller to the thing it calls.",
+     "fixed": [
+      {
+       "id": "users",
+       "label": "App users",
+       "icon": "groups",
+       "sub": "mobile app",
+       "x": 24,
+       "y": 190,
+       "desc": "Every phone calling `POST /predict` on model-api.local."
+      }
+     ],
+     "palette": [
+      {
+       "id": "ingress",
+       "label": "NGINX Ingress",
+       "icon": "lan",
+       "cost": 20,
+       "sub": "model-api.local",
+       "desc": "One entry point: routes `/predict`, `/health` and `/metrics` by host and path, and limits body size."
+      },
+      {
+       "id": "svc",
+       "label": "ClusterIP Service",
+       "icon": "hub",
+       "cost": 0,
+       "sub": "port 80 → 5000",
+       "desc": "A stable name and IP that load-balances across every Ready pod with `app: model-api`."
+      },
+      {
+       "id": "api",
+       "label": "model-api",
+       "icon": "deployed_code",
+       "cost": 120,
+       "sub": "Deployment · 3 pods",
+       "desc": "Your Deployment: 3 replicas to start."
+      },
+      {
+       "id": "hpa",
+       "label": "HPA",
+       "icon": "trending_up",
+       "cost": 0,
+       "sub": "3–10 pods · 70% CPU",
+       "desc": "Adds and removes pods based on CPU use."
+      },
+      {
+       "id": "nodeport",
+       "label": "NodePort per pod",
+       "icon": "settings_ethernet",
+       "cost": 0,
+       "desc": "Opens a port on every node for each pod.",
+       "why": "Users would need to know which node and pod to call, and lose it on every restart. The Service and Ingress do this for you."
+      },
+      {
+       "id": "mesh",
+       "label": "Service mesh",
+       "icon": "share",
+       "cost": 90,
+       "desc": "Sidecar proxies for mTLS and traffic shifting.",
+       "why": "One service with one caller doesn't need a mesh yet. It adds a sidecar to every pod and a lot to operate."
+      },
+      {
+       "id": "db",
+       "label": "Postgres",
+       "icon": "database",
+       "cost": 25,
+       "desc": "A relational database.",
+       "why": "The API stores nothing: every prediction is computed per request."
+      },
+      {
+       "id": "gpu",
+       "label": "GPU node pool",
+       "icon": "memory",
+       "cost": 600,
+       "desc": "Nodes with NVIDIA GPUs.",
+       "why": "The spec scales on CPU. A GPU pool would cost far more than the whole budget."
+      }
+     ],
+     "rules": [
+      {
+       "kind": "path",
+       "from": "users",
+       "to": "api",
+       "via": "ingress",
+       "label": "Users come in through the Ingress",
+       "msg": "Connect App users → NGINX Ingress → … → model-api. Nothing outside should call pods directly."
+      },
+      {
+       "kind": "edge",
+       "from": "svc",
+       "to": "api",
+       "label": "A Service spreads requests over the pods",
+       "msg": "Connect the ClusterIP Service to model-api: pods come and go, the Service's name stays."
+      },
+      {
+       "kind": "edge",
+       "from": "ingress",
+       "to": "svc",
+       "label": "The Ingress targets the Service, not pods",
+       "msg": "Connect NGINX Ingress to the ClusterIP Service."
+      },
+      {
+       "kind": "edge",
+       "from": "hpa",
+       "to": "api",
+       "label": "Something scales the pods",
+       "msg": "Add the HPA and connect it to model-api, so peak traffic gets more pods."
+      },
+      {
+       "kind": "none",
+       "ids": [
+        "nodeport",
+        "mesh",
+        "db",
+        "gpu"
+       ],
+       "label": "Nothing the spec doesn't need"
+      },
+      {
+       "kind": "budget",
+       "max": 160,
+       "label": "Under $160/mo"
+      }
+     ],
+     "answer": {
+      "nodes": [
+       "users",
+       "ingress",
+       "svc",
+       "api",
+       "hpa"
+      ],
+      "edges": [
+       [
+        "users",
+        "ingress"
+       ],
+       [
+        "ingress",
+        "svc"
+       ],
+       [
+        "svc",
+        "api"
+       ],
+       [
+        "hpa",
+        "api"
+       ]
+      ]
+     },
+     "learn": "Outside traffic enters through an **Ingress**, which sends it to a **Service**, which load-balances over the **pods**. An **HPA** sizes the Deployment. Pods are disposable; the names in front of them aren't.",
+     "hints": [
+      "Arrows go from caller to callee: users → Ingress → Service → pods. The HPA acts on the pods.",
+      "Four blocks are traps the spec never asks for."
+     ],
+     "badge": "traffic-cop",
+     "files": {
+      "kubernetes/service.yaml": "apiVersion: v1\nkind: Service\nmetadata:\n  name: model-api\n  namespace: ml-serving\n  labels:\n    app: model-api\nspec:\n  type: ClusterIP\n  ports:\n  - name: http\n    port: 80\n    targetPort: 5000\n    protocol: TCP\n  - name: metrics\n    port: 8000\n    targetPort: 8000\n    protocol: TCP\n  selector:\n    app: model-api\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: model-api-lb\n  namespace: ml-serving\n  labels:\n    app: model-api\nspec:\n  type: LoadBalancer\n  ports:\n  - name: http\n    port: 80\n    targetPort: 5000\n    protocol: TCP\n  selector:\n    app: model-api\n",
+      "kubernetes/ingress.yaml": "apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: model-api-ingress\n  namespace: ml-serving\n  annotations:\n    kubernetes.io/ingress.class: nginx\n    nginx.ingress.kubernetes.io/rewrite-target: /\n    nginx.ingress.kubernetes.io/ssl-redirect: \"false\"\n    nginx.ingress.kubernetes.io/rate-limit: \"100\"\n    nginx.ingress.kubernetes.io/proxy-body-size: \"10m\"\n    nginx.ingress.kubernetes.io/proxy-connect-timeout: \"30\"\n    nginx.ingress.kubernetes.io/proxy-send-timeout: \"30\"\n    nginx.ingress.kubernetes.io/proxy-read-timeout: \"30\"\nspec:\n  rules:\n  - host: model-api.local\n    http:\n      paths:\n      - path: /\n        pathType: Prefix\n        backend:\n          service:\n            name: model-api\n            port:\n              number: 80\n"
+     }
+    },
+    {
+     "type": "spot",
+     "title": "503 from the Ingress",
+     "targets": [
+      "2 bugs",
+      "endpoints: 3"
+     ],
+     "file": "kubernetes/service.yaml + ingress.yaml",
+     "ask": "Every request through the Ingress gets **503 Service Unavailable**. `kubectl get endpoints model-api` says `<none>`, and once that's fixed, **connection refused**. The pods have `app: model-api` and listen on **5000**. Click the **2 lines**.",
+     "code": "kind: Service\nmetadata: {name: model-api, namespace: ml-serving}\nspec:\n  type: ClusterIP\n  selector:\n    app: model-api-v1\n  ports:\n  - port: 80\n    targetPort: 80\n---\nkind: Ingress\nmetadata:\n  name: model-api-ingress\n  annotations:\n    nginx.ingress.kubernetes.io/proxy-body-size: \"10m\"\nspec:\n  rules:\n  - host: model-api.local\n    http:\n      paths:\n      - {path: /, pathType: Prefix, backend: {service: {name: model-api, port: {number: 80}}}}",
+     "bugs": [
+      {
+       "line": 6,
+       "why": "The selector must match the pod labels exactly. The pods say `app: model-api`, so this selects **nothing**: zero endpoints, 503. Use `app: model-api`."
+      },
+      {
+       "line": 9,
+       "why": "`targetPort` is the port on the **pod**. The container listens on 5000, so traffic sent to 80 is refused. Use `targetPort: 5000`."
+      }
+     ],
+     "notes": {
+      "4": "ClusterIP: reachable inside the cluster. The Ingress sits in front. Correct.",
+      "8": "The Service's own port is 80. That's what the Ingress targets. Fine.",
+      "15": "10 MB matches the upload limit from Project 1. Good.",
+      "18": "The host the mobile app calls. Correct.",
+      "21": "Points at the Service by name on port 80. Correct."
+     },
+     "learn": "A Service finds pods by **label selector**, and `targetPort` is the **container's** port. `kubectl get endpoints` tells you at once whether the selector matches any pods.",
+     "hints": [
+      "Compare the selector with the pod labels, and `targetPort` with the container port."
+     ],
+     "files": {
+      "kubernetes/service.yaml": "apiVersion: v1\nkind: Service\nmetadata:\n  name: model-api\n  namespace: ml-serving\n  labels:\n    app: model-api\nspec:\n  type: ClusterIP\n  ports:\n  - name: http\n    port: 80\n    targetPort: 5000\n    protocol: TCP\n  - name: metrics\n    port: 8000\n    targetPort: 8000\n    protocol: TCP\n  selector:\n    app: model-api\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: model-api-lb\n  namespace: ml-serving\n  labels:\n    app: model-api\nspec:\n  type: LoadBalancer\n  ports:\n  - name: http\n    port: 80\n    targetPort: 5000\n    protocol: TCP\n  selector:\n    app: model-api\n",
+      "kubernetes/ingress.yaml": "apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: model-api-ingress\n  namespace: ml-serving\n  annotations:\n    kubernetes.io/ingress.class: nginx\n    nginx.ingress.kubernetes.io/rewrite-target: /\n    nginx.ingress.kubernetes.io/ssl-redirect: \"false\"\n    nginx.ingress.kubernetes.io/rate-limit: \"100\"\n    nginx.ingress.kubernetes.io/proxy-body-size: \"10m\"\n    nginx.ingress.kubernetes.io/proxy-connect-timeout: \"30\"\n    nginx.ingress.kubernetes.io/proxy-send-timeout: \"30\"\n    nginx.ingress.kubernetes.io/proxy-read-timeout: \"30\"\nspec:\n  rules:\n  - host: model-api.local\n    http:\n      paths:\n      - path: /\n        pathType: Prefix\n        backend:\n          service:\n            name: model-api\n            port:\n              number: 80\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "scale",
+   "name": "Autoscale",
+   "icon": "trending_up",
+   "color": "lime",
+   "goal": "Scale between 3 and 10 pods on CPU, quickly up and calmly down.",
+   "story": "Traffic is **120 req/s** at night and over **1,000 req/s** at the evening peak. The spec: min **3**, max **10**, target **70% CPU**, scale up fast, wait **5 minutes** before scaling down.",
+   "done": "Pods follow the traffic without flapping.",
+   "challenges": [
+    {
+     "type": "spot",
+     "title": "Flapping at night",
+     "targets": [
+      "2 bugs",
+      "never below 3",
+      "no flapping"
+     ],
+     "file": "kubernetes/hpa.yaml",
+     "ask": "At night the API drops to **1 pod** and a node reboot takes it down. During the day the pod count jumps **3 → 7 → 3 → 6** every minute. Click the **2 lines** to fix.",
+     "code": "kind: HorizontalPodAutoscaler\nspec:\n  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: model-api}\n  minReplicas: 1\n  maxReplicas: 10\n  metrics:\n  - type: Resource\n    resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}\n  behavior:\n    scaleUp:\n      policies: [{type: Percent, value: 100, periodSeconds: 30}]\n    scaleDown:\n      stabilizationWindowSeconds: 0",
+     "bugs": [
+      {
+       "line": 4,
+       "why": "The spec says min **3**: one pod is a single point of failure, at night too. Use `minReplicas: 3`."
+      },
+      {
+       "line": 13,
+       "why": "With no stabilization window, every short dip removes pods that the next spike needs again. Use `stabilizationWindowSeconds: 300`."
+      }
+     ],
+     "notes": {
+      "3": "Targets the Deployment by name. Correct.",
+      "5": "Max 10, as the spec says.",
+      "8": "70% of the CPU **request**. That's why the pods need requests set.",
+      "11": "Scale up by up to 100% every 30 s: fast, as the spec asks."
+     },
+     "learn": "Set **minReplicas** for availability, not just cost. Scale **up fast** and **down slowly**: a 5-minute scale-down window stops the autoscaler from flapping.",
+     "hints": [
+      "One line lets it go too low. One line lets it shrink too eagerly."
+     ],
+     "files": {
+      "kubernetes/hpa.yaml": "apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: model-api-hpa\n  namespace: ml-serving\nspec:\n  scaleTargetRef:\n    apiVersion: apps/v1\n    kind: Deployment\n    name: model-api\n  minReplicas: 3\n  maxReplicas: 10\n  metrics:\n  - type: Resource\n    resource:\n      name: cpu\n      target:\n        type: Utilization\n        averageUtilization: 70\n  - type: Resource\n    resource:\n      name: memory\n      target:\n        type: Utilization\n        averageUtilization: 80\n  behavior:\n    scaleDown:\n      stabilizationWindowSeconds: 300\n      policies:\n      - type: Percent\n        value: 50\n        periodSeconds: 60\n    scaleUp:\n      stabilizationWindowSeconds: 0\n      policies:\n      - type: Percent\n        value: 100\n        periodSeconds: 30\n      - type: Pods\n        value: 2\n        periodSeconds: 30\n      selectPolicy: Max\n"
+     }
+    },
+    {
+     "type": "conveyor",
+     "kind": "Call it",
+     "title": "What does the HPA do?",
+     "targets": [
+      "8 situations",
+      "≥ 6 right"
+     ],
+     "ask": "Min **3**, max **10**, target **70% CPU**, 5-minute scale-down window, ±10% tolerance. Stamp what the HPA does next.",
+     "seconds": 10,
+     "pass": 0.75,
+     "stamps": [
+      {
+       "v": "up",
+       "label": "Scale up",
+       "sub": "add pods"
+      },
+      {
+       "v": "hold",
+       "label": "Hold",
+       "sub": "no change"
+      },
+      {
+       "v": "down",
+       "label": "Scale down",
+       "sub": "remove pods"
+      },
+      {
+       "v": "unknown",
+       "label": "Can't tell",
+       "sub": "no metrics"
+      }
+     ],
+     "items": [
+      {
+       "name": "3 pods at 92% CPU",
+       "meta": "for 1 minute",
+       "answer": "up",
+       "why": "Well over 70%: it adds pods right away.",
+       "icon": "trending_up"
+      },
+      {
+       "name": "8 pods at 20% CPU",
+       "meta": "for 10 minutes",
+       "answer": "down",
+       "why": "Low for longer than the 5-minute window: it removes pods.",
+       "icon": "trending_down"
+      },
+      {
+       "name": "6 pods at 30% CPU",
+       "meta": "spike ended 2 minutes ago",
+       "answer": "hold",
+       "why": "Still inside the 5-minute scale-down window: it waits.",
+       "icon": "hourglass_top"
+      },
+      {
+       "name": "3 pods at 25% CPU",
+       "meta": "all night",
+       "answer": "hold",
+       "why": "Already at minReplicas 3: it never goes lower.",
+       "icon": "bedtime"
+      },
+      {
+       "name": "10 pods at 95% CPU",
+       "meta": "evening peak",
+       "answer": "hold",
+       "why": "Already at maxReplicas. Raising the max, or a faster model, is your job.",
+       "icon": "block"
+      },
+      {
+       "name": "TARGETS <unknown>/70%",
+       "meta": "pods have no CPU requests",
+       "answer": "unknown",
+       "why": "Utilization is a share of the **request**. With no request, the HPA can't compute it.",
+       "icon": "help"
+      },
+      {
+       "name": "5 pods at 74% CPU",
+       "meta": "target 70%, tolerance 10%",
+       "answer": "hold",
+       "why": "74/70 is within the 10% tolerance: no change.",
+       "icon": "balance"
+      },
+      {
+       "name": "4 pods at 140% CPU",
+       "meta": "of their request",
+       "answer": "up",
+       "why": "Twice the target: it roughly doubles the pods, up to the scale-up policy.",
+       "icon": "local_fire_department"
+      }
+     ],
+     "learn": "The HPA compares **average utilization of the request** with the target, ignores small differences, respects **min/max**, and waits out the **scale-down window**. No requests, no autoscaling.",
+     "hints": [
+      "Check the limits (3 and 10) and the 5-minute window before looking at the CPU number."
+     ],
+     "badge": "autoscaler",
+     "files": {
+      "kubernetes/hpa.yaml": "apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: model-api-hpa\n  namespace: ml-serving\nspec:\n  scaleTargetRef:\n    apiVersion: apps/v1\n    kind: Deployment\n    name: model-api\n  minReplicas: 3\n  maxReplicas: 10\n  metrics:\n  - type: Resource\n    resource:\n      name: cpu\n      target:\n        type: Utilization\n        averageUtilization: 70\n  - type: Resource\n    resource:\n      name: memory\n      target:\n        type: Utilization\n        averageUtilization: 80\n  behavior:\n    scaleDown:\n      stabilizationWindowSeconds: 300\n      policies:\n      - type: Percent\n        value: 50\n        periodSeconds: 60\n    scaleUp:\n      stabilizationWindowSeconds: 0\n      policies:\n      - type: Percent\n        value: 100\n        periodSeconds: 30\n      - type: Pods\n        value: 2\n        periodSeconds: 30\n      selectPolicy: Max\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "rollout",
+   "name": "Roll out",
+   "icon": "published_with_changes",
+   "color": "peach",
+   "goal": "Ship new versions with zero downtime, and roll back in one command.",
+   "story": "Version **v1.1** is ready. The spec: `maxSurge: 1`, `maxUnavailable: 0`, zero downtime, and keep revision history for `kubectl rollout undo`.",
+   "done": "Deploys nobody notices, and undo is one command away.",
+   "challenges": [
+    {
+     "type": "spot",
+     "title": "The rollout that hurt",
+     "targets": [
+      "2 bugs",
+      "0 dropped requests"
+     ],
+     "file": "kubernetes/deployment.yaml",
+     "ask": "During the v1.1 rollout, p95 tripled because **2 of 3 pods** were down at once. Then v1.1 broke PNGs, and `kubectl rollout undo` said **no rollout history found**. Click the **2 lines**.",
+     "code": "spec:\n  replicas: 3\n  revisionHistoryLimit: 0\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxSurge: 1\n      maxUnavailable: 2\n  template:\n    spec:\n      terminationGracePeriodSeconds: 30\n      containers:\n      - name: model-api\n        image: model-api:v1.1\n        readinessProbe:\n          httpGet: {path: /health, port: 5000}\n          initialDelaySeconds: 10",
+     "bugs": [
+      {
+       "line": 3,
+       "why": "`revisionHistoryLimit: 0` deletes every old ReplicaSet, so there is nothing to undo to. Keep the default `10`."
+      },
+      {
+       "line": 8,
+       "why": "With 3 replicas, `maxUnavailable: 2` takes 2 pods out at once: one pod carries all the traffic. Use `maxUnavailable: 0` with `maxSurge: 1`."
+      }
+     ],
+     "notes": {
+      "5": "RollingUpdate replaces pods gradually. Right type.",
+      "7": "One extra pod during the rollout. Fine.",
+      "11": "30 s lets in-flight requests finish after SIGTERM.",
+      "14": "A new tag per release. Good.",
+      "15": "Readiness gates traffic to new pods until the model is loaded. Essential for zero downtime."
+     },
+     "learn": "**`maxUnavailable: 0` + `maxSurge: 1`** keeps full capacity during a rollout, and **readiness probes** keep traffic off pods that aren't ready. Keep **revision history** so `kubectl rollout undo` works.",
+     "hints": [
+      "One line decides how many pods can be down. One line decides whether you can go back."
+     ],
+     "files": {
+      "kubernetes/deployment.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: model-api\n  namespace: ml-serving\n  labels:\n    app: model-api\n    version: v1.0\n    component: inference\nspec:\n  replicas: 3\n  selector:\n    matchLabels:\n      app: model-api\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxSurge: 1\n      maxUnavailable: 0\n  template:\n    metadata:\n      labels:\n        app: model-api\n        version: v1.0\n      annotations:\n        prometheus.io/scrape: \"true\"\n        prometheus.io/port: \"8000\"\n        prometheus.io/path: \"/metrics\"\n    spec:\n      containers:\n      - name: model-api\n        image: model-api:v1.0\n        imagePullPolicy: IfNotPresent\n        ports:\n        - name: http\n          containerPort: 5000\n          protocol: TCP\n        - name: metrics\n          containerPort: 8000\n          protocol: TCP\n        env:\n        - name: MODEL_NAME\n          valueFrom:\n            configMapKeyRef:\n              name: model-api-config\n              key: model_name\n        - name: MODEL_DEVICE\n          value: \"cpu\"\n        - name: LOG_LEVEL\n          valueFrom:\n            configMapKeyRef:\n              name: model-api-config\n              key: log_level\n        - name: WORKERS\n          value: \"4\"\n        resources:\n          requests:\n            cpu: 500m\n            memory: 1Gi\n          limits:\n            cpu: 1000m\n            memory: 2Gi\n        livenessProbe:\n          httpGet:\n            path: /health\n            port: 5000\n          initialDelaySeconds: 30\n          periodSeconds: 10\n          timeoutSeconds: 5\n          failureThreshold: 3\n        readinessProbe:\n          httpGet:\n            path: /health\n            port: 5000\n          initialDelaySeconds: 20\n          periodSeconds: 5\n          timeoutSeconds: 3\n          failureThreshold: 3\n        volumeMounts:\n        - name: cache\n          mountPath: /tmp/cache\n      volumes:\n      - name: cache\n        emptyDir: {}\n      securityContext:\n        runAsNonRoot: true\n        runAsUser: 1000\n        fsGroup: 1000\n"
+     }
+    },
+    {
+     "type": "pipeline",
+     "kind": "Release plan",
+     "title": "Ship v1.1 safely",
+     "targets": [
+      "5 steps",
+      "0 dropped requests",
+      "3 traps"
+     ],
+     "ask": "Put the release steps in order so v1.1 goes out with **zero downtime**, and you'd notice and undo a bad release in minutes. Some blocks are traps.",
+     "blocks": [
+      {
+       "id": "build",
+       "label": "Build & tag v1.1",
+       "icon": "build",
+       "sub": "model-api:v1.1",
+       "need": "Start with an immutable, versioned image."
+      },
+      {
+       "id": "setimg",
+       "label": "kubectl set image",
+       "icon": "upgrade",
+       "sub": "deployment/model-api → v1.1",
+       "need": "Change the Deployment's image: this starts a rolling update."
+      },
+      {
+       "id": "status",
+       "label": "kubectl rollout status",
+       "icon": "pending",
+       "sub": "wait for 3/3 Ready",
+       "need": "Watch the rollout until every new pod is Ready."
+      },
+      {
+       "id": "smoke",
+       "label": "Smoke test",
+       "icon": "science",
+       "sub": "/health + 1 photo via Ingress",
+       "need": "Check the real path users take before you call it done."
+      },
+      {
+       "id": "undo",
+       "label": "Ready: rollout undo",
+       "icon": "history",
+       "sub": "if the smoke test fails",
+       "need": "Last: if the smoke test fails, `kubectl rollout undo` takes you back."
+      },
+      {
+       "id": "latest",
+       "label": "Retag as :latest",
+       "icon": "sell",
+       "fail": "Pods already running `:latest` won't change, and you lose track of which version is live. Use a new tag.",
+       "metric": "unknown version"
+      },
+      {
+       "id": "delete",
+       "label": "kubectl delete pods --all",
+       "icon": "delete_forever",
+       "fail": "Every pod dies at once: the API is down until the new ones load the model.",
+       "metric": "40 s down"
+      },
+      {
+       "id": "editpod",
+       "label": "kubectl edit pod",
+       "icon": "edit",
+       "fail": "Pods are replaced by the ReplicaSet: your edit vanishes on the next restart. Change the Deployment.",
+       "metric": "reverted"
+      }
+     ],
+     "answer": [
+      "build",
+      "setimg",
+      "status",
+      "smoke",
+      "undo"
+     ],
+     "checks": [
+      {
+       "label": "A versioned image goes out as a rolling update",
+       "steps": [
+        0,
+        1
+       ]
+      },
+      {
+       "label": "You wait for Ready and test the real path",
+       "steps": [
+        2,
+        3
+       ]
+      },
+      {
+       "label": "One command takes you back",
+       "steps": [
+        4
+       ]
+      }
+     ],
+     "photos": 20,
+     "runLabel": "Run the release",
+     "flow": "new image in → v1.1 serving",
+     "metric": {
+      "label": "Requests served during the rollout",
+      "ok": "100%",
+      "fail": "80%"
+     },
+     "learn": "**Tag, `set image`, watch `rollout status`, smoke-test through the Ingress, and keep `rollout undo` ready.** Never delete pods to deploy, and never edit pods by hand.",
+     "hints": [
+      "Five steps. Three blocks are traps.",
+      "Image first, then change the Deployment, wait, test, and be ready to go back."
+     ],
+     "badge": "zero-downtime",
+     "files": {
+      "kubernetes/deployment.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: model-api\n  namespace: ml-serving\n  labels:\n    app: model-api\n    version: v1.0\n    component: inference\nspec:\n  replicas: 3\n  selector:\n    matchLabels:\n      app: model-api\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxSurge: 1\n      maxUnavailable: 0\n  template:\n    metadata:\n      labels:\n        app: model-api\n        version: v1.0\n      annotations:\n        prometheus.io/scrape: \"true\"\n        prometheus.io/port: \"8000\"\n        prometheus.io/path: \"/metrics\"\n    spec:\n      containers:\n      - name: model-api\n        image: model-api:v1.0\n        imagePullPolicy: IfNotPresent\n        ports:\n        - name: http\n          containerPort: 5000\n          protocol: TCP\n        - name: metrics\n          containerPort: 8000\n          protocol: TCP\n        env:\n        - name: MODEL_NAME\n          valueFrom:\n            configMapKeyRef:\n              name: model-api-config\n              key: model_name\n        - name: MODEL_DEVICE\n          value: \"cpu\"\n        - name: LOG_LEVEL\n          valueFrom:\n            configMapKeyRef:\n              name: model-api-config\n              key: log_level\n        - name: WORKERS\n          value: \"4\"\n        resources:\n          requests:\n            cpu: 500m\n            memory: 1Gi\n          limits:\n            cpu: 1000m\n            memory: 2Gi\n        livenessProbe:\n          httpGet:\n            path: /health\n            port: 5000\n          initialDelaySeconds: 30\n          periodSeconds: 10\n          timeoutSeconds: 5\n          failureThreshold: 3\n        readinessProbe:\n          httpGet:\n            path: /health\n            port: 5000\n          initialDelaySeconds: 20\n          periodSeconds: 5\n          timeoutSeconds: 3\n          failureThreshold: 3\n        volumeMounts:\n        - name: cache\n          mountPath: /tmp/cache\n      volumes:\n      - name: cache\n        emptyDir: {}\n      securityContext:\n        runAsNonRoot: true\n        runAsUser: 1000\n        fsGroup: 1000\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "config",
+   "name": "Configure",
+   "icon": "settings",
+   "color": "teal",
+   "goal": "Keep config and secrets out of the image, and install it all with Helm.",
+   "story": "Staging and production need different replicas, resources and keys, with **one image**. The chart lives in `helm/model-api`.",
+   "done": "One image, config per environment, secrets in Secrets, one command to install.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Sort it",
+     "title": "Where does it live?",
+     "targets": [
+      "9 settings",
+      "≥ 7 right"
+     ],
+     "ask": "Stamp each setting with where it belongs. **ConfigMap**: plain settings. **Secret**: anything that grants access. **Image**: things that never change between environments.",
+     "seconds": 9,
+     "pass": 0.75,
+     "stamps": [
+      {
+       "v": "cm",
+       "label": "ConfigMap",
+       "sub": "plain config"
+      },
+      {
+       "v": "secret",
+       "label": "Secret",
+       "sub": "credentials"
+      },
+      {
+       "v": "image",
+       "label": "Image",
+       "sub": "baked in"
+      }
+     ],
+     "items": [
+      {
+       "name": "MODEL_NAME",
+       "meta": "resnet50",
+       "answer": "cm",
+       "why": "A plain setting that may differ per environment.",
+       "icon": "neurology"
+      },
+      {
+       "name": "LOG_LEVEL",
+       "meta": "INFO / DEBUG",
+       "answer": "cm",
+       "why": "Plain config: DEBUG in staging, INFO in production.",
+       "icon": "receipt_long"
+      },
+      {
+       "name": "S3 access key",
+       "meta": "AKIA…",
+       "answer": "secret",
+       "why": "Grants access: a Secret, never in Git or the image.",
+       "icon": "key"
+      },
+      {
+       "name": "Python packages",
+       "meta": "requirements.txt",
+       "answer": "image",
+       "why": "The same everywhere and needed at start. Bake them in.",
+       "icon": "inventory_2"
+      },
+      {
+       "name": "ResNet-50 weights",
+       "meta": "97 MB",
+       "answer": "image",
+       "why": "Baked in so pods don't download on every start.",
+       "icon": "download"
+      },
+      {
+       "name": "Hugging Face token",
+       "meta": "hf_…",
+       "answer": "secret",
+       "why": "A credential. Secret.",
+       "icon": "password"
+      },
+      {
+       "name": "REQUEST_TIMEOUT",
+       "meta": "30 s",
+       "answer": "cm",
+       "why": "A plain setting.",
+       "icon": "timer"
+      },
+      {
+       "name": "TLS private key",
+       "meta": "for model-api.local",
+       "answer": "secret",
+       "why": "The most sensitive thing here. A `kubernetes.io/tls` Secret.",
+       "icon": "lock"
+      },
+      {
+       "name": "App code",
+       "meta": "app.py, model.py",
+       "answer": "image",
+       "why": "Code is the image: that's what makes a version.",
+       "icon": "code"
+      }
+     ],
+     "learn": "**Image**: code, packages, weights, identical everywhere. **ConfigMap**: settings that vary per environment. **Secret**: credentials, mounted at runtime and never in Git.",
+     "hints": [
+      "Ask: would leaking it let someone in? Then: does it change between staging and production?"
+     ],
+     "badge": "secret-keeper",
+     "files": {
+      "kubernetes/configmap.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: model-api-config\n  namespace: ml-serving\ndata:\n  model_name: \"resnet50\"\n  log_level: \"INFO\"\n  max_file_size: \"10485760\"\n  request_timeout: \"30\"\n---\napiVersion: v1\nkind: Namespace\nmetadata:\n  name: ml-serving\n  labels:\n    name: ml-serving\n    purpose: ml-inference\n",
+      "kubernetes/secrets.yaml.example": "# Kubernetes Secrets Example\n#\n# Secrets store sensitive data (passwords, API keys, certificates).\n# NEVER commit actual secrets to version control!\n# This file is a template - copy and fill with actual values.\n#\n# Learning Objectives:\n# - Understand Secrets vs ConfigMaps\n# - Create and use Secrets securely\n# - Inject secrets into pods\n# - Best practices for secret management\n\n# IMPORTANT: This is an EXAMPLE file\n# 1. Copy to secrets.yaml: cp secrets.yaml.example secrets.yaml\n# 2. Fill in actual values (base64 encoded)\n# 3. Add secrets.yaml to .gitignore\n# 4. NEVER commit secrets.yaml to Git!\n\napiVersion: v1\nkind: Secret\nmetadata:\n  name: model-api-secrets\n  namespace: ml-serving\n  labels:\n    app: model-api\n\n# ========================================================================\n# SECRET TYPE\n# ========================================================================\n\n# TODO: Set secret type\n# Common types:\n# - Opaque: arbitrary user-defined data (default, most common)\n# - kubernetes.io/tls: TLS certificate and key\n# - kubernetes.io/dockerconfigjson: Docker registry credentials\n# - kubernetes.io/service-account-token: Service account token\ntype: Opaque\n\n# ========================================================================\n# SECRET DATA (Base64 Encoded)\n# ========================================================================\n\n# TODO: Add secret data\n# All values must be base64 encoded!\n# Encode: echo -n \"my-secret-value\" | base64\n# Decode: echo \"bXktc2VjcmV0LXZhbHVl\" | base64 -d\n\ndata:\n  # Example: API key for external service\n  # TODO: Replace with actual base64-encoded API key\n  # api-key: \"\"  # Example: echo -n \"sk-1234567890abcdef\" | base64\n\n  # Example: Database password\n  # TODO: Replace with actual base64-encoded password\n  # db-password: \"\"  # Example: echo -n \"MySecretPassword123!\" | base64\n\n  # Example: JWT secret key\n  # TODO: Replace with actual base64-encoded secret\n  # jwt-secret: \"\"  # Example: echo -n \"super-secret-jwt-key\" | base64\n\n  # Example: Model download URL with credentials\n  # TODO: Replace with actual base64-encoded URL\n  # model-url: \"\"  # Example: echo -n \"https://user:pass@models.example.com/model.pt\" | base64\n\n# ========================================================================\n# SECRET DATA (Plain Text - Use Carefully)\n# ========================================================================\n\n# Alternative: Use stringData for plain text (automatically base64 encoded)\n# WARNING: Still visible in manifests! Only slightly more convenient.\n\n# stringData:\n#   api-key: \"sk-1234567890abcdef\"        # NOT base64 encoded\n#   db-password: \"MySecretPassword123!\"   # NOT base64 encoded\n\n# Use stringData when:\n# - Creating secrets manually for testing\n# - Values are already plain text\n\n# Don't use stringData when:\n# - File is in version control\n# - Sharing manifests publicly\n\n---\n\n# ============================================================================\n# TLS SECRET EXAMPLE\n# ============================================================================\n\n# For SSL/TLS certificates (used with Ingress)\n\n# apiVersion: v1\n# kind: Secret\n# metadata:\n#   name: model-api-tls\n#   namespace: ml-serving\n# type: kubernetes.io/tls\n# data:\n#   # Base64 encoded certificate\n#   tls.crt: \"\"  # cat cert.crt | base64 -w 0\n#\n#   # Base64 encoded private key\n#   tls.key: \"\"  # cat cert.key | base64 -w 0\n\n# Creating TLS Secret from files:\n#   kubectl create secret tls model-api-tls \\\n#     --cert=path/to/cert.crt \\\n#     --key=path/to/cert.key \\\n#     -n ml-serving\n\n---\n\n# ============================================================================\n# DOCKER REGISTRY SECRET EXAMPLE\n# ============================================================================\n\n# For pulling images from private Docker registries\n\n# apiVersion: v1\n# kind: Secret\n# metadata:\n#   name: docker-registry-secret\n#   namespace: ml-serving\n# type: kubernetes.io/dockerconfigjson\n# data:\n#   .dockerconfigjson: \"\"  # Base64 encoded Docker config\n\n# Creating Docker registry Secret:\n#   kubectl create secret docker-registry docker-registry-secret \\\n#     --docker-server=https://index.docker.io/v1/ \\\n#     --docker-username=myusername \\\n#     --docker-password=mypassword \\\n#     --docker-email=myemail@example.com \\\n#     -n ml-serving\n\n# Using in Pod:\n#   spec:\n#     imagePullSecrets:\n#     - name: docker-registry-secret\n#     containers:\n#     - name: my-container\n#       image: myregistry.com/my-private-image:latest\n\n---\n\n# ============================================================================\n# SECRET CREATION METHODS\n# ============================================================================\n\n# Method 1: From YAML file (this file)\n#   kubectl apply -f secrets.yaml -n ml-serving\n\n# Method 2: From literal values\n#   kubectl create secret generic model-api-secrets \\\n#     --from-literal=api-key=sk-1234567890abcdef \\\n#     --from-literal=db-password=MyPassword123 \\\n#     -n ml-serving\n\n# Method 3: From files\n#   kubectl create secret generic model-api-secrets \\\n#     --from-file=api-key=./api-key.txt \\\n#     --from-file=db-password=./db-password.txt \\\n#     -n ml-serving\n\n# Method 4: Using kustomize (recommended for GitOps)\n#   # secretGenerator in kustomization.yaml\n#   secretGenerator:\n#   - name: model-api-secrets\n#     literals:\n#     - api-key=sk-1234567890abcdef\n#     - db-password=MyPassword123\n\n---\n\n# ============================================================================\n# USING SECRETS IN PODS\n# ============================================================================\n\n# Example Deployment using secrets:\n\n# apiVersion: apps/v1\n# kind: Deployment\n# metadata:\n#   name: model-api\n# spec:\n#   template:\n#     spec:\n#       containers:\n#       - name: model-api\n#         image: model-api:v1.0\n\n#         # Method 1: Environment variables from Secret\n#         env:\n#         - name: API_KEY\n#           valueFrom:\n#             secretKeyRef:\n#               name: model-api-secrets\n#               key: api-key\n#         - name: DB_PASSWORD\n#           valueFrom:\n#             secretKeyRef:\n#               name: model-api-secrets\n#               key: db-password\n\n#         # Method 2: All secrets as environment variables\n#         envFrom:\n#         - secretRef:\n#             name: model-api-secrets\n#         # Creates env vars: api-key, db-password, etc.\n\n#         # Method 3: Mount secrets as files\n#         volumeMounts:\n#         - name: secret-volume\n#           mountPath: /etc/secrets\n#           readOnly: true\n#         # Creates files: /etc/secrets/api-key, /etc/secrets/db-password\n\n#       volumes:\n#       - name: secret-volume\n#         secret:\n#           secretName: model-api-secrets\n#           # Optional: Specify which keys to mount\n#           items:\n#           - key: api-key\n#             path: api-key.txt\n#           - key: db-password\n#             path: db-password.txt\n\n---\n\n# ============================================================================\n# SECRET SECURITY BEST PRACTICES\n# ============================================================================\n\n# 1. NEVER commit secrets to version control\n#    - Add secrets.yaml to .gitignore\n#    - Use secrets.yaml.example as template\n#    - Populate secrets in CI/CD or manually\n\n# 2. Use external secret managers (production)\n#    - AWS Secrets Manager\n#    - GCP Secret Manager\n#    - Azure Key Vault\n#    - HashiCorp Vault\n#    - External Secrets Operator (https://external-secrets.io/)\n\n# 3. Enable encryption at rest\n#    - Kubernetes secrets are base64 encoded (NOT encrypted!)\n#    - Enable encryption at rest in etcd\n#    - For EKS: Use AWS KMS\n#    - For GKE: Encryption enabled by default\n#    - For AKS: Use Azure Key Vault\n\n# 4. Limit secret access with RBAC\n#    - Grant secret read permissions only to necessary ServiceAccounts\n#    - Use separate namespaces for different trust levels\n#    - Audit secret access\n\n# 5. Rotate secrets regularly\n#    - Automated rotation (AWS Secrets Manager, Vault)\n#    - Document rotation procedures\n#    - Test rotation process\n\n# 6. Use immutable secrets (Kubernetes 1.21+)\n#    - Prevents accidental modification\n#    - Better performance (cached, not watched)\n#    - immutable: true\n\n# 7. Scan for leaked secrets\n#    - Use tools: git-secrets, truffleHog, GitGuardian\n#    - Pre-commit hooks to prevent commits\n#    - Scan Git history for accidentally committed secrets\n\n---\n\n# ============================================================================\n# SECRET MANAGEMENT WORKFLOWS\n# ============================================================================\n\n# Development Workflow:\n#   1. Use secrets.yaml.example as template\n#   2. Create secrets.yaml locally (gitignored)\n#   3. Fill with development secrets (not production!)\n#   4. Apply: kubectl apply -f secrets.yaml -n ml-serving\n\n# CI/CD Workflow:\n#   1. Store secrets in CI/CD system (GitHub Secrets, GitLab CI Variables)\n#   2. In pipeline, create secrets programmatically:\n#      kubectl create secret generic model-api-secrets \\\n#        --from-literal=api-key=$API_KEY \\\n#        --from-literal=db-password=$DB_PASSWORD \\\n#        -n ml-serving\n\n# Production Workflow (External Secrets Operator):\n#   1. Store secrets in external system (AWS Secrets Manager)\n#   2. Create ExternalSecret resource referencing external secret\n#   3. External Secrets Operator syncs to Kubernetes Secret\n#   4. Automatic rotation when external secret changes\n\n# Example ExternalSecret:\n#   apiVersion: external-secrets.io/v1beta1\n#   kind: ExternalSecret\n#   metadata:\n#     name: model-api-secrets\n#   spec:\n#     secretStoreRef:\n#       name: aws-secrets-manager\n#       kind: SecretStore\n#     target:\n#       name: model-api-secrets\n#     data:\n#     - secretKey: api-key\n#       remoteRef:\n#         key: prod/model-api/api-key\n\n---\n\n# ============================================================================\n# VIEWING AND DEBUGGING SECRETS\n# ============================================================================\n\n# List secrets:\n#   kubectl get secrets -n ml-serving\n\n# Describe secret (doesn't show values):\n#   kubectl describe secret model-api-secrets -n ml-serving\n\n# View secret (shows base64 encoded values):\n#   kubectl get secret model-api-secrets -n ml-serving -o yaml\n\n# Decode secret value:\n#   kubectl get secret model-api-secrets -n ml-serving -o jsonpath='{.data.api-key}' | base64 -d\n\n# View all keys in secret:\n#   kubectl get secret model-api-secrets -n ml-serving -o json | jq -r '.data | keys[]'\n\n# Check if pod can access secret:\n#   kubectl exec <pod-name> -n ml-serving -- env | grep API_KEY\n#   kubectl exec <pod-name> -n ml-serving -- cat /etc/secrets/api-key\n\n---\n\n# ============================================================================\n# TROUBLESHOOTING\n# ============================================================================\n\n# Secret not found:\n#   kubectl get secret model-api-secrets -n ml-serving\n#   # Verify secret exists in correct namespace\n\n# Pod can't read secret:\n#   kubectl describe pod <pod-name> -n ml-serving\n#   # Check Events for \"Secret not found\" error\n#   # Verify secret name and key match in Deployment\n\n# Invalid base64 encoding:\n#   echo \"bXktc2VjcmV0LXZhbHVl\" | base64 -d\n#   # Should decode successfully\n#   # If not, re-encode: echo -n \"value\" | base64\n\n# Environment variable not set:\n#   kubectl exec <pod-name> -n ml-serving -- env\n#   # Verify SECRET environment variable appears\n#   # Check secretKeyRef name and key\n\n# Permission denied:\n#   kubectl auth can-i get secret model-api-secrets -n ml-serving\n#   # Check RBAC permissions\n\n---\n\n# ============================================================================\n# ALTERNATIVES TO KUBERNETES SECRETS\n# ============================================================================\n\n# 1. External Secrets Operator\n#    - Syncs from external secret stores\n#    - Supports AWS, GCP, Azure, Vault\n#    - Automatic rotation\n\n# 2. Sealed Secrets\n#    - Encrypt secrets for Git storage\n#    - Controller decrypts in cluster\n#    - Safe to commit encrypted secrets\n\n# 3. HashiCorp Vault\n#    - Centralized secret management\n#    - Dynamic secrets\n#    - Audit logging\n#    - Fine-grained access control\n\n# 4. Cloud provider secret managers\n#    - AWS Secrets Manager\n#    - GCP Secret Manager\n#    - Azure Key Vault\n#    - Integrated with cloud IAM\n\n# 5. SOPS (Secrets OPerationS)\n#    - Encrypt YAML files\n#    - Use with Git\n#    - Decrypt on apply\n\n---\n\n# ============================================================================\n# LEARNING CHECKPOINTS\n# ============================================================================\n\n# After completing this file, you should understand:\n# ✓ Difference between Secrets and ConfigMaps\n# ✓ How to create secrets (multiple methods)\n# ✓ How to inject secrets into pods (env, volume)\n# ✓ Base64 encoding/decoding\n# ✓ Secret security best practices\n# ✓ Why Kubernetes secrets are not actually encrypted\n# ✓ External secret management solutions\n# ✓ NEVER commit secrets to version control!\n"
+     }
+    },
+    {
+     "type": "command",
+     "title": "Install the chart",
+     "targets": [
+      "re-runnable",
+      "prod values",
+      "auto-rollback"
+     ],
+     "ask": "Write the one command CI runs on every deploy: it must work on the **first and every later run**, use **production values**, and **undo itself** if the new pods never become Ready.",
+     "shell": "zsh — ~/project-02",
+     "lines": [
+      [
+       {
+        "id": "verb",
+        "label": "helm command",
+        "check": "Works on every run",
+        "options": [
+         {
+          "v": "helm install",
+          "fail": "The second deploy fails: *cannot re-use a name that is still in use*. CI needs a command that installs or upgrades.",
+          "out": [
+           "Error: INSTALLATION FAILED: cannot re-use a name that is still in use"
+          ]
+         },
+         {
+          "v": "helm upgrade --install"
+         }
+        ]
+       },
+       " model-api ./helm/model-api -n ml-serving ",
+       {
+        "id": "values",
+        "label": "values",
+        "check": "Production values",
+        "options": [
+         {
+          "v": "",
+          "label": "(default values)",
+          "fail": "The chart defaults are for development: 1 replica and small limits. Production gets 1 pod that's OOMKilled under load.",
+          "out": [
+           "Release \"model-api\" has been upgraded.",
+           "replicas: 1 · memory limit: 512Mi"
+          ]
+         },
+         {
+          "v": "-f values-prod.yaml"
+         }
+        ]
+       },
+       " ",
+       {
+        "id": "safe",
+        "label": "on failure",
+        "check": "Undoes itself if pods never get Ready",
+        "options": [
+         {
+          "v": "",
+          "label": "(no flags)",
+          "fail": "If the new pods never get Ready, the release is marked *failed* and stays half-rolled-out until someone notices.",
+          "out": [
+           "Release \"model-api\" has been upgraded.",
+           "STATUS: failed · 1/3 pods on v1.2 CrashLoopBackOff"
+          ]
+         },
+         {
+          "v": "--atomic --timeout 5m"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "Release \"model-api\" has been upgraded. Happy Helming!",
+      "REVISION: 7 · STATUS: deployed",
+      "deployment \"model-api\" successfully rolled out: 3/3 Ready"
+     ],
+     "learn": "**`helm upgrade --install`** works on every run, **`-f values-prod.yaml`** keeps per-environment settings out of the chart, and **`--atomic`** rolls back automatically when the new pods never become Ready.",
+     "hints": [
+      "Think about the second run, about which values file, and about what happens if the pods never get Ready."
+     ],
+     "badge": "helmsman",
+     "files": {
+      "kubernetes/configmap.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: model-api-config\n  namespace: ml-serving\ndata:\n  model_name: \"resnet50\"\n  log_level: \"INFO\"\n  max_file_size: \"10485760\"\n  request_timeout: \"30\"\n---\napiVersion: v1\nkind: Namespace\nmetadata:\n  name: ml-serving\n  labels:\n    name: ml-serving\n    purpose: ml-inference\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "peak",
+   "name": "Peak traffic",
+   "icon": "local_fire_department",
+   "color": "rose",
+   "boss": true,
+   "goal": "Keep the API up through launch night at 1,000+ requests a second.",
+   "story": "The new app version launches at **18:00** with a TV ad. Traffic goes from 120 to **over 1,000 requests a second**. The SLOs: p95 **< 300 ms**, **99.9%** available.",
+   "done": "Launch night survived. Project 2 shipped.",
+   "challenges": [
+    {
+     "type": "incident",
+     "title": "Launch night",
+     "targets": [
+      "5 incidents",
+      "health is your error budget"
+     ],
+     "ask": "Live incidents. Read each alert and the `kubectl` output, then pick the fix from the toolbox before your health runs out. Wrong moves cost health and put that tool on cooldown.",
+     "startTitle": "Before the launch",
+     "startLabel": "Start launch night",
+     "startIcon": "rocket_launch",
+     "startLog": "17:55  3 pods Ready · HPA 3/10 · all checks green",
+     "endTitle": "23:30 · Traffic back to normal",
+     "endSay": "You kept the API up through launch night.",
+     "wrongDefault": "That doesn't touch this problem. Read the output again.",
+     "wrongCost": 8,
+     "start": {
+      "ok": "100%",
+      "p95": "0.18 s",
+      "mem": "1.3 GB"
+     },
+     "actions": [
+      {
+       "id": "requests",
+       "label": "Set CPU requests on pods",
+       "icon": "tune",
+       "cooldown": 4
+      },
+      {
+       "id": "nodes",
+       "label": "Enable cluster autoscaler",
+       "icon": "dns",
+       "cooldown": 5
+      },
+      {
+       "id": "memory",
+       "label": "Raise memory limit to 2Gi",
+       "icon": "memory",
+       "cooldown": 4
+      },
+      {
+       "id": "pdb",
+       "label": "Add a disruption budget (PDB)",
+       "icon": "shield",
+       "cooldown": 4
+      },
+      {
+       "id": "undo",
+       "label": "kubectl rollout undo",
+       "icon": "history",
+       "cooldown": 5
+      },
+      {
+       "id": "restart",
+       "label": "kubectl rollout restart",
+       "icon": "restart_alt",
+       "cooldown": 5
+      },
+      {
+       "id": "maxrep",
+       "label": "Raise HPA max to 20",
+       "icon": "add_circle",
+       "cooldown": 4
+      },
+      {
+       "id": "delete",
+       "label": "Delete stuck pods",
+       "icon": "delete",
+       "cooldown": 4
+      }
+     ],
+     "incidents": [
+      {
+       "time": "18:02",
+       "title": "The HPA isn't scaling",
+       "alert": "Traffic is **4×** and p95 is **1.9 s**, but there are still only **3 pods**.",
+       "logs": [
+        "$ kubectl get hpa",
+        "model-api-hpa  TARGETS <unknown>/70%  REPLICAS 3",
+        "failed to get cpu utilization: missing request for cpu",
+        "(last night's change removed resources: from the chart)"
+       ],
+       "metrics": {
+        "ok": "96%",
+        "p95": "1.9 s",
+        "mem": "1.4 GB"
+       },
+       "bad": [
+        "ok",
+        "p95"
+       ],
+       "drain": 1.2,
+       "fix": "requests",
+       "fixed": "CPU requests are back (`500m`). The HPA reads 180% utilization and scales 3 → 8 pods in a minute. p95 drops to 0.25 s.",
+       "wrong": {
+        "maxrep": "A higher max doesn't help: the HPA can't measure CPU at all.",
+        "restart": "Restarting the same pods leaves the same missing requests.",
+        "nodes": "There's plenty of room. The HPA just can't read the metric."
+       }
+      },
+      {
+       "time": "18:20",
+       "title": "Pods stuck Pending",
+       "alert": "The HPA wants **10 pods**. Only **6** are Running and p95 is creeping up.",
+       "logs": [
+        "$ kubectl get pods",
+        "model-api-…-z8 0/1 Pending (×4)",
+        "0/3 nodes are available: 3 Insufficient cpu",
+        "cluster: 3 nodes · 2 vCPU each"
+       ],
+       "metrics": {
+        "ok": "99%",
+        "p95": "0.6 s",
+        "mem": "1.3 GB"
+       },
+       "bad": [
+        "p95"
+       ],
+       "drain": 1.0,
+       "fix": "nodes",
+       "fixed": "The cluster autoscaler sees Pending pods and adds 2 nodes. Four minutes later all 10 pods are Running.",
+       "wrong": {
+        "maxrep": "More replicas, still nowhere to put them: more Pending pods.",
+        "delete": "The ReplicaSet recreates them and they're Pending again.",
+        "requests": "Requests are already set. Lowering them would just overpack the nodes."
+       }
+      },
+      {
+       "time": "19:10",
+       "title": "OOMKilled loop",
+       "alert": "Pods keep restarting. `RESTARTS` climbs on every pod.",
+       "logs": [
+        "Last State: Terminated  Reason: OOMKilled  Exit Code: 137",
+        "memory limit: 1Gi (values-prod.yaml changed at 18:55)",
+        "model needs ~1.2 GB at load"
+       ],
+       "metrics": {
+        "ok": "91%",
+        "p95": "0.9 s",
+        "mem": "1.0 GB"
+       },
+       "bad": [
+        "ok",
+        "p95"
+       ],
+       "drain": 1.3,
+       "fix": "memory",
+       "accept": {
+        "undo": "Rolled back to the release before the values change: pods stay up. Fix the 1Gi limit in values-prod.yaml before the next deploy."
+       },
+       "fixed": "Memory limit back to 2Gi. Pods load the model and stay up.",
+       "wrong": {
+        "restart": "They restart straight into the same 1Gi limit.",
+        "maxrep": "More pods, each one killed the same way.",
+        "nodes": "Nodes have memory to spare. The *limit* is what kills them."
+       }
+      },
+      {
+       "time": "20:30",
+       "title": "Node maintenance",
+       "alert": "The cloud provider drains a node for patching. **502s spike** for 40 s.",
+       "logs": [
+        "node-2 cordoned and draining",
+        "evicting 4 of 10 model-api pods at once",
+        "ingress: no healthy upstream ×312"
+       ],
+       "metrics": {
+        "ok": "94%",
+        "p95": "0.7 s",
+        "mem": "1.3 GB"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 0.9,
+       "fix": "pdb",
+       "fixed": "A PodDisruptionBudget (`minAvailable: 80%`) makes the drain evict pods one at a time, waiting for replacements to be Ready.",
+       "wrong": {
+        "restart": "A restart is another disruption on top of the drain.",
+        "nodes": "The node is going down anyway. What matters is how many pods leave at once."
+       }
+      },
+      {
+       "time": "21:45",
+       "title": "Bad release",
+       "alert": "Mobile team: since the 21:40 deploy, **every PNG upload fails**.",
+       "logs": [
+        "deploy model-api:v1.2 (rolled out 10/10)",
+        "POST /predict 500 PIL.UnidentifiedImageError (png)",
+        "POST /predict 200 (jpeg)"
+       ],
+       "metrics": {
+        "ok": "71%",
+        "p95": "0.2 s",
+        "mem": "1.3 GB"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 1.1,
+       "fix": "undo",
+       "fixed": "`kubectl rollout undo` brings back v1.1 in 90 seconds, pod by pod, with no downtime. The PNG bug goes to tomorrow's sprint.",
+       "wrong": {
+        "restart": "Restarting v1.2 restarts the same bug.",
+        "memory": "Memory is fine. It's the code.",
+        "delete": "The ReplicaSet recreates them on v1.2."
+       }
+      }
+     ],
+     "end": "Five incidents handled. The HPA scaled, the cluster grew, pods stayed up through a node drain, and a bad release lasted 5 minutes.",
+     "learn": "Autoscaling needs **CPU requests**, pods need **nodes** (cluster autoscaler), limits must fit the model, **PodDisruptionBudgets** protect you from drains, and **`rollout undo`** fixes a bad release fastest.",
+     "hints": [
+      "Match the symptom in the output to the tool that changes that exact thing.",
+      "<unknown> → requests · Pending → nodes · OOMKilled → limit · drain → PDB · bad release → undo."
+     ],
+     "badge": "peak-hours",
+     "files": {
+      "kubernetes/deployment.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: model-api\n  namespace: ml-serving\n  labels:\n    app: model-api\n    version: v1.0\n    component: inference\nspec:\n  replicas: 3\n  selector:\n    matchLabels:\n      app: model-api\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxSurge: 1\n      maxUnavailable: 0\n  template:\n    metadata:\n      labels:\n        app: model-api\n        version: v1.0\n      annotations:\n        prometheus.io/scrape: \"true\"\n        prometheus.io/port: \"8000\"\n        prometheus.io/path: \"/metrics\"\n    spec:\n      containers:\n      - name: model-api\n        image: model-api:v1.0\n        imagePullPolicy: IfNotPresent\n        ports:\n        - name: http\n          containerPort: 5000\n          protocol: TCP\n        - name: metrics\n          containerPort: 8000\n          protocol: TCP\n        env:\n        - name: MODEL_NAME\n          valueFrom:\n            configMapKeyRef:\n              name: model-api-config\n              key: model_name\n        - name: MODEL_DEVICE\n          value: \"cpu\"\n        - name: LOG_LEVEL\n          valueFrom:\n            configMapKeyRef:\n              name: model-api-config\n              key: log_level\n        - name: WORKERS\n          value: \"4\"\n        resources:\n          requests:\n            cpu: 500m\n            memory: 1Gi\n          limits:\n            cpu: 1000m\n            memory: 2Gi\n        livenessProbe:\n          httpGet:\n            path: /health\n            port: 5000\n          initialDelaySeconds: 30\n          periodSeconds: 10\n          timeoutSeconds: 5\n          failureThreshold: 3\n        readinessProbe:\n          httpGet:\n            path: /health\n            port: 5000\n          initialDelaySeconds: 20\n          periodSeconds: 5\n          timeoutSeconds: 3\n          failureThreshold: 3\n        volumeMounts:\n        - name: cache\n          mountPath: /tmp/cache\n      volumes:\n      - name: cache\n        emptyDir: {}\n      securityContext:\n        runAsNonRoot: true\n        runAsUser: 1000\n        fsGroup: 1000\n",
+      "kubernetes/hpa.yaml": "apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: model-api-hpa\n  namespace: ml-serving\nspec:\n  scaleTargetRef:\n    apiVersion: apps/v1\n    kind: Deployment\n    name: model-api\n  minReplicas: 3\n  maxReplicas: 10\n  metrics:\n  - type: Resource\n    resource:\n      name: cpu\n      target:\n        type: Utilization\n        averageUtilization: 70\n  - type: Resource\n    resource:\n      name: memory\n      target:\n        type: Utilization\n        averageUtilization: 80\n  behavior:\n    scaleDown:\n      stabilizationWindowSeconds: 300\n      policies:\n      - type: Percent\n        value: 50\n        periodSeconds: 60\n    scaleUp:\n      stabilizationWindowSeconds: 0\n      policies:\n      - type: Percent\n        value: 100\n        periodSeconds: 30\n      - type: Pods\n        value: 2\n        periodSeconds: 30\n      selectPolicy: Max\n"
+     }
+    }
+   ]
+  }
+ ]
+}

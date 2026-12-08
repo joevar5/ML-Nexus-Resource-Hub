@@ -1,0 +1,145 @@
+{
+  "title": "Docker",
+  "tagline": "Image = the recipe in a box. Container = the box opened and running.",
+  "zones": [
+    {
+      "id": "images", "name": "Images", "icon": "inventory_2", "color": "#bfdbfe",
+      "hook": "An image is a sealed box: you build it, tag it, ship it. It never runs on its own."
+    },
+    {
+      "id": "containers", "name": "Containers", "icon": "deployed_code", "color": "#bbf7d0",
+      "hook": "A container is the box opened and running. One image can run as many containers."
+    },
+    {
+      "id": "dockerfile", "name": "Dockerfile", "icon": "receipt_long", "color": "#fde68a",
+      "hook": "The recipe. Every line is a cached layer, so what changes least goes at the top."
+    },
+    {
+      "id": "compose", "name": "Compose", "icon": "stacks", "color": "#ddd6fe",
+      "hook": "A playlist of containers: one YAML file, one command, the whole stack. (docker-compose with a hyphen is the old v1 tool, same flags.)"
+    },
+    {
+      "id": "storage", "name": "Network & Volumes", "icon": "hub", "color": "#a5f3fc",
+      "hook": "Volumes are a container's memory. On your own network, containers find each other by name."
+    },
+    {
+      "id": "debug", "name": "Debug & Clean up", "icon": "bug_report", "color": "#fecaca",
+      "hook": "Logs first, then inspect, then step inside. Prune when the disk fills up."
+    }
+  ],
+  "cards": [
+    { "zone": "images", "cmd": "docker build -t myapp:1.0 .", "task": "Build an image from the Dockerfile in this folder", "meaning": "-t names it, the dot is the build context", "hook": "The trailing dot means \"here\". Forget it and Docker asks: build what?" },
+    { "zone": "images", "cmd": "docker build --no-cache -t myapp:1.0 .", "task": "Rebuild an image from scratch, ignoring cached layers", "meaning": "Every layer runs again", "hook": "Use it when a stale cached layer makes the build lie to you." },
+    { "zone": "images", "cmd": "docker build -f Dockerfile.prod -t myapp:prod .", "task": "Build from a Dockerfile with a different name", "meaning": "-f picks the file, the context is still the dot", "hook": "-f = file. -t = tag." },
+    { "zone": "images", "cmd": "docker build --build-arg VERSION=1.0 .", "task": "Pass a build-time variable into the Dockerfile", "meaning": "Fills an ARG VERSION line", "hook": "--build-arg feeds ARG. It only exists while building." },
+    { "zone": "images", "cmd": "docker images", "task": "List the images on this machine", "meaning": "Name, tag, ID and size", "hook": "Plural noun = list. Same as docker image ls." },
+    { "zone": "images", "cmd": "docker pull python:3.11-slim", "task": "Download an image from a registry", "meaning": "No tag means :latest", "hook": "Pull down, push up." },
+    { "zone": "images", "cmd": "docker tag myapp:1.0 me/myapp:1.0", "task": "Give an image a registry name before pushing", "meaning": "A second name for the same image ID", "hook": "A tag is a sticker, not a copy: both names share one ID." },
+    { "zone": "images", "cmd": "docker push me/myapp:1.0", "task": "Upload an image to a registry", "meaning": "The name must start with your user or registry", "hook": "Pull down, push up. Tag first, or the registry won't know whose it is." },
+    { "zone": "images", "cmd": "docker rmi myapp:1.0", "task": "Delete an image", "meaning": "Fails if a container still uses it", "hook": "rm + i = remove image." },
+    { "zone": "images", "cmd": "docker image prune -a", "task": "Delete every image no container uses", "meaning": "Frees disk; -a includes tagged ones", "hook": "Prune = cut the dead branches." },
+    { "zone": "images", "cmd": "docker history myapp:1.0", "task": "See each layer of an image and its size", "meaning": "One row per Dockerfile line", "hook": "Your image is too big? history shows which line made it fat." },
+
+    { "zone": "containers", "cmd": "docker run -d -p 8080:80 --name web nginx", "task": "Start nginx in the background, reachable on localhost:8080", "meaning": "-d background, -p host:container, --name a name to use later", "hook": "-p OUTSIDE:INSIDE. Read it like walking through the door: your laptop first, then the container." },
+    { "zone": "containers", "cmd": "docker run -it python:3.11 bash", "task": "Start a container and get a shell in it", "meaning": "-i keeps input open, -t gives a terminal", "hook": "-it = \"I Talk\" to it." },
+    { "zone": "containers", "cmd": "docker run --rm alpine echo hi", "task": "Run once and delete the container when it exits", "meaning": "No stopped container left behind", "hook": "--rm = self-cleaning. Good for one-off jobs." },
+    { "zone": "containers", "cmd": "docker run -e DEBUG=false myapp", "task": "Set an environment variable for a container", "meaning": "Repeat -e for more; --env-file .env for many", "hook": "-e = env. Config goes in env vars, not in the image." },
+    { "zone": "containers", "cmd": "docker run --memory=256m --cpus=1 myapp", "task": "Cap a container's memory and CPU", "meaning": "Over the memory cap the kernel kills it (exit 137)", "hook": "Hit the memory cap = exit 137. Remember the number." },
+    { "zone": "containers", "cmd": "docker run --restart=unless-stopped myapp", "task": "Restart a container after crashes and reboots", "meaning": "Other policies: no, on-failure:3, always", "hook": "unless-stopped: comes back unless YOU stopped it." },
+    { "zone": "containers", "cmd": "docker ps", "task": "List the running containers", "meaning": "ID, image, status, ports, name", "hook": "ps = process status, the same word as in Linux." },
+    { "zone": "containers", "cmd": "docker ps -a", "task": "List all containers, stopped ones too", "meaning": "Shows Exited (code) for dead ones", "hook": "-a = all, the dead ones included. Your exit codes live here." },
+    { "zone": "containers", "cmd": "docker exec -it web bash", "task": "Open a shell inside a container that is already running", "meaning": "Runs a new process in the existing container", "hook": "run makes a new container. exec steps into one that is running." },
+    { "zone": "containers", "cmd": "docker logs -f --tail 100 web", "task": "Follow the last 100 log lines of a container", "meaning": "-f keeps streaming, Ctrl+C to leave", "hook": "-f = follow, like tail -f." },
+    { "zone": "containers", "cmd": "docker stop web", "task": "Stop a container gracefully", "meaning": "SIGTERM, waits 10 s, then SIGKILL", "hook": "stop asks nicely first. Exit code 143." },
+    { "zone": "containers", "cmd": "docker kill web", "task": "Stop a container right now, no grace period", "meaning": "SIGKILL immediately", "hook": "kill doesn't ask. Exit code 137." },
+    { "zone": "containers", "cmd": "docker rm web", "task": "Remove a stopped container", "meaning": "-f stops and removes a running one", "hook": "rm = container, rmi = image." },
+    { "zone": "containers", "cmd": "docker cp web:/app/out.csv .", "task": "Copy a file out of a container", "meaning": "Swap the two arguments to copy in", "hook": "Like cp: from first, to second. container:path marks the container side." },
+    { "zone": "containers", "cmd": "docker stats", "task": "Watch live CPU and memory of each container", "meaning": "Add a name to watch one", "hook": "top, but for containers." },
+    { "zone": "containers", "cmd": "docker inspect web", "task": "See a container's full config: IP, mounts, exit code", "meaning": "Big JSON; -f picks one field", "hook": "When logs don't explain it, inspect knows everything Docker knows." },
+
+    { "zone": "dockerfile", "cmd": "FROM python:3.11-slim", "task": "Pick the base image in a Dockerfile", "meaning": "Always the first line", "hook": "Pin a tag. :latest changes under you." },
+    { "zone": "dockerfile", "cmd": "WORKDIR /app", "task": "Set and create the working folder in a Dockerfile", "meaning": "Later RUN, COPY and CMD run from here", "hook": "The cd you never have to write." },
+    { "zone": "dockerfile", "cmd": "COPY requirements.txt .", "task": "Copy files from the build context into the image", "meaning": "Copy the dependency list alone first so pip install stays cached", "hook": "Copy the small file that rarely changes first, the code last." },
+    { "zone": "dockerfile", "cmd": "RUN pip install --no-cache-dir -r requirements.txt", "task": "Run a command while building the image", "meaning": "Its result is saved as a layer", "hook": "RUN = at build time. CMD = at start time." },
+    { "zone": "dockerfile", "cmd": "ENV PYTHONUNBUFFERED=1", "task": "Set an environment variable that stays in the running container", "meaning": "Here: print logs straight away, no buffering", "hook": "ENV lives on in the container. ARG dies after the build." },
+    { "zone": "dockerfile", "cmd": "ARG VERSION=1.0", "task": "Declare a variable that exists only during the build", "meaning": "Set it with --build-arg", "hook": "ARG dies after the build. Never put secrets in it: they stay in the image history." },
+    { "zone": "dockerfile", "cmd": "EXPOSE 8000", "task": "Document which port the app listens on", "meaning": "Only a label, it opens nothing", "hook": "EXPOSE is the sign on the door. -p actually opens it." },
+    { "zone": "dockerfile", "cmd": "USER appuser", "task": "Stop running as root from this line on", "meaning": "Create the user first with useradd", "hook": "Root in the container is root's keys to a lot. Drop it." },
+    { "zone": "dockerfile", "cmd": "HEALTHCHECK CMD curl -f http://localhost:8000/health || exit 1", "task": "Tell Docker how to check that the app is healthy", "meaning": "docker ps then shows healthy or unhealthy", "hook": "Running isn't the same as working. HEALTHCHECK checks it's working." },
+    { "zone": "dockerfile", "cmd": "CMD [\"python\", \"app.py\"]", "task": "Set the default command a container runs at start", "meaning": "Anything after the image name in docker run replaces it", "hook": "CMD = the default. ENTRYPOINT = the fixed program." },
+    { "zone": "dockerfile", "cmd": "COPY --from=builder /root/.local /root/.local", "task": "Copy files from an earlier build stage (multi-stage build)", "meaning": "The final image keeps only what you copy", "hook": "Cook in a big kitchen, serve on a small plate." },
+
+    { "zone": "compose", "cmd": "docker compose up -d", "task": "Start every service in the compose file, in the background", "meaning": "Creates the network and volumes too", "hook": "up raises the whole stage." },
+    { "zone": "compose", "cmd": "docker compose up --build", "task": "Rebuild the images, then start the stack", "meaning": "Use it after changing code or a Dockerfile", "hook": "Changed code but nothing changed? You forgot --build." },
+    { "zone": "compose", "cmd": "docker compose down", "task": "Stop and remove the stack's containers and network", "meaning": "Volumes are kept", "hook": "down takes the stage apart, but keeps the data." },
+    { "zone": "compose", "cmd": "docker compose down -v", "task": "Tear down the stack and delete its volumes", "meaning": "Your database data is gone", "hook": "-v = volumes vanish. Think twice." },
+    { "zone": "compose", "cmd": "docker compose logs -f web", "task": "Follow the logs of one compose service", "meaning": "Leave out the name for all services", "hook": "Same -f as docker logs." },
+    { "zone": "compose", "cmd": "docker compose exec web bash", "task": "Open a shell in a running compose service", "meaning": "Use the service name, not the container name", "hook": "Same exec as Docker, but you say the service name." },
+    { "zone": "compose", "cmd": "docker compose ps", "task": "List the containers of this compose stack", "meaning": "Only this project's containers", "hook": "Same ps, limited to this stack." },
+    { "zone": "compose", "cmd": "docker compose config", "task": "Check the compose file and print it with variables filled in", "meaning": "Catches YAML and indentation mistakes", "hook": "Run config before up when the YAML is new." },
+
+    { "zone": "storage", "cmd": "docker network create appnet", "task": "Create your own network for containers", "meaning": "A bridge network by default", "hook": "Your own network gives you DNS by container name. The default one doesn't." },
+    { "zone": "storage", "cmd": "docker run -d --network appnet --name db postgres", "task": "Run a container that others can reach by the hostname db", "meaning": "Other containers on appnet connect to db:5432", "hook": "The container name is its hostname." },
+    { "zone": "storage", "cmd": "docker network ls", "task": "List the networks", "meaning": "bridge, host and none are always there", "hook": "Plural thing + ls = list, the same for every object." },
+    { "zone": "storage", "cmd": "docker volume create pgdata", "task": "Create a named volume", "meaning": "Docker decides where it lives on disk", "hook": "A volume is a drawer that outlives the container." },
+    { "zone": "storage", "cmd": "docker run -v pgdata:/var/lib/postgresql/data postgres", "task": "Keep a database's data when its container is removed", "meaning": "Named volume mounted over the data folder", "hook": "No slash at the start = named volume. Starts with / = a folder on your laptop." },
+    { "zone": "storage", "cmd": "docker run -v $(pwd)/src:/app/src myapp", "task": "Edit code on your laptop and see it live in the container", "meaning": "A bind mount of a host folder", "hook": "A bind mount is a window onto your laptop's folder." },
+    { "zone": "storage", "cmd": "docker volume ls", "task": "List the volumes", "meaning": "Add prune to delete unused ones", "hook": "Volumes are kept until you remove them. Check here when the disk fills up." },
+    { "zone": "storage", "cmd": "docker port web", "task": "See which host ports map to a container", "meaning": "e.g. 80/tcp -> 0.0.0.0:8080", "hook": "Can't reach it? Check that the port is actually published." },
+
+    { "zone": "debug", "cmd": "docker logs web", "task": "Find out why a container crashed", "meaning": "Works on stopped containers too", "hook": "Logs first. Always." },
+    { "zone": "debug", "cmd": "docker inspect -f '{{.State.ExitCode}}' web", "task": "Get just the exit code of a container", "meaning": "-f takes a Go template", "hook": "Then read the code off the exit-code decoder below." },
+    { "zone": "debug", "cmd": "docker run -it --entrypoint sh myapp", "task": "Look around inside an image whose container crashes on start", "meaning": "Replaces the start command with a shell", "hook": "You can't exec into a dead container, so start a new one with a shell instead." },
+    { "zone": "debug", "cmd": "docker system df", "task": "See how much disk images, containers and volumes use", "meaning": "Shows what prune can free (RECLAIMABLE)", "hook": "df = disk free, as in Linux." },
+    { "zone": "debug", "cmd": "docker system prune -a --volumes", "task": "Delete everything unused, volumes included", "meaning": "Fixes \"no space left on device\"", "hook": "The big broom. --volumes takes data too." },
+    { "zone": "debug", "cmd": "docker container prune", "task": "Remove all stopped containers", "meaning": "Running ones are safe", "hook": "Clears the graveyard that docker ps -a shows." },
+    { "zone": "debug", "cmd": "sudo usermod -aG docker $USER", "task": "Fix \"permission denied\" on the Docker socket", "meaning": "Log out and back in afterwards", "hook": "You aren't in the docker group yet." }
+  ],
+  "strips": [
+    {
+      "kind": "flow", "zone": "containers", "title": "A container's life",
+      "steps": [
+        { "state": "image" },
+        { "via": "docker create", "state": "created" },
+        { "via": "docker start", "state": "running" },
+        { "via": "docker stop", "state": "exited" },
+        { "via": "docker rm", "state": "gone" }
+      ],
+      "hook": "docker run = create + start in one go. pause and unpause freeze a running one. An exited container still sits on disk until rm."
+    },
+    {
+      "kind": "stack", "zone": "dockerfile", "title": "The layer cake",
+      "ask": "Click the layer you changed to see what rebuilds.",
+      "layers": [
+        { "line": "FROM python:3.11-slim", "changes": "almost never", "secs": 0 },
+        { "line": "RUN apt-get install -y gcc", "changes": "rarely", "secs": 40 },
+        { "line": "COPY requirements.txt .", "changes": "sometimes", "secs": 1 },
+        { "line": "RUN pip install -r requirements.txt", "changes": "sometimes", "secs": 60 },
+        { "line": "COPY . .", "changes": "every edit", "secs": 1 }
+      ],
+      "hook": "Change one layer and it rebuilds with every layer above it. Keep the bottom of the cake stable: the slow installs go low, your code goes on top."
+    },
+    {
+      "kind": "decode", "zone": "debug", "title": "Exit-code decoder",
+      "rows": [
+        { "key": "0", "value": "Finished fine" },
+        { "key": "1", "value": "Your app crashed: read docker logs" },
+        { "key": "125", "value": "docker run itself failed: bad flag or option" },
+        { "key": "126", "value": "Command found but can't execute (permissions)" },
+        { "key": "127", "value": "Command not found: typo in CMD or missing binary" },
+        { "key": "137", "value": "Killed (128 + 9): out of memory or docker kill" },
+        { "key": "139", "value": "Segfault (128 + 11)" },
+        { "key": "143", "value": "Stopped politely (128 + 15): docker stop" }
+      ],
+      "hook": "Above 128? Subtract 128 to get the signal: 9 = KILL, 15 = TERM."
+    }
+  ],
+  "pairs": [
+    { "a": { "cmd": "docker run", "says": "Makes a NEW container from an image" }, "b": { "cmd": "docker exec", "says": "Runs a command in a container that is ALREADY running" }, "rule": "run = new box. exec = step into a box that is open." },
+    { "a": { "cmd": "docker stop", "says": "SIGTERM, 10 s grace, then SIGKILL (exit 143)" }, "b": { "cmd": "docker kill", "says": "SIGKILL straight away (exit 137)" }, "rule": "stop asks nicely. kill doesn't ask." },
+    { "a": { "cmd": "docker rm", "says": "Removes a container" }, "b": { "cmd": "docker rmi", "says": "Removes an image" }, "rule": "The i is for image." },
+    { "a": { "cmd": "CMD", "says": "Default command, replaced by anything after the image name" }, "b": { "cmd": "ENTRYPOINT", "says": "The fixed program; docker run args are passed to it" }, "rule": "ENTRYPOINT is the program, CMD is its default arguments." },
+    { "a": { "cmd": "COPY", "says": "Copies files from the build context" }, "b": { "cmd": "ADD", "says": "Also unpacks .tar files and downloads URLs" }, "rule": "Use COPY unless you need the extras." },
+    { "a": { "cmd": "-v pgdata:/data", "says": "Named volume, Docker manages where it lives" }, "b": { "cmd": "-v ./src:/app/src", "says": "Bind mount, a folder from your laptop" }, "rule": "Name = Docker's drawer. Path = your folder." }
+  ]
+}

@@ -1,0 +1,917 @@
+{
+ "title": "Git Arena: Your First ML Repo",
+ "tagline": "Day one on a new image-classification API. Set Git up, keep secrets and 12 GB of data out of the repo, make clean commits, and learn to undo anything.",
+ "outro": "You can set up a repo the way a team expects: identity configured, the right files ignored, models in LFS, focused commits with clear messages, and the right undo for every mistake. **Next:** commits and history in depth.",
+ "ranks": [
+  {
+   "xp": 0,
+   "name": "Intern"
+  },
+  {
+   "xp": 150,
+   "name": "Junior Engineer"
+  },
+  {
+   "xp": 350,
+   "name": "Infra Engineer"
+  },
+  {
+   "xp": 550,
+   "name": "Senior Engineer"
+  },
+  {
+   "xp": 750,
+   "name": "Staff Engineer"
+  }
+ ],
+ "badges": [
+  {
+   "id": "configured",
+   "name": "Configured",
+   "icon": "badge",
+   "desc": "Set Git up right on the first run."
+  },
+  {
+   "id": "gatekeeper",
+   "name": "Gatekeeper",
+   "icon": "visibility_off",
+   "desc": "Sorted every file right."
+  },
+  {
+   "id": "clean-ignore",
+   "name": "Clean ignore",
+   "icon": "rule",
+   "desc": "Found both .gitignore bugs without a wrong click."
+  },
+  {
+   "id": "first-commit",
+   "name": "First commit",
+   "icon": "commit",
+   "desc": "Made a focused first commit on the first run."
+  },
+  {
+   "id": "historian",
+   "name": "Historian",
+   "icon": "history_edu",
+   "desc": "Spotted every useless commit message."
+  },
+  {
+   "id": "undo-master",
+   "name": "Undo master",
+   "icon": "undo",
+   "desc": "Picked the right undo every time."
+  },
+  {
+   "id": "calm-week",
+   "name": "Calm week",
+   "icon": "spa",
+   "desc": "Got through the first week without a wrong move."
+  },
+  {
+   "id": "champion",
+   "name": "Arena champion",
+   "icon": "trophy",
+   "desc": "Three stars on every level.",
+   "auto": "all3"
+  }
+ ],
+ "service": {
+  "viewBox": "20 50 520 320",
+  "parts": [
+   {
+    "id": "cfg",
+    "label": "Git identity",
+    "icon": "badge",
+    "x": 70,
+    "y": 110,
+    "color": "sky",
+    "level": "setup"
+   },
+   {
+    "id": "wd",
+    "label": "Working dir",
+    "icon": "folder",
+    "x": 210,
+    "y": 110,
+    "color": "sky",
+    "level": "setup"
+   },
+   {
+    "id": "ign",
+    "label": ".gitignore",
+    "icon": "visibility_off",
+    "x": 210,
+    "y": 220,
+    "color": "violet",
+    "level": "ignore"
+   },
+   {
+    "id": "lfs",
+    "label": "Git LFS",
+    "icon": "cloud_upload",
+    "x": 70,
+    "y": 220,
+    "color": "violet",
+    "level": "ignore"
+   },
+   {
+    "id": "stage",
+    "label": "Staging",
+    "icon": "playlist_add",
+    "x": 350,
+    "y": 110,
+    "color": "lime",
+    "level": "commit"
+   },
+   {
+    "id": "repo",
+    "label": "History",
+    "icon": "commit",
+    "x": 490,
+    "y": 110,
+    "color": "lime",
+    "level": "commit"
+   },
+   {
+    "id": "undo",
+    "label": "Undo",
+    "icon": "undo",
+    "x": 350,
+    "y": 220,
+    "color": "peach",
+    "level": "undo"
+   },
+   {
+    "id": "remote",
+    "label": "GitHub",
+    "icon": "cloud",
+    "x": 490,
+    "y": 220,
+    "color": "rose",
+    "level": "week"
+   }
+  ],
+  "links": [
+   [
+    "cfg",
+    "wd"
+   ],
+   [
+    "wd",
+    "stage"
+   ],
+   [
+    "stage",
+    "repo"
+   ],
+   [
+    "ign",
+    "wd"
+   ],
+   [
+    "lfs",
+    "ign"
+   ],
+   [
+    "undo",
+    "stage"
+   ],
+   [
+    "repo",
+    "remote"
+   ]
+  ]
+ },
+ "levels": [
+  {
+   "id": "setup",
+   "name": "Set up",
+   "icon": "settings",
+   "color": "sky",
+   "goal": "Configure who you are and start the repo the way the team expects.",
+   "story": "You're starting **ml-inference-api**: an API that takes an image upload and returns labels from a PyTorch model. You're on a Mac, your teammates are on Linux and Windows, and the team's default branch is `main`.",
+   "done": "Every commit says who made it, on `main`, with sane line endings.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "git init, done right",
+     "targets": [
+      "your name on commits",
+      "branch main",
+      "line endings"
+     ],
+     "ask": "Set your identity **once for all your repos**, start the repo on **`main`**, and make sure your Mac doesn't write Windows line endings into files.",
+     "shell": "zsh — ~/ml-inference-api",
+     "lines": [
+      [
+       "git config ",
+       {
+        "id": "scope",
+        "label": "scope",
+        "check": "Identity set once for all your repos",
+        "options": [
+         {
+          "v": "--local",
+          "fail": "`--local` saves it in this repo only: the next repo you create asks again, or commits as *unknown*.",
+          "out": [
+           "$ cd ../next-project && git commit",
+           "Author identity unknown: please tell me who you are."
+          ]
+         },
+         {
+          "v": "--system",
+          "fail": "`--system` writes to `/etc/gitconfig` for every user on the machine and needs sudo. Your identity is yours.",
+          "out": [
+           "error: could not lock config file /etc/gitconfig: Permission denied"
+          ]
+         },
+         {
+          "v": "--global"
+         }
+        ]
+       },
+       " user.name \"Maya Rao\""
+      ],
+      [
+       "git init -b ",
+       {
+        "id": "branch",
+        "label": "branch",
+        "check": "Starts on main",
+        "options": [
+         {
+          "v": "master",
+          "fail": "The team and GitHub default to `main`. Starting on `master` means renaming the branch and every PR target later.",
+          "out": [
+           "Initialized empty Git repository · branch master",
+           "$ git push -u origin master",
+           "! team protection rules apply to main only"
+          ]
+         },
+         {
+          "v": "main"
+         }
+        ]
+       }
+      ],
+      [
+       "git config core.autocrlf ",
+       {
+        "id": "crlf",
+        "label": "line endings",
+        "check": "No Windows line endings from a Mac",
+        "options": [
+         {
+          "v": "true",
+          "fail": "`true` converts to CRLF on checkout: on a Mac your shell scripts get `\\r` and fail with *bad interpreter*. Use `input` on macOS and Linux.",
+          "out": [
+           "$ ./scripts/serve.sh",
+           "zsh: ./scripts/serve.sh: /bin/bash^M: bad interpreter"
+          ]
+         },
+         {
+          "v": "input"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "$ git config --global user.name → Maya Rao",
+      "Initialized empty Git repository in ~/ml-inference-api/.git/ · branch main",
+      "core.autocrlf=input: LF in the repo, LF on your Mac"
+     ],
+     "learn": "Set **identity with `--global`** once, start on **`main`**, and on macOS/Linux use **`core.autocrlf input`** so the repo always stores LF line endings.",
+     "hints": [
+      "Three parts: where the setting is saved, the branch name, and line endings.",
+      "`--global` is per user, `--system` is per machine, `--local` is per repo."
+     ],
+     "badge": "configured"
+    }
+   ]
+  },
+  {
+   "id": "ignore",
+   "name": "Ignore",
+   "icon": "visibility_off",
+   "color": "violet",
+   "goal": "Commit the code and config, never the secrets, caches or 12 GB of data.",
+   "story": "The folder already has code, a 12 GB image dataset, a 98 MB model file, a virtualenv and an `.env` with an API key. Git will happily commit all of it unless you tell it not to.",
+   "done": "Only what belongs in Git goes in. Models go through LFS.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Sort it",
+     "title": "Commit, ignore or LFS?",
+     "targets": [
+      "12 files",
+      "≥ 9 right"
+     ],
+     "ask": "Stamp each path. **Commit**: source and config people need. **Ignore**: secrets, caches, generated or huge data. **LFS**: large binary files the repo still needs.",
+     "seconds": 8,
+     "pass": 0.75,
+     "stamps": [
+      {
+       "v": "commit",
+       "label": "Commit",
+       "sub": "track it"
+      },
+      {
+       "v": "ignore",
+       "label": "Ignore",
+       "sub": ".gitignore"
+      },
+      {
+       "v": "lfs",
+       "label": "Git LFS",
+       "sub": "big binary"
+      }
+     ],
+     "items": [
+      {
+       "name": "src/api/app.py",
+       "meta": "the FastAPI app",
+       "answer": "commit",
+       "why": "Source code is what Git is for.",
+       "icon": "code"
+      },
+      {
+       "name": ".env",
+       "meta": "API_KEY=sk-live-…",
+       "answer": "ignore",
+       "why": "A secret. Commit `.env.example` with fake values instead.",
+       "icon": "key"
+      },
+      {
+       "name": ".env.example",
+       "meta": "API_KEY=changeme",
+       "answer": "commit",
+       "why": "Shows teammates which variables exist, with no real values.",
+       "icon": "description"
+      },
+      {
+       "name": "__pycache__/",
+       "meta": "compiled .pyc files",
+       "answer": "ignore",
+       "why": "Generated on every run. Noise in every diff.",
+       "icon": "cached"
+      },
+      {
+       "name": "venv/",
+       "meta": "8,400 files",
+       "answer": "ignore",
+       "why": "Rebuilt from requirements.txt. Never commit a virtualenv.",
+       "icon": "deployed_code"
+      },
+      {
+       "name": "requirements.txt",
+       "meta": "pinned packages",
+       "answer": "commit",
+       "why": "How everyone rebuilds the same environment.",
+       "icon": "list"
+      },
+      {
+       "name": "models/resnet50.pt",
+       "meta": "98 MB",
+       "answer": "lfs",
+       "why": "The API needs it, but a 98 MB binary bloats every clone. LFS stores a pointer.",
+       "icon": "neurology"
+      },
+      {
+       "name": "data/raw/images/",
+       "meta": "12 GB",
+       "answer": "ignore",
+       "why": "Far too big for Git. Datasets get versioned with DVC (lesson 5).",
+       "icon": "photo_library"
+      },
+      {
+       "name": ".DS_Store",
+       "meta": "macOS folder metadata",
+       "answer": "ignore",
+       "why": "OS junk. Nobody else needs it.",
+       "icon": "apple"
+      },
+      {
+       "name": "config/model_config.yaml",
+       "meta": "model name, thresholds",
+       "answer": "commit",
+       "why": "Config without secrets belongs in Git, so changes are reviewed.",
+       "icon": "settings"
+      },
+      {
+       "name": "logs/api.log",
+       "meta": "grows all day",
+       "answer": "ignore",
+       "why": "Runtime output, different on every machine.",
+       "icon": "receipt_long"
+      },
+      {
+       "name": "models/model.onnx",
+       "meta": "240 MB export",
+       "answer": "lfs",
+       "why": "Over GitHub's 100 MB limit: it must go through LFS.",
+       "icon": "memory"
+      }
+     ],
+     "learn": "**Commit** code, configs and examples. **Ignore** secrets, caches, environments, logs and raw data. Put **large binaries the code needs** (model weights) in **Git LFS**.",
+     "hints": [
+      "Ask: is it a secret, generated, or huge? Then: does the code need it to run?"
+     ],
+     "badge": "gatekeeper",
+     "files": {
+      ".gitignore": "# Python\n__pycache__/\n*.py[cod]\nvenv/\n.venv/\n\n# Secrets: commit .env.example, never .env\n.env\n\n# IDEs and OS\n.vscode/\n.idea/\n.DS_Store\n\n# Jupyter\n.ipynb_checkpoints/\n\n# ML artifacts: data is too big for Git; models go through LFS\ndata/raw/\ndata/processed/\n*.log\nmlruns/\n",
+      ".gitattributes": "# Large model files go through Git LFS\n*.pt  filter=lfs diff=lfs merge=lfs -text\n*.pth filter=lfs diff=lfs merge=lfs -text\n*.onnx filter=lfs diff=lfs merge=lfs -text\n"
+     }
+    },
+    {
+     "type": "spot",
+     "title": "Why is app.py missing?",
+     "targets": [
+      "2 bugs"
+     ],
+     "file": ".gitignore",
+     "ask": "A teammate clones the repo: **no Python files at all**, and `git status` shows **`.env`** ready to commit. Click the **2 lines** in `.gitignore` causing this.",
+     "code": "# Python\n__pycache__/\n*.py\nvenv/\n# Secrets\n.env\n!.env\n# ML artifacts\nmodels/*.pt\ndata/raw/\n*.log\n.ipynb_checkpoints/",
+     "bugs": [
+      {
+       "line": 3,
+       "why": "`*.py` ignores **every Python file**: your source code. You meant compiled files: `*.py[cod]`."
+      },
+      {
+       "line": 7,
+       "why": "`!` re-includes a pattern, so `!.env` undoes the line above and lets your secrets in. Delete it."
+      }
+     ],
+     "notes": {
+      "2": "Byte-code caches. Ignore them. Correct.",
+      "4": "The virtualenv. Correct.",
+      "9": "Model files are ignored here; with LFS you'd track them instead. Not what's breaking today.",
+      "10": "Raw data stays out of Git. Correct.",
+      "12": "Jupyter's autosave folder. Correct."
+     },
+     "learn": "Read `.gitignore` patterns carefully: **`*.py` hides all code**, and **`!pattern` re-includes** something you meant to ignore. Check with `git status --ignored` or `git check-ignore -v <file>`.",
+     "hints": [
+      "One pattern is far too broad. One line has a character that reverses the line before it."
+     ],
+     "badge": "clean-ignore",
+     "files": {
+      ".gitignore": "# Python\n__pycache__/\n*.py[cod]\nvenv/\n.venv/\n\n# Secrets: commit .env.example, never .env\n.env\n\n# IDEs and OS\n.vscode/\n.idea/\n.DS_Store\n\n# Jupyter\n.ipynb_checkpoints/\n\n# ML artifacts: data is too big for Git; models go through LFS\ndata/raw/\ndata/processed/\n*.log\nmlruns/\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "commit",
+   "name": "Commit",
+   "icon": "commit",
+   "color": "lime",
+   "goal": "Stage exactly what you mean, review it, and write a message someone can use.",
+   "story": "The API skeleton works: `src/`, `tests/`, `README.md` and `requirements.txt`. There's also `scratch_test.py`, a throwaway script with a **hard-coded token**, sitting untracked in the folder.",
+   "done": "A focused first commit with a message that explains it.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "The first commit",
+     "targets": [
+      "only the skeleton",
+      "a useful message"
+     ],
+     "ask": "Stage only the API skeleton, **not** `scratch_test.py`, and commit it with a message that says what it does.",
+     "shell": "zsh — ~/ml-inference-api",
+     "lines": [
+      [
+       "git add ",
+       {
+        "id": "what",
+        "label": "what to stage",
+        "check": "Only the skeleton is staged",
+        "options": [
+         {
+          "v": ".",
+          "fail": "`.` stages everything not ignored, including `scratch_test.py` and its token.",
+          "out": [
+           "$ git status --short",
+           "A  scratch_test.py   ← TOKEN=ghp_9f…",
+           "A  src/api/app.py …"
+          ]
+         },
+         {
+          "v": "src/ tests/ README.md requirements.txt"
+         }
+        ]
+       }
+      ],
+      [
+       "git diff --staged --stat"
+      ],
+      [
+       "git commit -m ",
+       {
+        "id": "msg",
+        "label": "message",
+        "check": "The message explains the change",
+        "options": [
+         {
+          "v": "\"first commit\"",
+          "fail": "In a month, `first commit` tells nobody what's in it. Say what the change does.",
+          "out": [
+           "[main (root-commit) 3c1f0a2] first commit",
+           "$ git log --oneline → 3c1f0a2 first commit   (what's in it?)"
+          ]
+         },
+         {
+          "v": "\"Add inference API skeleton with /health and tests\""
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      " 6 files changed, 142 insertions(+)",
+      "[main (root-commit) 3c1f0a2] Add inference API skeleton with /health and tests",
+      "?? scratch_test.py   (still untracked, as intended)"
+     ],
+     "learn": "**Stage by path**, check with **`git diff --staged`**, and write messages in the imperative that say **what and why**: *Add inference API skeleton with /health and tests*.",
+     "hints": [
+      "`.` means *everything here*. Name the paths instead.",
+      "A good message completes the sentence *If applied, this commit will…*"
+     ],
+     "badge": "first-commit"
+    },
+    {
+     "type": "spot",
+     "title": "Useless history",
+     "targets": [
+      "3 messages"
+     ],
+     "file": "git log --oneline",
+     "ask": "Your lead runs `git log --oneline` to find when preprocessing changed. Click the **3 commits** whose messages tell her nothing.",
+     "code": "a41f9c2 Add /predict endpoint with top-5 labels\n7be2d10 fix\nc93e4a1 Add ImageNet preprocessing (resize 256, crop 224)\n1d0f7b8 wip\ne5a2c6f Pin torch==2.5.1 and torchvision==0.20.1\n9f31b04 Update stuff\n0c8d2e9 Add .gitignore for Python, secrets and data",
+     "bugs": [
+      {
+       "line": 2,
+       "why": "`fix` what? Say what was broken: *Fix 500 on PNG uploads with alpha channel*."
+      },
+      {
+       "line": 4,
+       "why": "`wip` is a note to yourself. Squash it before it reaches `main`, or say what it adds."
+      },
+      {
+       "line": 6,
+       "why": "`Update stuff` hides everything. If it's several changes, it should be several commits."
+      }
+     ],
+     "notes": {
+      "1": "Imperative mood, says what changed. Good.",
+      "3": "Exactly the commit your lead is looking for.",
+      "5": "Says what was pinned and to which versions. Good.",
+      "7": "Clear about what's in the file. Good."
+     },
+     "learn": "A commit message is for the person searching history later. Use the **imperative mood**, say **what changed** in under ~50 characters, and keep **one logical change per commit**.",
+     "hints": [
+      "Could you tell what changed without opening the diff?"
+     ],
+     "badge": "historian"
+    }
+   ]
+  },
+  {
+   "id": "undo",
+   "name": "Undo",
+   "icon": "undo",
+   "color": "peach",
+   "goal": "Pick the right undo for each mistake, without losing work or rewriting shared history.",
+   "story": "Mistakes happen every day. Git can undo almost anything, but each command undoes a **different** thing, and some rewrite history your teammates already have.",
+   "done": "The right undo, every time.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Call it",
+     "title": "Which undo?",
+     "targets": [
+      "8 mistakes",
+      "≥ 6 right"
+     ],
+     "ask": "Stamp each mistake with the command that undoes **just that**, safely.",
+     "seconds": 10,
+     "pass": 0.75,
+     "stamps": [
+      {
+       "v": "restore",
+       "label": "git restore",
+       "sub": "discard edits"
+      },
+      {
+       "v": "unstage",
+       "label": "restore --staged",
+       "sub": "unstage"
+      },
+      {
+       "v": "amend",
+       "label": "commit --amend",
+       "sub": "fix last, unpushed"
+      },
+      {
+       "v": "revert",
+       "label": "git revert",
+       "sub": "undo pushed"
+      }
+     ],
+     "items": [
+      {
+       "name": "Broke config.py while experimenting",
+       "meta": "not staged, want the last version back",
+       "answer": "restore",
+       "why": "`git restore config.py` discards working-tree edits.",
+       "icon": "settings_backup_restore"
+      },
+      {
+       "name": "Staged a 40 MB notebook",
+       "meta": "not committed yet",
+       "answer": "unstage",
+       "why": "`git restore --staged` takes it out of the index; the file stays.",
+       "icon": "playlist_remove"
+      },
+      {
+       "name": "Typo in the last commit message",
+       "meta": "not pushed",
+       "answer": "amend",
+       "why": "`--amend` rewrites the last commit. Safe because nobody has it yet.",
+       "icon": "edit"
+      },
+      {
+       "name": "Forgot tests/test_health.py",
+       "meta": "in the last commit, not pushed",
+       "answer": "amend",
+       "why": "`git add` it, then `git commit --amend --no-edit`.",
+       "icon": "note_add"
+      },
+      {
+       "name": "Pushed a commit that broke preprocessing",
+       "meta": "teammates already pulled",
+       "answer": "revert",
+       "why": "`git revert` adds a new commit that undoes it, without rewriting shared history.",
+       "icon": "history"
+      },
+      {
+       "name": "Ran a formatter over 30 files",
+       "meta": "didn't mean to, not staged",
+       "answer": "restore",
+       "why": "`git restore .` throws away those unstaged edits.",
+       "icon": "format_paint"
+      },
+      {
+       "name": "`git add .` picked up scratch_test.py",
+       "meta": "not committed",
+       "answer": "unstage",
+       "why": "Unstage it, then add it to `.gitignore` or delete it.",
+       "icon": "remove_done"
+      },
+      {
+       "name": "Merged a bad PR into main",
+       "meta": "deployed an hour ago",
+       "answer": "revert",
+       "why": "Shared and deployed: revert it, never rewrite `main`.",
+       "icon": "undo"
+      }
+     ],
+     "learn": "**`restore`** discards edits, **`restore --staged`** unstages, **`--amend`** fixes the last commit **before you push**, and **`revert`** undoes anything that's already shared.",
+     "hints": [
+      "First ask: is it committed? Then: has anyone else got it?"
+     ],
+     "badge": "undo-master"
+    }
+   ]
+  },
+  {
+   "id": "week",
+   "name": "First week",
+   "icon": "calendar_month",
+   "color": "rose",
+   "boss": true,
+   "goal": "Get through your first week on the repo without losing work or leaking anything.",
+   "story": "The repo is on GitHub now and two teammates are working in it. This week, five things go wrong.",
+   "done": "First week survived. The repo is clean.",
+   "challenges": [
+    {
+     "type": "incident",
+     "title": "The first week",
+     "targets": [
+      "5 problems",
+      "health is your patience"
+     ],
+     "ask": "Each problem shows `git status`, `git log` or a push error. Pick the fix from the toolbox before your health runs out. Wrong moves cost health and put that tool on cooldown.",
+     "startTitle": "Monday morning",
+     "startLabel": "Start the week",
+     "startIcon": "calendar_month",
+     "startLog": "Mon 09:00  main is clean · 3 commits · pushed",
+     "endTitle": "Friday 18:00 · Week done",
+     "endSay": "You got through the week with a clean repo.",
+     "dash": {
+      "ok": "Working tree",
+      "p95": "Repo size",
+      "mem": "Unpushed"
+     },
+     "wrongDefault": "That doesn't fix this. Read the output again.",
+     "wrongCost": 8,
+     "start": {
+      "ok": "clean",
+      "p95": "2.1 MB",
+      "mem": "0 commits"
+     },
+     "actions": [
+      {
+       "id": "untrack",
+       "label": "git rm --cached + .gitignore",
+       "icon": "visibility_off",
+       "cooldown": 4
+      },
+      {
+       "id": "amend",
+       "label": "git commit --amend",
+       "icon": "edit",
+       "cooldown": 4
+      },
+      {
+       "id": "lfs",
+       "label": "git lfs track + migrate",
+       "icon": "cloud_upload",
+       "cooldown": 4
+      },
+      {
+       "id": "revert",
+       "label": "git revert <sha>",
+       "icon": "history",
+       "cooldown": 4
+      },
+      {
+       "id": "unstage",
+       "label": "git restore --staged",
+       "icon": "playlist_remove",
+       "cooldown": 4
+      },
+      {
+       "id": "reset",
+       "label": "git reset --hard",
+       "icon": "delete_forever",
+       "cooldown": 5
+      },
+      {
+       "id": "force",
+       "label": "git push --force",
+       "icon": "warning",
+       "cooldown": 5
+      },
+      {
+       "id": "restore",
+       "label": "git restore <file>",
+       "icon": "settings_backup_restore",
+       "cooldown": 4
+      }
+     ],
+     "incidents": [
+      {
+       "time": "Mon 10:05",
+       "title": "1,240 changes",
+       "alert": "`git status` lists **1,240 modified files** after every test run.",
+       "logs": [
+        "$ git status --short | head -3",
+        " M src/api/__pycache__/app.cpython-311.pyc",
+        " M src/models/__pycache__/loader.cpython-311.pyc",
+        "(committed in the first week, before .gitignore existed)"
+       ],
+       "metrics": {
+        "ok": "1,240 changes",
+        "p95": "2.4 MB",
+        "mem": "0 commits"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 1.0,
+       "fix": "untrack",
+       "fixed": "`git rm -r --cached '**/__pycache__'` stops tracking them, and the `.gitignore` rule keeps them out. One commit, and status is clean.",
+       "wrong": {
+        "reset": "Resets your edits too, and the caches come right back on the next run.",
+        "restore": "They're regenerated on every test run. You'd do this forever."
+       }
+      },
+      {
+       "time": "Tue 11:30",
+       "title": "Forgot a file",
+       "alert": "You committed *Add /health endpoint* but CI fails: `tests/test_health.py` isn't in the commit. **Not pushed yet.**",
+       "logs": [
+        "$ git log --oneline -1",
+        "8d2f1a0 Add /health endpoint",
+        "$ git status --short",
+        "?? tests/test_health.py"
+       ],
+       "metrics": {
+        "ok": "1 untracked",
+        "p95": "2.4 MB",
+        "mem": "1 commit"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 0.8,
+       "fix": "amend",
+       "fixed": "`git add tests/test_health.py && git commit --amend --no-edit`: one complete commit, and nobody saw the broken one.",
+       "wrong": {
+        "revert": "Revert adds a commit undoing the endpoint. You wanted to *add* the test.",
+        "force": "There's nothing pushed to force yet."
+       }
+      },
+      {
+       "time": "Wed 15:20",
+       "title": "Push rejected",
+       "alert": "`git push` fails: GitHub refuses the push.",
+       "logs": [
+        "remote: error: File models/model.onnx is 240.31 MB",
+        "remote: error: this exceeds GitHub's file size limit of 100.00 MB",
+        "! [remote rejected] main -> main (pre-receive hook declined)"
+       ],
+       "metrics": {
+        "ok": "clean",
+        "p95": "243 MB",
+        "mem": "2 commits"
+       },
+       "bad": [
+        "p95"
+       ],
+       "drain": 1.0,
+       "fix": "lfs",
+       "fixed": "`git lfs track '*.onnx'` and `git lfs migrate import --include='*.onnx'` rewrite the unpushed commits to store a pointer. The push goes through at 2.6 MB.",
+       "wrong": {
+        "force": "GitHub rejects files over 100 MB however hard you push.",
+        "amend": "The 240 MB file is still in the history you're pushing."
+       }
+      },
+      {
+       "time": "Thu 09:45",
+       "title": "Broken main",
+       "alert": "Yesterday's pushed commit changed normalization: **accuracy dropped to 41%**. Two teammates already pulled it.",
+       "logs": [
+        "$ git log --oneline -3",
+        "f3a9c71 Normalize with mean 0.5 (pushed Wed 17:02)",
+        "a41f9c2 Add /predict endpoint with top-5 labels",
+        "teammates: 2 have f3a9c71"
+       ],
+       "metrics": {
+        "ok": "clean",
+        "p95": "2.6 MB",
+        "mem": "0 commits"
+       },
+       "bad": [],
+       "drain": 1.1,
+       "fix": "revert",
+       "fixed": "`git revert f3a9c71` adds a commit that restores ImageNet normalization. Everyone just pulls. History is intact.",
+       "wrong": {
+        "reset": "Resetting and force-pushing rewrites history your teammates already have.",
+        "force": "Force-pushing over shared commits breaks your teammates' clones.",
+        "amend": "f3a9c71 isn't your last local commit, and it's already shared."
+       }
+      },
+      {
+       "time": "Fri 16:10",
+       "title": "Staged too much",
+       "alert": "You ran `git add .` to commit a README fix. A **38 MB notebook with outputs** is staged too. Your other edits aren't committed.",
+       "logs": [
+        "$ git status --short",
+        "M  README.md",
+        "A  notebooks/explore.ipynb   (38 MB, outputs)",
+        " M src/api/app.py   (half-done, not staged)"
+       ],
+       "metrics": {
+        "ok": "2 staged",
+        "p95": "2.6 MB",
+        "mem": "0 commits"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 0.9,
+       "fix": "unstage",
+       "fixed": "`git restore --staged notebooks/explore.ipynb` unstages it. README commits alone, and your half-done `app.py` is untouched.",
+       "wrong": {
+        "reset": "`reset --hard` also throws away your half-done app.py. Gone.",
+        "restore": "That discards edits in the working tree. The notebook is staged, not edited."
+       }
+      }
+     ],
+     "end": "Five problems, zero lost work and zero rewritten shared history. That's a good first week.",
+     "learn": "Untrack with **`rm --cached`**, fix unpushed commits with **`--amend`**, put big files in **LFS**, undo shared commits with **`revert`**, and unstage with **`restore --staged`**. Be very careful with `reset --hard` and `push --force`.",
+     "hints": [
+      "Is it committed? Is it pushed? Pick the smallest command that undoes exactly that.",
+      "Mon → untrack · Tue → amend · Wed → LFS · Thu → revert · Fri → unstage."
+     ],
+     "badge": "calm-week",
+     "files": {
+      ".gitignore": "# Python\n__pycache__/\n*.py[cod]\nvenv/\n.venv/\n\n# Secrets: commit .env.example, never .env\n.env\n\n# IDEs and OS\n.vscode/\n.idea/\n.DS_Store\n\n# Jupyter\n.ipynb_checkpoints/\n\n# ML artifacts: data is too big for Git; models go through LFS\ndata/raw/\ndata/processed/\n*.log\nmlruns/\n",
+      ".gitattributes": "# Large model files go through Git LFS\n*.pt  filter=lfs diff=lfs merge=lfs -text\n*.pth filter=lfs diff=lfs merge=lfs -text\n*.onnx filter=lfs diff=lfs merge=lfs -text\n"
+     }
+    }
+   ]
+  }
+ ]
+}

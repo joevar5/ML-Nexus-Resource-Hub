@@ -1,6 +1,7 @@
 ---
 level: Beginner
 read: 2
+scenes: infra/mod-006-kubernetes-intro.scenes.json
 knows:
   - how to build and run a Docker container
   - how to run commands in a terminal
@@ -64,4 +65,4 @@ Hands-on exercises on a local cluster. Do them after the lesson they build on.
 
 ## What this module unlocks
 
-Kubernetes builds on [Docker](../mod-005-docker-containers/README.md) and prepares you for the next project: [**Kubernetes Model Serving**](../../projects/project-02-kubernetes-serving/2.0-README.md), where you deploy, scale and monitor a model API on a cluster.
+Kubernetes builds on [Docker](../mod-005-docker-containers/README.md) and prepares you for the next project: [**Kubernetes Model Serving**](../../projects/project-02-kubernetes-serving/arena.md), where you deploy, scale and monitor a model API on a cluster.
