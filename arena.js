@@ -779,7 +779,7 @@
                     if (target.dataset.drop === 'pool') unplace(item.dataset.id); else place(item.dataset.id, +target.dataset.i);
                     draw();
                 });
-                A.primary({ label: `Run ${ch.photos || 20} test photos`, icon: 'play_arrow', fn: runIt });
+                A.primary({ label: ch.runLabel || `Run ${ch.photos || 20} test photos`, icon: 'play_arrow', fn: runIt });
                 checks(false);
                 async function runIt() {
                     A.primary({ disabled: true });
@@ -1014,7 +1014,7 @@
                 const checks = () => A.checks(ch.incidents.map((inc, i) => ({ label: `${inc.time} · ${inc.title}`, ok: done.has(i) ? true : null })), active ? 'An incident is draining your health right now.' : '');
                 A.el.innerHTML = `<div class="ar-ops">${A.arcade() ? `<div class="ar-boss" role="meter" aria-label="Incidents left" aria-valuemin="0" aria-valuemax="${ch.incidents.length}" aria-valuenow="${ch.incidents.length}">
                         <span>${icon('skull')}Boss · ${esc(ch.title)}</span><div class="ar-boss-bar"><i></i></div><b>${ch.incidents.length} left</b></div>` : ''}
-                    <div class="ar-alert" aria-live="assertive"><div>${icon('nights_stay')}<p><b>Before the day starts</b>Read each alert and the logs, then pick a fix from the toolbox. The longer an incident runs, the more health it drains.</p></div></div>
+                    <div class="ar-alert" aria-live="assertive"><div>${icon('nights_stay')}<p><b>${esc(ch.startTitle || 'Before the day starts')}</b>Read each alert and the logs, then pick a fix from the toolbox. The longer an incident runs, the more health it drains.</p></div></div>
                     <div class="ar-opsgrid"><div class="ar-dash">${['ok', 'p95', 'mem'].map(m => `<div class="ar-metric"><span>${{ ok: 'Requests OK', p95: 'p95 latency', mem: 'Memory' }[m]}</span><b data-m="${m}">—</b></div>`).join('')}
                         <div class="ar-logs" aria-label="Logs" aria-live="polite"></div></div>
                         <div class="ar-tools"><p class="ar-label">${icon('construction')}Toolbox</p><div class="ar-toolgrid">${ch.actions.map(a => `<button type="button" class="ar-tool" data-a="${esc(a.id)}" disabled>${icon(a.icon)}<b>${esc(a.label)}</b><i class="ar-cd"></i></button>`).join('')}</div></div></div></div>`;
@@ -1026,8 +1026,8 @@
                     k++;
                     if (k >= ch.incidents.length) {
                         active = false; tools(false); checks();
-                        alert.className = 'ar-alert calm'; alert.innerHTML = `<div>${icon('bedtime')}<p><b>23:59 · Day over</b>${md(ch.end || 'Every incident handled.')}</p></div>`;
-                        A.say('You kept the service up all day.', 'good'); return A.solved();
+                        alert.className = 'ar-alert calm'; alert.innerHTML = `<div>${icon('bedtime')}<p><b>${esc(ch.endTitle || '23:59 · Day over')}</b>${md(ch.end || 'Every incident handled.')}</p></div>`;
+                        A.say(ch.endSay || 'You kept the service up all day.', 'good'); return A.solved();
                     }
                     const inc = ch.incidents[k];
                     alert.className = 'ar-alert hot';
