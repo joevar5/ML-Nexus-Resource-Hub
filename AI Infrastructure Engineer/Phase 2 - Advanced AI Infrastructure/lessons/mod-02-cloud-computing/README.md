@@ -63,4 +63,4 @@ One lab, 5 levels, played on a map: **Pick the compute → Store the data → Ne
 
 ## What this module unlocks
 
-This module feeds Mission 5: [**Project 105: GPU Cluster and Autoscaling**](../../projects/project-105-gpu-cluster-autoscaling/README.md), where you run LLM serving on Kubernetes GPUs that scale with the queue.
+This module feeds Mission 3: [**Project 105: GPU Cluster and Autoscaling**](../../projects/project-105-gpu-cluster-autoscaling/README.md), where you run LLM serving on Kubernetes GPUs that scale with the queue.

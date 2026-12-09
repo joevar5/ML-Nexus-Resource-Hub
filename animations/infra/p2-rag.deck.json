@@ -1,0 +1,80 @@
+{
+  "title": "RAG & Vector Databases",
+  "tagline": "Chunk the documents, embed them, find the closest chunks for each question, rerank, and let the model answer only from what you found.",
+  "zones": [
+    { "id": "chunk", "name": "Chunking", "icon": "content_cut", "color": "#bfdbfe", "hook": "Chunks small enough to be precise, big enough to make sense alone." },
+    { "id": "embed", "name": "Embeddings", "icon": "scatter_plot", "color": "#bbf7d0", "hook": "Text → vector. Similar meaning → nearby vectors." },
+    { "id": "index", "name": "Indexes", "icon": "account_tree", "color": "#fde68a", "hook": "HNSW for speed, IVF for scale, quantization for memory." },
+    { "id": "retrieve", "name": "Retrieval", "icon": "search", "color": "#ddd6fe", "hook": "Hybrid search finds more; a reranker puts the best on top." },
+    { "id": "qdrant", "name": "Qdrant in Practice", "icon": "database", "color": "#a5f3fc", "hook": "Collection, points, payload filters, search." },
+    { "id": "eval", "name": "Evaluate", "icon": "analytics", "color": "#fecaca", "hook": "Measure retrieval (recall@k) and the answer (faithfulness) separately." }
+  ],
+  "cards": [
+    { "zone": "chunk", "cmd": "Fixed-size chunks with overlap", "task": "The simplest chunking that works", "meaning": "e.g. 512 tokens, 50–100 overlap", "hook": "Overlap stops facts being cut in half." },
+    { "zone": "chunk", "cmd": "RecursiveCharacterTextSplitter", "task": "Split text on paragraphs, then sentences, then words", "meaning": "Tries big separators first", "hook": "Respects structure better than fixed size." },
+    { "zone": "chunk", "cmd": "Split by headings (Markdown/HTML)", "task": "Keep each section of a doc together", "meaning": "Structure-aware chunking", "hook": "Docs already have good boundaries. Use them." },
+    { "zone": "chunk", "cmd": "Metadata on every chunk", "task": "Filter and cite retrieved chunks", "meaning": "source, page, section, date, tenant", "hook": "No metadata = no filters, no citations." },
+    { "zone": "chunk", "cmd": "Parent-child chunks", "task": "Search small chunks but give the model more context", "meaning": "Retrieve child, return its parent section", "hook": "Precise search, full context." },
+
+    { "zone": "embed", "cmd": "SentenceTransformer(\"BAAI/bge-small-en-v1.5\").encode(texts, normalize_embeddings=True)", "task": "Embed texts locally", "meaning": "384-dim vectors, unit length", "hook": "Normalized vectors: dot product = cosine." },
+    { "zone": "embed", "cmd": "Same model for docs and queries", "task": "Avoid a silent retrieval failure", "meaning": "Vectors from different models aren't comparable", "hook": "Change the model = re-embed everything." },
+    { "zone": "embed", "cmd": "Query instruction prefix", "task": "Get better results from models like BGE/E5", "meaning": "e.g. 'query: ' vs 'passage: '", "hook": "Check the model card." },
+    { "zone": "embed", "cmd": "MTEB leaderboard", "task": "Compare embedding models", "meaning": "Benchmark across retrieval tasks", "hook": "Then test on your own data." },
+    { "zone": "embed", "cmd": "Dimensions × 4 bytes × vectors", "task": "Estimate raw vector memory", "meaning": "float32 per dimension", "hook": "1M × 768 dims ≈ 3 GB." },
+
+    { "zone": "index", "cmd": "Flat (brute force)", "task": "Exact search for small collections", "meaning": "Compare to every vector", "hook": "Fine below ~100k vectors." },
+    { "zone": "index", "cmd": "HNSW", "task": "Fast approximate search with high recall", "meaning": "Layered graph of neighbours", "hook": "Default in most vector DBs. Memory hungry." },
+    { "zone": "index", "cmd": "m / ef_construct / ef", "task": "Tune HNSW recall vs speed", "meaning": "Links per node / build effort / search effort", "hook": "Raise ef for recall, lower for speed." },
+    { "zone": "index", "cmd": "IVF", "task": "Search huge collections by clusters", "meaning": "Probe only the nearest clusters", "hook": "nprobe = how many clusters to check." },
+    { "zone": "index", "cmd": "Scalar / binary / product quantization", "task": "Shrink vector memory 4–32×", "meaning": "Fewer bits per dimension", "hook": "Rescore top hits with full vectors to keep recall." },
+
+    { "zone": "retrieve", "cmd": "Cosine similarity", "task": "Score how close two embeddings are", "meaning": "Angle between vectors, −1 to 1", "hook": "Most text embedding models expect cosine." },
+    { "zone": "retrieve", "cmd": "Hybrid search (BM25 + vectors)", "task": "Find exact terms and meaning together", "meaning": "Keyword and semantic results fused", "hook": "Vectors miss product codes and names. BM25 doesn't." },
+    { "zone": "retrieve", "cmd": "RRF (reciprocal rank fusion)", "task": "Merge two ranked result lists", "meaning": "score = Σ 1 / (60 + rank)", "hook": "No score calibration needed." },
+    { "zone": "retrieve", "cmd": "Cross-encoder reranker", "task": "Reorder the top 50 hits by true relevance", "meaning": "Reads query and chunk together", "hook": "Retrieve 50 fast, rerank to 5 accurately." },
+    { "zone": "retrieve", "cmd": "Metadata filter", "task": "Search only one tenant's or one date range's documents", "meaning": "Filter applied with the vector search", "hook": "Multi-tenant RAG must filter by tenant. Always." },
+    { "zone": "retrieve", "cmd": "Query rewriting", "task": "Fix vague follow-up questions before searching", "meaning": "LLM turns 'and its price?' into a full query", "hook": "Chat history breaks naive retrieval." },
+
+    { "zone": "qdrant", "cmd": "docker run -p 6333:6333 qdrant/qdrant", "task": "Run Qdrant locally", "meaning": "REST on 6333, gRPC on 6334", "hook": "Mount ./qdrant_storage to keep data." },
+    { "zone": "qdrant", "cmd": "client.create_collection(\"docs\", vectors_config=VectorParams(size=384, distance=Distance.COSINE))", "task": "Create a collection", "meaning": "Size must match the embedding model", "hook": "Wrong size = every insert fails." },
+    { "zone": "qdrant", "cmd": "client.upsert(\"docs\", points=[PointStruct(id=i, vector=v, payload=meta)])", "task": "Insert or update vectors with metadata", "meaning": "Payload is the JSON metadata", "hook": "Batch upserts: hundreds per call." },
+    { "zone": "qdrant", "cmd": "client.query_points(\"docs\", query=qv, limit=5, query_filter=f)", "task": "Search with a filter", "meaning": "Returns points with scores and payload", "hook": "Create a payload index on fields you filter by." },
+    { "zone": "qdrant", "cmd": "client.create_payload_index(\"docs\", \"tenant\", \"keyword\")", "task": "Make filtering by a field fast", "meaning": "Index on a payload field", "hook": "Filtered search without it gets slow." },
+
+    { "zone": "eval", "cmd": "recall@k", "task": "Measure if the right chunk was found", "meaning": "Share of questions with a relevant chunk in the top k", "hook": "If retrieval misses, the LLM can't fix it." },
+    { "zone": "eval", "cmd": "MRR", "task": "Measure how high the right chunk ranks", "meaning": "Mean of 1 / rank of first relevant hit", "hook": "Rerankers move MRR." },
+    { "zone": "eval", "cmd": "Faithfulness", "task": "Check the answer only uses retrieved facts", "meaning": "Claims supported by context", "hook": "Low faithfulness = hallucination." },
+    { "zone": "eval", "cmd": "Answer relevance", "task": "Check the answer addresses the question", "meaning": "Judged by an LLM or humans", "hook": "Faithful but off-topic still fails." },
+    { "zone": "eval", "cmd": "Golden question set", "task": "Test RAG changes before shipping", "meaning": "Questions with known source chunks and answers", "hook": "50–200 real questions beat any benchmark." }
+  ],
+  "strips": [
+    {
+      "kind": "flow", "zone": "retrieve", "title": "From question to grounded answer",
+      "steps": [
+        { "state": "question" },
+        { "via": "rewrite + embed", "state": "query vector" },
+        { "via": "hybrid search + filter", "state": "top 50" },
+        { "via": "rerank", "state": "top 5" },
+        { "via": "prompt with sources", "state": "answer + citations" }
+      ],
+      "hook": "Most RAG bugs are retrieval bugs. Check what was retrieved before blaming the LLM."
+    },
+    {
+      "kind": "decode", "zone": "index", "title": "Which index?",
+      "rows": [
+        { "key": "< 100k vectors", "value": "Flat: exact and simple" },
+        { "key": "Up to ~10M", "value": "HNSW: fast, high recall, RAM-heavy" },
+        { "key": "Hundreds of millions", "value": "IVF + PQ, or disk-based (DiskANN)" },
+        { "key": "Memory tight", "value": "Scalar/binary quantization + rescoring" }
+      ],
+      "hook": "Measure recall@k against flat search before trusting an approximate index."
+    }
+  ],
+  "pairs": [
+    { "a": { "cmd": "Bi-encoder (embedding)", "says": "Fast, compare precomputed vectors" }, "b": { "cmd": "Cross-encoder (reranker)", "says": "Slow, reads query + doc together" }, "rule": "Bi-encoder to retrieve, cross-encoder to rerank." },
+    { "a": { "cmd": "BM25", "says": "Exact words, names, codes" }, "b": { "cmd": "Vector search", "says": "Meaning, paraphrases" }, "rule": "Use both: hybrid." },
+    { "a": { "cmd": "Retrieval metrics", "says": "recall@k, MRR" }, "b": { "cmd": "Generation metrics", "says": "faithfulness, relevance" }, "rule": "Measure both, fix retrieval first." },
+    { "a": { "cmd": "RAG", "says": "Adds knowledge, easy to update" }, "b": { "cmd": "Fine-tuning", "says": "Changes behaviour and format" }, "rule": "Facts → RAG. Style and skills → fine-tune." },
+    { "a": { "cmd": "Small chunks", "says": "Precise, may lack context" }, "b": { "cmd": "Large chunks", "says": "More context, more noise" }, "rule": "Start ~512 tokens, tune with recall@k." }
+  ]
+}

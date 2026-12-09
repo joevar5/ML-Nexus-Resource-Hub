@@ -1,0 +1,83 @@
+{
+  "title": "GPU Ops & Sizing",
+  "tagline": "Pick the GPU by memory, watch it with nvidia-smi and DCGM, and know which errors mean 'restart the job' and which mean 'drain the node'.",
+  "zones": [
+    { "id": "smi", "name": "nvidia-smi", "icon": "terminal", "color": "#bfdbfe", "hook": "The first command on any GPU box. Learn its query mode." },
+    { "id": "sizing", "name": "Sizing", "icon": "straighten", "color": "#bbf7d0", "hook": "Weights + KV cache + overhead must fit. Then pick the cheapest GPU that fits." },
+    { "id": "hw", "name": "GPU Lineup", "icon": "developer_board", "color": "#fde68a", "hook": "T4, L4, A10G for small models; A100, H100, H200 for big ones." },
+    { "id": "dcgm", "name": "DCGM Metrics", "icon": "monitoring", "color": "#ddd6fe", "hook": "dcgm-exporter turns GPU health into Prometheus metrics." },
+    { "id": "share", "name": "MIG & Topology", "icon": "grid_view", "color": "#a5f3fc", "hook": "MIG splits a GPU; topo -m shows how GPUs talk." },
+    { "id": "errors", "name": "Errors & Health", "icon": "warning", "color": "#fecaca", "hook": "Xid errors in dmesg tell you if it's your code or the hardware." }
+  ],
+  "cards": [
+    { "zone": "smi", "cmd": "nvidia-smi", "task": "See GPUs, memory, util and processes at a glance", "meaning": "Driver/CUDA version, one row per GPU", "hook": "Volatile GPU-Util = % of time a kernel was running." },
+    { "zone": "smi", "cmd": "nvidia-smi --query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw --format=csv -l 5", "task": "Log key GPU stats every 5 seconds as CSV", "meaning": "Scriptable output", "hook": "--help-query-gpu lists every field." },
+    { "zone": "smi", "cmd": "nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv", "task": "See which processes hold GPU memory", "meaning": "PID and memory per process", "hook": "Find the zombie notebook eating 20 GB." },
+    { "zone": "smi", "cmd": "nvidia-smi dmon -s pucm", "task": "Stream power, util, clocks and memory per second", "meaning": "One line per GPU per interval", "hook": "Good for watching a benchmark live." },
+    { "zone": "smi", "cmd": "nvidia-smi -q -d ECC,PERFORMANCE", "task": "Check ECC errors and throttle reasons", "meaning": "Detailed report sections", "hook": "Slow GPU? Look for thermal or power throttling." },
+    { "zone": "smi", "cmd": "nvidia-smi -pm 1", "task": "Keep the driver loaded between jobs", "meaning": "Persistence mode on", "hook": "Avoids slow first CUDA call on Linux." },
+    { "zone": "smi", "cmd": "nvidia-smi --gpu-reset -i 0", "task": "Reset a stuck GPU with no processes on it", "meaning": "Resets GPU 0", "hook": "Needs root and an idle GPU. Else reboot." },
+    { "zone": "smi", "cmd": "nvtop", "task": "Get an htop-style view of GPU usage", "meaning": "Interactive graphs per GPU and process", "hook": "Nicer than watch nvidia-smi." },
+
+    { "zone": "sizing", "cmd": "Weights = params × bytes", "task": "Estimate memory for model weights", "meaning": "fp16 = 2 B, fp8 = 1 B, int4 = 0.5 B per param", "hook": "8B fp16 = 16 GB." },
+    { "zone": "sizing", "cmd": "Serving ≈ weights × 1.2 + KV cache", "task": "Rough GPU memory to serve a model", "meaning": "~20% overhead for activations and CUDA", "hook": "Then add KV for your concurrency × context." },
+    { "zone": "sizing", "cmd": "Full fine-tune ≈ 16 B/param", "task": "Estimate memory for full fine-tuning with Adam", "meaning": "Weights, grads, fp32 master, 2 Adam states", "hook": "7B ≈ 112 GB: multiple GPUs or LoRA." },
+    { "zone": "sizing", "cmd": "QLoRA 7B ≈ 6–10 GB", "task": "Estimate memory to fine-tune 7B with QLoRA", "meaning": "4-bit base + small adapter + activations", "hook": "Fits a 16–24 GB GPU." },
+    { "zone": "sizing", "cmd": "Cheapest GPU that fits with headroom", "task": "Pick a GPU for a workload", "meaning": "Fit first, then $/token or $/step", "hook": "Leave ~20% headroom for KV cache and spikes." },
+
+    { "zone": "hw", "cmd": "T4 · 16 GB", "task": "Cheapest common cloud GPU for small inference", "meaning": "Turing, no bf16, ~300 GB/s", "hook": "Fine for ≤3B models and embeddings." },
+    { "zone": "hw", "cmd": "L4 · 24 GB", "task": "Efficient inference GPU with FP8", "meaning": "Ada, FP8, low power, ~300 GB/s", "hook": "Good $/token for 7–8B quantized." },
+    { "zone": "hw", "cmd": "A10G · 24 GB", "task": "AWS g5 GPU for 7B serving and LoRA", "meaning": "Ampere, bf16, ~600 GB/s", "hook": "The workhorse of this phase." },
+    { "zone": "hw", "cmd": "A100 · 40/80 GB", "task": "General training and big-model serving GPU", "meaning": "Ampere, MIG, NVLink, ~2 TB/s", "hook": "80 GB fits 70B INT4 on one card." },
+    { "zone": "hw", "cmd": "H100 · 80 GB", "task": "Fastest widely available training/serving GPU", "meaning": "Hopper, FP8, ~3.3 TB/s, NVLink 900 GB/s", "hook": "FP8 transformer engine." },
+    { "zone": "hw", "cmd": "H200 · 141 GB", "task": "Serve big models with more KV room", "meaning": "Hopper with HBM3e, ~4.8 TB/s", "hook": "Same compute as H100, much more memory." },
+
+    { "zone": "dcgm", "cmd": "DCGM_FI_DEV_GPU_UTIL", "task": "Graph GPU utilization in Prometheus", "meaning": "% time a kernel was active", "hook": "Busy ≠ efficient. Also check SM activity." },
+    { "zone": "dcgm", "cmd": "DCGM_FI_PROF_SM_ACTIVE", "task": "See how much of the SMs are really working", "meaning": "Fraction of SMs with active warps", "hook": "100% util with 20% SM active = tiny kernels." },
+    { "zone": "dcgm", "cmd": "DCGM_FI_DEV_FB_USED", "task": "Graph GPU memory used", "meaning": "Framebuffer MiB in use", "hook": "vLLM pre-allocates, so this is flat and high." },
+    { "zone": "dcgm", "cmd": "DCGM_FI_DEV_GPU_TEMP", "task": "Alert on hot GPUs", "meaning": "Temperature in °C", "hook": "Sustained > 85 °C → throttling." },
+    { "zone": "dcgm", "cmd": "DCGM_FI_DEV_XID_ERRORS", "task": "Alert on GPU hardware/driver errors", "meaning": "Last Xid error code", "hook": "Any non-zero value deserves a look." },
+    { "zone": "dcgm", "cmd": "dcgmi diag -r 2", "task": "Run a GPU health check", "meaning": "Level 1–4 diagnostics", "hook": "Run before trusting a new node." },
+
+    { "zone": "share", "cmd": "nvidia-smi -mig 1", "task": "Enable MIG mode on an A100/H100", "meaning": "Needs a GPU reset after", "hook": "Then create instances with nvidia-smi mig." },
+    { "zone": "share", "cmd": "nvidia-smi mig -cgi 1g.10gb,1g.10gb -C", "task": "Split a GPU into two small MIG instances", "meaning": "Creates GPU + compute instances", "hook": "Each slice has its own memory." },
+    { "zone": "share", "cmd": "nvidia-smi topo -m", "task": "See how GPUs connect to each other", "meaning": "NV# = NVLink, PIX/PHB/SYS = PCIe paths", "hook": "Tensor parallel wants NV# between all pairs." },
+    { "zone": "share", "cmd": "nvidia-smi nvlink --status", "task": "Check NVLink links are up", "meaning": "Per-link speed", "hook": "Down link = slow all-reduce." },
+
+    { "zone": "errors", "cmd": "sudo dmesg | grep -i xid", "task": "Find GPU errors in the kernel log", "meaning": "NVRM: Xid lines with a code", "hook": "The code tells you who to blame." },
+    { "zone": "errors", "cmd": "Xid 13 / 31 / 43", "task": "Decode these Xid codes", "meaning": "Usually an application fault (bad memory access)", "hook": "Fix the code or the kernel, not the node." },
+    { "zone": "errors", "cmd": "Xid 48 / 63 / 64 / 94 / 95", "task": "Decode these memory error Xids", "meaning": "ECC / row-remap events", "hook": "Repeats = drain the node, open a ticket." },
+    { "zone": "errors", "cmd": "Xid 79", "task": "Decode 'GPU has fallen off the bus'", "meaning": "GPU lost from PCIe", "hook": "Hardware or power. Drain and reboot." },
+    { "zone": "errors", "cmd": "Clocks throttle reasons: HW Slowdown", "task": "Explain a GPU suddenly running slow", "meaning": "Power or thermal limits hit", "hook": "Check cooling and power caps." }
+  ],
+  "strips": [
+    {
+      "kind": "flow", "zone": "sizing", "title": "Picking a GPU for a model",
+      "steps": [
+        { "state": "params × bytes = weights" },
+        { "via": "+ ~20%", "state": "runtime overhead" },
+        { "via": "+ KV × users × context", "state": "total memory" },
+        { "via": "smallest GPU that fits", "state": "candidate" },
+        { "via": "benchmark", "state": "$ per 1M tokens" }
+      ],
+      "hook": "Still doesn't fit? Quantize before you buy a bigger GPU."
+    },
+    {
+      "kind": "decode", "zone": "errors", "title": "Xid quick decode",
+      "rows": [
+        { "key": "13, 31, 43", "value": "App fault: fix the code" },
+        { "key": "48, 63, 64, 94, 95", "value": "Memory ECC / remap: watch, drain if repeats" },
+        { "key": "74", "value": "NVLink error: check links" },
+        { "key": "79", "value": "Fell off the bus: drain + reboot" },
+        { "key": "119, 120", "value": "GSP firmware error: driver issue" }
+      ],
+      "hook": "Codes vary by driver; check NVIDIA's Xid catalog for the exact meaning."
+    }
+  ],
+  "pairs": [
+    { "a": { "cmd": "GPU-Util", "says": "Was any kernel running?" }, "b": { "cmd": "SM active", "says": "How much of the GPU did it use?" }, "rule": "High util can still be a mostly idle GPU." },
+    { "a": { "cmd": "MIG", "says": "Isolated slices, A100/H100" }, "b": { "cmd": "Time-slicing", "says": "Shared turns, any GPU" }, "rule": "MIG for production, time-slicing for dev." },
+    { "a": { "cmd": "NVLink", "says": "~600–900 GB/s GPU-to-GPU" }, "b": { "cmd": "PCIe", "says": "~32–64 GB/s" }, "rule": "Tensor parallel needs NVLink." },
+    { "a": { "cmd": "Memory capacity", "says": "Does it fit?" }, "b": { "cmd": "Memory bandwidth", "says": "How fast does it decode?" }, "rule": "Capacity decides the GPU; bandwidth decides tokens/s." }
+  ]
+}

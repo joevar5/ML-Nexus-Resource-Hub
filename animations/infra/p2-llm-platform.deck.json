@@ -1,0 +1,88 @@
+{
+  "title": "LLM Platform",
+  "tagline": "One gateway in front of many models: it checks who you are, routes you to the cheapest model that can do the job, caches, limits, bills, and scales on the queue.",
+  "zones": [
+    { "id": "gateway", "name": "Gateway", "icon": "door_front", "color": "#bfdbfe", "hook": "Auth, rate limits, routing, caching and billing in one place." },
+    { "id": "route", "name": "Routing", "icon": "alt_route", "color": "#bbf7d0", "hook": "Send each request to the cheapest model that can handle it." },
+    { "id": "scale", "name": "Autoscaling (KEDA)", "icon": "trending_up", "color": "#fde68a", "hook": "Scale on queue depth, not CPU. Cap replicas to cap cost." },
+    { "id": "agents", "name": "Agent Infrastructure", "icon": "smart_toy", "color": "#ddd6fe", "hook": "Loops of model + tool calls: bound steps, time and tokens." },
+    { "id": "reliab", "name": "Reliability & Rollout", "icon": "health_and_safety", "color": "#a5f3fc", "hook": "Timeouts, retries with backoff, circuit breakers, fallbacks, canaries." },
+    { "id": "guard", "name": "Guardrails & Security", "icon": "shield", "color": "#fecaca", "hook": "Treat model output as untrusted input. Validate before acting." }
+  ],
+  "cards": [
+    { "zone": "gateway", "cmd": "OpenAI-compatible /v1/chat/completions", "task": "Pick the API shape for your gateway", "meaning": "Clients use any OpenAI SDK", "hook": "Swap models behind it without client changes." },
+    { "zone": "gateway", "cmd": "Per-tenant API key → tenant_id", "task": "Know which team sent a request", "meaning": "Key lookup gives tenant, plan and limits", "hook": "Store hashed keys, never plaintext." },
+    { "zone": "gateway", "cmd": "Token bucket per tenant", "task": "Stop one team using all the capacity", "meaning": "Requests/min and tokens/min limits", "hook": "Limit tokens, not just requests: one prompt can be 100k." },
+    { "zone": "gateway", "cmd": "429 Too Many Requests + Retry-After", "task": "Tell a client it hit its limit", "meaning": "Standard rate-limit response", "hook": "Clients back off instead of hammering." },
+    { "zone": "gateway", "cmd": "usage.prompt_tokens / completion_tokens", "task": "Bill each tenant for what they used", "meaning": "Token counts from the model response", "hook": "Log per request: tenant, model, tokens, cost." },
+    { "zone": "gateway", "cmd": "Exact-match response cache (Redis)", "task": "Answer identical requests without the model", "meaning": "Key = hash(model, messages, params)", "hook": "Only for temperature 0." },
+    { "zone": "gateway", "cmd": "Semantic cache", "task": "Reuse answers for similar questions", "meaning": "Embedding similarity above a threshold", "hook": "Lossy. Too low a threshold returns wrong answers." },
+    { "zone": "gateway", "cmd": "LiteLLM / Envoy AI Gateway", "task": "Get a gateway without writing one", "meaning": "Off-the-shelf routing, keys, budgets", "hook": "Build only the parts that are your product." },
+
+    { "zone": "route", "cmd": "Cost-aware router", "task": "Use the big model only when needed", "meaning": "Classifier picks small, specialist or big model", "hook": "Most traffic is easy." },
+    { "zone": "route", "cmd": "Task router: SQL / RAG / chat / agent", "task": "Send each request to the right expert", "meaning": "Intent decides the backend", "hook": "One front door, many kitchens." },
+    { "zone": "route", "cmd": "Cascade (small first, escalate)", "task": "Try the cheap model, fall back on low confidence", "meaning": "Escalate when a check fails", "hook": "Needs a reliable 'is this answer OK?' check." },
+    { "zone": "route", "cmd": "Prove it: cost and quality vs 'always big'", "task": "Show a router is worth it", "meaning": "Same eval set through router and big model", "hook": "Report $ saved and quality lost (if any)." },
+    { "zone": "route", "cmd": "Least-outstanding-requests LB", "task": "Balance LLM traffic across replicas", "meaning": "Send to the replica with the shortest queue", "hook": "Round-robin ignores that requests differ 100×." },
+
+    { "zone": "scale", "cmd": "Scale on vllm:num_requests_waiting", "task": "Pick the autoscaling signal for LLM servers", "meaning": "Requests queued, not yet running", "hook": "GPU servers sit at low CPU while overloaded." },
+    { "zone": "scale", "cmd": "kind: ScaledObject", "task": "Describe a KEDA scaling rule", "meaning": "Target deployment, min/max, triggers", "hook": "KEDA creates and drives an HPA for you." },
+    { "zone": "scale", "cmd": "query: sum(vllm:num_requests_waiting), threshold: \"5\"", "task": "Scale on a Prometheus query", "meaning": "Target 5 waiting requests per replica", "hook": "Replicas ≈ ceil(total waiting ÷ threshold)." },
+    { "zone": "scale", "cmd": "maxReplicaCount: 4", "task": "Put a hard cap on GPU spend", "meaning": "KEDA never scales above it", "hook": "Your budget guard. Set it on purpose." },
+    { "zone": "scale", "cmd": "minReplicaCount: 1", "task": "Avoid cold starts on the first request", "meaning": "Keeps one replica warm", "hook": "0 saves money but costs minutes of latency." },
+    { "zone": "scale", "cmd": "cooldownPeriod: 300", "task": "Stop replicas flapping up and down", "meaning": "Seconds before scaling in", "hook": "Scale out fast, scale in slow." },
+    { "zone": "scale", "cmd": "Cluster Autoscaler / Karpenter", "task": "Add GPU nodes when new pods are Pending", "meaning": "Node-level scaling", "hook": "KEDA adds pods; this adds machines for them." },
+    { "zone": "scale", "cmd": "Cold start = node + image pull + weight load", "task": "Explain why scaling up takes minutes", "meaning": "Each step can be minutes for GPUs", "hook": "Pre-pull images, cache weights on local disk." },
+
+    { "zone": "agents", "cmd": "max_steps / max_tokens / wall-clock timeout", "task": "Stop a runaway agent loop", "meaning": "Hard limits per task", "hook": "An agent without limits is an open tab on your bill." },
+    { "zone": "agents", "cmd": "Tool schema (JSON Schema)", "task": "Describe a tool the model can call", "meaning": "Name, description, typed parameters", "hook": "Validate arguments before running the tool." },
+    { "zone": "agents", "cmd": "Idempotent tools + retry", "task": "Make tool calls safe to retry", "meaning": "Same call twice = same effect", "hook": "Use idempotency keys for writes." },
+    { "zone": "agents", "cmd": "Short-term vs long-term memory", "task": "Keep agent state across steps and sessions", "meaning": "Context window vs external store (DB, vectors)", "hook": "Summarize old turns to keep prompts small." },
+    { "zone": "agents", "cmd": "Trace per task: spans per model and tool call", "task": "Debug what an agent did", "meaning": "OpenTelemetry spans with tokens and cost", "hook": "Without traces, agent bugs are guesses." },
+
+    { "zone": "reliab", "cmd": "Timeout + retry with exponential backoff + jitter", "task": "Handle flaky model or tool calls", "meaning": "Wait 1s, 2s, 4s… plus randomness", "hook": "Retry only safe errors: 429, 5xx, timeouts." },
+    { "zone": "reliab", "cmd": "Circuit breaker", "task": "Stop calling a backend that keeps failing", "meaning": "Open after N failures, retry after a cool-off", "hook": "Fail fast instead of piling up timeouts." },
+    { "zone": "reliab", "cmd": "Fallback model", "task": "Keep answering when the main model is down", "meaning": "Route to a backup model or provider", "hook": "Degraded beats down." },
+    { "zone": "reliab", "cmd": "Canary a new model on 5% of traffic", "task": "Roll out a new model safely", "meaning": "Compare errors, latency, quality, then grow", "hook": "Automated rollback on SLO breach." },
+    { "zone": "reliab", "cmd": "Spot GPU + PodDisruptionBudget + graceful drain", "task": "Survive spot GPU interruptions", "meaning": "Finish or hand off in-flight requests", "hook": "Mix spot and on-demand; never all spot." },
+
+    { "zone": "guard", "cmd": "Prompt injection", "task": "Name the attack where retrieved text gives the model orders", "meaning": "Instructions hidden in documents or tool results", "hook": "Treat all retrieved content as data, not instructions." },
+    { "zone": "guard", "cmd": "SQL allow-list: SELECT only", "task": "Stop a text-to-SQL model changing data", "meaning": "Parse and reject non-SELECT statements", "hook": "Plus a read-only DB user. Belt and braces." },
+    { "zone": "guard", "cmd": "PII redaction in logs", "task": "Keep personal data out of prompt logs", "meaning": "Mask emails, phones, IDs before storing", "hook": "Prompt logs are a data leak waiting to happen." },
+    { "zone": "guard", "cmd": "Least-privilege tool credentials", "task": "Limit what an agent can break", "meaning": "Scoped tokens per tool and tenant", "hook": "The agent can do whatever its credentials can." }
+  ],
+  "strips": [
+    {
+      "kind": "flow", "zone": "gateway", "title": "A request through the platform",
+      "steps": [
+        { "state": "client + API key" },
+        { "via": "auth", "state": "tenant known" },
+        { "via": "rate limit", "state": "allowed" },
+        { "via": "cache check", "state": "miss" },
+        { "via": "router", "state": "cheapest capable model" },
+        { "via": "vLLM", "state": "answer + token usage" },
+        { "via": "meter", "state": "billed to tenant" }
+      ],
+      "hook": "Every hop adds latency. Keep the gateway's own overhead under ~10 ms."
+    },
+    {
+      "kind": "decode", "zone": "scale", "title": "KEDA ScaledObject fields",
+      "rows": [
+        { "key": "scaleTargetRef", "value": "The Deployment to scale" },
+        { "key": "minReplicaCount", "value": "Warm floor (0 = cold starts)" },
+        { "key": "maxReplicaCount", "value": "Cost ceiling" },
+        { "key": "pollingInterval", "value": "Seconds between checks" },
+        { "key": "cooldownPeriod", "value": "Wait before scaling in" },
+        { "key": "triggers", "value": "e.g. prometheus query + threshold" }
+      ],
+      "hook": "Threshold = waiting requests one replica can absorb within your TTFT target."
+    }
+  ],
+  "pairs": [
+    { "a": { "cmd": "CPU-based HPA", "says": "GPU server overloaded at 20% CPU" }, "b": { "cmd": "Queue-based KEDA", "says": "Scales when requests wait" }, "rule": "Scale LLMs on the queue." },
+    { "a": { "cmd": "Exact cache", "says": "Identical request, safe" }, "b": { "cmd": "Semantic cache", "says": "Similar request, can be wrong" }, "rule": "Exact first; semantic only with a quality check." },
+    { "a": { "cmd": "Requests/min limit", "says": "Counts calls" }, "b": { "cmd": "Tokens/min limit", "says": "Counts work" }, "rule": "LLM limits should count tokens." },
+    { "a": { "cmd": "Retry", "says": "Try again on transient failure" }, "b": { "cmd": "Circuit breaker", "says": "Stop trying on persistent failure" }, "rule": "Retry a blip, break on an outage." },
+    { "a": { "cmd": "minReplicaCount: 0", "says": "Cheapest, cold starts" }, "b": { "cmd": "minReplicaCount: 1", "says": "Always warm, always paid" }, "rule": "0 for batch/dev, ≥1 for users." }
+  ]
+}

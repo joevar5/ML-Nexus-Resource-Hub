@@ -106,8 +106,9 @@
     function courseSteps(planPath) {
         if (!plans.has(planPath)) plans.set(planPath, fetch(planPath).then(r => r.ok ? r.text() : '').then(t => {
             const dir = planPath.slice(0, planPath.lastIndexOf('/')), steps = [];
-            let mission = 1;
+            let mission = 1, shipped = false; // back-to-back projects share one mission
             for (const entry of split(t).meta.path || []) {
+                if (shipped && !entry.startsWith('projects/')) { mission++; shipped = false; }
                 if (entry.endsWith('.md')) { // a single page: a tool primer, or one page of a module split across missions
                     const f = flattenedFiles.find(f => f.path === `${dir}/${entry}`);
                     const mod = entry.match(/^lessons\/([^/]+)\/(.+)$/), sub = mod?.[2].split('/');
@@ -123,7 +124,7 @@
                     .sort((a, b) => a.rank - b.rank || a.path.localeCompare(b.path, undefined, { numeric: true }));
                 const group = files.map(f => ({ path: f.path, name: f.name, mission, module: entry.split('/').pop(), kind: isProject ? 'Project' : KIND[f.rank] }));
                 steps.push(...group);
-                if (isProject) mission++;
+                if (isProject) shipped = true;
             }
             // "Lesson 2 of 3" counts within one module inside one mission
             steps.forEach(g => { const same = steps.filter(h => h.mission === g.mission && h.module === g.module && h.kind === g.kind); g.of = same.length; g.n = same.indexOf(g) + 1; });

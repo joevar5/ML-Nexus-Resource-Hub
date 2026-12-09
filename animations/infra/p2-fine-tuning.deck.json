@@ -1,0 +1,81 @@
+{
+  "title": "LLM Fine-Tuning & Eval",
+  "tagline": "Freeze the big model, train a small adapter, then prove it's better by running its answers, not by reading them.",
+  "zones": [
+    { "id": "when", "name": "When to Fine-Tune", "icon": "help", "color": "#bfdbfe", "hook": "Prompt first, RAG for facts, fine-tune for behaviour, format and skill." },
+    { "id": "data", "name": "Training Data", "icon": "dataset", "color": "#bbf7d0", "hook": "A few thousand clean, deduplicated, chat-formatted examples beat a messy million." },
+    { "id": "lora", "name": "LoRA & QLoRA", "icon": "tune", "color": "#fde68a", "hook": "Train two small matrices per layer. QLoRA keeps the frozen base in 4 bits." },
+    { "id": "train", "name": "Training Run", "icon": "model_training", "color": "#ddd6fe", "hook": "TRL's SFTTrainer + PEFT config. Watch eval loss, not just train loss." },
+    { "id": "dpo", "name": "Preference Tuning (DPO)", "icon": "thumbs_up_down", "color": "#a5f3fc", "hook": "Show pairs of better and worse answers. Beta controls how far it may drift." },
+    { "id": "eval", "name": "Execution Eval", "icon": "fact_check", "color": "#fecaca", "hook": "For SQL: run both queries, compare results. Same test set for base and tuned." }
+  ],
+  "cards": [
+    { "zone": "when", "cmd": "Prompting first", "task": "Try the cheapest fix before any training", "meaning": "Instructions + few-shot examples", "hook": "If a good prompt gets 90%, don't train." },
+    { "zone": "when", "cmd": "RAG for knowledge", "task": "Give the model facts that change", "meaning": "Retrieve at query time", "hook": "Fine-tuning is a poor way to add facts." },
+    { "zone": "when", "cmd": "Fine-tune for behaviour", "task": "Teach a format, style or narrow skill", "meaning": "e.g. always valid SQL for your schema", "hook": "Behaviour → fine-tune. Facts → RAG." },
+    { "zone": "when", "cmd": "Small model + fine-tune", "task": "Cut cost on one well-defined task", "meaning": "A tuned 1.5–8B can match a big general model", "hook": "The main business reason to fine-tune." },
+
+    { "zone": "data", "cmd": "{\"messages\": [{\"role\": \"system\"...}, {\"role\": \"user\"...}, {\"role\": \"assistant\"...}]}", "task": "Format one chat training example", "meaning": "JSONL, one conversation per line", "hook": "Use the same template you'll serve with." },
+    { "zone": "data", "cmd": "tokenizer.apply_chat_template(messages)", "task": "Turn messages into the model's exact prompt format", "meaning": "Adds the special tokens the model expects", "hook": "Wrong template = model learns the wrong format." },
+    { "zone": "data", "cmd": "Train only on assistant tokens", "task": "Stop the model learning to write user prompts", "meaning": "Mask the loss on prompt tokens", "hook": "SFTTrainer: assistant_only_loss / completion-only." },
+    { "zone": "data", "cmd": "Dedupe, then split by question", "task": "Keep test questions out of training", "meaning": "No leakage between splits", "hook": "Leakage = fake gains." },
+    { "zone": "data", "cmd": "1k–10k high-quality examples", "task": "Size a typical LoRA dataset", "meaning": "Quality beats quantity", "hook": "Clean 2k > noisy 50k." },
+
+    { "zone": "lora", "cmd": "W' = W + (α / r) · B·A", "task": "Write the LoRA update", "meaning": "Frozen W plus a low-rank product", "hook": "Only A and B are trained." },
+    { "zone": "lora", "cmd": "r=16", "task": "Set the LoRA rank", "meaning": "Width of the adapter matrices", "hook": "8–64 typical. Bigger data → higher rank." },
+    { "zone": "lora", "cmd": "lora_alpha=32", "task": "Set LoRA's scaling factor", "meaning": "Update scaled by alpha / r", "hook": "Usually 2× the rank." },
+    { "zone": "lora", "cmd": "target_modules=\"all-linear\"", "task": "Pick which layers get adapters", "meaning": "Attention and MLP projections", "hook": "Attention-only LoRA leaves quality on the table." },
+    { "zone": "lora", "cmd": "BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type=\"nf4\")", "task": "Load the frozen base in 4 bits for QLoRA", "meaning": "NF4 weights, bf16 compute", "hook": "7B fits in ~6 GB." },
+    { "zone": "lora", "cmd": "learning_rate=2e-4", "task": "Pick a starting LoRA learning rate", "meaning": "About 10× full fine-tuning's rate", "hook": "LoRA likes higher LRs than full FT." },
+    { "zone": "lora", "cmd": "model.merge_and_unload()", "task": "Fold the adapter into the base weights", "meaning": "One normal model, no adapter at runtime", "hook": "Or keep it separate and serve with --enable-lora." },
+
+    { "zone": "train", "cmd": "SFTTrainer(model, args=SFTConfig(...), train_dataset=ds, peft_config=lora)", "task": "Run supervised fine-tuning with LoRA", "meaning": "TRL handles templates, packing, PEFT", "hook": "SFT = learn from good examples." },
+    { "zone": "train", "cmd": "gradient_checkpointing=True", "task": "Fit longer sequences in memory", "meaning": "Recompute activations in backward", "hook": "~30% slower, much less memory." },
+    { "zone": "train", "cmd": "per_device_train_batch_size=4, gradient_accumulation_steps=8", "task": "Get an effective batch of 32 on one GPU", "meaning": "4 × 8 = 32 per optimizer step", "hook": "Accumulate when memory is tight." },
+    { "zone": "train", "cmd": "eval_strategy=\"steps\"", "task": "Track validation loss during training", "meaning": "Runs eval every eval_steps", "hook": "Eval loss rising while train falls = overfitting." },
+    { "zone": "train", "cmd": "num_train_epochs=1–3", "task": "Pick how many passes over the data", "meaning": "Small datasets overfit fast", "hook": "Pick the checkpoint by eval, not the last one." },
+    { "zone": "train", "cmd": "model.save_pretrained(\"adapter/\")", "task": "Save only the LoRA adapter", "meaning": "Tens of MB, not GB", "hook": "Log it to MLflow with the base model id." },
+
+    { "zone": "dpo", "cmd": "{\"prompt\", \"chosen\", \"rejected\"}", "task": "Format one preference example", "meaning": "Same prompt, a better and a worse answer", "hook": "Build pairs from your model's real failures." },
+    { "zone": "dpo", "cmd": "DPOTrainer(model, ref_model=None, args=DPOConfig(beta=0.1), ...)", "task": "Run DPO after SFT", "meaning": "Pushes up chosen, down rejected", "hook": "Start from the SFT model, never the base." },
+    { "zone": "dpo", "cmd": "beta=0.1", "task": "Set how far DPO may move from the reference model", "meaning": "Higher = stay closer to the SFT model", "hook": "Try 0.1, then 0.3. Compare on the same eval." },
+    { "zone": "dpo", "cmd": "Reward hacking / verbosity drift", "task": "Name the common DPO failure", "meaning": "Model learns length or style, not correctness", "hook": "Check length and accuracy after DPO." },
+
+    { "zone": "eval", "cmd": "Execution accuracy", "task": "Score text-to-SQL by results, not text", "meaning": "Run predicted and gold SQL, compare rows", "hook": "Different SQL can give the same correct answer." },
+    { "zone": "eval", "cmd": "Read-only connection + timeout", "task": "Run model-written SQL safely", "meaning": "No writes, kill long queries", "hook": "Never run generated SQL with write access." },
+    { "zone": "eval", "cmd": "Compare as sorted multisets", "task": "Compare query results fairly", "meaning": "Order only matters if ORDER BY was asked", "hook": "Normalize types and floats too." },
+    { "zone": "eval", "cmd": "Baseline vs tuned on the same split", "task": "Prove the fine-tune helped", "meaning": "Same frozen test set, same decoding", "hook": "temperature=0 for both." },
+    { "zone": "eval", "cmd": "Failure buckets", "task": "Find what to fix next", "meaning": "Syntax error, wrong table, wrong join, wrong filter…", "hook": "Failures become the next DPO pairs." },
+    { "zone": "eval", "cmd": "CI accuracy gate", "task": "Stop a worse model shipping", "meaning": "Fail the pipeline below a threshold", "hook": "Same eval, every model change." }
+  ],
+  "strips": [
+    {
+      "kind": "flow", "zone": "train", "title": "The fine-tuning loop",
+      "steps": [
+        { "state": "base model eval (baseline)" },
+        { "via": "clean + split data", "state": "train / val / test" },
+        { "via": "SFT with LoRA", "state": "adapter" },
+        { "via": "execution eval", "state": "accuracy vs baseline" },
+        { "via": "failures → pairs", "state": "DPO" },
+        { "via": "same eval", "state": "ship or not" }
+      ],
+      "hook": "Measure the base model first, or you can't say the fine-tune helped."
+    },
+    {
+      "kind": "decode", "zone": "lora", "title": "Method by GPU memory (7B)",
+      "rows": [
+        { "key": "Full fine-tune", "value": "~112 GB+: several A100/H100" },
+        { "key": "LoRA (bf16 base)", "value": "~18–24 GB: one A10G/L4 (tight)" },
+        { "key": "QLoRA (4-bit base)", "value": "~6–10 GB: T4 or better" }
+      ],
+      "hook": "QLoRA is the default for a single 16–24 GB GPU."
+    }
+  ],
+  "pairs": [
+    { "a": { "cmd": "LoRA", "says": "Frozen bf16 base + adapter" }, "b": { "cmd": "QLoRA", "says": "Frozen 4-bit base + adapter" }, "rule": "QLoRA when memory is tight; LoRA is a bit faster." },
+    { "a": { "cmd": "SFT", "says": "Learn from good examples" }, "b": { "cmd": "DPO", "says": "Learn from better vs worse pairs" }, "rule": "SFT first, DPO on top." },
+    { "a": { "cmd": "Exact match", "says": "Compare SQL text" }, "b": { "cmd": "Execution accuracy", "says": "Compare query results" }, "rule": "Score the result, not the text." },
+    { "a": { "cmd": "Merge adapter", "says": "One model, simple serving" }, "b": { "cmd": "Keep adapter separate", "says": "Many adapters on one base" }, "rule": "One task: merge. Many tenants: separate." },
+    { "a": { "cmd": "Train loss", "says": "How well it fits training data" }, "b": { "cmd": "Eval loss / accuracy", "says": "How well it generalizes" }, "rule": "Pick checkpoints by eval." }
+  ]
+}
