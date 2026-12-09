@@ -1,0 +1,83 @@
+{
+  "title": "Observability for AI",
+  "tagline": "Metrics tell you something is wrong, traces tell you where, logs tell you why, and model metrics tell you if the answers went bad.",
+  "zones": [
+    { "id": "pillars", "name": "Three Pillars", "icon": "view_week", "color": "#bfdbfe", "hook": "Metrics, logs, traces. Join them with a shared trace_id." },
+    { "id": "promql", "name": "AI PromQL", "icon": "query_stats", "color": "#bbf7d0", "hook": "Error rate, p95 latency, GPU util, queue depth, tokens/s." },
+    { "id": "tracing", "name": "Tracing (OpenTelemetry)", "icon": "timeline", "color": "#fde68a", "hook": "A trace is a tree of spans. Each span is one step with a start and end." },
+    { "id": "model", "name": "Model Monitoring", "icon": "model_training", "color": "#ddd6fe", "hook": "Drift in inputs, shifts in predictions, drops in accuracy once labels arrive." },
+    { "id": "slo", "name": "SLOs & Alerts", "icon": "flag", "color": "#a5f3fc", "hook": "Alert on symptoms users feel, with burn rates, not on every CPU spike." },
+    { "id": "cost", "name": "Cost of Observability", "icon": "savings", "color": "#fecaca", "hook": "Cardinality, sampling and retention decide the bill." }
+  ],
+  "cards": [
+    { "zone": "pillars", "cmd": "Metrics", "task": "Name the cheap numeric signal for dashboards and alerts", "meaning": "Counters, gauges, histograms over time", "hook": "Is something wrong?" },
+    { "zone": "pillars", "cmd": "Logs", "task": "Name the detailed record of each event", "meaning": "Structured JSON lines", "hook": "Why did it go wrong?" },
+    { "zone": "pillars", "cmd": "Traces", "task": "Name the end-to-end path of one request", "meaning": "Spans across services with timings", "hook": "Where did the time go?" },
+    { "zone": "pillars", "cmd": "trace_id in every log line", "task": "Jump from a slow trace to its logs", "meaning": "Correlation across pillars", "hook": "Without it the three pillars don't connect." },
+    { "zone": "pillars", "cmd": "Exemplars", "task": "Link a latency histogram bucket to an example trace", "meaning": "trace_id attached to a metric sample", "hook": "Click the spike, open the trace." },
+
+    { "zone": "promql", "cmd": "sum(rate(http_requests_total{status=~\"5..\"}[5m])) / sum(rate(http_requests_total[5m]))", "task": "Get the error rate", "meaning": "5xx per second ÷ all per second", "hook": "rate inside, sum outside, divide last." },
+    { "zone": "promql", "cmd": "histogram_quantile(0.95, sum by (le) (rate(request_duration_seconds_bucket[5m])))", "task": "Get p95 latency", "meaning": "Quantile from histogram buckets", "hook": "Keep le in the by()." },
+    { "zone": "promql", "cmd": "avg by (pod) (DCGM_FI_DEV_GPU_UTIL)", "task": "GPU utilization per pod", "meaning": "From dcgm-exporter", "hook": "Low util + high latency = not GPU bound." },
+    { "zone": "promql", "cmd": "sum(vllm:num_requests_waiting)", "task": "LLM queue depth across replicas", "meaning": "Requests waiting to start", "hook": "Also your KEDA scaling signal." },
+    { "zone": "promql", "cmd": "sum by (model) (rate(vllm:generation_tokens_total[5m]))", "task": "Output tokens per second per model", "meaning": "Throughput", "hook": "× price per token = cost per second." },
+    { "zone": "promql", "cmd": "predict_linear(node_filesystem_avail_bytes[6h], 24*3600) < 0", "task": "Alert before a disk fills up", "meaning": "Linear forecast 24 h ahead", "hook": "Checkpoints fill disks overnight." },
+
+    { "zone": "tracing", "cmd": "Span", "task": "Name one timed step in a trace", "meaning": "Name, start, end, attributes, parent", "hook": "e.g. retrieve, rerank, llm.generate." },
+    { "zone": "tracing", "cmd": "tracer.start_as_current_span(\"retrieve\")", "task": "Create a span around a block of code", "meaning": "Child of whatever span is current", "hook": "Use as a context manager." },
+    { "zone": "tracing", "cmd": "span.set_attribute(\"llm.tokens.output\", n)", "task": "Attach token counts to a span", "meaning": "Key-value data on the span", "hook": "Follow OpenTelemetry GenAI conventions (gen_ai.*)." },
+    { "zone": "tracing", "cmd": "FastAPIInstrumentor.instrument_app(app)", "task": "Trace every request of a FastAPI app automatically", "meaning": "Auto-instrumentation", "hook": "Add manual spans for model steps." },
+    { "zone": "tracing", "cmd": "traceparent header", "task": "Carry a trace across services", "meaning": "W3C Trace Context propagation", "hook": "Instrumented HTTP clients add it for you." },
+    { "zone": "tracing", "cmd": "OTLP → Collector → Jaeger/Tempo", "task": "Send traces to a backend", "meaning": "Apps export OTLP to an OTel Collector", "hook": "The Collector batches, samples and routes." },
+    { "zone": "tracing", "cmd": "TraceIdRatioBased(0.1)", "task": "Keep only 10% of traces", "meaning": "Head sampling", "hook": "Tail sampling keeps all errors and slow ones." },
+
+    { "zone": "model", "cmd": "Prediction distribution", "task": "Spot a model change with no labels yet", "meaning": "Share of each class / score histogram", "hook": "Sudden shift = input or model problem." },
+    { "zone": "model", "cmd": "Feature drift (PSI / KS)", "task": "Detect that inputs no longer look like training data", "meaning": "Compare live vs reference distributions", "hook": "PSI > 0.2 = investigate." },
+    { "zone": "model", "cmd": "Delayed labels → accuracy", "task": "Measure real model quality in production", "meaning": "Join predictions with labels when they arrive", "hook": "Log prediction IDs so you can join later." },
+    { "zone": "model", "cmd": "Fairness by group", "task": "Check the model isn't worse for one group", "meaning": "Metrics sliced by segment", "hook": "Averages hide harm." },
+    { "zone": "model", "cmd": "LLM quality signals", "task": "Monitor an LLM's answer quality", "meaning": "Eval scores, thumbs, refusals, SQL execution errors", "hook": "Sample traffic into an offline eval every day." },
+    { "zone": "model", "cmd": "SHAP drift", "task": "See which features the model relies on changing", "meaning": "Track mean |SHAP| per feature", "hook": "Importance shift = behaviour shift." },
+
+    { "zone": "slo", "cmd": "SLI / SLO / SLA", "task": "Tell the three apart", "meaning": "Measure / internal target / contract", "hook": "SLO tighter than the SLA." },
+    { "zone": "slo", "cmd": "Error budget = 1 − SLO", "task": "Work out how much failure is allowed", "meaning": "99.9% → 0.1% → ~43 min/month", "hook": "Budget left = ship. Budget gone = fix." },
+    { "zone": "slo", "cmd": "Burn-rate alert (fast 14.4× / 1h, slow 6× / 6h)", "task": "Alert on SLO violations without noise", "meaning": "How fast the budget is being spent", "hook": "Multi-window burn rates: Google SRE standard." },
+    { "zone": "slo", "cmd": "for: 5m", "task": "Ignore brief blips in an alert rule", "meaning": "Must be true for 5 minutes", "hook": "Cuts flapping alerts." },
+    { "zone": "slo", "cmd": "runbook_url annotation", "task": "Tell on-call what to do when an alert fires", "meaning": "Link in the alert", "hook": "An alert without a runbook is a riddle at 3 am." },
+
+    { "zone": "cost", "cmd": "Cardinality = product of label values", "task": "Estimate how many series a metric creates", "meaning": "e.g. 10 paths × 5 statuses × 50 pods = 2,500", "hook": "Never label by user_id or request_id." },
+    { "zone": "cost", "cmd": "topk(10, count by (__name__)({__name__=~\".+\"}))", "task": "Find the metrics with the most series", "meaning": "Top 10 by series count", "hook": "Your cardinality hit list." },
+    { "zone": "cost", "cmd": "Log sampling: keep all errors, 10% of success", "task": "Cut log volume without losing problems", "meaning": "Sample by level", "hook": "Debug logs off in production." },
+    { "zone": "cost", "cmd": "Recording rules + downsampling", "task": "Keep long-term trends cheaply", "meaning": "Pre-aggregate, store less resolution", "hook": "Raw 15 days, 5m aggregates for a year." },
+    { "zone": "cost", "cmd": "Prompt/response logging policy", "task": "Decide what LLM text to keep", "meaning": "Sample, redact PII, short retention", "hook": "Full prompts are huge and sensitive." }
+  ],
+  "strips": [
+    {
+      "kind": "flow", "zone": "tracing", "title": "A RAG request as a trace",
+      "steps": [
+        { "state": "POST /ask (root span)" },
+        { "via": "child", "state": "embed query · 15 ms" },
+        { "via": "child", "state": "vector search · 40 ms" },
+        { "via": "child", "state": "rerank · 120 ms" },
+        { "via": "child", "state": "llm.generate · 1.8 s" }
+      ],
+      "hook": "The trace shows the LLM dominates. Optimize that, not the search."
+    },
+    {
+      "kind": "decode", "zone": "slo", "title": "SLO → monthly error budget",
+      "rows": [
+        { "key": "99%", "value": "~7.3 hours" },
+        { "key": "99.5%", "value": "~3.6 hours" },
+        { "key": "99.9%", "value": "~43 minutes" },
+        { "key": "99.99%", "value": "~4.3 minutes" }
+      ],
+      "hook": "Each extra nine costs ~10× more effort. Pick what users need."
+    }
+  ],
+  "pairs": [
+    { "a": { "cmd": "Metrics", "says": "Cheap, aggregated, alertable" }, "b": { "cmd": "Traces", "says": "Per request, detailed, sampled" }, "rule": "Metrics to detect, traces to locate." },
+    { "a": { "cmd": "Head sampling", "says": "Decide at the start, cheap" }, "b": { "cmd": "Tail sampling", "says": "Decide at the end, keeps errors" }, "rule": "Tail sampling when you must keep every slow or failed trace." },
+    { "a": { "cmd": "Symptom alert", "says": "Users see errors or latency" }, "b": { "cmd": "Cause alert", "says": "CPU high, disk 80%" }, "rule": "Page on symptoms, ticket on causes." },
+    { "a": { "cmd": "Data drift", "says": "Inputs changed" }, "b": { "cmd": "Performance drop", "says": "Accuracy fell (needs labels)" }, "rule": "Drift is an early warning, accuracy is the verdict." },
+    { "a": { "cmd": "SLO", "says": "Internal target" }, "b": { "cmd": "SLA", "says": "Contract with penalties" }, "rule": "Set the SLO tighter than the SLA." }
+  ]
+}
