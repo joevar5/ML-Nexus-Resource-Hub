@@ -31,25 +31,12 @@ Read these in order. Each one is split into short sections, so you see one idea 
 
 ---
 
-## 2. Guided labs
+## 2. Build Lab
 
-Short, step-by-step runs. Do each one right after the lesson it builds on.
-
-<ol class="step-list">
-  <li><a href="labs/lab-01-helm-chart.md"><b>Package an app with Helm</b><span>Turn raw manifests into a chart you can install with one command.</span><em>After lesson 1</em></a></li>
-  <li><a href="labs/lab-02-debugging.md"><b>Debug a broken deployment</b><span>Find and fix a deployment that won't come up.</span><em>After lesson 3</em></a></li>
-</ol>
-
----
-
-## 3. Exercises
-
-Bigger builds with less hand-holding. Pick the ones that match your project.
+One lab, 3 levels, played on a map: **Package it → Schedule GPUs → Debug it**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="exercises/exercise-01-helm-chart-authoring/README.md"><b>Production-grade Helm chart</b><span>Probes, resources, secrets and values for three environments.</span><em>After lesson 1</em></a></li>
-  <li><a href="exercises/exercise-02-gpu-scheduling/README.md"><b>GPU scheduling patterns</b><span>Taints, tolerations, affinity and GPU sharing on a real cluster.</span><em>After lesson 2</em></a></li>
-  <li><a href="exercises/exercise-03-monitoring-troubleshooting/README.md"><b>Monitoring and troubleshooting</b><span>Instrument the cluster and work through broken scenarios.</span><em>After lesson 3</em></a></li>
+  <li><a href="build-lab/p2-kubernetes-build-lab.md"><b>Kubernetes Build Lab: Chart It, Place It, Fix It</b><span>Helm values and probes, atomic upgrades, GPU requests, taints, affinity, time-slicing, and debugging broken pods.</span><em>3 levels · ~35 min</em></a></li>
 </ol>
 
 ---

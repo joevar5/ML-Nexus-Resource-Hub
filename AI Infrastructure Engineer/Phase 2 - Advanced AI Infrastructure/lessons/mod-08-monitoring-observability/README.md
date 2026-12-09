@@ -33,31 +33,17 @@ Read these in order. Each one is split into short sections, so you see one idea 
 
 ---
 
-## 2. Guided labs
+## 2. Build Lab
 
-Short, step-by-step runs. Do each one right after the lesson it builds on.
+One lab, 4 levels, played on a map: **Ask with PromQL → Trace a request → Watch the model → SLOs that page right**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="labs/lab-01-prometheus-instrumentation.md"><b>Instrument a Python service</b><span>Expose metrics and query them with PromQL.</span><em>After lesson 1</em></a></li>
-  <li><a href="labs/lab-02-distributed-tracing.md"><b>Tracing with OpenTelemetry and Jaeger</b><span>Follow one request through several services.</span><em>After lesson 2</em></a></li>
+  <li><a href="build-lab/p2-observability-build-lab.md"><b>Observability Build Lab: From Green Dashboards to the Real Story</b><span>PromQL rates and quantiles, OpenTelemetry tracing and sampling, drift and delayed-label quality, burn-rate alerts.</span><em>4 levels · ~40 min</em></a></li>
 </ol>
 
 ---
 
-## 3. Exercises
-
-Bigger builds with less hand-holding. Pick the ones that match your project.
-
-<ol class="step-list">
-  <li><a href="exercises/exercise-01-promql-deep-dive/README.md"><b>PromQL deep dive</b><span>Answer real questions about a service with PromQL.</span><em>After lesson 1</em></a></li>
-  <li><a href="exercises/exercise-02-distributed-tracing-otel/README.md"><b>Distributed tracing with OTel</b><span>Find the slow span in a multi-service request.</span><em>After lesson 2</em></a></li>
-  <li><a href="exercises/exercise-03-ml-model-monitoring/README.md"><b>Model monitoring and drift</b><span>Detect drift and alert on it.</span><em>After lesson 3</em></a></li>
-  <li><a href="exercises/exercise-04-slo-and-error-budgets/README.md"><b>SLOs and error budgets</b><span>Define SLIs, SLOs and burn-rate alerts.</span><em>After lesson 4</em></a></li>
-</ol>
-
----
-
-## 4. Check yourself
+## 3. Check yourself
 
 
 

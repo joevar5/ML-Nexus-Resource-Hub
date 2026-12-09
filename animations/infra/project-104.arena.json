@@ -1,0 +1,1204 @@
+{
+ "title": "Project 104 Arena: LLM Gateway",
+ "tagline": "Put one gateway in front of your models so two teams can share them safely, cheaply, and get a fair bill.",
+ "outro": "You built an OpenAI-compatible gateway with hashed keys, a cost-aware router, Redis limits that never leak, metering you can bill from and a tenant-safe semantic cache, then got through onboarding day. **Next:** Project 105, scale it on a GPU cluster.",
+ "ranks": [
+  {
+   "xp": 0,
+   "name": "Intern"
+  },
+  {
+   "xp": 150,
+   "name": "Junior Engineer"
+  },
+  {
+   "xp": 350,
+   "name": "Platform Engineer"
+  },
+  {
+   "xp": 600,
+   "name": "Senior Engineer"
+  },
+  {
+   "xp": 850,
+   "name": "AI Platform Lead"
+  }
+ ],
+ "badges": [
+  {
+   "id": "hashed-keys",
+   "name": "Hashed keys",
+   "icon": "key",
+   "desc": "Found every auth mistake."
+  },
+  {
+   "id": "right-code",
+   "name": "Right code",
+   "icon": "rule",
+   "desc": "Matched every request to its status."
+  },
+  {
+   "id": "cheap-first",
+   "name": "Cheap first",
+   "icon": "alt_route",
+   "desc": "Sent each query to the right tier."
+  },
+  {
+   "id": "safe-rollout",
+   "name": "Safe rollout",
+   "icon": "shield",
+   "desc": "Shipped the router with a way back."
+  },
+  {
+   "id": "admission",
+   "name": "Admission",
+   "icon": "door_front",
+   "desc": "Rejected cheap before spending GPU."
+  },
+  {
+   "id": "no-leaks",
+   "name": "No leaks",
+   "icon": "water_drop",
+   "desc": "Every counter comes back."
+  },
+  {
+   "id": "honest-meter",
+   "name": "Honest meter",
+   "icon": "speed",
+   "desc": "Counted tokens the way vLLM does."
+  },
+  {
+   "id": "clean-invoice",
+   "name": "Clean invoice",
+   "icon": "receipt_long",
+   "desc": "Billed per tenant, per model, in UTC."
+  },
+  {
+   "id": "safe-cache",
+   "name": "Safe cache",
+   "icon": "cached",
+   "desc": "Cache hits with no wrong answers."
+  },
+  {
+   "id": "onboarding-day",
+   "name": "Onboarding day",
+   "icon": "local_fire_department",
+   "desc": "Kept both teams happy all day."
+  }
+ ],
+ "service": {
+  "viewBox": "20 50 520 320",
+  "parts": [
+   {
+    "id": "teams",
+    "label": "2 teams",
+    "icon": "groups",
+    "x": 70,
+    "y": 110,
+    "color": "sky",
+    "level": "front"
+   },
+   {
+    "id": "gateway",
+    "label": "Gateway :8080",
+    "icon": "router",
+    "x": 210,
+    "y": 110,
+    "color": "sky",
+    "level": "front"
+   },
+   {
+    "id": "keys",
+    "label": "tenants.yaml",
+    "icon": "key",
+    "x": 210,
+    "y": 220,
+    "color": "sky",
+    "level": "front"
+   },
+   {
+    "id": "router",
+    "label": "Router",
+    "icon": "alt_route",
+    "x": 350,
+    "y": 110,
+    "color": "violet",
+    "level": "route"
+   },
+   {
+    "id": "vllm",
+    "label": "vLLM tier 0",
+    "icon": "dns",
+    "x": 490,
+    "y": 110,
+    "color": "violet",
+    "level": "route"
+   },
+   {
+    "id": "frontier",
+    "label": "Hosted tier 2",
+    "icon": "cloud",
+    "x": 490,
+    "y": 220,
+    "color": "violet",
+    "level": "route"
+   },
+   {
+    "id": "redis",
+    "label": "Redis limits",
+    "icon": "speed",
+    "x": 350,
+    "y": 220,
+    "color": "lime",
+    "level": "limits"
+   },
+   {
+    "id": "usage",
+    "label": "Usage DB",
+    "icon": "database",
+    "x": 70,
+    "y": 220,
+    "color": "peach",
+    "level": "bill"
+   },
+   {
+    "id": "invoice",
+    "label": "Invoices",
+    "icon": "receipt_long",
+    "x": 70,
+    "y": 320,
+    "color": "peach",
+    "level": "bill"
+   },
+   {
+    "id": "cache",
+    "label": "Semantic cache",
+    "icon": "cached",
+    "x": 210,
+    "y": 320,
+    "color": "rose",
+    "level": "launch"
+   },
+   {
+    "id": "dash",
+    "label": "Per-tenant dashboards",
+    "icon": "monitoring",
+    "x": 350,
+    "y": 320,
+    "color": "rose",
+    "level": "launch"
+   }
+  ],
+  "links": [
+   [
+    "teams",
+    "gateway"
+   ],
+   [
+    "gateway",
+    "keys"
+   ],
+   [
+    "gateway",
+    "router"
+   ],
+   [
+    "router",
+    "vllm"
+   ],
+   [
+    "router",
+    "frontier"
+   ],
+   [
+    "gateway",
+    "redis"
+   ],
+   [
+    "gateway",
+    "usage"
+   ],
+   [
+    "usage",
+    "invoice"
+   ],
+   [
+    "gateway",
+    "cache"
+   ],
+   [
+    "redis",
+    "dash"
+   ]
+  ]
+ },
+ "levels": [
+  {
+   "id": "front",
+   "name": "Front door",
+   "icon": "door_front",
+   "color": "sky",
+   "goal": "Give each team its own API key, allowed models and limits, behind one OpenAI-compatible endpoint.",
+   "story": "Project 101's vLLM server is a hit, and now two teams want it. **support-bot** runs a customer chatbot (big, steady traffic). **analytics** runs batch jobs (small quota, bursty). They must share the GPU without seeing each other's keys, data or bills. A colleague drafted the tenant config and auth code.",
+   "done": "Each team has a hashed key and the gateway answers 401, 403 and 429 correctly.",
+   "challenges": [
+    {
+     "type": "spot",
+     "title": "The tenant config",
+     "targets": [
+      "4 mistakes"
+     ],
+     "file": "tenants.yaml + gateway/auth.py",
+     "ask": "Review the draft before it goes live. Click the **4 lines** that leak a key, slow every request, or return the wrong answer.",
+     "code": "- id: support-bot\n  api_key: \"sk-live-9f2c8a71d04e...\"\n  models_allowed: [\"llama-8b\", \"qwen-7b\"]\n  requests_per_minute: 1000\n  tokens_per_day: 10000000\n  max_concurrent: 16\n  priority: 0\n# gateway/auth.py\ntenant = next(t for t in TENANTS if t[\"api_key\"] == key)\nlog.info(f\"auth ok headers={request.headers}\")\nraise HTTPException(403, \"invalid api key\")",
+     "bugs": [
+      {
+       "line": 2,
+       "why": "The raw key sits in a config file anyone with repo access can read. Store `api_key_sha256` instead. A SHA-256 of a long random key is safe to keep, and it can't be turned back into the key."
+      },
+      {
+       "line": 9,
+       "why": "A loop over every tenant runs on **every request**. Index tenants by key hash once at startup: `BY_HASH[sha256(key)]` is one dictionary lookup."
+      },
+      {
+       "line": 10,
+       "why": "`request.headers` includes `Authorization: Bearer sk-live-...`. Every successful call writes a live key into your logs. Mask that header in middleware."
+      },
+      {
+       "line": 11,
+       "why": "A wrong or missing key is **401 Unauthorized**. **403 Forbidden** means \"I know who you are, but you can't do this\", such as asking for a model you're not allowed."
+      }
+     ],
+     "notes": {
+      "3": "Good: the allow-list is per tenant.",
+      "6": "The noisy-neighbour guard. You'll need it on onboarding day.",
+      "7": "Lower number = served first by vLLM (`--scheduling-policy priority`)."
+     },
+     "learn": "Keep tenant config **out of code**, store **key hashes, never keys**, look tenants up by hash in **one step**, and never log the `Authorization` header. **401** = who are you? **403** = not allowed.",
+     "hints": [
+      "Look for a secret in plain text, a slow lookup, a log line, and a status code."
+     ],
+     "badge": "hashed-keys",
+     "files": {
+      "tenants.yaml": "# Keys are stored as SHA-256 hashes. Prices live in the prices table, not here.\n- id: support-bot\n  api_key_sha256: \"3b1f...e9\"\n  models_allowed: [\"llama-8b\", \"qwen-7b\"]\n  requests_per_minute: 1000\n  tokens_per_day: 10000000\n  max_concurrent: 16\n  priority: 0\n- id: analytics\n  api_key_sha256: \"a77c...04\"\n  models_allowed: [\"qwen-7b\", \"frontier\"]\n  requests_per_minute: 100\n  tokens_per_day: 1000000\n  max_concurrent: 4\n  priority: 5\n"
+     }
+    },
+    {
+     "type": "conveyor",
+     "kind": "Sort it",
+     "title": "Which status code?",
+     "targets": [
+      "9 requests",
+      ">= 7 right"
+     ],
+     "ask": "Stamp each request with what the gateway should return. **401**: we don't know who you are. **403**: we know you, but not this. **429**: you're over a limit, retry later. **200**: serve it.",
+     "seconds": 9,
+     "pass": 0.8,
+     "stamps": [
+      {
+       "v": "401",
+       "label": "401",
+       "sub": "unauthorized"
+      },
+      {
+       "v": "403",
+       "label": "403",
+       "sub": "forbidden"
+      },
+      {
+       "v": "429",
+       "label": "429",
+       "sub": "slow down"
+      },
+      {
+       "v": "200",
+       "label": "200",
+       "sub": "serve it"
+      }
+     ],
+     "items": [
+      {
+       "name": "Key with a typo",
+       "meta": "hash not in tenants.yaml",
+       "answer": "401",
+       "why": "No tenant matches the hash, so we don't know who this is.",
+       "icon": "key_off"
+      },
+      {
+       "name": "No Authorization header",
+       "meta": "curl without -H",
+       "answer": "401",
+       "why": "No key at all is the same as a wrong key: 401.",
+       "icon": "no_encryption"
+      },
+      {
+       "name": "analytics asks for llama-8b",
+       "meta": "allowed: qwen-7b, frontier",
+       "answer": "403",
+       "why": "The key is valid, but this model isn't on analytics' allow-list.",
+       "icon": "block"
+      },
+      {
+       "name": "support-bot's 1,001st request",
+       "meta": "this minute, limit 1,000",
+       "answer": "429",
+       "why": "Over requests-per-minute. Send `Retry-After` so the client backs off.",
+       "icon": "timer"
+      },
+      {
+       "name": "analytics used 1,000,000 tokens",
+       "meta": "daily quota reached",
+       "answer": "429",
+       "why": "The daily token quota is spent. It's a limit, not a permission problem, so 429.",
+       "icon": "data_usage"
+      },
+      {
+       "name": "analytics' 5th request in flight",
+       "meta": "max_concurrent: 4",
+       "answer": "429",
+       "why": "The concurrency cap is what stops one team from filling the GPU.",
+       "icon": "stacks"
+      },
+      {
+       "name": "support-bot, qwen-7b, under limits",
+       "meta": "valid key",
+       "answer": "200",
+       "why": "Known tenant, allowed model, under every limit: forward it.",
+       "icon": "check_circle"
+      },
+      {
+       "name": "Key of a team that left",
+       "meta": "hash removed yesterday",
+       "answer": "401",
+       "why": "Revoking = deleting the hash. The key now matches nobody.",
+       "icon": "person_off"
+      },
+      {
+       "name": "support-bot asks for frontier",
+       "meta": "allowed: llama-8b, qwen-7b",
+       "answer": "403",
+       "why": "The expensive model isn't on support-bot's list. That's a cost control as much as a permission.",
+       "icon": "lock"
+      }
+     ],
+     "learn": "Order matters for the client: **401** (fix your key), **403** (ask for access), **429 + Retry-After** (back off and retry). Getting them right is what makes your gateway usable from the OpenAI SDK.",
+     "hints": [
+      "Unknown key? 401. Known key, wrong model? 403. Known key, too much? 429."
+     ],
+     "badge": "right-code"
+    }
+   ]
+  },
+  {
+   "id": "route",
+   "name": "Route it",
+   "icon": "alt_route",
+   "color": "violet",
+   "goal": "Send each request to the cheapest model that answers it well.",
+   "story": "Three tiers: **tier 0** is your own Llama-8B on vLLM (about **$0.10 in / $0.40 out** per 1M tokens), **tier 1** a hosted mini model (**$0.40 / $1.60**) and **tier 2** a hosted frontier model (**$3 / $15**). Sending everything to tier 2 is the most common way to overspend. The goal is cheapest **at the quality you promised**.",
+   "done": "The router cut spend by 66% against \"always tier 2\", with quality within 1.5 points.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Sort it",
+     "title": "Which tier?",
+     "targets": [
+      "9 queries",
+      ">= 7 right"
+     ],
+     "ask": "Stamp each query with the **cheapest tier** that can answer it well. **Tier 0**: short, simple, structured. **Tier 1**: longer reading or writing. **Tier 2**: multi-step reasoning, hard code or math.",
+     "seconds": 10,
+     "pass": 0.8,
+     "stamps": [
+      {
+       "v": "t0",
+       "label": "Tier 0",
+       "sub": "own 8B"
+      },
+      {
+       "v": "t1",
+       "label": "Tier 1",
+       "sub": "mini"
+      },
+      {
+       "v": "t2",
+       "label": "Tier 2",
+       "sub": "frontier"
+      }
+     ],
+     "items": [
+      {
+       "name": "\"What are your support hours?\"",
+       "meta": "FAQ",
+       "answer": "t0",
+       "why": "A short factual answer. The small model gets it right, and it costs 40x less than tier 2.",
+       "icon": "help"
+      },
+      {
+       "name": "Pull the order ID out of an email",
+       "meta": "reply as JSON",
+       "answer": "t0",
+       "why": "Extraction into a fixed format is easy, and a format check catches the rare miss.",
+       "icon": "data_object"
+      },
+      {
+       "name": "Tag ticket sentiment",
+       "meta": "pos / neg / neutral",
+       "answer": "t0",
+       "why": "Three-way classification is the small model's home ground.",
+       "icon": "sentiment_satisfied"
+      },
+      {
+       "name": "Summarise a 3-page contract",
+       "meta": "~2,000 tokens in",
+       "answer": "t1",
+       "why": "Long input, careful writing, no deep reasoning: a mid-size model's job.",
+       "icon": "description"
+      },
+      {
+       "name": "Reply to an angry customer",
+       "meta": "2 paragraphs, on brand",
+       "answer": "t1",
+       "why": "Tone and quality matter more than reasoning. Tier 1 writes well for a fraction of tier 2.",
+       "icon": "mail"
+      },
+      {
+       "name": "Debug a race condition",
+       "meta": "Go service, 3 files",
+       "answer": "t2",
+       "why": "Multi-step reasoning over code. A wrong cheap answer costs more than the frontier call.",
+       "icon": "bug_report"
+      },
+      {
+       "name": "Plan migrating 40 services",
+       "meta": "with dependencies",
+       "answer": "t2",
+       "why": "Long-horizon planning is where the big model earns its price.",
+       "icon": "account_tree"
+      },
+      {
+       "name": "Compare two 1,500-word docs",
+       "meta": "list the differences",
+       "answer": "t1",
+       "why": "Lots of reading but simple reasoning. Tier 1.",
+       "icon": "difference"
+      },
+      {
+       "name": "Prove a discount can't go negative",
+       "meta": "step by step",
+       "answer": "t2",
+       "why": "\"Prove\" and \"step by step\" are exactly the cases your rules send to tier 2.",
+       "icon": "functions"
+      }
+     ],
+     "learn": "Most traffic is easy. A router pays off when it sends the easy majority to the cheap tier **and** you measure quality on a **held-out set**, not the queries you tuned it on.",
+     "hints": [
+      "Is it short and structured, long but simple, or genuinely hard?"
+     ],
+     "badge": "cheap-first"
+    },
+    {
+     "type": "command",
+     "title": "Ship the router",
+     "targets": [
+      "safe fallback",
+      "gradual rollout",
+      "kill switch"
+     ],
+     "ask": "Turn on the learned router so that a bad answer from the classifier, a bad new version or a 3 a.m. surprise can't burn the budget.",
+     "shell": "zsh: platform@gateway-01",
+     "lines": [
+      [
+       "gateway serve --config tenants.yaml --router learned \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "parse",
+        "label": "if the classifier's reply can't be parsed",
+        "check": "Falls back to the middle tier",
+        "options": [
+         {
+          "v": "--on-parse-error tier-2",
+          "fail": "The classifier sometimes replies \"Moderately hard\" instead of a digit. Every one of those now goes to the most expensive model.",
+          "out": [
+           "router: parse errors 4.1% -> all sent to tier 2",
+           "spend: +31% vs plan"
+          ]
+         },
+         {
+          "v": "--on-parse-error tier-1"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "roll",
+        "label": "rollout",
+        "check": "Compares old vs new on real traffic",
+        "options": [
+         {
+          "v": "--router-traffic 100%",
+          "fail": "A new router on all traffic at once. If it misroutes, every user sees it before you do.",
+          "out": [
+           "router v2: 100% of traffic · no control group",
+           "quality: unknown until complaints arrive"
+          ]
+         },
+         {
+          "v": "--router-traffic 5%"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "kill",
+        "label": "kill switch",
+        "check": "One flag sends everything to one tier",
+        "options": [
+         {
+          "v": "",
+          "label": "(no kill switch)",
+          "fail": "When the router misbehaves, the only fix is a redeploy. That's 20 minutes of wrong routing.",
+          "out": [
+           "03:12  router escalating 97% of requests",
+           "03:12  no override available · paging on-call"
+          ]
+         },
+         {
+          "v": "--kill-switch-tier tier-1"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "held-out set · 200 queries",
+      "always tier 2   $412/day   quality 91.0%",
+      "learned + esc.  $139/day   quality 89.6%   (-66% cost)",
+      "router overhead p50 4 ms · escalated 9%"
+     ],
+     "learn": "A router is a production service: **parse strictly with a middle-tier fallback**, **roll out to 5% first**, keep a **kill switch**, log every decision, and count the router's own cost and latency in your totals.",
+     "hints": [
+      "When in doubt, the middle tier. New things start small. Always have a way out."
+     ],
+     "badge": "safe-rollout",
+     "files": {
+      "serve-gateway.sh": "#!/usr/bin/env bash\n# OpenAI-compatible gateway in front of vLLM (tier 0) and two hosted tiers\ngateway serve --config tenants.yaml --router learned \\\n    --on-parse-error tier-1 \\\n    --router-traffic 5% \\\n    --kill-switch-tier tier-1\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "limits",
+   "name": "Set limits",
+   "icon": "speed",
+   "color": "lime",
+   "goal": "Rate limits, daily token quotas and concurrency caps in Redis that never leak.",
+   "story": "analytics is planning a **backfill job**. If nothing stops it, it can take every vLLM slot and support-bot's chat goes slow. Every check must be **one atomic Redis step**, because hundreds of requests arrive at once.",
+   "done": "Under a flood from analytics, support-bot's p95 latency rises 12%, not 340%.",
+   "challenges": [
+    {
+     "type": "pipeline",
+     "kind": "Request path",
+     "title": "Admit a request",
+     "targets": [
+      "6 steps",
+      "2 traps"
+     ],
+     "ask": "Put the gateway's steps in order. Cheap rejections come **before** you spend GPU time, and everything you reserve must be given back. Two blocks are traps.",
+     "blocks": [
+      {
+       "id": "auth",
+       "label": "Look up tenant by key hash (401)",
+       "icon": "key",
+       "need": "Know who it is first: everything else depends on the tenant."
+      },
+      {
+       "id": "model",
+       "label": "Check the model allow-list (403)",
+       "icon": "rule",
+       "need": "Then whether they may use this model."
+      },
+      {
+       "id": "cap",
+       "label": "Cap max_tokens server-side (≤ 1,024)",
+       "icon": "content_cut",
+       "need": "Cap the output before estimating cost, or one request can reserve a whole day."
+      },
+      {
+       "id": "admit",
+       "label": "RPM, reserve tokens, take an in-flight slot (429)",
+       "icon": "speed",
+       "need": "Now the Redis limits, with the capped estimate."
+      },
+      {
+       "id": "call",
+       "label": "Call vLLM with the tenant's priority",
+       "icon": "dns",
+       "need": "Only an admitted request reaches the GPU."
+      },
+      {
+       "id": "settle",
+       "label": "finally: record real usage, correct the reservation, release the slot",
+       "icon": "receipt_long",
+       "need": "In `finally`, so a timeout still gives the slot back."
+      },
+      {
+       "id": "after",
+       "label": "Check limits after the model answers",
+       "icon": "schedule",
+       "fail": "The GPU already did the work. A flood from analytics fills every slot before a single 429 goes out.",
+       "metric": "+340%"
+      },
+      {
+       "id": "trust",
+       "label": "Use the client's max_tokens as sent",
+       "icon": "warning",
+       "fail": "One request with `max_tokens: 1000000` reserves the whole daily quota, or runs for minutes holding KV cache.",
+       "metric": "+210%"
+      }
+     ],
+     "answer": [
+      "auth",
+      "model",
+      "cap",
+      "admit",
+      "call",
+      "settle"
+     ],
+     "checks": [
+      {
+       "label": "Rejects before spending GPU",
+       "steps": [
+        0,
+        1,
+        2,
+        3
+       ]
+      },
+      {
+       "label": "Gives back what it reserved",
+       "steps": [
+        5
+       ]
+      }
+     ],
+     "runLabel": "Flood from analytics",
+     "flow": "400 analytics + 20 support-bot requests -> gateway",
+     "metric": {
+      "label": "support-bot p95 during the flood",
+      "ok": "+12%",
+      "fail": "+340%"
+     },
+     "learn": "Order the request path **auth → allow-list → cap → limits → model → settle**. Reserve an **estimate** of tokens on the way in, **correct it with real usage** on the way out, and release slots in `finally`.",
+     "hints": [
+      "Who are you, may you, how big, is there room, do it, pay back."
+     ],
+     "badge": "admission"
+    },
+    {
+     "type": "spot",
+     "title": "The admit() function",
+     "targets": [
+      "4 bugs"
+     ],
+     "file": "gateway/limits.py · Redis",
+     "ask": "This passed review but fails under load. Click the **4 lines** that leak memory, leak quota, leak slots or leave clients guessing.",
+     "code": "async def admit(tenant, est_tokens):\n    minute_key = f\"rpm:{tenant['id']}:{int(time.time() // 60)}\"\n    n = await r.incr(minute_key)\n    if n > tenant[\"requests_per_minute\"]:\n        raise HTTPException(429, \"rate limit exceeded\")\n    day_key = f\"tok:{tenant['id']}:{time.strftime('%Y-%m-%d', time.gmtime())}\"\n    if await r.incrby(day_key, est_tokens) > tenant[\"tokens_per_day\"]:\n        raise HTTPException(429, \"daily token quota exhausted\")\n    inflight = await r.incr(f\"inflight:{tenant['id']}\")\n    if inflight > tenant[\"max_concurrent\"]:\n        raise HTTPException(429, \"too many requests in flight\")",
+     "bugs": [
+      {
+       "line": 3,
+       "why": "A new key every minute and **no expiry**: 1,440 keys per tenant per day that never go away. Add `if n == 1: await r.expire(minute_key, 120)`."
+      },
+      {
+       "line": 5,
+       "why": "No `Retry-After` header, so clients retry at once and make the flood worse. Send `headers={\"Retry-After\": \"30\"}`."
+      },
+      {
+       "line": 8,
+       "why": "The reservation was already added on line 7. Rejecting without `decrby(day_key, est_tokens)` burns quota the tenant never used."
+      },
+      {
+       "line": 11,
+       "why": "Line 9 took the slot. Raising without `decr` leaks it, and after 16 rejections support-bot is locked out with nothing running."
+      }
+     ],
+     "notes": {
+      "2": "Fine: a fixed one-minute window keyed by the minute number.",
+      "6": "Good: the day is a **UTC** day. Write that choice down for billing.",
+      "7": "Right idea: reserve an estimate now, correct it when the real usage comes back."
+     },
+     "learn": "Every Redis counter needs a way back: **expire** windowed keys, **give back** reservations you reject, **release** slots on every exit path, and tell clients **when to retry**.",
+     "hints": [
+      "For each `incr`, ask: what makes this number go down again?"
+     ],
+     "badge": "no-leaks",
+     "files": {
+      "limits.py": "async def admit(tenant, est_tokens):\n    minute_key = f\"rpm:{tenant['id']}:{int(time.time() // 60)}\"\n    n = await r.incr(minute_key)\n    if n == 1:\n        await r.expire(minute_key, 120)\n    if n > tenant[\"requests_per_minute\"]:\n        raise HTTPException(429, \"rate limit exceeded\", headers={\"Retry-After\": \"30\"})\n\n    day_key = f\"tok:{tenant['id']}:{time.strftime('%Y-%m-%d', time.gmtime())}\"  # UTC day\n    if await r.incrby(day_key, est_tokens) > tenant[\"tokens_per_day\"]:\n        await r.decrby(day_key, est_tokens)          # give the reservation back\n        raise HTTPException(429, \"daily token quota exhausted\", headers={\"Retry-After\": \"3600\"})\n\n    key = f\"inflight:{tenant['id']}\"\n    if await r.incr(key) > tenant[\"max_concurrent\"]:\n        await r.decr(key)                           # give the slot back\n        raise HTTPException(429, \"too many requests in flight\", headers={\"Retry-After\": \"5\"})\n\n# the caller releases the slot and corrects the reservation in a finally block\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "bill",
+   "name": "Bill it",
+   "icon": "receipt_long",
+   "color": "peach",
+   "goal": "Record real token usage for every request and turn it into a cost per team and model.",
+   "story": "Finance wants a **daily bill per team** so GPU costs land on the right budget. Bill from the `usage` numbers vLLM returns, not from guesses. The first draft of metering and billing was written in a hurry.",
+   "done": "Yesterday's invoice: support-bot $1.36, analytics $1.44. It matches vLLM's own token counts.",
+   "challenges": [
+    {
+     "type": "spot",
+     "title": "Metering and billing",
+     "targets": [
+      "3 mistakes"
+     ],
+     "file": "gateway/metering.py + billing.sql",
+     "ask": "Click the **3 lines** that would make the bill wrong: tokens counted twice, rows lost, or every token priced the same.",
+     "code": "# gateway/metering.py\nasync for chunk in stream:\n    usage.completion_tokens += 1\nwith s3.open(\"s3://usage/2026-12-09.jsonl\", \"a\") as f:\n    f.write(json.dumps({\"tenant\": t, \"model\": m, **usage}))\n-- billing.sql\nSELECT tenant, model,\n       SUM(prompt_tokens + completion_tokens) * 0.40 / 1e6 AS cost_usd\nFROM usage\nWHERE ts >= date_trunc('day', now()) - interval '1 day'\n  AND ts <  date_trunc('day', now())\nGROUP BY tenant, model;",
+     "bugs": [
+      {
+       "line": 3,
+       "why": "A chunk isn't always one token, and the final chunk carries the real `usage` too, so you count twice. Ask for `stream_options={\"include_usage\": True}` and record that once at the end."
+      },
+      {
+       "line": 4,
+       "why": "S3 objects **can't be appended to**. Every gateway pod rewrites the whole file and the last writer wins. Insert rows into Postgres or ClickHouse, or send them through a queue."
+      },
+      {
+       "line": 8,
+       "why": "One hard-coded price for every model, with input and output at the same rate. Output costs 4–5x more per token. Join a `prices` table with `input_per_million` and `output_per_million`."
+      }
+     ],
+     "notes": {
+      "5": "Good: tenant and model on every row, so you can group by both.",
+      "10": "Yesterday, as a half-open range: no row is counted on two days.",
+      "12": "Per tenant **and** per model, so frontier spend stands out."
+     },
+     "learn": "Bill from **vLLM's reported usage** (the final chunk for streams), write rows to a **database or queue**, and price **input and output separately** from a table you can update.",
+     "hints": [
+      "Look at how tokens are counted, where rows are written, and what the price is."
+     ],
+     "badge": "honest-meter"
+    },
+    {
+     "type": "command",
+     "title": "Run the daily bill",
+     "targets": [
+      "UTC day",
+      "real prices",
+      "gateway data"
+     ],
+     "ask": "Run yesterday's bill for both teams so it matches what each team actually sent.",
+     "shell": "zsh: platform@billing-01",
+     "lines": [
+      [
+       "gateway bill --date yesterday \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "day",
+        "label": "day boundary",
+        "check": "Same day everywhere",
+        "options": [
+         {
+          "v": "--day-boundary local",
+          "fail": "The Frankfurt pod and the Virginia pod start \"yesterday\" six hours apart. Some requests are billed twice, some never.",
+          "out": [
+           "warning: 2 time zones in usage rows (Europe/Berlin, America/New_York)",
+           "4,812 requests billed on two days"
+          ]
+         },
+         {
+          "v": "--day-boundary utc"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "price",
+        "label": "prices",
+        "check": "Input and output priced per model",
+        "options": [
+         {
+          "v": "--flat-price 0.40",
+          "fail": "analytics' frontier calls cost $15 per 1M output tokens. At $0.40 flat they look 37x cheaper than they are.",
+          "out": [
+           "analytics  frontier  $0.10   (real cost: $1.35)"
+          ]
+         },
+         {
+          "v": "--prices-table prices"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "src",
+        "label": "usage source",
+        "check": "Knows which team sent it",
+        "options": [
+         {
+          "v": "--source vllm-logs",
+          "fail": "vLLM sees requests from the gateway, not from teams. Its logs can't tell support-bot from analytics.",
+          "out": [
+           "error: usage rows have no tenant column (source: vllm-logs)"
+          ]
+         },
+         {
+          "v": "--source usage"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "tenant        model     in tokens  out tokens   cost",
+      "support-bot   llama-8b      7.20M       1.60M   $1.36",
+      "analytics     qwen-7b       0.61M       0.08M   $0.09",
+      "analytics     frontier      0.20M       0.05M   $1.35",
+      "total $2.80 · matches vLLM usage within 0.1%"
+     ],
+     "learn": "Pick **one day boundary (UTC)** and write it down, price from a **table**, and bill from the **gateway's usage rows**: only the gateway knows which team sent each request. Notice that analytics' 250k frontier tokens cost as much as support-bot's 8.8M.",
+     "hints": [
+      "Same clock for every pod, real prices, and data that knows the tenant."
+     ],
+     "badge": "clean-invoice",
+     "files": {
+      "billing.sql": "-- Daily bill per tenant and model (UTC day). Prices live in the prices table.\nSELECT u.tenant, u.model,\n       SUM(u.prompt_tokens)     AS prompt_tokens,\n       SUM(u.completion_tokens) AS completion_tokens,\n       SUM(u.prompt_tokens * p.input_per_million / 1e6\n         + u.completion_tokens * p.output_per_million / 1e6) AS cost_usd\nFROM usage u JOIN prices p USING (model)\nWHERE u.ts >= date_trunc('day', now() AT TIME ZONE 'UTC') - interval '1 day'\n  AND u.ts <  date_trunc('day', now() AT TIME ZONE 'UTC')\nGROUP BY u.tenant, u.model;\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "launch",
+   "name": "Onboarding day",
+   "icon": "local_fire_department",
+   "color": "rose",
+   "goal": "Add a tenant-safe semantic cache, then keep both teams in their targets through a full day.",
+   "story": "support-bot answers the same FAQs all day in different words. A **semantic cache** can answer those without the model, but a near-miss returns the **wrong answer**. After that, both teams go fully live today.",
+   "done": "Both teams stayed green, the bill matched, and no team ever saw another team's answer.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "Turn on the semantic cache",
+     "targets": [
+      "no wrong hits",
+      "tenant-safe",
+      "safe to cache"
+     ],
+     "ask": "Turn on the cache so it reuses answers to **paraphrases**, never to look-alike questions, never across teams, and never for personal or time-sensitive answers.",
+     "shell": "zsh: platform@gateway-01",
+     "lines": [
+      [
+       "gateway cache --semantic --embedder all-MiniLM-L6-v2 --store qdrant \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "th",
+        "label": "similarity threshold",
+        "check": "Look-alikes don't match",
+        "options": [
+         {
+          "v": "--threshold 0.80",
+          "fail": "\"How do I cancel my subscription?\" matches \"How do I cancel my order?\" at 0.86. Hits go up, and so do wrong answers.",
+          "out": [
+           "paraphrase test: hit rate 51% · wrong hits 6.1%"
+          ]
+         },
+         {
+          "v": "--threshold 0.92"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "key",
+        "label": "match only within",
+        "check": "Never across teams or prompt versions",
+        "options": [
+         {
+          "v": "--filter model",
+          "fail": "analytics asks the same question support-bot asked an hour ago and gets support-bot's answer, internal details included.",
+          "out": [
+           "HIT tenant=analytics  (stored by tenant=support-bot)"
+          ]
+         },
+         {
+          "v": "--filter tenant,model,prompt_version"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "skip",
+        "label": "what not to cache",
+        "check": "Personal and time-sensitive answers skipped",
+        "options": [
+         {
+          "v": "--cache-all",
+          "fail": "\"What's my balance?\" is now cached. The next customer who asks gets the first one's balance.",
+          "out": [
+           "HIT \"what's my balance\" · user=4471 got user=1208's answer"
+          ]
+         },
+         {
+          "v": "--skip personal,time-sensitive,tool-calls"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "paraphrase test · 100 questions x 8 paraphrases + 60 look-alikes",
+      "hit rate 38% · wrong hits 0.2% · lookup p50 6 ms",
+      "support-bot tier-0 tokens -34% · tenant isolation test: pass"
+     ],
+     "learn": "A semantic cache is judged by **wrong hits**, not hit rate. **Tune the threshold** on paraphrases *and* look-alikes, **filter by tenant, model and prompt version**, and **don't cache** personal, time-sensitive or tool-calling answers. Try the risk-free exact and prefix caches first.",
+     "hints": [
+      "High bar, narrow filter, short list of what's allowed."
+     ],
+     "badge": "safe-cache",
+     "files": {
+      "cache.sh": "#!/usr/bin/env bash\n# Semantic cache in front of the router. Threshold tuned on paraphrases + look-alikes.\ngateway cache --semantic --embedder all-MiniLM-L6-v2 --store qdrant \\\n    --threshold 0.92 \\\n    --filter tenant,model,prompt_version \\\n    --skip personal,time-sensitive,tool-calls\n"
+     }
+    },
+    {
+     "type": "incident",
+     "title": "Onboarding day",
+     "targets": [
+      "5 incidents",
+      "both teams green"
+     ],
+     "ask": "Each alert shows the dashboard and the gateway logs. Pick the fix from the toolbox before goodput runs out. Wrong moves cost health and put that tool on cooldown.",
+     "startTitle": "09:00 · Both teams live",
+     "startLabel": "Open the gateway",
+     "startIcon": "router",
+     "startLog": "09:00  2 tenants · router 5% · cache on · support-bot p95 0.6 s",
+     "endTitle": "18:00 · Day done",
+     "endSay": "Both teams green, and the bill matches. Ship it.",
+     "dash": {
+      "ok": "Goodput",
+      "p95": "support-bot p95",
+      "mem": "Spend / h"
+     },
+     "wrongDefault": "That doesn't fix this. Read the logs again.",
+     "wrongCost": 8,
+     "start": {
+      "ok": "98%",
+      "p95": "0.6 s",
+      "mem": "$0.40"
+     },
+     "actions": [
+      {
+       "id": "conc",
+       "label": "Enforce analytics' max_concurrent: 4",
+       "icon": "stacks",
+       "cooldown": 4
+      },
+      {
+       "id": "finally",
+       "label": "Release slots in a finally block",
+       "icon": "lock_open",
+       "cooldown": 4
+      },
+      {
+       "id": "usage",
+       "label": "Bill from the final usage chunk only",
+       "icon": "receipt_long",
+       "cooldown": 4
+      },
+      {
+       "id": "single",
+       "label": "Single-flight identical cache misses",
+       "icon": "merge",
+       "cooldown": 4
+      },
+      {
+       "id": "kill",
+       "label": "Kill switch: route everything to tier 1",
+       "icon": "power_settings_new",
+       "cooldown": 4
+      },
+      {
+       "id": "prio",
+       "label": "Give support-bot a higher priority",
+       "icon": "low_priority",
+       "cooldown": 4
+      },
+      {
+       "id": "replica",
+       "label": "Add a second vLLM replica",
+       "icon": "dns",
+       "cooldown": 5
+      },
+      {
+       "id": "restart",
+       "label": "Restart the gateway pods",
+       "icon": "restart_alt",
+       "cooldown": 4
+      }
+     ],
+     "incidents": [
+      {
+       "time": "09:20",
+       "title": "Noisy neighbour",
+       "alert": "analytics started its backfill with **400 parallel requests**. support-bot's chat went from 0.6 s to **3.8 s**.",
+       "logs": [
+        "inflight analytics=400  support-bot=12",
+        "max_concurrent analytics: 4 (not enforced: flag off)",
+        "vllm waiting=380 · priority support-bot=0 analytics=5"
+       ],
+       "metrics": {
+        "ok": "44%",
+        "p95": "3.8 s",
+        "mem": "$0.90"
+       },
+       "bad": [
+        "ok",
+        "p95"
+       ],
+       "drain": 1.0,
+       "fix": "conc",
+       "fixed": "With the cap on, analytics runs **4 at a time** and the rest get `429 + Retry-After`. support-bot is back to 0.7 s. The backfill just takes longer, as it should.",
+       "wrong": {
+        "prio": "support-bot already has priority 0. Priority only reorders the queue, and analytics still fills it.",
+        "replica": "Doubling the GPUs for a team that's 100x over its own limit. It'll fill that one too."
+       }
+      },
+      {
+       "time": "11:05",
+       "title": "Locked out with nothing running",
+       "alert": "support-bot gets `429 too many requests in flight`, but vLLM shows only **3** of its requests running.",
+       "logs": [
+        "redis inflight:support-bot = 16",
+        "vllm running tenant=support-bot: 3",
+        "13 upstream timeouts since 10:40 · slot not released"
+       ],
+       "metrics": {
+        "ok": "61%",
+        "p95": "0.6 s",
+        "mem": "$0.35"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 1.0,
+       "fix": "finally",
+       "fixed": "Timeouts raised before the slot was released. With the release in `finally`, every exit path gives the slot back and the counter matches reality.",
+       "wrong": {
+        "restart": "The counters live in Redis, not the pods. They stay at 16, and the next timeouts leak more.",
+        "replica": "There's plenty of GPU. The gateway is refusing requests because its count is wrong."
+       }
+      },
+      {
+       "time": "13:30",
+       "title": "Invoice twice too high",
+       "alert": "analytics disputes yesterday's bill: **2.31M** completion tokens billed, vLLM reports **1.15M**.",
+       "logs": [
+        "stream=true on 100% of analytics requests",
+        "metering: +1 per chunk, then + final usage chunk",
+        "billed / vllm usage = 2.01"
+       ],
+       "metrics": {
+        "ok": "97%",
+        "p95": "0.6 s",
+        "mem": "$0.41"
+       },
+       "bad": [
+        "mem"
+       ],
+       "drain": 0.8,
+       "fix": "usage",
+       "fixed": "Metering now records only the `usage` in the final chunk (`include_usage`). The re-run bill matches vLLM within 0.1%.",
+       "wrong": {
+        "restart": "The double count is in the code, not the pods.",
+        "kill": "Routing isn't the problem. The meter counts every streamed token twice."
+       }
+      },
+      {
+       "time": "15:10",
+       "title": "Cache stampede",
+       "alert": "A product email went out. **50 customers** asked the same new question within 2 seconds, and all 50 went to the model.",
+       "logs": [
+        "cache MISS x50  key=\"how do I use the new export\"",
+        "50 identical upstream calls in 1.8 s",
+        "tier-0 queue 0 -> 49"
+       ],
+       "metrics": {
+        "ok": "71%",
+        "p95": "2.1 s",
+        "mem": "$0.62"
+       },
+       "bad": [
+        "ok",
+        "p95"
+       ],
+       "drain": 1.0,
+       "fix": "single",
+       "fixed": "Single-flight: the first miss calls the model and the other 49 wait for its answer. 1 model call instead of 50.",
+       "wrong": {
+        "replica": "50 copies of the same work on twice the GPUs.",
+        "conc": "These are support-bot's customers, all inside its limits."
+       }
+      },
+      {
+       "time": "16:40",
+       "title": "Spend jumped 8x",
+       "alert": "Router v3 was rolled out to 100% by mistake. It sends **97%** of requests to tier 2, and the hourly spend is **8x** the plan.",
+       "logs": [
+        "router v3 traffic: 100% (expected 5%)",
+        "tier 2 share: 97% (was 6%)",
+        "classifier replies \"Hard.\" -> parsed as tier 2"
+       ],
+       "metrics": {
+        "ok": "96%",
+        "p95": "0.9 s",
+        "mem": "$3.20"
+       },
+       "bad": [
+        "mem"
+       ],
+       "drain": 1.1,
+       "fix": "kill",
+       "fixed": "One flag sends everything to tier 1 while you roll back to v2 at 5%. Spend drops in seconds, with no redeploy.",
+       "wrong": {
+        "restart": "The new pods start router v3 again.",
+        "prio": "Priority changes who goes first, not which model you pay for."
+       }
+      }
+     ],
+     "end": "Five incidents, no outage, a bill both teams accepted, and no cross-team leaks.",
+     "learn": "**Concurrency caps** are what isolate tenants, priority isn't enough. Release slots in **finally**, bill from the **final usage chunk**, **single-flight** identical misses, and keep a **kill switch** on the router.",
+     "hints": [
+      "Read the last log line first: it usually names the cause.",
+      "09 cap · 11 finally · 13 usage · 15 single-flight · 16 kill switch."
+     ],
+     "badge": "onboarding-day"
+    }
+   ]
+  }
+ ]
+}

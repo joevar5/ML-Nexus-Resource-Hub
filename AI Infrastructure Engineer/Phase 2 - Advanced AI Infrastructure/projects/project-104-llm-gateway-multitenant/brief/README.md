@@ -7,9 +7,9 @@ Put one gateway in front of your models so many teams can share them safely and 
 
 ## Lessons that prepare you
 
-- [Lesson 07: LLM Platform Architecture](../../lessons/mod-10-llm-infrastructure/07-llm-platform-architecture.md)
-- [Lesson 09: Production LLM Best Practices](../../lessons/mod-10-llm-infrastructure/09-production-llm-best-practices.md)
-- [Exercise 07: Multi-Tenant LLM Platform](../../lessons/mod-10-llm-infrastructure/exercises/exercise-07-multi-tenant-llm-platform/README.md)
+- [Lesson 07: LLM Platform Architecture](../../../lessons/mod-10-llm-infrastructure/07-llm-platform-architecture.md)
+- [Lesson 09: Production LLM Best Practices](../../../lessons/mod-10-llm-infrastructure/09-production-llm-best-practices.md)
+- [Exercise 07: Multi-Tenant LLM Platform](../../../lessons/mod-10-llm-infrastructure/exercises/exercise-07-multi-tenant-llm-platform/README.md)
 
 ## Steps
 

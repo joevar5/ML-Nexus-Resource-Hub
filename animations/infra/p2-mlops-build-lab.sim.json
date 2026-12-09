@@ -1,0 +1,1783 @@
+{
+ "title": "MLOps: from a lost notebook to safe rollouts",
+ "note": "Metrics, traffic and times are typical, not measured.",
+ "levels": [
+  {
+   "id": "track",
+   "name": "Track experiments",
+   "icon": "science",
+   "color": "sky",
+   "goal": "make every training run reproducible and comparable.",
+   "builds": "A shared MLflow server logging params, metrics, the model, the git SHA and the data version.",
+   "brief": "Three people tune the churn model. The best AUC anyone remembers is **0.874**, from a notebook nobody can find or rerun.",
+   "requirements": [
+    "Every run is logged in one shared place",
+    "Any result can be rerun from its code and data",
+    "The best of 40 runs is one query away"
+   ],
+   "counters": [
+    {
+     "id": "runs",
+     "label": "Runs findable"
+    },
+    {
+     "id": "repro",
+     "label": "Reproducible"
+    },
+    {
+     "id": "best",
+     "label": "Best run"
+    }
+   ],
+   "parts": [
+    {
+     "id": "ds",
+     "label": "data scientists",
+     "x": 110,
+     "y": 300,
+     "color": "slate",
+     "kind": "person",
+     "sub": "3 people"
+    },
+    {
+     "id": "nb",
+     "label": "notebooks",
+     "x": 360,
+     "y": 300,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "edit_note",
+     "sub": "local mlruns/"
+    },
+    {
+     "id": "mlf",
+     "label": "MLflow server",
+     "x": 630,
+     "y": 300,
+     "color": "sky",
+     "icon": "science",
+     "sub": "tracking",
+     "hidden": true
+    },
+    {
+     "id": "db",
+     "label": "Postgres",
+     "x": 880,
+     "y": 170,
+     "color": "violet",
+     "kind": "db",
+     "icon": "database",
+     "sub": "metadata",
+     "hidden": true
+    },
+    {
+     "id": "s3",
+     "label": "S3 artifacts",
+     "x": 880,
+     "y": 450,
+     "color": "teal",
+     "kind": "db",
+     "icon": "inventory",
+     "sub": "models",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "ds",
+     "nb"
+    ],
+    [
+     "nb",
+     "mlf"
+    ],
+    [
+     "mlf",
+     "db"
+    ],
+    [
+     "mlf",
+     "s3"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "ds",
+     "nb"
+    ],
+    "counters": {
+     "runs": "0 of 40",
+     "repro": "no",
+     "best": "0.874?"
+    },
+    "badCounters": [
+     "runs",
+     "repro",
+     "best"
+    ],
+    "caption": "A result you can't find or rerun isn't a result."
+   },
+   "missions": [
+    {
+     "name": "Log it",
+     "ask": "What do you log so the team can compare runs?",
+     "scene": {
+      "active": [
+       "nb"
+      ]
+     },
+     "adds": [
+      "mlf"
+     ],
+     "files": {
+      "train.py": "import mlflow\n\nmlflow.set_tracking_uri(\"http://mlflow.ml.svc:5000\")   # shared server, not ./mlruns\nmlflow.set_experiment(\"churn-xgb\")\n\nwith mlflow.start_run(run_name=\"depth6-lr0.05\"):\n    mlflow.log_params({\"max_depth\": 6, \"learning_rate\": 0.05, \"n_estimators\": 400})\n    model.fit(X_train, y_train)\n    mlflow.log_metric(\"val_auc\", auc(y_val, model.predict_proba(X_val)[:, 1]))"
+     },
+     "decision": "Log params and metrics to one shared MLflow server.",
+     "choices": [
+      {
+       "label": "Params and metrics to a shared tracking server, one experiment per problem",
+       "why": "Right. Every run lands in `churn-xgb` on a shared server, so anyone can sort 40 runs by `val_auc`.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "mlf",
+          "text": "40 runs",
+          "kind": "ok"
+         }
+        ],
+        "caption": "One place for every run.",
+        "counters": {
+         "runs": "40 of 40",
+         "best": "0.871"
+        },
+        "flows": [
+         {
+          "from": "nb",
+          "to": "mlf",
+          "label": "params · metrics"
+         }
+        ],
+        "show": [
+         "mlf"
+        ]
+       }
+      },
+      {
+       "label": "Each person's local `./mlruns` folder",
+       "why": "Three folders on three laptops: still nobody can compare.",
+       "scene": {
+        "warn": [
+         "nb"
+        ],
+        "tags": [
+         {
+          "on": "nb",
+          "text": "3 laptops",
+          "kind": "err"
+         }
+        ],
+        "caption": "Tracked, but not shared.",
+        "counters": {
+         "runs": "13 of 40"
+        },
+        "badCounters": [
+         "runs"
+        ]
+       }
+      },
+      {
+       "label": "A results spreadsheet people fill in",
+       "why": "It's out of date by Thursday, and missing whatever someone forgot to copy.",
+       "scene": {
+        "warn": [
+         "nb"
+        ],
+        "tags": [
+         {
+          "on": "nb",
+          "text": "half filled",
+          "kind": "err"
+         }
+        ],
+        "caption": "Manual and lossy.",
+        "counters": {
+         "runs": "22 of 40"
+        },
+        "badCounters": [
+         "runs"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Rerun it",
+     "ask": "The best run (0.871) was trained last month. You rerun its params today and get **0.842**. What was missing from the log?",
+     "scene": {
+      "active": [
+       "mlf"
+      ],
+      "warn": [
+       "mlf"
+      ],
+      "tags": [
+       {
+        "on": "mlf",
+        "text": "0.842 ≠ 0.871",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "repro": "no"
+      },
+      "badCounters": [
+       "repro"
+      ],
+      "caption": "Same params, different result."
+     },
+     "files": {
+      "train.py": "import mlflow\n\nmlflow.set_tracking_uri(\"http://mlflow.ml.svc:5000\")   # shared server, not ./mlruns\nmlflow.set_experiment(\"churn-xgb\")\n\nwith mlflow.start_run(run_name=\"depth6-lr0.05\") as run:\n    mlflow.set_tags({\"git_sha\": GIT_SHA, \"data_version\": \"s3://ml-data/churn/2026-12-01\"})\n    mlflow.log_params({\"max_depth\": 6, \"learning_rate\": 0.05, \"n_estimators\": 400})\n    model.fit(X_train, y_train)\n    mlflow.log_metric(\"val_auc\", auc(y_val, model.predict_proba(X_val)[:, 1]))\n    mlflow.xgboost.log_model(model, \"model\", input_example=X_val[:5])   # signature + env"
+     },
+     "decision": "Tag runs with git SHA and data version; log the model with its signature.",
+     "choices": [
+      {
+       "label": "A random seed",
+       "why": "A seed matters for small wobbles, not a 3-point gap. The data and code changed.",
+       "scene": {
+        "warn": [
+         "mlf"
+        ],
+        "tags": [
+         {
+          "on": "mlf",
+          "text": "still 0.84",
+          "kind": "err"
+         }
+        ],
+        "caption": "Fixing the smallest cause.",
+        "counters": {
+         "repro": "no"
+        },
+        "badCounters": [
+         "repro"
+        ]
+       }
+      },
+      {
+       "label": "The git SHA, the data version and the model artifact itself (with signature and environment)",
+       "why": "Right. The data had been re-cut since then. With `git_sha` and `data_version` tags you check both out and get 0.871 back, and the logged model can be served as-is.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "mlf",
+          "text": "0.871 reproduced",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Code + data + model = reproducible.",
+        "counters": {
+         "repro": "yes"
+        }
+       }
+      },
+      {
+       "label": "Screenshots of the notebook output",
+       "why": "A picture of a number can't be rerun.",
+       "scene": {
+        "warn": [
+         "nb"
+        ],
+        "tags": [
+         {
+          "on": "nb",
+          "text": "screenshot",
+          "kind": "err"
+         }
+        ],
+        "caption": "Evidence, not reproducibility.",
+        "counters": {
+         "repro": "no"
+        },
+        "badCounters": [
+         "repro"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Run it for real",
+     "ask": "The tracking server runs on someone's laptop with SQLite and stores models on its disk. It loses data when the laptop sleeps. What's the production setup?",
+     "scene": {
+      "active": [
+       "mlf"
+      ],
+      "warn": [
+       "mlf"
+      ],
+      "tags": [
+       {
+        "on": "mlf",
+        "text": "SQLite on a laptop",
+        "kind": "err"
+       }
+      ],
+      "caption": "Tracking is shared infrastructure now."
+     },
+     "adds": [
+      "db",
+      "s3"
+     ],
+     "files": {
+      "mlflow-server.sh": "# server: Postgres for metadata, S3 for artifacts\nmlflow server \\\n  --backend-store-uri postgresql://mlflow@db:5432/mlflow \\\n  --artifacts-destination s3://ml-artifacts/mlflow \\\n  --host 0.0.0.0 --port 5000\n\n# sweeps: one parent run, one child per trial\nwith mlflow.start_run(run_name=\"sweep-12-01\"):\n    for params in grid:\n        with mlflow.start_run(nested=True):\n            ...\n\n# find the best\nmlflow.search_runs(experiment_names=[\"churn-xgb\"],\n                   order_by=[\"metrics.val_auc DESC\"], max_results=5)"
+     },
+     "decision": "Run the tracking server with Postgres metadata and S3 artifacts.",
+     "choices": [
+      {
+       "label": "MLflow on the cluster with Postgres for metadata and S3 for artifacts; nested runs for sweeps",
+       "why": "Right. Metadata survives restarts, artifacts live in durable storage, and a 40-trial sweep shows as one parent run.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "mlf",
+          "text": "Postgres + S3",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Durable backends.",
+        "counters": {
+         "runs": "40 of 40"
+        },
+        "flows": [
+         {
+          "from": "mlf",
+          "to": "db",
+          "label": "params · metrics"
+         },
+         {
+          "from": "mlf",
+          "to": "s3",
+          "label": "model files",
+          "delay": 0.4
+         }
+        ],
+        "show": [
+         "db",
+         "s3"
+        ]
+       }
+      },
+      {
+       "label": "Commit `mlruns/` to git",
+       "why": "Model files bloat the repo to gigabytes and concurrent runs conflict.",
+       "scene": {
+        "warn": [
+         "mlf"
+        ],
+        "tags": [
+         {
+          "on": "mlf",
+          "text": "repo 6 GB",
+          "kind": "err"
+         }
+        ],
+        "caption": "Git isn't an artifact store.",
+        "counters": {
+         "runs": "conflicts"
+        },
+        "badCounters": [
+         "runs"
+        ]
+       }
+      },
+      {
+       "label": "Keep SQLite, back the laptop up nightly",
+       "why": "One user at a time, and it's still a laptop.",
+       "scene": {
+        "warn": [
+         "mlf"
+        ],
+        "tags": [
+         {
+          "on": "mlf",
+          "text": "laptop asleep",
+          "kind": "err"
+         }
+        ],
+        "caption": "Still a single point of failure.",
+        "counters": {
+         "runs": "sometimes"
+        },
+        "badCounters": [
+         "runs"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: every run tracked and reproducible.",
+    "active": [
+     "mlf",
+     "db",
+     "s3"
+    ],
+    "flows": [
+     {
+      "from": "nb",
+      "to": "mlf",
+      "label": "run"
+     },
+     {
+      "from": "mlf",
+      "to": "s3",
+      "label": "model",
+      "delay": 0.3
+     }
+    ],
+    "counters": {
+     "runs": "40 of 40",
+     "repro": "yes",
+     "best": "0.871"
+    },
+    "caption": "Next: decide which model is the one in production."
+   }
+  },
+  {
+   "id": "registry",
+   "name": "Register and promote",
+   "icon": "verified",
+   "color": "lime",
+   "goal": "give models versions and a clear path from candidate to production, and back.",
+   "builds": "A model registry with versions, aliases (`challenger`, `champion`) and an approval step.",
+   "brief": "The serving code loads `s3://models/churn/model_final_v2_REAL.pkl`. Nobody knows which run produced it.",
+   "requirements": [
+    "Every production model has a version and lineage",
+    "Serving doesn't change when the model does",
+    "Rollback takes one step"
+   ],
+   "counters": [
+    {
+     "id": "lineage",
+     "label": "Lineage"
+    },
+    {
+     "id": "deploy",
+     "label": "Model change needs"
+    },
+    {
+     "id": "rollback",
+     "label": "Rollback"
+    }
+   ],
+   "parts": [
+    {
+     "id": "mlf",
+     "label": "tracking",
+     "x": 110,
+     "y": 300,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "science",
+     "sub": "run 4f2a…"
+    },
+    {
+     "id": "reg",
+     "label": "registry",
+     "x": 400,
+     "y": 300,
+     "color": "lime",
+     "icon": "verified",
+     "sub": "churn-model"
+    },
+    {
+     "id": "rev",
+     "label": "reviewer",
+     "x": 400,
+     "y": 520,
+     "color": "slate",
+     "kind": "person",
+     "sub": "approves",
+     "hidden": true
+    },
+    {
+     "id": "srv",
+     "label": "serving",
+     "x": 690,
+     "y": 300,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "api",
+     "sub": "loads @champion"
+    },
+    {
+     "id": "users",
+     "label": "app",
+     "x": 910,
+     "y": 300,
+     "color": "peach",
+     "kind": "chip",
+     "icon": "smartphone"
+    }
+   ],
+   "links": [
+    [
+     "mlf",
+     "reg"
+    ],
+    [
+     "reg",
+     "srv"
+    ],
+    [
+     "srv",
+     "users"
+    ],
+    [
+     "rev",
+     "reg"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "srv"
+    ],
+    "counters": {
+     "lineage": "none",
+     "deploy": "code change",
+     "rollback": "find old file"
+    },
+    "badCounters": [
+     "lineage",
+     "deploy",
+     "rollback"
+    ],
+    "caption": "A file path is not a model version."
+   },
+   "missions": [
+    {
+     "name": "Name it",
+     "ask": "How should serving refer to the model?",
+     "scene": {
+      "active": [
+       "reg",
+       "srv"
+      ]
+     },
+     "files": {
+      "registry.py": "from mlflow import MlflowClient\nc = MlflowClient()\n\nmv = mlflow.register_model(f\"runs:/{run.info.run_id}/model\", \"churn-model\")   # → version 7\nc.set_model_version_tag(\"churn-model\", mv.version, \"validated\", \"true\")\nc.set_registered_model_alias(\"churn-model\", \"challenger\", mv.version)\n\n# serving always loads an alias, never a run id or a file path\nmodel = mlflow.pyfunc.load_model(\"models:/churn-model@champion\")"
+     },
+     "decision": "Register versions; serve by alias.",
+     "choices": [
+      {
+       "label": "A path like `s3://models/churn/v7.pkl` in the config",
+       "why": "Every model change is a config change and a redeploy, and the path says nothing about where the model came from.",
+       "scene": {
+        "warn": [
+         "srv"
+        ],
+        "tags": [
+         {
+          "on": "srv",
+          "text": "redeploy per model",
+          "kind": "err"
+         }
+        ],
+        "caption": "Paths hide lineage.",
+        "counters": {
+         "deploy": "redeploy"
+        },
+        "badCounters": [
+         "deploy"
+        ]
+       }
+      },
+      {
+       "label": "Register each candidate as a version of `churn-model`; serving loads the alias `models:/churn-model@champion`",
+       "why": "Right. Version 7 links back to its run, params, data and code. Serving code never changes; moving the alias swaps the model.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "reg",
+          "text": "v7 → run 4f2a",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Versions with lineage, served by alias.",
+        "counters": {
+         "lineage": "run → v7",
+         "deploy": "move alias"
+        },
+        "flows": [
+         {
+          "from": "mlf",
+          "to": "reg",
+          "label": "register v7"
+         },
+         {
+          "from": "reg",
+          "to": "srv",
+          "label": "@champion",
+          "delay": 0.4
+         }
+        ]
+       }
+      },
+      {
+       "label": "The run ID in an env var",
+       "why": "It has lineage, but no idea of which model is approved, and it still needs a redeploy.",
+       "scene": {
+        "warn": [
+         "srv"
+        ],
+        "tags": [
+         {
+          "on": "srv",
+          "text": "which run is approved?",
+          "kind": "err"
+         }
+        ],
+        "caption": "Half a registry.",
+        "counters": {
+         "lineage": "run id"
+        },
+        "badCounters": [
+         "lineage"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Gatekeeping",
+     "ask": "Someone moved `@champion` to v8 at 6 p.m. on Friday. v8 had better AUC but scored 0 for one region. How should promotion work?",
+     "scene": {
+      "active": [
+       "reg"
+      ],
+      "warn": [
+       "srv"
+      ],
+      "tags": [
+       {
+        "on": "srv",
+        "text": "region EU: recall 0",
+        "kind": "err"
+       }
+      ],
+      "caption": "Better on average can be broken on a slice."
+     },
+     "adds": [
+      "rev"
+     ],
+     "decision": "Challenger → automated comparison (overall and per slice) → approval → champion.",
+     "choices": [
+      {
+       "label": "v8 becomes `@challenger`; an automated check compares it with the champion on the same holdout, overall and per slice; then a reviewer approves the alias move",
+       "why": "Right. The slice check would have failed v8 on the EU region. The human approval is the last step, not the only one.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "rev",
+          "text": "approved v7 stays",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Automated checks, then a human.",
+        "counters": {
+         "lineage": "run → v7"
+        },
+        "flows": [
+         {
+          "from": "rev",
+          "to": "reg",
+          "label": "approve"
+         }
+        ],
+        "show": [
+         "rev"
+        ]
+       }
+      },
+      {
+       "label": "Only people with the admin role can move the alias",
+       "why": "Fewer people can make the mistake, but nothing checks the model.",
+       "scene": {
+        "warn": [
+         "srv"
+        ],
+        "tags": [
+         {
+          "on": "srv",
+          "text": "admin promoted v8",
+          "kind": "err"
+         }
+        ],
+        "caption": "Fewer hands, same blind spot."
+       }
+      },
+      {
+       "label": "Promote on the highest validation AUC, automatically",
+       "why": "That's exactly how v8 got through: the average hid the broken slice.",
+       "scene": {
+        "warn": [
+         "srv"
+        ],
+        "tags": [
+         {
+          "on": "srv",
+          "text": "v8 promoted",
+          "kind": "err"
+         }
+        ],
+        "caption": "Automating the mistake."
+       }
+      }
+     ]
+    },
+    {
+     "name": "Roll back",
+     "ask": "A champion goes bad in production. How fast can you undo it?",
+     "scene": {
+      "active": [
+       "reg",
+       "srv"
+      ],
+      "warn": [
+       "srv"
+      ],
+      "tags": [
+       {
+        "on": "srv",
+        "text": "errors rising",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "rollback": "find old file"
+      },
+      "badCounters": [
+       "rollback"
+      ],
+      "caption": "The previous version is still in the registry."
+     },
+     "files": {
+      "registry.py": "from mlflow import MlflowClient\nc = MlflowClient()\n\nmv = mlflow.register_model(f\"runs:/{run.info.run_id}/model\", \"churn-model\")   # → version 7\nc.set_model_version_tag(\"churn-model\", mv.version, \"validated\", \"true\")\nc.set_registered_model_alias(\"churn-model\", \"challenger\", mv.version)\n\n# serving always loads an alias, never a run id or a file path\nmodel = mlflow.pyfunc.load_model(\"models:/churn-model@champion\")\n\n# promotion = move the alias (after the gate and an approval)\nc.set_registered_model_alias(\"churn-model\", \"champion\", 7)\n# rollback = move it back\nc.set_registered_model_alias(\"churn-model\", \"champion\", 6)"
+     },
+     "decision": "Rollback = move the alias back to the previous version.",
+     "choices": [
+      {
+       "label": "Move `@champion` back to the previous version; serving reloads it",
+       "why": "Right. The old version and its artifacts never left the registry, so rollback is one alias change: seconds, not a rebuild.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "srv",
+          "text": "v6 back in 40 s",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Rollback is moving a pointer.",
+        "counters": {
+         "rollback": "1 alias move"
+        }
+       }
+      },
+      {
+       "label": "Retrain the old model from its run",
+       "why": "Hours of training, and you may not get the same model back.",
+       "scene": {
+        "warn": [
+         "srv"
+        ],
+        "tags": [
+         {
+          "on": "srv",
+          "text": "3 h retrain",
+          "kind": "err"
+         }
+        ],
+        "caption": "Rebuilding what you already have.",
+        "counters": {
+         "rollback": "3 h"
+        },
+        "badCounters": [
+         "rollback"
+        ]
+       }
+      },
+      {
+       "label": "Restore the old pickle from backups",
+       "why": "First you have to work out which backup was the old model.",
+       "scene": {
+        "warn": [
+         "srv"
+        ],
+        "tags": [
+         {
+          "on": "srv",
+          "text": "which backup?",
+          "kind": "err"
+         }
+        ],
+        "caption": "Archaeology under pressure.",
+        "counters": {
+         "rollback": "?"
+        },
+        "badCounters": [
+         "rollback"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: versioned, gated, reversible.",
+    "active": [
+     "mlf",
+     "reg",
+     "rev",
+     "srv"
+    ],
+    "flows": [
+     {
+      "from": "mlf",
+      "to": "reg",
+      "label": "v7"
+     },
+     {
+      "from": "rev",
+      "to": "reg",
+      "label": "approve",
+      "delay": 0.3
+     },
+     {
+      "from": "reg",
+      "to": "srv",
+      "label": "@champion",
+      "delay": 0.6
+     }
+    ],
+    "counters": {
+     "lineage": "run → v7",
+     "deploy": "move alias",
+     "rollback": "1 alias move"
+    },
+    "caption": "Next: let CI do the checking."
+   }
+  },
+  {
+   "id": "cicd",
+   "name": "Automate with CI/CD",
+   "icon": "sync",
+   "color": "peach",
+   "goal": "test, train, compare and promote models from a pipeline instead of by hand.",
+   "builds": "A GitHub Actions workflow: tests → train challenger → gate against champion → approved promotion.",
+   "brief": "Promotion is still a checklist one person runs by hand. Last month they skipped the data tests and shipped a model trained on a broken join.",
+   "requirements": [
+    "Code and data are tested on every PR",
+    "A worse model can't be merged",
+    "Production needs an approval"
+   ],
+   "counters": [
+    {
+     "id": "tests",
+     "label": "Tests per PR"
+    },
+    {
+     "id": "gate",
+     "label": "Worse model blocked"
+    },
+    {
+     "id": "approve",
+     "label": "Prod approval"
+    }
+   ],
+   "parts": [
+    {
+     "id": "pr",
+     "label": "pull request",
+     "x": 110,
+     "y": 300,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "merge"
+    },
+    {
+     "id": "ci",
+     "label": "CI: tests",
+     "x": 360,
+     "y": 300,
+     "color": "sky",
+     "icon": "checklist"
+    },
+    {
+     "id": "gate",
+     "label": "train + gate",
+     "x": 610,
+     "y": 300,
+     "color": "peach",
+     "icon": "rule",
+     "sub": "GPU runner",
+     "hidden": true
+    },
+    {
+     "id": "reg",
+     "label": "registry",
+     "x": 860,
+     "y": 300,
+     "color": "lime",
+     "kind": "db",
+     "icon": "verified",
+     "sub": "@challenger"
+    }
+   ],
+   "links": [
+    [
+     "pr",
+     "ci"
+    ],
+    [
+     "ci",
+     "gate"
+    ],
+    [
+     "gate",
+     "reg"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "pr"
+    ],
+    "counters": {
+     "tests": "0",
+     "gate": "no",
+     "approve": "no"
+    },
+    "badCounters": [
+     "tests",
+     "gate",
+     "approve"
+    ],
+    "caption": "The checklist only works when someone remembers it."
+   },
+   "missions": [
+    {
+     "name": "What to test",
+     "ask": "What should run on every pull request, before any training?",
+     "scene": {
+      "active": [
+       "pr",
+       "ci"
+      ]
+     },
+     "files": {
+      ".github/workflows/model.yml": "# .github/workflows/model.yml\non: [pull_request]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: pip install -r requirements.txt\n      - run: pytest tests/unit            # features, preprocessing\n      - run: pytest tests/data            # schema + GE suite on a sample"
+     },
+     "decision": "Every PR runs unit and data tests before any training.",
+     "choices": [
+      {
+       "label": "Unit tests for features and preprocessing, plus data tests (schema and expectations on a sample)",
+       "why": "Right. The broken join would have failed the data test in 40 seconds, before any GPU time.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "ci",
+          "text": "unit + data: 40 s",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Cheap tests first.",
+        "counters": {
+         "tests": "2 suites"
+        },
+        "flows": [
+         {
+          "from": "pr",
+          "to": "ci",
+          "label": "push"
+         }
+        ]
+       }
+      },
+      {
+       "label": "Full training on every PR",
+       "why": "45 minutes of GPU per typo fix, and the cheap failures still show up late.",
+       "scene": {
+        "warn": [
+         "ci"
+        ],
+        "tags": [
+         {
+          "on": "ci",
+          "text": "45 min per PR",
+          "kind": "err"
+         }
+        ],
+        "caption": "Expensive tests first.",
+        "counters": {
+         "tests": "1 slow"
+        },
+        "badCounters": [
+         "tests"
+        ]
+       }
+      },
+      {
+       "label": "Lint only; models are tested in staging",
+       "why": "By staging, the broken join has already trained a model.",
+       "scene": {
+        "warn": [
+         "ci"
+        ],
+        "tags": [
+         {
+          "on": "ci",
+          "text": "lint passes",
+          "kind": "err"
+         }
+        ],
+        "caption": "Testing too late.",
+        "counters": {
+         "tests": "lint"
+        },
+        "badCounters": [
+         "tests"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Block a worse model",
+     "ask": "Training succeeds, but the new model is slightly worse. CI is green. What step is missing?",
+     "scene": {
+      "active": [
+       "ci",
+       "reg"
+      ],
+      "warn": [
+       "reg"
+      ],
+      "flows": [
+       {
+        "from": "ci",
+        "to": "reg",
+        "label": "worse model",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "reg",
+        "text": "AUC -0.012",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "gate": "no"
+      },
+      "badCounters": [
+       "gate"
+      ],
+      "caption": "A model that trains isn't necessarily a model that's better."
+     },
+     "adds": [
+      "gate"
+     ],
+     "files": {
+      ".github/workflows/model.yml": "# .github/workflows/model.yml\non: [pull_request]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: pip install -r requirements.txt\n      - run: pytest tests/unit            # features, preprocessing\n      - run: pytest tests/data            # schema + GE suite on a sample\n  train-and-gate:\n    needs: test\n    runs-on: [self-hosted, gpu]\n    steps:\n      - run: python train.py --register-as challenger\n      - run: python gate.py               # challenger vs champion on the same holdout\n        # fails the job if AUC < champion - 0.005, p95 latency > 50 ms,\n        # or recall on any region slice drops > 2 points"
+     },
+     "decision": "Gate challengers against the champion on the same data, including latency and slices.",
+     "choices": [
+      {
+       "label": "Require AUC > 0.8",
+       "why": "A fixed threshold passes a model that's worse than today's 0.871 champion.",
+       "scene": {
+        "warn": [
+         "reg"
+        ],
+        "tags": [
+         {
+          "on": "reg",
+          "text": "0.859 passes",
+          "kind": "err"
+         }
+        ],
+        "caption": "A bar below production.",
+        "counters": {
+         "gate": "fixed bar"
+        },
+        "badCounters": [
+         "gate"
+        ]
+       }
+      },
+      {
+       "label": "A gate job: compare challenger vs champion on the same holdout, fail on AUC drop > 0.005, latency over budget, or any slice dropping > 2 points",
+       "why": "Right. The comparison is relative to what's running, on identical data, including latency and fairness slices.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "gate",
+          "text": "blocked: -0.012",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Must beat production, not a fixed bar.",
+        "counters": {
+         "gate": "yes"
+        },
+        "flows": [
+         {
+          "from": "ci",
+          "to": "gate",
+          "label": "train"
+         },
+         {
+          "from": "gate",
+          "to": "reg",
+          "label": "only if better",
+          "delay": 0.5
+         }
+        ],
+        "show": [
+         "gate"
+        ]
+       }
+      },
+      {
+       "label": "Have a reviewer read the metrics in the PR",
+       "why": "Reviewers skim; a -0.012 change in a long table is easy to miss.",
+       "scene": {
+        "warn": [
+         "reg"
+        ],
+        "tags": [
+         {
+          "on": "reg",
+          "text": "approved anyway",
+          "kind": "err"
+         }
+        ],
+        "caption": "Humans as the gate.",
+        "counters": {
+         "gate": "manual"
+        },
+        "badCounters": [
+         "gate"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "To production",
+     "ask": "The gate passes on `main`. Should CI move `@champion` straight away?",
+     "scene": {
+      "active": [
+       "gate",
+       "reg"
+      ],
+      "counters": {
+       "approve": "no"
+      },
+      "badCounters": [
+       "approve"
+      ],
+      "caption": "Passing tests and being ready for users are different things."
+     },
+     "files": {
+      ".github/workflows/model.yml": "# .github/workflows/model.yml\non: [pull_request]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: pip install -r requirements.txt\n      - run: pytest tests/unit            # features, preprocessing\n      - run: pytest tests/data            # schema + GE suite on a sample\n  train-and-gate:\n    needs: test\n    runs-on: [self-hosted, gpu]\n    steps:\n      - run: python train.py --register-as challenger\n      - run: python gate.py               # challenger vs champion on the same holdout\n        # fails the job if AUC < champion - 0.005, p95 latency > 50 ms,\n        # or recall on any region slice drops > 2 points\n  promote:\n    needs: train-and-gate\n    if: github.ref == 'refs/heads/main'\n    environment: production               # required reviewer approves here\n    runs-on: ubuntu-latest\n    steps:\n      - run: python promote.py --alias champion --canary 10"
+     },
+     "decision": "Production promotion needs an approval and starts as a canary.",
+     "choices": [
+      {
+       "label": "Yes, fully automatic",
+       "why": "One bad holdout set and it ships to everyone, with nobody having looked.",
+       "scene": {
+        "warn": [
+         "reg"
+        ],
+        "tags": [
+         {
+          "on": "reg",
+          "text": "shipped to 100%",
+          "kind": "err"
+         }
+        ],
+        "caption": "No human, no canary.",
+        "counters": {
+         "approve": "none"
+        },
+        "badCounters": [
+         "approve"
+        ]
+       }
+      },
+      {
+       "label": "A protected `production` environment with a required reviewer, then promote with a 10% canary",
+       "why": "Right. The pipeline does all the checking; a person makes the final call, and the canary limits the damage if everyone missed something.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "reg",
+          "text": "approved · canary 10%",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Automate checks, keep a human for the release.",
+        "counters": {
+         "approve": "required"
+        }
+       }
+      },
+      {
+       "label": "Email the ML lead to promote it by hand",
+       "why": "That's back to the manual checklist, with the same skipped steps.",
+       "scene": {
+        "warn": [
+         "reg"
+        ],
+        "tags": [
+         {
+          "on": "reg",
+          "text": "promoted Monday?",
+          "kind": "err"
+         }
+        ],
+        "caption": "Manual again.",
+        "counters": {
+         "approve": "email"
+        },
+        "badCounters": [
+         "approve"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: models ship through a pipeline.",
+    "active": [
+     "pr",
+     "ci",
+     "gate",
+     "reg"
+    ],
+    "flows": [
+     {
+      "from": "pr",
+      "to": "ci",
+      "label": "tests"
+     },
+     {
+      "from": "ci",
+      "to": "gate",
+      "label": "train",
+      "delay": 0.3
+     },
+     {
+      "from": "gate",
+      "to": "reg",
+      "label": "challenger",
+      "delay": 0.6
+     }
+    ],
+    "counters": {
+     "tests": "2 suites",
+     "gate": "yes",
+     "approve": "required"
+    },
+    "caption": "Next: roll the new model out to users safely."
+   }
+  },
+  {
+   "id": "deploy",
+   "name": "Roll it out",
+   "icon": "alt_route",
+   "color": "violet",
+   "goal": "replace the model under live traffic without users noticing, and pull back automatically if it's worse.",
+   "builds": "Canary rollout with automatic analysis, shadow mode for big changes, and the right serving pattern.",
+   "brief": "v7 is approved. 2,000 requests/s hit the churn API. Last time a new model went to 100% at once and support tickets doubled.",
+   "requirements": [
+    "Only a slice of users sees the new model first",
+    "A bad model rolls back without a human",
+    "Big changes are tested on real traffic with zero user impact"
+   ],
+   "counters": [
+    {
+     "id": "expo",
+     "label": "Users on new model"
+    },
+    {
+     "id": "auto",
+     "label": "Auto rollback"
+    },
+    {
+     "id": "risk",
+     "label": "Users hurt by a bad model"
+    }
+   ],
+   "parts": [
+    {
+     "id": "users",
+     "label": "users",
+     "x": 110,
+     "y": 300,
+     "color": "slate",
+     "kind": "person",
+     "sub": "2,000 req/s"
+    },
+    {
+     "id": "lb",
+     "label": "router",
+     "x": 360,
+     "y": 300,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "alt_route",
+     "sub": "Argo Rollouts"
+    },
+    {
+     "id": "v6",
+     "label": "stable v6",
+     "x": 630,
+     "y": 170,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "deployed_code"
+    },
+    {
+     "id": "v7",
+     "label": "canary v7",
+     "x": 630,
+     "y": 440,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "deployed_code"
+    },
+    {
+     "id": "ana",
+     "label": "analysis",
+     "x": 880,
+     "y": 300,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "analytics",
+     "sub": "Prometheus",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "users",
+     "lb"
+    ],
+    [
+     "lb",
+     "v6"
+    ],
+    [
+     "lb",
+     "v7"
+    ],
+    [
+     "v7",
+     "ana"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "users",
+     "lb"
+    ],
+    "counters": {
+     "expo": "0%",
+     "auto": "no",
+     "risk": "100%"
+    },
+    "badCounters": [
+     "risk"
+    ],
+    "caption": "Ship to some, watch, then ship to all."
+   },
+   "missions": [
+    {
+     "name": "How to switch",
+     "ask": "How do you move traffic from v6 to v7?",
+     "scene": {
+      "active": [
+       "lb",
+       "v6",
+       "v7"
+      ]
+     },
+     "decision": "Shift traffic gradually with a canary.",
+     "choices": [
+      {
+       "label": "Swap the deployment's image: all pods restart on v7",
+       "why": "If v7 is bad, 100% of users get it before anyone notices.",
+       "scene": {
+        "warn": [
+         "v7"
+        ],
+        "tags": [
+         {
+          "on": "v7",
+          "text": "100% on v7",
+          "kind": "err"
+         }
+        ],
+        "caption": "All or nothing.",
+        "counters": {
+         "expo": "100%",
+         "risk": "100%"
+        },
+        "badCounters": [
+         "expo",
+         "risk"
+        ]
+       }
+      },
+      {
+       "label": "Canary: 10% for 30 min, then 50%, then 100%, with a pause at each step",
+       "why": "Right. If v7 is bad, only 10% of users see it, for minutes. Each step is a decision point.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "v7",
+          "text": "10%",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Exposure grows with confidence.",
+        "counters": {
+         "expo": "10%",
+         "risk": "10%"
+        },
+        "flows": [
+         {
+          "from": "lb",
+          "to": "v6",
+          "label": "90%"
+         },
+         {
+          "from": "lb",
+          "to": "v7",
+          "label": "10%",
+          "delay": 0.2
+         }
+        ]
+       }
+      },
+      {
+       "label": "Blue-green: start v7 beside v6 and flip 100% at once",
+       "why": "The flip is instant and so is the rollback, but every user still meets v7 at the same moment.",
+       "scene": {
+        "warn": [
+         "v7"
+        ],
+        "tags": [
+         {
+          "on": "v7",
+          "text": "100% at once",
+          "kind": "err"
+         }
+        ],
+        "caption": "Fast rollback, full exposure.",
+        "counters": {
+         "expo": "100%",
+         "risk": "100%"
+        },
+        "badCounters": [
+         "expo",
+         "risk"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Who decides",
+     "ask": "At 10%, v7's p95 latency is 120 ms (budget 50 ms). It's 3 a.m. Who notices?",
+     "scene": {
+      "active": [
+       "v7"
+      ],
+      "warn": [
+       "v7"
+      ],
+      "tags": [
+       {
+        "on": "v7",
+        "text": "p95 120 ms",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "auto": "no"
+      },
+      "badCounters": [
+       "auto"
+      ],
+      "caption": "A canary only helps if someone is looking."
+     },
+     "adds": [
+      "ana"
+     ],
+     "files": {
+      "rollout.yaml": "# rollout.yaml (Argo Rollouts)\nstrategy:\n  canary:\n    steps:\n      - setWeight: 10\n      - pause: {duration: 30m}\n      - analysis: {templates: [{templateName: churn-model-health}]}\n      - setWeight: 50\n      - pause: {duration: 30m}\n      - setWeight: 100\n# analysis: error rate < 1%, p95 < 50 ms, prediction mean within 10% of champion\n# a failed analysis aborts and shifts all traffic back to the stable version"
+     },
+     "decision": "Canary steps run automatic analysis and abort on failure.",
+     "choices": [
+      {
+       "label": "An analysis step queries Prometheus at each pause: error rate, p95 and prediction mean vs stable; a failure aborts and returns traffic to v6",
+       "why": "Right. The rollout watches its own metrics and undoes itself. On-call reads about it in the morning.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "ana",
+          "text": "aborted · back to v6",
+          "kind": "ok"
+         }
+        ],
+        "caption": "The rollout checks itself.",
+        "counters": {
+         "auto": "yes",
+         "expo": "0%"
+        },
+        "flows": [
+         {
+          "from": "v7",
+          "to": "ana",
+          "label": "p95 120 ms",
+          "kind": "err"
+         },
+         {
+          "from": "lb",
+          "to": "v6",
+          "label": "100%",
+          "delay": 0.6
+         }
+        ],
+        "show": [
+         "ana"
+        ]
+       }
+      },
+      {
+       "label": "Page on-call to decide",
+       "why": "At 3 a.m. it takes 25 minutes to wake up, log in and decide, while 10% of users wait.",
+       "scene": {
+        "warn": [
+         "v7"
+        ],
+        "tags": [
+         {
+          "on": "v7",
+          "text": "25 min at 10%",
+          "kind": "err"
+         }
+        ],
+        "caption": "A human in the loop at 3 a.m.",
+        "counters": {
+         "auto": "manual"
+        },
+        "badCounters": [
+         "auto"
+        ]
+       }
+      },
+      {
+       "label": "Leave it overnight and look in the morning",
+       "why": "Eight hours of slow responses for 10% of users.",
+       "scene": {
+        "warn": [
+         "v7"
+        ],
+        "tags": [
+         {
+          "on": "v7",
+          "text": "8 h degraded",
+          "kind": "err"
+         }
+        ],
+        "caption": "Nobody watching.",
+        "counters": {
+         "auto": "no"
+        },
+        "badCounters": [
+         "auto"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A bigger change",
+     "ask": "Next quarter you'll replace XGBoost with a neural model: different latency, different errors. Even 10% feels risky. How do you test it on real traffic?",
+     "scene": {
+      "active": [
+       "lb",
+       "v7"
+      ],
+      "counters": {
+       "risk": "10%"
+      },
+      "badCounters": [
+       "risk"
+      ],
+      "caption": "Some changes deserve a test no user can feel."
+     },
+     "files": {
+      "shadow.yaml": "# shadow mode for a big change (new model family)\n# 100% of requests answered by champion; a copy goes to the candidate\n# candidate predictions are logged, never returned\nmirror:\n  target: churn-model-candidate\n  percent: 100\n# compare offline for a week: agreement, latency, cost per 1k predictions"
+     },
+     "decision": "Use shadow mode for big changes, then canary.",
+     "choices": [
+      {
+       "label": "Shadow mode: mirror every request to the candidate, log its answers, never return them; compare for a week",
+       "why": "Right. Real traffic, real latency, zero user impact. You canary only after the shadow comparison looks good.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "v7",
+          "text": "shadow · 0 users",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Tested on real traffic, invisibly.",
+        "counters": {
+         "risk": "0%",
+         "expo": "0% (shadow)"
+        },
+        "flows": [
+         {
+          "from": "lb",
+          "to": "v6",
+          "label": "answers"
+         },
+         {
+          "from": "lb",
+          "to": "v7",
+          "label": "copy",
+          "kind": "obs",
+          "delay": 0.3
+         }
+        ]
+       }
+      },
+      {
+       "label": "A/B test it at 50%",
+       "why": "That's for measuring business impact once you trust it, not for a first look at an unknown model.",
+       "scene": {
+        "warn": [
+         "v7"
+        ],
+        "tags": [
+         {
+          "on": "v7",
+          "text": "50% exposed",
+          "kind": "err"
+         }
+        ],
+        "caption": "The largest exposure for the least-known model.",
+        "counters": {
+         "risk": "50%"
+        },
+        "badCounters": [
+         "risk"
+        ]
+       }
+      },
+      {
+       "label": "Test offline only and go straight to canary",
+       "why": "Offline data misses real traffic patterns: long inputs, bursts, odd clients.",
+       "scene": {
+        "warn": [
+         "v7"
+        ],
+        "tags": [
+         {
+          "on": "v7",
+          "text": "surprised at 10%",
+          "kind": "err"
+         }
+        ],
+        "caption": "Production finds what offline missed.",
+        "counters": {
+         "risk": "10%"
+        },
+        "badCounters": [
+         "risk"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 4 done: tracked, registered, tested and rolled out safely.",
+    "active": [
+     "lb",
+     "v6",
+     "v7",
+     "ana"
+    ],
+    "flows": [
+     {
+      "from": "lb",
+      "to": "v6",
+      "label": "90%"
+     },
+     {
+      "from": "lb",
+      "to": "v7",
+      "label": "10%",
+      "delay": 0.2
+     },
+     {
+      "from": "v7",
+      "to": "ana",
+      "label": "healthy",
+      "delay": 0.5
+     }
+    ],
+    "counters": {
+     "expo": "10% → 100%",
+     "auto": "yes",
+     "risk": "≤ 10%"
+    },
+    "caption": "Module complete. Next: GPU computing."
+   }
+  }
+ ]
+}

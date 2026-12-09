@@ -37,42 +37,17 @@ Read these in order. Each one is split into short sections, so you see one idea 
 
 ---
 
-## 2. Guided labs
+## 2. Build Lab
 
-Short, step-by-step runs. Do each one right after the lesson it builds on.
+One lab, 5 levels, played on a map: **Know the GPU → Feed it → Fit it in memory → Scale out → Share and save**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="labs/lab-01-cuda-hello-world.md"><b>CUDA hello world</b><span>Query the device and run your first kernel.</span><em>After lesson 2</em></a></li>
-  <li><a href="labs/lab-02-pytorch-gpu-inference.md"><b>PyTorch GPU inference</b><span>Benchmark CPU vs GPU inference.</span><em>After lesson 3</em></a></li>
-  <li><a href="labs/lab-05-mixed-precision.md"><b>Mixed precision with torch.amp</b><span>Train faster with less memory.</span><em>After lesson 3</em></a></li>
-  <li><a href="labs/lab-03-multi-gpu-training.md"><b>Multi-GPU training with DDP</b><span>Spread one training job across GPUs.</span><em>After lesson 5</em></a></li>
-  <li><a href="labs/lab-06-memory-profiling.md"><b>GPU memory profiling</b><span>Diagnose an OOM and fix it.</span><em>After lesson 7</em></a></li>
-  <li><a href="labs/lab-04-gpu-cluster-on-k8s.md"><b>GPU pod on Kubernetes</b><span>Run a GPU workload on a cluster.</span><em>After lesson 8</em></a></li>
+  <li><a href="build-lab/p2-gpu-build-lab.md"><b>GPU Build Lab: From One Kernel to a Shared Cluster</b><span>CUDA kernels, data loading, mixed precision, profiling, OOM fixes, DDP, FSDP, 3D parallelism, MIG, inference and cost.</span><em>5 levels · ~55 min</em></a></li>
 </ol>
 
 ---
 
-## 3. Exercises
-
-Bigger builds with less hand-holding. Pick the ones that match your project.
-
-<ol class="step-list">
-  <li><a href="exercises/exercise-01-gpu-introspection/README.md"><b>GPU introspection</b><span>Inspect the device and run a first CUDA op.</span><em>After lesson 1</em></a></li>
-  <li><a href="exercises/exercise-02-cuda-kernel/README.md"><b>Your first CUDA kernel</b><span>Write, launch and check a kernel.</span><em>After lesson 2</em></a></li>
-  <li><a href="exercises/exercise-03-pytorch-gpu-pipeline/README.md"><b>PyTorch GPU pipeline</b><span>An end-to-end training pipeline on the GPU.</span><em>After lesson 3</em></a></li>
-  <li><a href="exercises/exercise-08-mixed-precision/README.md"><b>Mixed precision benchmarks</b><span>FP32 vs FP16 vs BF16, measured.</span><em>After lesson 3</em></a></li>
-  <li><a href="exercises/exercise-06-distributed-gpu-training/README.md"><b>Distributed GPU training</b><span>Scale training across GPUs and nodes.</span><em>After lesson 5</em></a></li>
-  <li><a href="exercises/exercise-07-gpu-memory-profiling/README.md"><b>Memory profiling and OOMs</b><span>Find what eats memory and shrink it.</span><em>After lesson 7</em></a></li>
-  <li><a href="exercises/exercise-05-gpu-performance-optimization/README.md"><b>Performance optimization</b><span>Profile and remove bottlenecks.</span><em>After lesson 8</em></a></li>
-  <li><a href="exercises/exercise-09-inference-optimization/README.md"><b>Inference optimization</b><span>Make GPU inference faster and cheaper.</span><em>After lesson 8</em></a></li>
-  <li><a href="exercises/exercise-04-gpu-cluster-management/README.md"><b>GPU cluster management</b><span>Schedule jobs on a shared GPU cluster.</span><em>After lesson 8</em></a></li>
-  <li><a href="exercises/exercise-10-gpu-sharing-strategies/README.md"><b>GPU sharing</b><span>MIG, MPS and time-slicing compared.</span><em>After lesson 8</em></a></li>
-  <li><a href="exercises/exercise-11-gpu-cost-optimization/README.md"><b>GPU cost playbook</b><span>Spend less per training run and per token.</span><em>Capstone</em></a></li>
-</ol>
-
----
-
-## 4. Check yourself
+## 3. Check yourself
 
 
 

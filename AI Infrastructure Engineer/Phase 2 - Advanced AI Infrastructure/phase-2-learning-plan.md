@@ -15,6 +15,7 @@ missions:
   - Share it across teams
   - Scale it on a GPU cluster
   - Ship the Text-to-SQL platform
+  - Run one platform for every task
 path:
   - lessons/mod-07-gpu-computing
   - lessons/mod-10-llm-infrastructure/README.md
@@ -66,19 +67,21 @@ path:
   - lessons/mod-10-llm-infrastructure/labs/lab-07-prompt-injection-defense.md
   - lessons/mod-10-llm-infrastructure/quizzes/module-quiz.md
   - projects/project-106-text-to-sql-platform
+  - lessons/mod-10-llm-infrastructure/exercises/exercise-08-llm-cost-routing/README.md
+  - projects/project-107-llm-routing-platform
 ---
 
 # Phase 2 Learning Plan: Advanced AI Infrastructure
 
 **The story.** Phase 1 opened a restaurant that serves a small model to the world. Phase 2 hires a star chef: a large language model. It cooks almost anything, but it needs a huge kitchen (GPU memory), takes a while per dish (tokens), and costs money every second it stands at the stove. Your job is to make that chef fast, teach it your house recipes, hand it the right ingredients, let many restaurants share it, and add stoves only when the queue grows.
 
-**How it works.** Same as Phase 1: **6 missions**, each one a real project, with the modules that give you the tools for it. Do the modules, ship the project, move on. Missions 2 to 4 reuse what you learned in Mission 1, so they need little new reading. Mission 6 puts all of it into one product.
+**How it works.** Same as Phase 1: **7 missions**, each one a real project, with the modules that give you the tools for it. Do the modules, ship the project, move on. Missions 2 to 4 reuse what you learned in Mission 1, so they need little new reading. Mission 6 ships the first product, and Mission 7 puts every module behind one shared endpoint.
 
 > Serving, Kubernetes, monitoring and MLOps basics were covered in Phase 1, so these modules are trimmed to the LLM and GPU parts.
 
 ---
 
-## Your 6 missions
+## Your 7 missions
 
 <div class="course-map">
   <div class="course-phase">
@@ -107,7 +110,7 @@ path:
     <strong>Share it across teams</strong>
     <span class="cp-desc"><em>One kitchen, many restaurants.</em> Put a gateway in front of your models with routing, per-tenant keys, rate limits, caching and a bill per team.</span>
     <span class="cp-mods">Learn: <a href="lessons/mod-10-llm-infrastructure/07-llm-platform-architecture.md">Platform architecture</a> · <a href="lessons/mod-10-llm-infrastructure/09-production-llm-best-practices.md">Production best practices</a></span>
-    <a class="cp-foot" href="projects/project-104-llm-gateway-multitenant/README.md">Build: Project 104 LLM Gateway <em>Open →</em></a>
+    <a class="cp-foot" href="projects/project-104-llm-gateway-multitenant/arena.md">Build: Project 104 Arena <em>Play →</em></a>
   </div>
   <div class="course-phase">
     <span class="cp-num">Mission 5</span>
@@ -117,11 +120,18 @@ path:
     <a class="cp-foot" href="projects/project-105-gpu-cluster-autoscaling/README.md">Build: Project 105 GPU Cluster &amp; Autoscaling <em>Open →</em></a>
   </div>
   <div class="course-phase">
-    <span class="cp-num">Mission 6 · Capstone</span>
+    <span class="cp-num">Mission 6 · Capstone 1</span>
     <strong>Ship the Text-to-SQL platform</strong>
     <span class="cp-desc"><em>Open the flagship.</em> Schema retrieval, the fine-tuned model, the gateway, guardrails and monitoring in one product, with a CI gate that fails if accuracy drops.</span>
     <span class="cp-mods">Learn: <a href="lessons/mod-10-llm-infrastructure/08-llm-infrastructure-for-agents.md">LLM infra for agents</a> · everything above</span>
     <a class="cp-foot" href="projects/project-106-text-to-sql-platform/README.md">Build: Project 106 Capstone <em>Open →</em></a>
+  </div>
+  <div class="course-phase">
+    <span class="cp-num">Mission 7 · Final capstone</span>
+    <strong>Run one platform for every task</strong>
+    <span class="cp-desc"><em>One front door, many kitchens.</em> A router inside your multi-tenant gateway sends each request to the cheapest expert that can handle it: the SQL model, RAG, a small chat model, or an agent. Prove it with cost and quality against "always use the big model".</span>
+    <span class="cp-mods">Learn: <a href="lessons/mod-10-llm-infrastructure/exercises/exercise-08-llm-cost-routing/README.md">Cost routing</a> · every module above</span>
+    <a class="cp-foot" href="projects/project-107-llm-routing-platform/README.md">Build: Project 107 Final Capstone <em>Open →</em></a>
   </div>
 </div>
 

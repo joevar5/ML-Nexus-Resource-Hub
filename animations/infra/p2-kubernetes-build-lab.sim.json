@@ -1,0 +1,1542 @@
+{
+ "title": "Kubernetes for ML: chart it, place it, fix it",
+ "note": "Node sizes, prices and times are typical, not measured.",
+ "levels": [
+  {
+   "id": "chart",
+   "name": "Package it",
+   "icon": "inventory_2",
+   "color": "sky",
+   "goal": "turn six hand-edited YAML files into one Helm chart you install the same way everywhere.",
+   "builds": "A chart with pinned images, per-environment values files, probes and an atomic upgrade.",
+   "brief": "The sentiment API runs from 6 YAML files that three people copy-edit for dev, staging and prod. Last week prod got the staging replica count and a `:latest` image.",
+   "requirements": [
+    "One chart, three environments",
+    "Image tag is pinned",
+    "Pods only get traffic once the model is loaded",
+    "A failed upgrade rolls itself back"
+   ],
+   "counters": [
+    {
+     "id": "envs",
+     "label": "Environments from one chart"
+    },
+    {
+     "id": "ready",
+     "label": "Bad-pod traffic"
+    },
+    {
+     "id": "rollback",
+     "label": "Failed upgrade"
+    }
+   ],
+   "parts": [
+    {
+     "id": "dev",
+     "label": "You",
+     "x": 110,
+     "y": 430,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "chart",
+     "label": "sentiment chart",
+     "x": 360,
+     "y": 300,
+     "color": "sky",
+     "icon": "inventory_2",
+     "sub": "templates + values"
+    },
+    {
+     "id": "vals",
+     "label": "values-prod.yaml",
+     "x": 360,
+     "y": 520,
+     "color": "peach",
+     "kind": "chip",
+     "icon": "tune",
+     "hidden": true
+    },
+    {
+     "id": "k8s",
+     "label": "cluster · ml ns",
+     "x": 640,
+     "y": 300,
+     "color": "violet",
+     "icon": "hub",
+     "sub": "Deployment · Service"
+    },
+    {
+     "id": "pod",
+     "label": "api pods",
+     "x": 880,
+     "y": 300,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "deployed_code",
+     "sub": "model loads ~40 s"
+    }
+   ],
+   "links": [
+    [
+     "dev",
+     "chart"
+    ],
+    [
+     "vals",
+     "chart"
+    ],
+    [
+     "chart",
+     "k8s"
+    ],
+    [
+     "k8s",
+     "pod"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "dev",
+     "chart"
+    ],
+    "counters": {
+     "envs": "copy-paste",
+     "ready": "yes",
+     "rollback": "manual"
+    },
+    "badCounters": [
+     "envs",
+     "ready",
+     "rollback"
+    ],
+    "caption": "Copied YAML drifts. A chart is a template plus values."
+   },
+   "missions": [
+    {
+     "name": "Per environment",
+     "ask": "Dev runs 1 replica, prod 6 with more memory and an ingress. How should the chart handle the difference?",
+     "scene": {
+      "active": [
+       "chart"
+      ]
+     },
+     "adds": [
+      "vals"
+     ],
+     "files": {
+      "values.yaml": "# values.yaml (defaults)\nimage:\n  repository: registry.example.com/sentiment-api\n  tag: \"1.4.0\"                # pinned, never latest\nreplicaCount: 2\nresources:\n  requests: {cpu: 500m, memory: 1Gi}\n  limits:   {memory: 2Gi}",
+      "values-prod.yaml": "# values-prod.yaml (only what differs from the defaults)\nreplicaCount: 6\nresources:\n  requests: {cpu: \"1\", memory: 2Gi}\n  limits:   {memory: 4Gi}\ningress:\n  enabled: true\n  host: api.example.com"
+     },
+     "decision": "One chart; per-environment values files hold only the differences.",
+     "choices": [
+      {
+       "label": "Three charts: `sentiment-dev`, `sentiment-staging`, `sentiment-prod`",
+       "why": "You're back to copy-paste: a probe fixed in one chart is missing in the other two.",
+       "scene": {
+        "warn": [
+         "chart"
+        ],
+        "tags": [
+         {
+          "on": "chart",
+          "text": "3 charts drift",
+          "kind": "err"
+         }
+        ],
+        "caption": "Copy-paste with extra steps.",
+        "counters": {
+         "envs": "3 copies"
+        },
+        "badCounters": [
+         "envs"
+        ]
+       }
+      },
+      {
+       "label": "One chart; defaults in `values.yaml`, only the differences in `values-prod.yaml`, passed with `-f`",
+       "why": "Right. Templates are shared, so a fix lands everywhere; each environment file is short enough to review.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "vals",
+          "text": "6 replicas · 4Gi",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Same chart, different values.",
+        "counters": {
+         "envs": "1 chart · 3 files"
+        },
+        "flows": [
+         {
+          "from": "vals",
+          "to": "chart",
+          "label": "-f values-prod.yaml"
+         }
+        ],
+        "show": [
+         "vals"
+        ]
+       }
+      },
+      {
+       "label": "`if .Values.env == \"prod\"` blocks inside the templates",
+       "why": "Environment logic spreads through every template and every new environment means editing them all.",
+       "scene": {
+        "warn": [
+         "chart"
+        ],
+        "tags": [
+         {
+          "on": "chart",
+          "text": "if-else soup",
+          "kind": "err"
+         }
+        ],
+        "caption": "Config hidden in templates.",
+        "counters": {
+         "envs": "hard-coded"
+        },
+        "badCounters": [
+         "envs"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Traffic too early",
+     "ask": "After each upgrade, users get **503s for about 40 s**. The pods are Running, but the model is still loading. What's missing?",
+     "scene": {
+      "active": [
+       "k8s",
+       "pod"
+      ],
+      "warn": [
+       "pod"
+      ],
+      "flows": [
+       {
+        "from": "k8s",
+        "to": "pod",
+        "label": "traffic",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "pod",
+        "text": "503 · loading",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "ready": "40 s of 503s"
+      },
+      "badCounters": [
+       "ready"
+      ],
+      "caption": "Running isn't the same as ready."
+     },
+     "files": {
+      "templates/deployment.yaml": "# templates/deployment.yaml (excerpt)\n      containers:\n        - name: api\n          image: \"{{ .Values.image.repository }}:{{ .Values.image.tag }}\"\n          resources: {{- toYaml .Values.resources | nindent 12 }}\n          envFrom:\n            - secretRef: {name: {{ include \"sentiment.fullname\" . }}-db}\n          readinessProbe:\n            httpGet: {path: /ready, port: 8000}     # model loaded?\n            periodSeconds: 5\n          livenessProbe:\n            httpGet: {path: /health, port: 8000}\n            initialDelaySeconds: 60                # model load takes ~40 s"
+     },
+     "decision": "Readiness probe for traffic, liveness with a delay for restarts.",
+     "choices": [
+      {
+       "label": "A liveness probe on `/health` with no delay",
+       "why": "Liveness restarts the container if it fails, so a 40 s model load gets killed again and again: a CrashLoop.",
+       "scene": {
+        "warn": [
+         "pod"
+        ],
+        "tags": [
+         {
+          "on": "pod",
+          "text": "killed while loading",
+          "kind": "err"
+         }
+        ],
+        "caption": "Restarting a pod that was fine.",
+        "counters": {
+         "ready": "CrashLoop"
+        },
+        "badCounters": [
+         "ready"
+        ]
+       }
+      },
+      {
+       "label": "A readiness probe on `/ready` (true once the model is loaded), plus liveness with `initialDelaySeconds: 60`",
+       "why": "Right. Readiness keeps a pod out of the Service until it can answer; liveness only restarts a pod that is truly stuck.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "pod",
+          "text": "ready after load",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Traffic waits for the model.",
+        "counters": {
+         "ready": "0 errors"
+        },
+        "flows": [
+         {
+          "from": "k8s",
+          "to": "pod",
+          "label": "traffic when ready"
+         }
+        ]
+       }
+      },
+      {
+       "label": "`sleep 40` in the container's start command",
+       "why": "It hides the problem until the model gets bigger, and slows every start even when the load is fast.",
+       "scene": {
+        "warn": [
+         "pod"
+        ],
+        "tags": [
+         {
+          "on": "pod",
+          "text": "sleep ≠ ready",
+          "kind": "err"
+         }
+        ],
+        "caption": "Guessing load time.",
+        "counters": {
+         "ready": "sometimes"
+        },
+        "badCounters": [
+         "ready"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Bad upgrade",
+     "ask": "A new image fails its readiness probe. `helm upgrade` reports success and prod sits half-broken until someone notices. How do you ship safely?",
+     "scene": {
+      "active": [
+       "chart",
+       "k8s"
+      ],
+      "warn": [
+       "k8s"
+      ],
+      "tags": [
+       {
+        "on": "k8s",
+        "text": "3/6 pods not ready",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "rollback": "manual"
+      },
+      "badCounters": [
+       "rollback"
+      ],
+      "caption": "Helm keeps a history of every release."
+     },
+     "files": {
+      "ship.sh": "helm lint ./sentiment\nhelm upgrade --install sentiment ./sentiment \\\n  -f values-prod.yaml --namespace ml --atomic --timeout 5m\n# --atomic: if the new pods never get Ready, roll back automatically\nhelm history sentiment -n ml\nhelm rollback sentiment 3 -n ml"
+     },
+     "decision": "Ship with `--atomic` so failed upgrades roll back.",
+     "choices": [
+      {
+       "label": "`helm lint`, then `helm upgrade --install --atomic --timeout 5m`",
+       "why": "Right. `--atomic` waits for the pods to become Ready and rolls back to the previous release if they don't. `helm rollback` covers anything found later.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "k8s",
+          "text": "rolled back to rev 3",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Fails safe on its own.",
+        "counters": {
+         "rollback": "automatic"
+        }
+       }
+      },
+      {
+       "label": "`kubectl apply` the rendered YAML instead",
+       "why": "You lose release history and rollback entirely.",
+       "scene": {
+        "warn": [
+         "k8s"
+        ],
+        "tags": [
+         {
+          "on": "k8s",
+          "text": "no history",
+          "kind": "err"
+         }
+        ],
+        "caption": "Throwing away the safety net.",
+        "counters": {
+         "rollback": "none"
+        },
+        "badCounters": [
+         "rollback"
+        ]
+       }
+      },
+      {
+       "label": "`helm uninstall` and reinstall when it breaks",
+       "why": "That takes prod fully down during the reinstall.",
+       "scene": {
+        "warn": [
+         "k8s"
+        ],
+        "tags": [
+         {
+          "on": "k8s",
+          "text": "full outage",
+          "kind": "err"
+         }
+        ],
+        "caption": "Fixing a partial outage with a full one.",
+        "counters": {
+         "rollback": "outage"
+        },
+        "badCounters": [
+         "rollback"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: one chart, safe upgrades.",
+    "active": [
+     "chart",
+     "vals",
+     "k8s",
+     "pod"
+    ],
+    "flows": [
+     {
+      "from": "chart",
+      "to": "k8s",
+      "label": "upgrade --atomic"
+     },
+     {
+      "from": "k8s",
+      "to": "pod",
+      "label": "ready",
+      "delay": 0.4
+     }
+    ],
+    "counters": {
+     "envs": "1 chart · 3 files",
+     "ready": "0 errors",
+     "rollback": "automatic"
+    },
+    "caption": "Next: get GPU pods onto GPU nodes."
+   }
+  },
+  {
+   "id": "gpu",
+   "name": "Schedule GPUs",
+   "icon": "developer_board",
+   "color": "lime",
+   "goal": "put GPU jobs on the right GPU nodes, keep everything else off them, and share small GPUs.",
+   "builds": "Pod specs with GPU limits, taints and tolerations, node affinity, and time-slicing.",
+   "brief": "The cluster has a CPU pool, 2 nodes with **8× A100 80GB** for training and 4 nodes with **T4** GPUs for small inference models. The GPU Operator is installed.",
+   "requirements": [
+    "Training pods get whole A100s",
+    "CPU pods never land on GPU nodes",
+    "Small models share T4s"
+   ],
+   "counters": [
+    {
+     "id": "gpu",
+     "label": "GPU pods placed"
+    },
+    {
+     "id": "waste",
+     "label": "GPU nodes used by CPU pods"
+    },
+    {
+     "id": "t4",
+     "label": "Models per T4"
+    }
+   ],
+   "parts": [
+    {
+     "id": "sched",
+     "label": "scheduler",
+     "x": 120,
+     "y": 300,
+     "color": "violet",
+     "icon": "account_tree"
+    },
+    {
+     "id": "cpu",
+     "label": "CPU pool",
+     "x": 380,
+     "y": 140,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "dns",
+     "sub": "m6i"
+    },
+    {
+     "id": "a100",
+     "label": "A100 nodes",
+     "x": 380,
+     "y": 450,
+     "color": "lime",
+     "icon": "developer_board",
+     "sub": "8 × 80 GB"
+    },
+    {
+     "id": "t4",
+     "label": "T4 nodes",
+     "x": 650,
+     "y": 450,
+     "color": "teal",
+     "kind": "tool",
+     "icon": "developer_board",
+     "sub": "inference"
+    },
+    {
+     "id": "job",
+     "label": "train job",
+     "x": 650,
+     "y": 140,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "model_training",
+     "sub": "needs 1 GPU"
+    },
+    {
+     "id": "web",
+     "label": "web pods",
+     "x": 890,
+     "y": 300,
+     "color": "peach",
+     "kind": "chip",
+     "icon": "web",
+     "sub": "CPU only"
+    }
+   ],
+   "links": [
+    [
+     "sched",
+     "cpu"
+    ],
+    [
+     "sched",
+     "a100"
+    ],
+    [
+     "sched",
+     "t4"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "sched",
+     "job"
+    ],
+    "counters": {
+     "gpu": "0",
+     "waste": "40%",
+     "t4": "1"
+    },
+    "badCounters": [
+     "waste"
+    ],
+    "caption": "Kubernetes only sees GPUs through the device plugin."
+   },
+   "missions": [
+    {
+     "name": "Ask for a GPU",
+     "ask": "The training pod runs but `torch.cuda.is_available()` is False. Its spec has `resources.requests.memory: 64Gi` and nothing else. What do you add?",
+     "scene": {
+      "active": [
+       "job",
+       "cpu"
+      ],
+      "warn": [
+       "job"
+      ],
+      "flows": [
+       {
+        "from": "sched",
+        "to": "cpu",
+        "label": "placed on CPU node",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "job",
+        "text": "no GPU",
+        "kind": "err"
+       }
+      ],
+      "caption": "No GPU request, no GPU."
+     },
+     "files": {
+      "train-pod.yaml": "# training pod\nspec:\n  containers:\n    - name: train\n      image: trainer:2.1\n      resources:\n        limits:\n          nvidia.com/gpu: 1        # whole GPUs only; requests = limits"
+     },
+     "decision": "Request GPUs with `limits: nvidia.com/gpu`.",
+     "choices": [
+      {
+       "label": "`resources.limits: nvidia.com/gpu: 1`",
+       "why": "Right. The device plugin advertises `nvidia.com/gpu`; asking for it makes the scheduler pick a node with a free GPU and mounts it in. GPUs are whole numbers and requests equal limits.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "job",
+          "text": "1 × A100",
+          "kind": "ok"
+         }
+        ],
+        "caption": "The scheduler now looks for a free GPU.",
+        "counters": {
+         "gpu": "1"
+        },
+        "flows": [
+         {
+          "from": "sched",
+          "to": "a100",
+          "label": "nvidia.com/gpu: 1"
+         }
+        ],
+        "active": [
+         "a100"
+        ]
+       }
+      },
+      {
+       "label": "A `nodeSelector` for the GPU node",
+       "why": "The pod lands on the GPU node but no GPU is allocated or mounted, and two pods can grab the same GPU.",
+       "scene": {
+        "warn": [
+         "a100"
+        ],
+        "tags": [
+         {
+          "on": "a100",
+          "text": "GPU not allocated",
+          "kind": "err"
+         }
+        ],
+        "caption": "On the right node, without the GPU.",
+        "counters": {
+         "gpu": "0"
+        },
+        "badCounters": [
+         "gpu"
+        ]
+       }
+      },
+      {
+       "label": "`requests.cpu: 32` so it gets a big node",
+       "why": "CPU requests don't bring a GPU with them.",
+       "scene": {
+        "warn": [
+         "job"
+        ],
+        "tags": [
+         {
+          "on": "job",
+          "text": "32 CPUs, 0 GPUs",
+          "kind": "err"
+         }
+        ],
+        "caption": "A big CPU pod.",
+        "counters": {
+         "gpu": "0"
+        },
+        "badCounters": [
+         "gpu"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Keep CPU pods off",
+     "ask": "Web pods keep landing on A100 nodes. When training needs the node, there's no room. How do you reserve GPU nodes for GPU work?",
+     "scene": {
+      "active": [
+       "web",
+       "a100"
+      ],
+      "warn": [
+       "a100"
+      ],
+      "flows": [
+       {
+        "from": "web",
+        "to": "a100",
+        "label": "scheduled here",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "a100",
+        "text": "web pods on $32/h node",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "waste": "40%"
+      },
+      "badCounters": [
+       "waste"
+      ],
+      "caption": "Nothing stops a CPU pod from using a GPU node."
+     },
+     "files": {
+      "train-pod.yaml": "# training pod\nspec:\n  containers:\n    - name: train\n      image: trainer:2.1\n      resources:\n        limits:\n          nvidia.com/gpu: 1        # whole GPUs only; requests = limits\n  tolerations:                     # GPU nodes are tainted so CPU pods stay off\n    - key: nvidia.com/gpu\n      operator: Exists\n      effect: NoSchedule"
+     },
+     "decision": "Taint GPU nodes; GPU pods add a toleration.",
+     "choices": [
+      {
+       "label": "Ask teams to add a `nodeSelector: cpu` to their pods",
+       "why": "Every team has to remember, forever. One forgets and the problem's back.",
+       "scene": {
+        "warn": [
+         "a100"
+        ],
+        "tags": [
+         {
+          "on": "a100",
+          "text": "someone forgot",
+          "kind": "err"
+         }
+        ],
+        "caption": "Opt-in protection.",
+        "counters": {
+         "waste": "15%"
+        },
+        "badCounters": [
+         "waste"
+        ]
+       }
+      },
+      {
+       "label": "Taint GPU nodes `nvidia.com/gpu:NoSchedule`; GPU pods carry the matching toleration",
+       "why": "Right. The taint repels every pod that doesn't explicitly tolerate it, so only GPU workloads land there.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "a100",
+          "text": "GPU pods only",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Nodes repel pods that don't belong.",
+        "counters": {
+         "waste": "0%"
+        },
+        "flows": [
+         {
+          "from": "web",
+          "to": "cpu",
+          "label": "→ CPU pool"
+         }
+        ]
+       }
+      },
+      {
+       "label": "A ResourceQuota on CPU in the GPU namespace",
+       "why": "Quotas cap totals per namespace; they don't control which node a pod goes to.",
+       "scene": {
+        "warn": [
+         "a100"
+        ],
+        "tags": [
+         {
+          "on": "a100",
+          "text": "still mixed",
+          "kind": "err"
+         }
+        ],
+        "caption": "The wrong tool.",
+        "counters": {
+         "waste": "40%"
+        },
+        "badCounters": [
+         "waste"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Right GPU, right job",
+     "ask": "A 70B fine-tune needs **80 GB** GPUs, but sometimes lands on a T4 node (16 GB) and OOMs. Both pools tolerate the taint. How do you pin it?",
+     "scene": {
+      "active": [
+       "job",
+       "t4"
+      ],
+      "warn": [
+       "t4"
+      ],
+      "flows": [
+       {
+        "from": "sched",
+        "to": "t4",
+        "label": "train job",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "t4",
+        "text": "OOM · 16 GB",
+        "kind": "err"
+       }
+      ],
+      "caption": "Tolerating a taint allows a node; it doesn't choose one."
+     },
+     "files": {
+      "train-pod.yaml": "# training pod\nspec:\n  containers:\n    - name: train\n      image: trainer:2.1\n      resources:\n        limits:\n          nvidia.com/gpu: 1        # whole GPUs only; requests = limits\n  tolerations:                     # GPU nodes are tainted so CPU pods stay off\n    - key: nvidia.com/gpu\n      operator: Exists\n      effect: NoSchedule\n  affinity:\n    nodeAffinity:\n      requiredDuringSchedulingIgnoredDuringExecution:\n        nodeSelectorTerms:\n          - matchExpressions:\n              - key: nvidia.com/gpu.product\n                operator: In\n                values: [\"NVIDIA-A100-SXM4-80GB\"]"
+     },
+     "decision": "Use node affinity on GPU product labels to pick the GPU type.",
+     "choices": [
+      {
+       "label": "Required node affinity on `nvidia.com/gpu.product = NVIDIA-A100-SXM4-80GB` (label set by GPU feature discovery)",
+       "why": "Right. The GPU Operator labels nodes with the product and memory, so the pod can only be scheduled where an A100 80GB exists.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "a100",
+          "text": "A100 80GB only",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Placed by GPU model.",
+        "counters": {
+         "gpu": "1"
+        },
+        "flows": [
+         {
+          "from": "sched",
+          "to": "a100",
+          "label": "affinity: A100"
+         }
+        ],
+        "active": [
+         "a100"
+        ]
+       }
+      },
+      {
+       "label": "Request `nvidia.com/gpu: 4` so it can't fit on a T4 node",
+       "why": "T4 nodes with 4 GPUs exist, and you'd hold 4 GPUs you don't need.",
+       "scene": {
+        "warn": [
+         "t4"
+        ],
+        "tags": [
+         {
+          "on": "t4",
+          "text": "4 × T4 · still OOM",
+          "kind": "err"
+         }
+        ],
+        "caption": "Over-asking to dodge a node.",
+        "counters": {
+         "gpu": "4"
+        },
+        "badCounters": [
+         "gpu"
+        ]
+       }
+      },
+      {
+       "label": "Retry until it lands on an A100",
+       "why": "It wastes T4 time and the job fails on random runs.",
+       "scene": {
+        "warn": [
+         "t4"
+        ],
+        "tags": [
+         {
+          "on": "t4",
+          "text": "fails 1 in 3",
+          "kind": "err"
+         }
+        ],
+        "caption": "Leaving placement to luck.",
+        "counters": {
+         "gpu": "?"
+        },
+        "badCounters": [
+         "gpu"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Share small GPUs",
+     "ask": "Ten small models each use 2 GB and 10% of a T4, but each one holds a whole GPU. You're out of T4s. What do you do?",
+     "scene": {
+      "active": [
+       "t4"
+      ],
+      "warn": [
+       "t4"
+      ],
+      "tags": [
+       {
+        "on": "t4",
+        "text": "10% util each",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "t4": "1"
+      },
+      "badCounters": [
+       "t4"
+      ],
+      "caption": "Whole-GPU allocation wastes small workloads."
+     },
+     "files": {
+      "time-slicing.yaml": "# GPU Operator: time-slicing config for the T4 inference pool\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: time-slicing, namespace: gpu-operator}\ndata:\n  t4: |\n    version: v1\n    sharing:\n      timeSlicing:\n        resources:\n          - name: nvidia.com/gpu\n            replicas: 4          # 1 physical T4 shows up as 4 GPUs\n# small models only: no memory isolation between the 4 pods\n# need isolation? use MIG on A100/H100 (e.g. 7 × 1g.10gb)"
+     },
+     "decision": "Share small inference GPUs with time-slicing (or MIG for isolation).",
+     "choices": [
+      {
+       "label": "Time-slicing on the T4 pool (`replicas: 4`), so 4 pods share one T4; use MIG when you need memory isolation",
+       "why": "Right. Time-slicing advertises each T4 as 4 GPUs. It has no memory isolation, so it's for small, trusted models. A100/H100 MIG gives hard partitions.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "t4",
+          "text": "4 models per T4",
+          "kind": "ok"
+         }
+        ],
+        "caption": "One T4, four tenants.",
+        "counters": {
+         "t4": "4"
+        }
+       }
+      },
+      {
+       "label": "Run all ten models in one pod",
+       "why": "One crash takes all ten down, and you can't scale or deploy them separately.",
+       "scene": {
+        "warn": [
+         "t4"
+        ],
+        "tags": [
+         {
+          "on": "t4",
+          "text": "1 crash = 10 down",
+          "kind": "err"
+         }
+        ],
+        "caption": "Sharing by merging.",
+        "counters": {
+         "t4": "10"
+        },
+        "badCounters": [
+         "t4"
+        ]
+       }
+      },
+      {
+       "label": "Buy 6 more T4 nodes",
+       "why": "That costs ~$2,500/month for GPUs that would sit 90% idle.",
+       "scene": {
+        "warn": [
+         "t4"
+        ],
+        "tags": [
+         {
+          "on": "t4",
+          "text": "+$2,500/mo",
+          "kind": "err"
+         }
+        ],
+        "caption": "Buying idle GPUs.",
+        "counters": {
+         "t4": "1"
+        },
+        "badCounters": [
+         "t4"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: every GPU pod on the right GPU.",
+    "active": [
+     "sched",
+     "a100",
+     "t4",
+     "cpu"
+    ],
+    "flows": [
+     {
+      "from": "sched",
+      "to": "a100",
+      "label": "train → A100"
+     },
+     {
+      "from": "sched",
+      "to": "t4",
+      "label": "4 per T4",
+      "delay": 0.3
+     },
+     {
+      "from": "sched",
+      "to": "cpu",
+      "label": "web → CPU",
+      "delay": 0.6
+     }
+    ],
+    "counters": {
+     "gpu": "all placed",
+     "waste": "0%",
+     "t4": "4"
+    },
+    "caption": "Next: find out why a pod won't start."
+   }
+  },
+  {
+   "id": "debug",
+   "name": "Debug it",
+   "icon": "bug_report",
+   "color": "peach",
+   "goal": "diagnose pods that won't schedule, won't start or keep restarting, then alert before users notice.",
+   "builds": "A debug routine (get → describe → logs --previous → events) and two alert rules.",
+   "brief": "It's Monday. Three things are broken in the `ml` namespace and nobody has looked yet.",
+   "requirements": [
+    "Each failure is diagnosed from evidence, not guessing",
+    "Crash loops and stuck GPU pods page or ticket someone"
+   ],
+   "counters": [
+    {
+     "id": "fixed",
+     "label": "Pods fixed"
+    },
+    {
+     "id": "mttr",
+     "label": "Time to diagnose"
+    },
+    {
+     "id": "alerts",
+     "label": "Alert rules"
+    }
+   ],
+   "parts": [
+    {
+     "id": "you",
+     "label": "You",
+     "x": 110,
+     "y": 300,
+     "color": "slate",
+     "kind": "person",
+     "sub": "kubectl"
+    },
+    {
+     "id": "p1",
+     "label": "train-job",
+     "x": 380,
+     "y": 150,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "model_training",
+     "sub": "Pending"
+    },
+    {
+     "id": "p2",
+     "label": "sentiment-api",
+     "x": 380,
+     "y": 450,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "api",
+     "sub": "CrashLoopBackOff"
+    },
+    {
+     "id": "p3",
+     "label": "embed-api",
+     "x": 650,
+     "y": 300,
+     "color": "teal",
+     "kind": "tool",
+     "icon": "api",
+     "sub": "OOMKilled"
+    },
+    {
+     "id": "prom",
+     "label": "Prometheus",
+     "x": 890,
+     "y": 300,
+     "color": "violet",
+     "kind": "db",
+     "icon": "query_stats",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "you",
+     "p1"
+    ],
+    [
+     "you",
+     "p2"
+    ],
+    [
+     "you",
+     "p3"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "you"
+    ],
+    "warn": [
+     "p1",
+     "p2",
+     "p3"
+    ],
+    "counters": {
+     "fixed": "0/3",
+     "mttr": "—",
+     "alerts": "0"
+    },
+    "badCounters": [
+     "fixed"
+    ],
+    "caption": "Read the evidence before changing anything."
+   },
+   "missions": [
+    {
+     "name": "Stuck in Pending",
+     "ask": "`train-job` has been **Pending** for 20 minutes. What do you look at first?",
+     "scene": {
+      "active": [
+       "p1"
+      ],
+      "warn": [
+       "p1"
+      ],
+      "tags": [
+       {
+        "on": "p1",
+        "text": "Pending 20 min",
+        "kind": "err"
+       }
+      ]
+     },
+     "decision": "Pending → `kubectl describe` and read the scheduler's Events.",
+     "choices": [
+      {
+       "label": "`kubectl describe pod train-job`: the Events say *0/9 nodes available: 9 Insufficient nvidia.com/gpu*",
+       "why": "Right. Pending means the scheduler can't place it, and describe's Events say why: every GPU is taken. Free one, or let the cluster autoscaler add a node.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "p1",
+          "text": "Insufficient GPU",
+          "kind": "ok"
+         }
+        ],
+        "caption": "The Events section names the reason.",
+        "counters": {
+         "fixed": "1/3",
+         "mttr": "2 min"
+        }
+       }
+      },
+      {
+       "label": "`kubectl logs train-job`",
+       "why": "A Pending pod has never started, so there are no logs.",
+       "scene": {
+        "warn": [
+         "p1"
+        ],
+        "tags": [
+         {
+          "on": "p1",
+          "text": "no logs yet",
+          "kind": "err"
+         }
+        ],
+        "caption": "Logs of a container that never ran.",
+        "counters": {
+         "mttr": "?"
+        },
+        "badCounters": [
+         "mttr"
+        ]
+       }
+      },
+      {
+       "label": "Delete and recreate the pod",
+       "why": "It goes straight back to Pending for the same reason.",
+       "scene": {
+        "warn": [
+         "p1"
+        ],
+        "tags": [
+         {
+          "on": "p1",
+          "text": "Pending again",
+          "kind": "err"
+         }
+        ],
+        "caption": "Restarting doesn't add GPUs.",
+        "counters": {
+         "fixed": "0/3"
+        },
+        "badCounters": [
+         "fixed"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "CrashLoopBackOff",
+     "ask": "`sentiment-api` restarts every minute. `kubectl logs` shows only the latest attempt, which is still booting. How do you see why it died?",
+     "scene": {
+      "active": [
+       "p2"
+      ],
+      "warn": [
+       "p2"
+      ],
+      "tags": [
+       {
+        "on": "p2",
+        "text": "restarts: 14",
+        "kind": "err"
+       }
+      ]
+     },
+     "decision": "CrashLoop → `kubectl logs --previous`.",
+     "choices": [
+      {
+       "label": "Increase the liveness delay to 10 minutes",
+       "why": "If the app crashes on start, it will still crash. You've only slowed down the restarts.",
+       "scene": {
+        "warn": [
+         "p2"
+        ],
+        "tags": [
+         {
+          "on": "p2",
+          "text": "still crashing",
+          "kind": "err"
+         }
+        ],
+        "caption": "Hiding the crash.",
+        "counters": {
+         "mttr": "?"
+        },
+        "badCounters": [
+         "mttr"
+        ]
+       }
+      },
+      {
+       "label": "`kubectl logs sentiment-api --previous`: *KeyError: 'DB_PASSWORD'*. The Secret name changed in the chart",
+       "why": "Right. `--previous` shows the last crashed container's output. A missing env var from a renamed Secret is a classic.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "p2",
+          "text": "secret name fixed",
+          "kind": "ok"
+         }
+        ],
+        "caption": "The previous container's logs tell you why.",
+        "counters": {
+         "fixed": "2/3",
+         "mttr": "3 min"
+        }
+       }
+      },
+      {
+       "label": "`kubectl exec` into it and look around",
+       "why": "The container dies within seconds of starting, so there's nothing to exec into.",
+       "scene": {
+        "warn": [
+         "p2"
+        ],
+        "tags": [
+         {
+          "on": "p2",
+          "text": "container not running",
+          "kind": "err"
+         }
+        ],
+        "caption": "No time to look.",
+        "counters": {
+         "mttr": "?"
+        },
+        "badCounters": [
+         "mttr"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "OOMKilled",
+     "ask": "`embed-api` shows **OOMKilled** (exit code 137) under load. Its limit is 2Gi; `kubectl top` showed 1.9Gi before the kill. What do you do?",
+     "scene": {
+      "active": [
+       "p3"
+      ],
+      "warn": [
+       "p3"
+      ],
+      "tags": [
+       {
+        "on": "p3",
+        "text": "exit 137",
+        "kind": "err"
+       }
+      ]
+     },
+     "decision": "OOMKilled (137) → size the memory limit from the measured peak.",
+     "choices": [
+      {
+       "label": "Raise the memory limit to fit the measured peak plus headroom (3Gi), and set the request to match typical use",
+       "why": "Right. 137 means the kernel killed it at the limit. Size limits from measured peaks, and add a test or batch-size cap so it doesn't creep up again.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "p3",
+          "text": "3Gi · stable",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Limits sized from evidence.",
+        "counters": {
+         "fixed": "3/3",
+         "mttr": "4 min"
+        }
+       }
+      },
+      {
+       "label": "Remove the memory limit",
+       "why": "One leak can then take the whole node down, along with every other pod on it.",
+       "scene": {
+        "warn": [
+         "p3"
+        ],
+        "tags": [
+         {
+          "on": "p3",
+          "text": "node at risk",
+          "kind": "err"
+         }
+        ],
+        "caption": "No limit is a bigger risk.",
+        "counters": {
+         "fixed": "2/3"
+        },
+        "badCounters": [
+         "fixed"
+        ]
+       }
+      },
+      {
+       "label": "Add more replicas",
+       "why": "Each replica still hits 2Gi under the same per-request load.",
+       "scene": {
+        "warn": [
+         "p3"
+        ],
+        "tags": [
+         {
+          "on": "p3",
+          "text": "OOM × 4",
+          "kind": "err"
+         }
+        ],
+        "caption": "More pods, same limit.",
+        "counters": {
+         "fixed": "2/3"
+        },
+        "badCounters": [
+         "fixed"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Know first",
+     "ask": "All three were found by users. How do you hear about these before they do?",
+     "scene": {
+      "active": [
+       "you"
+      ],
+      "counters": {
+       "alerts": "0"
+      },
+      "badCounters": [
+       "alerts"
+      ],
+      "caption": "kube-state-metrics exposes pod status as metrics."
+     },
+     "adds": [
+      "prom"
+     ],
+     "files": {
+      "debug.sh": "kubectl get pods -n ml                        # STATUS column first\nkubectl describe pod <pod> -n ml              # Events: scheduling, pulls, probes\nkubectl logs <pod> -n ml --previous           # logs of the crashed container\nkubectl get events -n ml --sort-by=.lastTimestamp\nkubectl top pod -n ml                         # live CPU / memory",
+      "alerts.yml": "groups:\n  - name: k8s-ml\n    rules:\n      - alert: PodCrashLooping\n        expr: increase(kube_pod_container_status_restarts_total{namespace=\"ml\"}[15m]) > 3\n        for: 5m\n        labels: {severity: page}\n      - alert: GPUPodPending\n        expr: kube_pod_status_phase{phase=\"Pending\", namespace=\"ml\"} == 1\n        for: 10m\n        labels: {severity: ticket}"
+     },
+     "decision": "Alert on crash loops and long-Pending GPU pods from kube-state-metrics.",
+     "choices": [
+      {
+       "label": "Check `kubectl get pods` each morning",
+       "why": "Fine until the morning you're busy, or the 3 a.m. crash.",
+       "scene": {
+        "warn": [
+         "you"
+        ],
+        "tags": [
+         {
+          "on": "you",
+          "text": "missed at 3 a.m.",
+          "kind": "err"
+         }
+        ],
+        "caption": "A human cron job.",
+        "counters": {
+         "alerts": "0"
+        },
+        "badCounters": [
+         "alerts"
+        ]
+       }
+      },
+      {
+       "label": "Prometheus alerts on kube-state-metrics: restarts > 3 in 15 min pages someone; Pending > 10 min opens a ticket",
+       "why": "Right. The restart alert catches CrashLoops and OOM kills; the Pending alert catches GPU shortages. Each gets a severity that matches how fast it hurts users.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "2 rules · routed",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Pod health as alerts.",
+        "counters": {
+         "alerts": "2"
+        },
+        "flows": [
+         {
+          "from": "p2",
+          "to": "prom",
+          "label": "restarts"
+         },
+         {
+          "from": "p1",
+          "to": "prom",
+          "label": "pending",
+          "delay": 0.3
+         }
+        ],
+        "show": [
+         "prom"
+        ]
+       }
+      },
+      {
+       "label": "Alert on every pod restart",
+       "why": "Deploys and node drains restart pods all day. People stop reading the alerts within a week.",
+       "scene": {
+        "warn": [
+         "prom"
+        ],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "200 alerts/day",
+          "kind": "err"
+         }
+        ],
+        "caption": "Noise.",
+        "counters": {
+         "alerts": "noisy"
+        },
+        "badCounters": [
+         "alerts"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: you can diagnose and alert on broken pods.",
+    "active": [
+     "p1",
+     "p2",
+     "p3",
+     "prom"
+    ],
+    "warn": [],
+    "tags": [
+     {
+      "on": "prom",
+      "text": "watching",
+      "kind": "ok"
+     }
+    ],
+    "counters": {
+     "fixed": "3/3",
+     "mttr": "3 min",
+     "alerts": "2"
+    },
+    "caption": "Module complete. Next: data pipelines."
+   }
+  }
+ ]
+}

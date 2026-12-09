@@ -1,0 +1,1781 @@
+{
+ "title": "Observability: from green dashboards to the real story",
+ "note": "Traffic, latencies and counts are typical, not measured.",
+ "levels": [
+  {
+   "id": "query",
+   "name": "Ask with PromQL",
+   "icon": "query_stats",
+   "color": "sky",
+   "goal": "answer real questions about a service from its metrics, with queries that are correct across replicas.",
+   "builds": "Rate, error-ratio and p99 queries, plus a recording rule for the expensive one.",
+   "brief": "The **rec-api** (recommendations) runs 6 replicas at ~1,200 req/s. It already exports request counters and latency histograms. The questions come from product.",
+   "requirements": [
+    "Traffic is shown as a rate",
+    "Error ratio is correct across replicas",
+    "p99 is computed from buckets",
+    "Dashboards load fast"
+   ],
+   "counters": [
+    {
+     "id": "qs",
+     "label": "Questions answered"
+    },
+    {
+     "id": "err",
+     "label": "Error ratio"
+    },
+    {
+     "id": "p99",
+     "label": "p99"
+    }
+   ],
+   "parts": [
+    {
+     "id": "pm",
+     "label": "product manager",
+     "x": 110,
+     "y": 300,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "prom",
+     "label": "Prometheus",
+     "x": 400,
+     "y": 300,
+     "color": "violet",
+     "icon": "query_stats",
+     "sub": "15 s scrape"
+    },
+    {
+     "id": "api",
+     "label": "rec-api × 6",
+     "x": 690,
+     "y": 300,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "api",
+     "sub": "~1,200 req/s"
+    },
+    {
+     "id": "graf",
+     "label": "Grafana",
+     "x": 400,
+     "y": 520,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "dashboard",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "pm",
+     "prom"
+    ],
+    [
+     "prom",
+     "api"
+    ],
+    [
+     "prom",
+     "graf"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "pm",
+     "prom"
+    ],
+    "counters": {
+     "qs": "0/3",
+     "err": "—",
+     "p99": "—"
+    },
+    "caption": "A metric is only as good as the query over it."
+   },
+   "missions": [
+    {
+     "name": "How busy?",
+     "ask": "\"How many requests per second, per route?\" You graph `http_requests_total` and get a line that only ever goes up. Fix it.",
+     "scene": {
+      "active": [
+       "prom",
+       "api"
+      ],
+      "warn": [
+       "prom"
+      ],
+      "tags": [
+       {
+        "on": "prom",
+        "text": "48,211,904…",
+        "kind": "err"
+       }
+      ],
+      "caption": "Counters count since the process started."
+     },
+     "files": {
+      "queries.promql": "# 1. traffic per route (counters only go up: graph the rate)\nsum by (route) (rate(http_requests_total{job=\"rec-api\"}[5m]))"
+     },
+     "decision": "Graph counters with `rate()`, then aggregate.",
+     "choices": [
+      {
+       "label": "`sum by (route) (rate(http_requests_total[5m]))`",
+       "why": "Right. `rate` turns the counter into per-second change and handles restarts; `sum by (route)` adds the 6 replicas together.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "1,190 req/s",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Rate of a counter, summed over replicas.",
+        "counters": {
+         "qs": "1/3"
+        },
+        "flows": [
+         {
+          "from": "api",
+          "to": "prom",
+          "label": "counters"
+         }
+        ]
+       }
+      },
+      {
+       "label": "`increase(http_requests_total[1h])`",
+       "why": "That's requests per hour, per replica: right function family, wrong question.",
+       "scene": {
+        "warn": [
+         "prom"
+        ],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "per hour × 6 lines",
+          "kind": "err"
+         }
+        ],
+        "caption": "A different number.",
+        "counters": {
+         "qs": "0/3"
+        },
+        "badCounters": [
+         "qs"
+        ]
+       }
+      },
+      {
+       "label": "`http_requests_total / 60`",
+       "why": "Dividing a running total by 60 still gives a running total.",
+       "scene": {
+        "warn": [
+         "prom"
+        ],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "still going up",
+          "kind": "err"
+         }
+        ],
+        "caption": "Arithmetic on the wrong thing.",
+        "counters": {
+         "qs": "0/3"
+        },
+        "badCounters": [
+         "qs"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Error ratio",
+     "ask": "You compute errors per replica and **average** the ratios. One idle replica with 1 of 2 requests failing shows 50%. The real ratio is 0.3%. What's the right query?",
+     "scene": {
+      "active": [
+       "prom"
+      ],
+      "warn": [
+       "prom"
+      ],
+      "tags": [
+       {
+        "on": "prom",
+        "text": "avg of ratios: 8.6%",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "err": "8.6%?"
+      },
+      "badCounters": [
+       "err"
+      ],
+      "caption": "Averages of ratios weight a quiet replica like a busy one."
+     },
+     "files": {
+      "queries.promql": "# 1. traffic per route (counters only go up: graph the rate)\nsum by (route) (rate(http_requests_total{job=\"rec-api\"}[5m]))\n\n# 2. error ratio across all replicas: sum first, then divide\nsum(rate(http_requests_total{job=\"rec-api\", code=~\"5..\"}[5m]))\n  / sum(rate(http_requests_total{job=\"rec-api\"}[5m]))"
+     },
+     "decision": "Ratios: sum numerator and denominator across series, then divide.",
+     "choices": [
+      {
+       "label": "Sum the error rate and the total rate first, then divide",
+       "why": "Right. Ratio of sums weights every request equally: 0.31%.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "0.31%",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Sum, then divide.",
+        "counters": {
+         "err": "0.31%",
+         "qs": "2/3"
+        }
+       }
+      },
+      {
+       "label": "Use `max` of the per-replica ratios",
+       "why": "That reports the worst replica's ratio, from 2 requests.",
+       "scene": {
+        "warn": [
+         "prom"
+        ],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "50%",
+          "kind": "err"
+         }
+        ],
+        "caption": "Even more misleading.",
+        "counters": {
+         "err": "50%"
+        },
+        "badCounters": [
+         "err"
+        ]
+       }
+      },
+      {
+       "label": "Drop the idle replica from the query",
+       "why": "Next week a different replica is idle; you'd be editing queries forever.",
+       "scene": {
+        "warn": [
+         "prom"
+        ],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "fragile",
+          "kind": "err"
+         }
+        ],
+        "caption": "A query for today only.",
+        "counters": {
+         "err": "0.4%"
+        },
+        "badCounters": [
+         "err"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "p99, quickly",
+     "ask": "You need p99 latency on a dashboard that 40 people open. Which query, and how do you keep it fast?",
+     "scene": {
+      "active": [
+       "prom",
+       "graf"
+      ],
+      "counters": {
+       "p99": "—"
+      },
+      "badCounters": [
+       "p99"
+      ],
+      "caption": "Quantiles come from histogram buckets.",
+      "show": [
+       "graf"
+      ]
+     },
+     "adds": [
+      "graf"
+     ],
+     "files": {
+      "queries.promql": "# 1. traffic per route (counters only go up: graph the rate)\nsum by (route) (rate(http_requests_total{job=\"rec-api\"}[5m]))\n\n# 2. error ratio across all replicas: sum first, then divide\nsum(rate(http_requests_total{job=\"rec-api\", code=~\"5..\"}[5m]))\n  / sum(rate(http_requests_total{job=\"rec-api\"}[5m]))\n\n# 3. p99 latency: aggregate the buckets, keep le, then take the quantile\nhistogram_quantile(0.99,\n  sum by (le) (rate(http_request_duration_seconds_bucket{job=\"rec-api\"}[5m])))\n\n# recording rule so dashboards don't recompute it 40 times a minute\n- record: job:http_request_duration_seconds:p99_5m\n  expr: histogram_quantile(0.99, sum by (job, le) (rate(http_request_duration_seconds_bucket[5m])))"
+     },
+     "decision": "p99 from summed buckets (`by (le)`); record expensive queries.",
+     "choices": [
+      {
+       "label": "`histogram_quantile(0.99, sum by (le) (rate(..._bucket[5m])))`, saved as a recording rule",
+       "why": "Right. Keep `le` when summing or the quantile can't be computed; the recording rule evaluates once every 30 s instead of on every dashboard load.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "graf",
+          "text": "p99 182 ms · 40 ms load",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Correct and cheap.",
+        "counters": {
+         "p99": "182 ms",
+         "qs": "3/3"
+        },
+        "flows": [
+         {
+          "from": "prom",
+          "to": "graf",
+          "label": "recorded series"
+         }
+        ]
+       }
+      },
+      {
+       "label": "Average the per-replica p99s",
+       "why": "Percentiles don't average; the result isn't any real percentile.",
+       "scene": {
+        "warn": [
+         "graf"
+        ],
+        "tags": [
+         {
+          "on": "graf",
+          "text": "not a p99",
+          "kind": "err"
+         }
+        ],
+        "caption": "Maths that doesn't exist.",
+        "counters": {
+         "p99": "? ms"
+        },
+        "badCounters": [
+         "p99"
+        ]
+       }
+      },
+      {
+       "label": "`histogram_quantile(0.99, rate(..._bucket[5m]))` without summing",
+       "why": "You get 6 separate p99 lines, one per replica, and each is computed from a sixth of the data.",
+       "scene": {
+        "warn": [
+         "graf"
+        ],
+        "tags": [
+         {
+          "on": "graf",
+          "text": "6 lines",
+          "kind": "err"
+         }
+        ],
+        "caption": "Per-replica, not per-service.",
+        "counters": {
+         "p99": "6 values"
+        },
+        "badCounters": [
+         "p99"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: three questions, three correct queries.",
+    "active": [
+     "prom",
+     "graf",
+     "api"
+    ],
+    "flows": [
+     {
+      "from": "api",
+      "to": "prom",
+      "label": "scrape"
+     },
+     {
+      "from": "prom",
+      "to": "graf",
+      "label": "recorded",
+      "delay": 0.4
+     }
+    ],
+    "counters": {
+     "qs": "3/3",
+     "err": "0.31%",
+     "p99": "182 ms"
+    },
+    "caption": "Next: find where a slow request spends its time."
+   }
+  },
+  {
+   "id": "trace",
+   "name": "Trace a request",
+   "icon": "account_tree",
+   "color": "teal",
+   "goal": "follow one slow request across services and find the hop that's slow.",
+   "builds": "OpenTelemetry in every service, context propagated, custom spans, and tail sampling.",
+   "brief": "p99 is up from 180 ms to **900 ms**. A request goes rec-api → feature-store → ranker → Redis cache. Metrics say *slow*; they don't say *where*.",
+   "requirements": [
+    "One request is one trace across all services",
+    "The slow step is visible with its details",
+    "Tracing cost stays low"
+   ],
+   "counters": [
+    {
+     "id": "hops",
+     "label": "Services in the trace"
+    },
+    {
+     "id": "found",
+     "label": "Slow span found"
+    },
+    {
+     "id": "cost",
+     "label": "Traces stored"
+    }
+   ],
+   "parts": [
+    {
+     "id": "api",
+     "label": "rec-api",
+     "x": 120,
+     "y": 300,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "api"
+    },
+    {
+     "id": "fs",
+     "label": "feature-store",
+     "x": 380,
+     "y": 160,
+     "color": "teal",
+     "kind": "tool",
+     "icon": "hub"
+    },
+    {
+     "id": "rank",
+     "label": "ranker",
+     "x": 380,
+     "y": 450,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "neurology",
+     "sub": "model v12"
+    },
+    {
+     "id": "redis",
+     "label": "Redis",
+     "x": 650,
+     "y": 450,
+     "color": "peach",
+     "kind": "db",
+     "icon": "bolt"
+    },
+    {
+     "id": "col",
+     "label": "OTel collector",
+     "x": 650,
+     "y": 160,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "hub",
+     "hidden": true
+    },
+    {
+     "id": "jaeger",
+     "label": "Jaeger",
+     "x": 890,
+     "y": 160,
+     "color": "lime",
+     "kind": "db",
+     "icon": "account_tree",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "api",
+     "fs"
+    ],
+    [
+     "api",
+     "rank"
+    ],
+    [
+     "rank",
+     "redis"
+    ],
+    [
+     "col",
+     "jaeger"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "api"
+    ],
+    "warn": [
+     "api"
+    ],
+    "tags": [
+     {
+      "on": "api",
+      "text": "p99 900 ms",
+      "kind": "err"
+     }
+    ],
+    "counters": {
+     "hops": "0",
+     "found": "no",
+     "cost": "—"
+    },
+    "badCounters": [
+     "found"
+    ],
+    "caption": "Metrics say what. Traces say where."
+   },
+   "missions": [
+    {
+     "name": "Connect the hops",
+     "ask": "You add OpenTelemetry to rec-api. Its traces show a 750 ms call to the ranker, but the ranker's own trace is separate and starts from nothing. What's missing?",
+     "scene": {
+      "active": [
+       "api",
+       "rank"
+      ],
+      "flows": [
+       {
+        "from": "api",
+        "to": "rank",
+        "label": "no traceparent",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "hops": "1"
+      },
+      "badCounters": [
+       "hops"
+      ],
+      "caption": "Each service started its own trace."
+     },
+     "adds": [
+      "col",
+      "jaeger"
+     ],
+     "files": {
+      "tracing.py": "from opentelemetry import trace\nfrom opentelemetry.sdk.trace import TracerProvider\nfrom opentelemetry.sdk.trace.export import BatchSpanProcessor\nfrom opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter\n\nprovider = TracerProvider(resource=Resource.create({\"service.name\": \"rec-api\"}))\nprovider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(\"otel-collector:4317\")))\ntrace.set_tracer_provider(provider)\n\nFastAPIInstrumentor.instrument_app(app)      # server spans\nHTTPXClientInstrumentor().instrument()       # client spans + traceparent header out"
+     },
+     "decision": "Propagate trace context (W3C traceparent) through every client and server.",
+     "choices": [
+      {
+       "label": "Instrument the HTTP client too, so it sends the W3C `traceparent` header, and instrument every service with the same exporter",
+       "why": "Right. The ranker reads `traceparent` and its spans join the same trace. One trace now covers all four hops.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "col",
+          "text": "1 trace · 4 services",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Context travels in a header.",
+        "counters": {
+         "hops": "4"
+        },
+        "flows": [
+         {
+          "from": "api",
+          "to": "rank",
+          "label": "traceparent"
+         },
+         {
+          "from": "api",
+          "to": "col",
+          "label": "spans",
+          "kind": "obs",
+          "delay": 0.4
+         },
+         {
+          "from": "col",
+          "to": "jaeger",
+          "label": "store",
+          "kind": "obs",
+          "delay": 0.7
+         }
+        ],
+        "show": [
+         "col",
+         "jaeger"
+        ]
+       }
+      },
+      {
+       "label": "Match the traces by timestamp",
+       "why": "At 1,200 req/s, dozens of requests overlap every millisecond.",
+       "scene": {
+        "warn": [
+         "rank"
+        ],
+        "tags": [
+         {
+          "on": "rank",
+          "text": "ambiguous",
+          "kind": "err"
+         }
+        ],
+        "caption": "Guessing which belongs to which.",
+        "counters": {
+         "hops": "1"
+        },
+        "badCounters": [
+         "hops"
+        ]
+       }
+      },
+      {
+       "label": "Log a request ID and grep for it",
+       "why": "It works for one request, by hand, with no timings tree.",
+       "scene": {
+        "warn": [
+         "rank"
+        ],
+        "tags": [
+         {
+          "on": "rank",
+          "text": "manual",
+          "kind": "err"
+         }
+        ],
+        "caption": "Tracing by grep.",
+        "counters": {
+         "hops": "manual"
+        },
+        "badCounters": [
+         "hops"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Inside the ranker",
+     "ask": "The trace shows `ranker: 740 ms` as one block. Why is it slow: the model, the candidates, the cache?",
+     "scene": {
+      "active": [
+       "rank",
+       "redis"
+      ],
+      "warn": [
+       "rank"
+      ],
+      "tags": [
+       {
+        "on": "rank",
+        "text": "740 ms · ?",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "found": "no"
+      },
+      "badCounters": [
+       "found"
+      ],
+      "caption": "Auto-instrumentation stops at the service boundary."
+     },
+     "files": {
+      "tracing.py": "from opentelemetry import trace\nfrom opentelemetry.sdk.trace import TracerProvider\nfrom opentelemetry.sdk.trace.export import BatchSpanProcessor\nfrom opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter\n\nprovider = TracerProvider(resource=Resource.create({\"service.name\": \"rec-api\"}))\nprovider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(\"otel-collector:4317\")))\ntrace.set_tracer_provider(provider)\n\nFastAPIInstrumentor.instrument_app(app)      # server spans\nHTTPXClientInstrumentor().instrument()       # client spans + traceparent header out\n\ntracer = trace.get_tracer(\"rec-api\")\nwith tracer.start_as_current_span(\"rank\") as span:\n    span.set_attribute(\"candidates\", len(cands))\n    span.set_attribute(\"model.version\", \"v12\")\n    scores = model.predict(cands)"
+     },
+     "decision": "Add custom spans and attributes inside services for the steps that matter.",
+     "choices": [
+      {
+       "label": "Add custom spans around fetch, rank and cache steps, with attributes like `candidates` and `model.version`",
+       "why": "Right. Now it's clear: `rank` takes 690 ms when `candidates = 5,000` (normally 500). An upstream filter broke.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "rank",
+          "text": "rank: 690 ms · 5,000 cand.",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Spans plus attributes explain it.",
+        "counters": {
+         "found": "yes"
+        }
+       }
+      },
+      {
+       "label": "Add more CPU to the ranker",
+       "why": "The ranker is slow because it got 10× more candidates.",
+       "scene": {
+        "warn": [
+         "rank"
+        ],
+        "tags": [
+         {
+          "on": "rank",
+          "text": "still 600 ms",
+          "kind": "err"
+         }
+        ],
+        "caption": "Fixing the wrong thing.",
+        "counters": {
+         "found": "no"
+        },
+        "badCounters": [
+         "found"
+        ]
+       }
+      },
+      {
+       "label": "Add `print(time.time())` lines",
+       "why": "Prints aren't connected to the trace, and are lost in logs.",
+       "scene": {
+        "warn": [
+         "rank"
+        ],
+        "tags": [
+         {
+          "on": "rank",
+          "text": "timings in logs",
+          "kind": "err"
+         }
+        ],
+        "caption": "Back to grep.",
+        "counters": {
+         "found": "maybe"
+        },
+        "badCounters": [
+         "found"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Keep it affordable",
+     "ask": "Tracing every request stores **100M spans a day**: the Jaeger bill is larger than the service's. How do you sample?",
+     "scene": {
+      "active": [
+       "col",
+       "jaeger"
+      ],
+      "warn": [
+       "jaeger"
+      ],
+      "tags": [
+       {
+        "on": "jaeger",
+        "text": "100M spans/day",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "cost": "100%"
+      },
+      "badCounters": [
+       "cost"
+      ],
+      "caption": "Most traces are boring. Keep the interesting ones."
+     },
+     "files": {
+      "collector.yaml": "# otel-collector: tail sampling decides after the whole trace is seen\nprocessors:\n  tail_sampling:\n    decision_wait: 10s\n    policies:\n      - {name: errors, type: status_code, status_code: {status_codes: [ERROR]}}\n      - {name: slow,   type: latency, latency: {threshold_ms: 500}}\n      - {name: rest,   type: probabilistic, probabilistic: {sampling_percentage: 2}}"
+     },
+     "decision": "Tail-sample: keep errors and slow traces, sample the rest.",
+     "choices": [
+      {
+       "label": "Sample 1% at the start of each request",
+       "why": "Head sampling decides before the request runs, so 99% of the slow and failing ones are thrown away.",
+       "scene": {
+        "warn": [
+         "jaeger"
+        ],
+        "tags": [
+         {
+          "on": "jaeger",
+          "text": "the slow one was dropped",
+          "kind": "err"
+         }
+        ],
+        "caption": "Throwing away the evidence.",
+        "counters": {
+         "cost": "1%"
+        },
+        "badCounters": [
+         "cost"
+        ]
+       }
+      },
+      {
+       "label": "Tail sampling in the collector: keep every error, every trace > 500 ms, and 2% of the rest",
+       "why": "Right. The collector sees the whole trace before deciding, so you keep what you'll actually debug, at ~4% of the volume.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "col",
+          "text": "keep errors + slow",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Decide after you know.",
+        "counters": {
+         "cost": "4%"
+        },
+        "flows": [
+         {
+          "from": "col",
+          "to": "jaeger",
+          "label": "errors · slow · 2%",
+          "kind": "obs"
+         }
+        ]
+       }
+      },
+      {
+       "label": "Turn tracing off outside incidents",
+       "why": "Problems appear before anyone knows there's an incident.",
+       "scene": {
+        "warn": [
+         "jaeger"
+        ],
+        "tags": [
+         {
+          "on": "jaeger",
+          "text": "no data when needed",
+          "kind": "err"
+         }
+        ],
+        "caption": "Tracing only in hindsight.",
+        "counters": {
+         "cost": "0%"
+        },
+        "badCounters": [
+         "cost"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: any slow request leads to its slow step.",
+    "active": [
+     "api",
+     "fs",
+     "rank",
+     "redis",
+     "col",
+     "jaeger"
+    ],
+    "flows": [
+     {
+      "from": "api",
+      "to": "rank",
+      "label": "traceparent"
+     },
+     {
+      "from": "rank",
+      "to": "redis",
+      "label": "span",
+      "delay": 0.3
+     },
+     {
+      "from": "col",
+      "to": "jaeger",
+      "label": "4% kept",
+      "kind": "obs",
+      "delay": 0.6
+     }
+    ],
+    "counters": {
+     "hops": "4",
+     "found": "yes",
+     "cost": "4%"
+    },
+    "caption": "Next: monitor the model, not just the service."
+   }
+  },
+  {
+   "id": "model",
+   "name": "Watch the model",
+   "icon": "neurology",
+   "color": "violet",
+   "goal": "notice when the model gets worse even though the service is healthy.",
+   "builds": "Prediction and feature metrics, a drift job, and delayed-label quality tracking.",
+   "brief": "All dashboards are green: latency fine, no errors. Yet click-through on recommendations fell from **4.1% to 3.2%** over three weeks.",
+   "requirements": [
+    "Input changes are measured",
+    "Output changes are measured",
+    "Real quality is tracked once labels arrive"
+   ],
+   "counters": [
+    {
+     "id": "inputs",
+     "label": "Input drift"
+    },
+    {
+     "id": "outputs",
+     "label": "Output drift"
+    },
+    {
+     "id": "quality",
+     "label": "Real quality"
+    }
+   ],
+   "parts": [
+    {
+     "id": "api",
+     "label": "rec-api",
+     "x": 120,
+     "y": 300,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "api",
+     "sub": "healthy"
+    },
+    {
+     "id": "model",
+     "label": "ranker v12",
+     "x": 400,
+     "y": 300,
+     "color": "violet",
+     "icon": "neurology"
+    },
+    {
+     "id": "drift",
+     "label": "drift job",
+     "x": 680,
+     "y": 160,
+     "color": "teal",
+     "kind": "tool",
+     "icon": "difference",
+     "hidden": true
+    },
+    {
+     "id": "labels",
+     "label": "click logs",
+     "x": 680,
+     "y": 450,
+     "color": "peach",
+     "kind": "db",
+     "icon": "ads_click",
+     "sub": "arrive +24 h",
+     "hidden": true
+    },
+    {
+     "id": "prom",
+     "label": "Prometheus",
+     "x": 900,
+     "y": 300,
+     "color": "slate",
+     "kind": "db",
+     "icon": "monitoring"
+    }
+   ],
+   "links": [
+    [
+     "api",
+     "model"
+    ],
+    [
+     "model",
+     "prom"
+    ],
+    [
+     "drift",
+     "prom"
+    ],
+    [
+     "labels",
+     "prom"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "api"
+    ],
+    "counters": {
+     "inputs": "unknown",
+     "outputs": "unknown",
+     "quality": "unknown"
+    },
+    "badCounters": [
+     "inputs",
+     "outputs",
+     "quality"
+    ],
+    "caption": "A model can fail while the service is perfectly healthy."
+   },
+   "missions": [
+    {
+     "name": "Inputs",
+     "ask": "What would show that the inputs changed?",
+     "scene": {
+      "active": [
+       "model"
+      ]
+     },
+     "adds": [
+      "drift"
+     ],
+     "files": {
+      "model-metrics.txt": "# model metrics exported by rec-api\nprediction_score            histogram  # distribution of model outputs\nfeature_value{feature=...}  histogram  # inputs, for the top 10 features\nfeature_missing_total       counter    # nulls / defaults used\n\n# drift job (hourly): PSI of live vs training distribution\npsi{feature=\"session_length\"} 0.31     # > 0.2 = significant shift\n# delayed labels: CTR joined 24 h later → online AUC per day"
+     },
+     "decision": "Monitor feature distributions and missing values; compute drift against training.",
+     "choices": [
+      {
+       "label": "Export histograms of the top features plus missing-value counts, and run an hourly PSI against the training distribution",
+       "why": "Right. `session_length` PSI is 0.31: a new mobile app sends sessions in seconds, not minutes. The model never saw this range.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "drift",
+          "text": "PSI 0.31",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Compare live inputs with training data.",
+        "counters": {
+         "inputs": "PSI 0.31"
+        },
+        "flows": [
+         {
+          "from": "model",
+          "to": "drift",
+          "label": "features"
+         },
+         {
+          "from": "drift",
+          "to": "prom",
+          "label": "psi",
+          "delay": 0.4
+         }
+        ],
+        "show": [
+         "drift"
+        ]
+       }
+      },
+      {
+       "label": "Check the service's CPU and latency",
+       "why": "They're fine. The service isn't the problem.",
+       "scene": {
+        "warn": [
+         "api"
+        ],
+        "tags": [
+         {
+          "on": "api",
+          "text": "all green",
+          "kind": "err"
+         }
+        ],
+        "caption": "Healthy service, broken model.",
+        "counters": {
+         "inputs": "unknown"
+        },
+        "badCounters": [
+         "inputs"
+        ]
+       }
+      },
+      {
+       "label": "Retrain weekly regardless",
+       "why": "It might help, or might bake the broken feature in. You still won't know why.",
+       "scene": {
+        "warn": [
+         "model"
+        ],
+        "tags": [
+         {
+          "on": "model",
+          "text": "blind retrain",
+          "kind": "err"
+         }
+        ],
+        "caption": "Treating without diagnosis.",
+        "counters": {
+         "inputs": "unknown"
+        },
+        "badCounters": [
+         "inputs"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Outputs",
+     "ask": "You can't see clicks until tomorrow. What can you watch right now about the predictions themselves?",
+     "scene": {
+      "active": [
+       "model",
+       "prom"
+      ],
+      "counters": {
+       "outputs": "unknown"
+      },
+      "badCounters": [
+       "outputs"
+      ],
+      "caption": "Labels arrive late. Predictions arrive now."
+     },
+     "decision": "Track the prediction-score distribution as a same-day signal.",
+     "choices": [
+      {
+       "label": "The distribution of prediction scores: mean and percentiles vs last week",
+       "why": "Right. The median score fell from 0.42 to 0.19 the day the new app shipped: a same-day signal, long before clicks confirm it.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "median 0.42 → 0.19",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Prediction drift is the early warning.",
+        "counters": {
+         "outputs": "shifted"
+        },
+        "flows": [
+         {
+          "from": "model",
+          "to": "prom",
+          "label": "prediction_score"
+         }
+        ]
+       }
+      },
+      {
+       "label": "Wait for click-through data",
+       "why": "That's 24 h late at best, and three weeks have already been lost.",
+       "scene": {
+        "warn": [
+         "prom"
+        ],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "24 h+ late",
+          "kind": "err"
+         }
+        ],
+        "caption": "Only the slow signal.",
+        "counters": {
+         "outputs": "unknown"
+        },
+        "badCounters": [
+         "outputs"
+        ]
+       }
+      },
+      {
+       "label": "Count predictions per second",
+       "why": "That's traffic, not what the model predicted.",
+       "scene": {
+        "warn": [
+         "prom"
+        ],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "1,200/s · so?",
+          "kind": "err"
+         }
+        ],
+        "caption": "Volume isn't quality.",
+        "counters": {
+         "outputs": "unknown"
+        },
+        "badCounters": [
+         "outputs"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Real quality",
+     "ask": "Clicks arrive 24 h later. How do you track actual model quality?",
+     "scene": {
+      "active": [
+       "prom"
+      ],
+      "counters": {
+       "quality": "unknown"
+      },
+      "badCounters": [
+       "quality"
+      ],
+      "caption": "Eventually, ground truth arrives."
+     },
+     "adds": [
+      "labels"
+     ],
+     "decision": "Join delayed labels to predictions and track online quality by version.",
+     "choices": [
+      {
+       "label": "Join predictions to click logs by request ID; compute daily online AUC and CTR per model version; alert on a sustained drop",
+       "why": "Right. Online AUC fell 0.78 → 0.69 on new-app traffic only. That points to the fix: retrain with the new feature range.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "labels",
+          "text": "AUC 0.78 → 0.69",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Ground truth closes the loop.",
+        "counters": {
+         "quality": "AUC 0.69 ↓"
+        },
+        "flows": [
+         {
+          "from": "labels",
+          "to": "prom",
+          "label": "joined labels"
+         }
+        ],
+        "show": [
+         "labels"
+        ]
+       }
+      },
+      {
+       "label": "Use offline test-set accuracy",
+       "why": "The test set is from before the app changed; it still says 0.78.",
+       "scene": {
+        "warn": [
+         "model"
+        ],
+        "tags": [
+         {
+          "on": "model",
+          "text": "0.78 offline",
+          "kind": "err"
+         }
+        ],
+        "caption": "Yesterday's answer.",
+        "counters": {
+         "quality": "0.78?"
+        },
+        "badCounters": [
+         "quality"
+        ]
+       }
+      },
+      {
+       "label": "Ask users for thumbs-up ratings",
+       "why": "Under 1% respond, and they're not representative.",
+       "scene": {
+        "warn": [
+         "labels"
+        ],
+        "tags": [
+         {
+          "on": "labels",
+          "text": "0.6% respond",
+          "kind": "err"
+         }
+        ],
+        "caption": "Thin, biased signal.",
+        "counters": {
+         "quality": "?"
+        },
+        "badCounters": [
+         "quality"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: you see model problems the service can't.",
+    "active": [
+     "model",
+     "drift",
+     "labels",
+     "prom"
+    ],
+    "flows": [
+     {
+      "from": "model",
+      "to": "prom",
+      "label": "scores"
+     },
+     {
+      "from": "drift",
+      "to": "prom",
+      "label": "PSI",
+      "delay": 0.3
+     },
+     {
+      "from": "labels",
+      "to": "prom",
+      "label": "AUC",
+      "delay": 0.6
+     }
+    ],
+    "counters": {
+     "inputs": "PSI tracked",
+     "outputs": "tracked",
+     "quality": "daily AUC"
+    },
+    "caption": "Next: decide what's worth waking someone up for."
+   }
+  },
+  {
+   "id": "slo",
+   "name": "SLOs that page right",
+   "icon": "notifications_active",
+   "color": "peach",
+   "goal": "page only when users are really affected, and use the budget to decide what to do next.",
+   "builds": "An SLO, multi-window burn-rate alerts, and an error budget policy.",
+   "brief": "On-call got **63 pages** last month for rec-api. 51 needed no action. The team is exhausted and starts muting alerts.",
+   "requirements": [
+    "A target written in user terms",
+    "Pages fire for fast and slow budget burns, not blips",
+    "The budget drives release decisions"
+   ],
+   "counters": [
+    {
+     "id": "pages",
+     "label": "Pages / month"
+    },
+    {
+     "id": "useful",
+     "label": "Actionable"
+    },
+    {
+     "id": "budget",
+     "label": "Budget left"
+    }
+   ],
+   "parts": [
+    {
+     "id": "prom",
+     "label": "Prometheus",
+     "x": 120,
+     "y": 300,
+     "color": "violet",
+     "kind": "db",
+     "icon": "monitoring"
+    },
+    {
+     "id": "rules",
+     "label": "alert rules",
+     "x": 380,
+     "y": 300,
+     "color": "peach",
+     "icon": "rule"
+    },
+    {
+     "id": "am",
+     "label": "Alertmanager",
+     "x": 640,
+     "y": 300,
+     "color": "teal",
+     "kind": "tool",
+     "icon": "notifications"
+    },
+    {
+     "id": "oncall",
+     "label": "on-call",
+     "x": 890,
+     "y": 170,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "team",
+     "label": "team + product",
+     "x": 890,
+     "y": 450,
+     "color": "slate",
+     "kind": "person",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "prom",
+     "rules"
+    ],
+    [
+     "rules",
+     "am"
+    ],
+    [
+     "am",
+     "oncall"
+    ],
+    [
+     "am",
+     "team"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "oncall"
+    ],
+    "warn": [
+     "oncall"
+    ],
+    "tags": [
+     {
+      "on": "oncall",
+      "text": "63 pages",
+      "kind": "err"
+     }
+    ],
+    "counters": {
+     "pages": "63",
+     "useful": "19%",
+     "budget": "?"
+    },
+    "badCounters": [
+     "pages",
+     "useful"
+    ],
+    "caption": "Alert fatigue is how real incidents get missed."
+   },
+   "missions": [
+    {
+     "name": "Define good",
+     "ask": "Alerts today fire on CPU > 80%, p99 > 250 ms for 1 minute, and any 5xx. What do you replace them with first?",
+     "scene": {
+      "active": [
+       "rules"
+      ]
+     },
+     "decision": "Start from an SLO in user terms, with an explicit error budget.",
+     "choices": [
+      {
+       "label": "An SLO: 99.5% of `/recommend` requests succeed in under 300 ms over 28 days, so the budget is 0.5% (3.4 h)",
+       "why": "Right. Users feel failed and slow requests, not CPU. The budget says how much badness is acceptable.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "rules",
+          "text": "99.5% < 300 ms",
+          "kind": "ok"
+         }
+        ],
+        "caption": "A target users would recognise.",
+        "counters": {
+         "budget": "100%"
+        }
+       }
+      },
+      {
+       "label": "Tighter thresholds on CPU and memory",
+       "why": "Causes, not symptoms: more pages for things users never felt.",
+       "scene": {
+        "warn": [
+         "rules"
+        ],
+        "tags": [
+         {
+          "on": "rules",
+          "text": "more pages",
+          "kind": "err"
+         }
+        ],
+        "caption": "Paging on causes.",
+        "counters": {
+         "pages": "80"
+        },
+        "badCounters": [
+         "pages"
+        ]
+       }
+      },
+      {
+       "label": "A 100% availability target",
+       "why": "One bad minute breaks it; you can never deploy again.",
+       "scene": {
+        "warn": [
+         "rules"
+        ],
+        "tags": [
+         {
+          "on": "rules",
+          "text": "broken in a day",
+          "kind": "err"
+         }
+        ],
+        "caption": "A target nothing can meet.",
+        "counters": {
+         "budget": "0%"
+        },
+        "badCounters": [
+         "budget"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "When to page",
+     "ask": "A 2-minute blip uses 0.1% of the monthly budget. A slow leak uses 10% over 3 days. Which alerts catch the right ones?",
+     "scene": {
+      "active": [
+       "rules",
+       "am"
+      ]
+     },
+     "files": {
+      "slo-alerts.yml": "# SLO: 99.5% of /recommend requests succeed in < 300 ms (28 days)\n# error budget: 0.5% → 3.4 h / 28 days\n\n- alert: RecSLOFastBurn          # 2% of the monthly budget in 1 hour\n  expr: |\n    slo:rec_bad_ratio:rate1h > (14.4 * 0.005)\n    and slo:rec_bad_ratio:rate5m > (14.4 * 0.005)\n  labels: {severity: page}\n- alert: RecSLOSlowBurn          # 10% of the budget in 3 days\n  expr: |\n    slo:rec_bad_ratio:rate6h > (1 * 0.005)\n    and slo:rec_bad_ratio:rate30m > (1 * 0.005)\n  labels: {severity: ticket}"
+     },
+     "decision": "Page on multi-window burn rates; slow burns open tickets.",
+     "choices": [
+      {
+       "label": "Page whenever the 5-minute error ratio > 0.5%",
+       "why": "Blips page someone at 3 a.m.; the slow leak never crosses the line in 5 minutes.",
+       "scene": {
+        "warn": [
+         "oncall"
+        ],
+        "tags": [
+         {
+          "on": "oncall",
+          "text": "blip paged · leak missed",
+          "kind": "err"
+         }
+        ],
+        "caption": "Wrong on both.",
+        "counters": {
+         "pages": "40"
+        },
+        "badCounters": [
+         "pages"
+        ]
+       }
+      },
+      {
+       "label": "Multi-window burn rates: page at 14.4× burn over 1 h (confirmed over 5 m); ticket at 1× over 6 h (confirmed over 30 m)",
+       "why": "Right. Fast burns page within minutes; slow leaks open a ticket; blips that recover by themselves don't fire.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "am",
+          "text": "2 pages · 3 tickets",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Alert on how fast the budget burns.",
+        "counters": {
+         "pages": "2",
+         "useful": "100%"
+        },
+        "flows": [
+         {
+          "from": "rules",
+          "to": "am",
+          "label": "fast burn"
+         },
+         {
+          "from": "am",
+          "to": "oncall",
+          "label": "page",
+          "delay": 0.4
+         }
+        ]
+       }
+      },
+      {
+       "label": "Alert when the monthly budget hits 0",
+       "why": "By then the month is lost; it's a report, not an alert.",
+       "scene": {
+        "warn": [
+         "rules"
+        ],
+        "tags": [
+         {
+          "on": "rules",
+          "text": "too late",
+          "kind": "err"
+         }
+        ],
+        "caption": "Hindsight.",
+        "counters": {
+         "pages": "1",
+         "useful": "late"
+        },
+        "badCounters": [
+         "pages",
+         "useful"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Spend the budget",
+     "ask": "It's the 20th. The budget is 8% left after two incidents. Product wants to ship a big ranking change tomorrow. What happens?",
+     "scene": {
+      "active": [
+       "team"
+      ],
+      "counters": {
+       "budget": "8%"
+      },
+      "badCounters": [
+       "budget"
+      ],
+      "caption": "The budget is a shared decision tool.",
+      "show": [
+       "team"
+      ]
+     },
+     "adds": [
+      "team"
+     ],
+     "files": {
+      "budget-policy.md": "# error budget policy (agreed with product)\nbudget left > 50%   ship normally, experiments allowed\nbudget left 10-50%  deploys need a rollback plan, no risky experiments\nbudget exhausted    feature freeze: reliability work only until it recovers\nevery page          blameless postmortem within 5 days, actions tracked"
+     },
+     "decision": "An error budget policy, agreed upfront, decides between shipping and fixing.",
+     "choices": [
+      {
+       "label": "Follow the agreed budget policy: under 10% means reliability work only until it recovers; the launch waits, with a canary when it ships",
+       "why": "Right. The rule was agreed before the incident, so it isn't an argument. Postmortems from both incidents become the work.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "team",
+          "text": "launch moved · fixes first",
+          "kind": "ok"
+         }
+        ],
+        "caption": "The budget decides, not the loudest voice.",
+        "counters": {
+         "budget": "8% → 41%"
+        }
+       }
+      },
+      {
+       "label": "Ship it: the SLO is just a guideline",
+       "why": "Then the SLO means nothing and the next incident breaks it.",
+       "scene": {
+        "warn": [
+         "team"
+        ],
+        "tags": [
+         {
+          "on": "team",
+          "text": "SLO breached",
+          "kind": "err"
+         }
+        ],
+        "caption": "A target nobody keeps.",
+        "counters": {
+         "budget": "-12%"
+        },
+        "badCounters": [
+         "budget"
+        ]
+       }
+      },
+      {
+       "label": "Quietly lower the SLO to 99%",
+       "why": "Moving the target to hide misses erodes trust with users and the team.",
+       "scene": {
+        "warn": [
+         "team"
+        ],
+        "tags": [
+         {
+          "on": "team",
+          "text": "SLO 99%?",
+          "kind": "err"
+         }
+        ],
+        "caption": "Moving the goalposts.",
+        "counters": {
+         "budget": "fake 50%"
+        },
+        "badCounters": [
+         "budget"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 4 done: queries, traces, model signals and SLOs that page right.",
+    "active": [
+     "prom",
+     "rules",
+     "am",
+     "oncall",
+     "team"
+    ],
+    "flows": [
+     {
+      "from": "prom",
+      "to": "rules",
+      "label": "burn rate"
+     },
+     {
+      "from": "rules",
+      "to": "am",
+      "label": "2 pages",
+      "delay": 0.3
+     },
+     {
+      "from": "am",
+      "to": "oncall",
+      "label": "runbook",
+      "delay": 0.6
+     }
+    ],
+    "counters": {
+     "pages": "2",
+     "useful": "100%",
+     "budget": "41%"
+    },
+    "caption": "Module complete. Next: infrastructure as code."
+   }
+  }
+ ]
+}

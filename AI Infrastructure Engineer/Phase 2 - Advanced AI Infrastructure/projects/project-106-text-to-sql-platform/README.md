@@ -4,6 +4,7 @@ Wire the fine-tuned model, schema retrieval, gateway, and monitoring into one de
 
 **What's new vs Phase 1:** Fine-tuned model + RAG schema retrieval + gateway + monitoring
 **Prep:** Projects 101 to 105
+**Next:** [Project 107](../project-107-llm-routing-platform/README.md) plugs this in as its `sql` expert
 
 ## Lessons that prepare you
 

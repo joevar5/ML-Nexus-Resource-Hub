@@ -1,0 +1,2275 @@
+{
+ "title": "GPU computing: from one kernel to a shared cluster",
+ "note": "Throughput, memory and prices are typical for A10G/A100 hardware, not measured.",
+ "levels": [
+  {
+   "id": "know",
+   "name": "Know the GPU",
+   "icon": "developer_board",
+   "color": "lime",
+   "goal": "read what GPU you have and write a kernel that uses its thousands of threads.",
+   "builds": "A device report (memory, SMs, compute capability) and a correct, fast vector-add kernel.",
+   "brief": "You've been given a box with one **A10G**. Before using it, you want to know what it can do and why it's fast at ML.",
+   "requirements": [
+    "You know memory, SM count and compute capability",
+    "Your kernel launches enough threads and checks bounds",
+    "The speed-up over CPU is measured correctly"
+   ],
+   "counters": [
+    {
+     "id": "info",
+     "label": "Device known"
+    },
+    {
+     "id": "ok",
+     "label": "Kernel correct"
+    },
+    {
+     "id": "speed",
+     "label": "vs CPU"
+    }
+   ],
+   "parts": [
+    {
+     "id": "cpu",
+     "label": "CPU",
+     "x": 120,
+     "y": 300,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "memory",
+     "sub": "16 cores"
+    },
+    {
+     "id": "gpu",
+     "label": "A10G",
+     "x": 420,
+     "y": 300,
+     "color": "lime",
+     "icon": "developer_board",
+     "sub": "80 SMs · 24 GB"
+    },
+    {
+     "id": "sm",
+     "label": "SM",
+     "x": 700,
+     "y": 160,
+     "color": "teal",
+     "kind": "chip",
+     "icon": "grid_view",
+     "sub": "warps of 32 threads"
+    },
+    {
+     "id": "hbm",
+     "label": "GPU memory",
+     "x": 700,
+     "y": 450,
+     "color": "violet",
+     "kind": "db",
+     "icon": "storage",
+     "sub": "600 GB/s"
+    },
+    {
+     "id": "you",
+     "label": "You",
+     "x": 900,
+     "y": 300,
+     "color": "slate",
+     "kind": "person"
+    }
+   ],
+   "links": [
+    [
+     "cpu",
+     "gpu"
+    ],
+    [
+     "gpu",
+     "sm"
+    ],
+    [
+     "gpu",
+     "hbm"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "gpu"
+    ],
+    "counters": {
+     "info": "?",
+     "ok": "—",
+     "speed": "—"
+    },
+    "caption": "A GPU is thousands of simple cores and very fast memory."
+   },
+   "missions": [
+    {
+     "name": "What is it?",
+     "ask": "Your job needs bf16 Tensor Cores and 20 GB of memory. How do you check this GPU qualifies?",
+     "scene": {
+      "active": [
+       "gpu",
+       "you"
+      ]
+     },
+     "files": {
+      "introspect.sh": "nvidia-smi --query-gpu=name,memory.total,compute_cap,driver_version --format=csv\n# NVIDIA A10G, 23028 MiB, 8.6, 550.54\n\npython -c \"import torch; p=torch.cuda.get_device_properties(0); print(p.name, p.multi_processor_count, 'SMs')\"\n# NVIDIA A10G 80 SMs"
+     },
+     "decision": "Query the device: memory, compute capability, SM count.",
+     "choices": [
+      {
+       "label": "`nvidia-smi --query-gpu=name,memory.total,compute_cap` and `torch.cuda.get_device_properties`",
+       "why": "Right. Compute capability 8.6 (Ampere) means bf16 Tensor Cores; 23 GB of memory; 80 SMs. That's enough for the job.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "sm_86 · 23 GB",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Read the spec from the device itself.",
+        "counters": {
+         "info": "sm_86 · 23 GB · 80 SMs"
+        }
+       }
+      },
+      {
+       "label": "Look up the cloud instance type's marketing page",
+       "why": "Instance pages round numbers and don't say which driver or CUDA version you actually have.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "spec sheet ≠ box",
+          "kind": "err"
+         }
+        ],
+        "caption": "Second-hand facts.",
+        "counters": {
+         "info": "approx."
+        },
+        "badCounters": [
+         "info"
+        ]
+       }
+      },
+      {
+       "label": "Run a training job and see if it crashes",
+       "why": "Expensive, slow, and a crash doesn't tell you why.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "crash: unsupported dtype",
+          "kind": "err"
+         }
+        ],
+        "caption": "Testing by failing.",
+        "counters": {
+         "info": "?"
+        },
+        "badCounters": [
+         "info"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Launch it",
+     "ask": "Your vector-add kernel for 10M floats launches `add<<<1, 256>>>`. It returns in 4 ms, but only the first 256 results are right. Why?",
+     "scene": {
+      "active": [
+       "gpu",
+       "sm"
+      ],
+      "warn": [
+       "sm"
+      ],
+      "tags": [
+       {
+        "on": "sm",
+        "text": "256 of 10M done",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "ok": "0.003%"
+      },
+      "badCounters": [
+       "ok"
+      ],
+      "caption": "Each thread handles one element."
+     },
+     "files": {
+      "add.cu": "__global__ void add(const float* a, const float* b, float* c, int n) {\n    int i = blockIdx.x * blockDim.x + threadIdx.x;   // one thread per element\n    if (i < n) c[i] = a[i] + b[i];                     // guard: last block overhangs\n}\n\nint threads = 256;                                   // multiple of the 32-thread warp\nint blocks  = (n + threads - 1) / threads;           // 10M elements → 39,063 blocks\nadd<<<blocks, threads>>>(d_a, d_b, d_c, n);\ncudaDeviceSynchronize();                             // kernels launch asynchronously"
+     },
+     "decision": "Grid = ceil(n / threads); global index + bounds guard.",
+     "choices": [
+      {
+       "label": "The GPU needs `cudaDeviceSynchronize()` first",
+       "why": "Syncing waits for the kernel, but the kernel only covers 256 elements.",
+       "scene": {
+        "warn": [
+         "sm"
+        ],
+        "tags": [
+         {
+          "on": "sm",
+          "text": "still 256",
+          "kind": "err"
+         }
+        ],
+        "caption": "Waiting for too little work.",
+        "counters": {
+         "ok": "0.003%"
+        },
+        "badCounters": [
+         "ok"
+        ]
+       }
+      },
+      {
+       "label": "Launch `ceil(n/256)` = 39,063 blocks, index with `blockIdx.x * blockDim.x + threadIdx.x`, and guard `if (i < n)`",
+       "why": "Right. Now every element has a thread, spread over all 80 SMs; the guard stops the last block from writing past the end.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "sm",
+          "text": "10M correct",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Enough blocks to cover the data, plus a bounds check.",
+        "counters": {
+         "ok": "100%"
+        },
+        "flows": [
+         {
+          "from": "gpu",
+          "to": "sm",
+          "label": "39,063 blocks"
+         }
+        ]
+       }
+      },
+      {
+       "label": "Use 10M threads per block",
+       "why": "Blocks are capped at 1,024 threads; the launch fails.",
+       "scene": {
+        "warn": [
+         "sm"
+        ],
+        "tags": [
+         {
+          "on": "sm",
+          "text": "invalid configuration",
+          "kind": "err"
+         }
+        ],
+        "caption": "A block can't be that big.",
+        "counters": {
+         "ok": "launch error"
+        },
+        "badCounters": [
+         "ok"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Measure it",
+     "ask": "You time the GPU add with `time.time()` around the call: **0.02 ms**, 50,000× faster than the CPU. A teammate doesn't believe it. Who's right?",
+     "scene": {
+      "active": [
+       "cpu",
+       "gpu"
+      ],
+      "warn": [
+       "gpu"
+      ],
+      "tags": [
+       {
+        "on": "gpu",
+        "text": "0.02 ms?",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "speed": "50,000×?"
+      },
+      "badCounters": [
+       "speed"
+      ],
+      "caption": "Kernel launches return before the work is done."
+     },
+     "decision": "Time GPU work with a sync or CUDA events, after warm-up, and include data transfer.",
+     "choices": [
+      {
+       "label": "The teammate. Sync before stopping the timer (or use CUDA events), warm up first, and count the host↔device copies",
+       "why": "Right. Synced, the kernel takes 0.2 ms vs 9 ms on CPU (45×). Including the 120 MB of copies over PCIe it's 18 ms: slower than the CPU. Keep data on the GPU.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "hbm",
+          "text": "45× kernel · copies dominate",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Measure what actually happens.",
+        "counters": {
+         "speed": "45× (kernel only)"
+        },
+        "flows": [
+         {
+          "from": "cpu",
+          "to": "gpu",
+          "label": "PCIe copy 16 ms",
+          "kind": "err"
+         }
+        ]
+       }
+      },
+      {
+       "label": "You. GPUs are that fast",
+       "why": "The timer stopped while the kernel was still queued.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "timed the launch",
+          "kind": "err"
+         }
+        ],
+        "caption": "Measuring the queue, not the work.",
+        "counters": {
+         "speed": "50,000×?"
+        },
+        "badCounters": [
+         "speed"
+        ]
+       }
+      },
+      {
+       "label": "Neither: run it once more and take the faster time",
+       "why": "Without a sync both runs time the launch only.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "still unsynced",
+          "kind": "err"
+         }
+        ],
+        "caption": "Same mistake twice.",
+        "counters": {
+         "speed": "?"
+        },
+        "badCounters": [
+         "speed"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: you know the device and can program it.",
+    "active": [
+     "gpu",
+     "sm",
+     "hbm"
+    ],
+    "flows": [
+     {
+      "from": "gpu",
+      "to": "sm",
+      "label": "39,063 blocks"
+     },
+     {
+      "from": "hbm",
+      "to": "sm",
+      "label": "600 GB/s",
+      "delay": 0.3
+     }
+    ],
+    "counters": {
+     "info": "sm_86 · 23 GB · 80 SMs",
+     "ok": "100%",
+     "speed": "45× (kernel only)"
+    },
+    "caption": "Next: keep the GPU busy in a real PyTorch job."
+   }
+  },
+  {
+   "id": "feed",
+   "name": "Feed it",
+   "icon": "speed",
+   "color": "sky",
+   "goal": "get a real PyTorch training job from 35% to 90%+ GPU utilization.",
+   "builds": "A tuned DataLoader, bf16 autocast, and a profile that shows where each step's time goes.",
+   "brief": "A ResNet-50 fine-tune runs at **410 images/s** on the A10G. `nvidia-smi` shows utilization bouncing between 0% and 100%, averaging 35%.",
+   "requirements": [
+    "The GPU never waits on data",
+    "Matmuls run on Tensor Cores",
+    "You know where each step's time goes"
+   ],
+   "counters": [
+    {
+     "id": "util",
+     "label": "GPU util"
+    },
+    {
+     "id": "ips",
+     "label": "Images/s"
+    },
+    {
+     "id": "prof",
+     "label": "Bottleneck known"
+    }
+   ],
+   "parts": [
+    {
+     "id": "disk",
+     "label": "dataset",
+     "x": 110,
+     "y": 300,
+     "color": "slate",
+     "kind": "db",
+     "icon": "photo_library",
+     "sub": "JPEGs on disk"
+    },
+    {
+     "id": "cpu",
+     "label": "DataLoader",
+     "x": 360,
+     "y": 300,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "dynamic_feed",
+     "sub": "num_workers=0"
+    },
+    {
+     "id": "gpu",
+     "label": "A10G",
+     "x": 640,
+     "y": 300,
+     "color": "lime",
+     "icon": "developer_board"
+    },
+    {
+     "id": "prof",
+     "label": "profiler",
+     "x": 890,
+     "y": 300,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "timeline",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "disk",
+     "cpu"
+    ],
+    [
+     "cpu",
+     "gpu"
+    ],
+    [
+     "gpu",
+     "prof"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "cpu",
+     "gpu"
+    ],
+    "warn": [
+     "cpu"
+    ],
+    "counters": {
+     "util": "35%",
+     "ips": "410",
+     "prof": "no"
+    },
+    "badCounters": [
+     "util"
+    ],
+    "caption": "The GPU finishes a batch, then waits for the next."
+   },
+   "missions": [
+    {
+     "name": "Starved",
+     "ask": "Utilization saws between 0 and 100%. What's the first fix?",
+     "scene": {
+      "active": [
+       "cpu",
+       "gpu"
+      ],
+      "flows": [
+       {
+        "from": "cpu",
+        "to": "gpu",
+        "label": "1 batch… wait…"
+       }
+      ]
+     },
+     "files": {
+      "train.py": "loader = DataLoader(ds, batch_size=128, shuffle=True,\n                    num_workers=8,          # decode + augment in parallel on CPU\n                    pin_memory=True,        # page-locked host memory → faster copies\n                    persistent_workers=True, prefetch_factor=4)\n\nfor x, y in loader:\n    x = x.cuda(non_blocking=True)           # overlaps the copy with compute\n    y = y.cuda(non_blocking=True)"
+     },
+     "decision": "Fix data loading first: workers, pinned memory, non-blocking copies.",
+     "choices": [
+      {
+       "label": "`num_workers=8`, `pin_memory=True`, `persistent_workers`, and `.cuda(non_blocking=True)`",
+       "why": "Right. Eight processes decode JPEGs in parallel while the GPU computes, and pinned memory lets the copy overlap compute.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "cpu",
+          "text": "8 workers",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Preparing the next batch while this one trains.",
+        "counters": {
+         "util": "78%",
+         "ips": "920"
+        },
+        "flows": [
+         {
+          "from": "disk",
+          "to": "cpu",
+          "label": "8 workers"
+         },
+         {
+          "from": "cpu",
+          "to": "gpu",
+          "label": "prefetched",
+          "delay": 0.3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Double the batch size",
+       "why": "The GPU still waits for one worker to decode twice as many images.",
+       "scene": {
+        "warn": [
+         "cpu"
+        ],
+        "tags": [
+         {
+          "on": "cpu",
+          "text": "still 1 worker",
+          "kind": "err"
+         }
+        ],
+        "caption": "A bigger wait.",
+        "counters": {
+         "util": "38%"
+        },
+        "badCounters": [
+         "util"
+        ]
+       }
+      },
+      {
+       "label": "Move to a bigger GPU",
+       "why": "A faster GPU just waits longer: utilization falls to ~20%.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "20% on A100",
+          "kind": "err"
+         }
+        ],
+        "caption": "The bottleneck isn't the GPU.",
+        "counters": {
+         "util": "20%"
+        },
+        "badCounters": [
+         "util"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Use the Tensor Cores",
+     "ask": "Now at 78% utilization, all in FP32. The A10G has Tensor Cores that are much faster in lower precision. What do you change?",
+     "scene": {
+      "active": [
+       "gpu"
+      ],
+      "counters": {
+       "ips": "920"
+      },
+      "caption": "FP32 matmuls don't use the fast units."
+     },
+     "files": {
+      "train.py": "loader = DataLoader(ds, batch_size=128, shuffle=True,\n                    num_workers=8,          # decode + augment in parallel on CPU\n                    pin_memory=True,        # page-locked host memory → faster copies\n                    persistent_workers=True, prefetch_factor=4)\n\nfor x, y in loader:\n    x = x.cuda(non_blocking=True)           # overlaps the copy with compute\n    y = y.cuda(non_blocking=True)\n\nscaler = torch.amp.GradScaler()             # only needed for fp16, not bf16\nwith torch.autocast(\"cuda\", dtype=torch.bfloat16):\n    loss = loss_fn(model(x), y)             # matmuls on Tensor Cores\nloss.backward(); opt.step(); opt.zero_grad(set_to_none=True)"
+     },
+     "decision": "Train with AMP (bf16 autocast) to use Tensor Cores.",
+     "choices": [
+      {
+       "label": "`model.half()` for everything",
+       "why": "Pure FP16 underflows small gradients and some layers (softmax, norms) lose accuracy; training can diverge.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "loss: nan",
+          "kind": "err"
+         }
+        ],
+        "caption": "Fast and broken.",
+        "counters": {
+         "ips": "1,700"
+        },
+        "badCounters": [
+         "ips"
+        ]
+       }
+      },
+      {
+       "label": "Automatic mixed precision: `torch.autocast(dtype=torch.bfloat16)`; keep master weights in FP32",
+       "why": "Right. Matmuls and convs run in bf16 on Tensor Cores, sensitive ops stay FP32, and bf16's range means no loss scaling. Same accuracy, 1.9× faster, ~40% less activation memory.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "bf16 · Tensor Cores",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Mixed precision: speed without the instability.",
+        "counters": {
+         "ips": "1,750",
+         "util": "91%"
+        }
+       }
+      },
+      {
+       "label": "Leave it: precision changes break reproducibility",
+       "why": "AMP is standard practice; the accuracy difference is within run-to-run noise.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "half the speed",
+          "kind": "err"
+         }
+        ],
+        "caption": "Leaving 2× on the table.",
+        "counters": {
+         "ips": "920"
+        },
+        "badCounters": [
+         "ips"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Find the rest",
+     "ask": "You're at 1,750 images/s, but you expected ~2,000. Where do you look?",
+     "scene": {
+      "active": [
+       "gpu"
+      ],
+      "counters": {
+       "prof": "no"
+      },
+      "badCounters": [
+       "prof"
+      ],
+      "caption": "Guessing gets you the easy half. Profiling gets the rest."
+     },
+     "adds": [
+      "prof"
+     ],
+     "files": {
+      "profile.py": "with torch.profiler.profile(\n        activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA],\n        schedule=torch.profiler.schedule(wait=1, warmup=2, active=5),\n        on_trace_ready=torch.profiler.tensorboard_trace_handler(\"./prof\")) as p:\n    for step, (x, y) in enumerate(loader):\n        train_step(x, y); p.step()\n        if step == 8: break\n# timeline: 41% of each step in DataLoader wait, 3% in aten::item (a .item() per step)"
+     },
+     "decision": "Profile with torch.profiler and fix the largest gap first.",
+     "choices": [
+      {
+       "label": "`torch.profiler` over a few steps: the timeline shows a `loss.item()` every step forcing a CPU-GPU sync",
+       "why": "Right. Logging the loss every 50 steps instead removes the sync; 1,750 → 2,050 images/s. The profiler shows what you'd never guess.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "prof",
+          "text": ".item() sync: 3%",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Measure, then fix the biggest bar.",
+        "counters": {
+         "prof": "yes",
+         "ips": "2,050"
+        },
+        "flows": [
+         {
+          "from": "gpu",
+          "to": "prof",
+          "label": "trace"
+         }
+        ],
+        "show": [
+         "prof"
+        ]
+       }
+      },
+      {
+       "label": "Try random flags until it's faster",
+       "why": "Some help, some hurt, and you won't know which.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "±5%, unclear why",
+          "kind": "err"
+         }
+        ],
+        "caption": "Tuning by superstition.",
+        "counters": {
+         "prof": "no"
+        },
+        "badCounters": [
+         "prof"
+        ]
+       }
+      },
+      {
+       "label": "Look at `nvidia-smi` utilization",
+       "why": "It says 91%; utilization only says a kernel was running, not whether it was useful.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "91% busy",
+          "kind": "err"
+         }
+        ],
+        "caption": "A busy GPU can still be wasting time.",
+        "counters": {
+         "prof": "no"
+        },
+        "badCounters": [
+         "prof"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: 410 → 2,050 images/s on the same GPU.",
+    "active": [
+     "disk",
+     "cpu",
+     "gpu",
+     "prof"
+    ],
+    "flows": [
+     {
+      "from": "disk",
+      "to": "cpu",
+      "label": "8 workers"
+     },
+     {
+      "from": "cpu",
+      "to": "gpu",
+      "label": "pinned",
+      "delay": 0.3
+     }
+    ],
+    "counters": {
+     "util": "94%",
+     "ips": "2,050",
+     "prof": "yes"
+    },
+    "caption": "Next: train a model that doesn't fit in memory."
+   }
+  },
+  {
+   "id": "fit",
+   "name": "Fit it in memory",
+   "icon": "memory",
+   "color": "peach",
+   "goal": "train a model bigger than your GPU memory allows, without just shrinking the batch to 1.",
+   "builds": "A memory breakdown, gradient checkpointing, fused attention and gradient accumulation.",
+   "brief": "You're fine-tuning a 1.3B-parameter transformer on an A100 40GB at sequence length 4,096. It dies at step 1 with **CUDA out of memory. Tried to allocate 8.00 GiB**.",
+   "requirements": [
+    "You know what uses the memory",
+    "Activations fit at 4K sequence length",
+    "The effective batch stays at 64"
+   ],
+   "counters": [
+    {
+     "id": "mem",
+     "label": "Peak memory"
+    },
+    {
+     "id": "batch",
+     "label": "Effective batch"
+    },
+    {
+     "id": "speed",
+     "label": "Step time"
+    }
+   ],
+   "parts": [
+    {
+     "id": "gpu",
+     "label": "A100 40GB",
+     "x": 140,
+     "y": 300,
+     "color": "peach",
+     "icon": "developer_board"
+    },
+    {
+     "id": "w",
+     "label": "weights + grads",
+     "x": 420,
+     "y": 140,
+     "color": "sky",
+     "kind": "chip",
+     "icon": "deployed_code",
+     "sub": "1.3B params"
+    },
+    {
+     "id": "opt",
+     "label": "Adam state",
+     "x": 420,
+     "y": 450,
+     "color": "violet",
+     "kind": "chip",
+     "icon": "tune",
+     "sub": "m, v, fp32 master"
+    },
+    {
+     "id": "act",
+     "label": "activations",
+     "x": 700,
+     "y": 300,
+     "color": "teal",
+     "icon": "stacked_line_chart",
+     "sub": "grow with seq²"
+    },
+    {
+     "id": "snap",
+     "label": "memory snapshot",
+     "x": 900,
+     "y": 140,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "insights",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "gpu",
+     "w"
+    ],
+    [
+     "gpu",
+     "opt"
+    ],
+    [
+     "gpu",
+     "act"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "gpu"
+    ],
+    "warn": [
+     "gpu"
+    ],
+    "tags": [
+     {
+      "on": "gpu",
+      "text": "OOM at step 1",
+      "kind": "err"
+     }
+    ],
+    "counters": {
+     "mem": "> 40 GB",
+     "batch": "64",
+     "speed": "—"
+    },
+    "badCounters": [
+     "mem"
+    ],
+    "caption": "Weights are only part of training memory."
+   },
+   "missions": [
+    {
+     "name": "Where does it go?",
+     "ask": "Before changing anything: what's using the memory?",
+     "scene": {
+      "active": [
+       "w",
+       "opt",
+       "act"
+      ]
+     },
+     "adds": [
+      "snap"
+     ],
+     "files": {
+      "memory.py": "# where 7B params go when training in mixed precision with Adam (per GPU, no sharding)\n#   weights bf16      2 B/param   14 GB\n#   grads   bf16      2 B/param   14 GB\n#   Adam m, v fp32    8 B/param   56 GB\n#   master fp32       4 B/param   28 GB\n#   = 112 GB before activations  → doesn't fit one 80 GB A100\n\nprint(torch.cuda.memory_summary())\ntorch.cuda.memory._record_memory_history()   # snapshot → pytorch.org/memory_viz"
+     },
+     "decision": "Break memory down (weights, grads, optimizer, activations) before fixing anything.",
+     "choices": [
+      {
+       "label": "Count it, then confirm with `torch.cuda.memory_summary()` and a memory snapshot: weights+grads ~5 GB, Adam ~16 GB, activations ~28 GB at batch 8",
+       "why": "Right. Mixed-precision Adam costs about 16 bytes per parameter before activations, and here activations are the biggest piece because attention grows with sequence length squared.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "act",
+          "text": "28 GB: the biggest",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Activations are the target.",
+        "counters": {
+         "mem": "49 GB at batch 8"
+        },
+        "flows": [
+         {
+          "from": "gpu",
+          "to": "act",
+          "label": "28 GB",
+          "kind": "err"
+         }
+        ],
+        "show": [
+         "snap"
+        ]
+       }
+      },
+      {
+       "label": "It's the weights: the model is too big",
+       "why": "1.3B parameters in bf16 is 2.6 GB. That's 5% of the problem.",
+       "scene": {
+        "warn": [
+         "w"
+        ],
+        "tags": [
+         {
+          "on": "w",
+          "text": "2.6 GB",
+          "kind": "err"
+         }
+        ],
+        "caption": "Blaming the smallest part.",
+        "counters": {
+         "mem": "?"
+        },
+        "badCounters": [
+         "mem"
+        ]
+       }
+      },
+      {
+       "label": "PyTorch leaks memory; call `torch.cuda.empty_cache()`",
+       "why": "That only returns cached blocks to the driver; it doesn't reduce what the step needs.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "still OOM",
+          "kind": "err"
+         }
+        ],
+        "caption": "Not a leak.",
+        "counters": {
+         "mem": "> 40 GB"
+        },
+        "badCounters": [
+         "mem"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Shrink activations",
+     "ask": "Activations are 28 GB. How do you cut them without cutting the sequence length?",
+     "scene": {
+      "active": [
+       "act"
+      ],
+      "warn": [
+       "act"
+      ],
+      "tags": [
+       {
+        "on": "act",
+        "text": "28 GB",
+        "kind": "err"
+       }
+      ]
+     },
+     "files": {
+      "memory.py": "# where 7B params go when training in mixed precision with Adam (per GPU, no sharding)\n#   weights bf16      2 B/param   14 GB\n#   grads   bf16      2 B/param   14 GB\n#   Adam m, v fp32    8 B/param   56 GB\n#   master fp32       4 B/param   28 GB\n#   = 112 GB before activations  → doesn't fit one 80 GB A100\n\nprint(torch.cuda.memory_summary())\ntorch.cuda.memory._record_memory_history()   # snapshot → pytorch.org/memory_viz\n\n# activations: recompute inside each block in the backward pass\nfrom torch.utils.checkpoint import checkpoint\nx = checkpoint(block, x, use_reentrant=False)   # -60% activation memory, ~+30% compute\n\n# attention: fused kernel, never materialises the seq×seq matrix\nout = F.scaled_dot_product_attention(q, k, v, is_causal=True)   # FlashAttention backend\n\n# bigger effective batch without the memory\nloss = loss / accum_steps; loss.backward()\nif (step + 1) % accum_steps == 0: opt.step(); opt.zero_grad()"
+     },
+     "decision": "Gradient checkpointing and FlashAttention for activation memory.",
+     "choices": [
+      {
+       "label": "Batch size 1",
+       "why": "It fits, but each step sees 1/8 of the data and the GPU runs half empty.",
+       "scene": {
+        "warn": [
+         "act"
+        ],
+        "tags": [
+         {
+          "on": "act",
+          "text": "batch 1 · slow",
+          "kind": "err"
+         }
+        ],
+        "caption": "Fits, at a third of the speed.",
+        "counters": {
+         "mem": "27 GB",
+         "batch": "1",
+         "speed": "slow"
+        },
+        "badCounters": [
+         "batch",
+         "speed"
+        ]
+       }
+      },
+      {
+       "label": "Gradient checkpointing per transformer block, plus `scaled_dot_product_attention` (FlashAttention)",
+       "why": "Right. Checkpointing stores only block inputs and recomputes the rest (~30% more compute); FlashAttention never builds the 4K×4K attention matrix. Activations drop from 28 GB to 7 GB.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "act",
+          "text": "7 GB",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Trade a little compute for a lot of memory.",
+        "counters": {
+         "mem": "28 GB at batch 8",
+         "speed": "1.3×"
+        }
+       }
+      },
+      {
+       "label": "Switch the whole model to FP16",
+       "why": "It's already mixed precision. Full FP16 risks overflow and saves little more.",
+       "scene": {
+        "warn": [
+         "act"
+        ],
+        "tags": [
+         {
+          "on": "act",
+          "text": "nan at step 400",
+          "kind": "err"
+         }
+        ],
+        "caption": "Precision isn't the lever left.",
+        "counters": {
+         "mem": "45 GB"
+        },
+        "badCounters": [
+         "mem"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Keep the batch",
+     "ask": "The recipe says an effective batch of **64**; only 8 fit per step. How do you get 64?",
+     "scene": {
+      "active": [
+       "gpu"
+      ],
+      "counters": {
+       "batch": "8"
+      },
+      "badCounters": [
+       "batch"
+      ],
+      "caption": "Optimizers care about the effective batch."
+     },
+     "decision": "Use gradient accumulation to reach the target batch size.",
+     "choices": [
+      {
+       "label": "Gradient accumulation: 8 micro-batches of 8, scale the loss by 1/8, step the optimizer every 8",
+       "why": "Right. Gradients add up over micro-batches, so the update matches a batch of 64. Memory is only for one micro-batch.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "8 × 8 = 64",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Big batches without big memory.",
+        "counters": {
+         "batch": "64"
+        }
+       }
+      },
+      {
+       "label": "Use batch 8 and raise the learning rate 8×",
+       "why": "Linear LR scaling is a rough rule, often unstable at this size, and it changes the recipe.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "loss spikes",
+          "kind": "err"
+         }
+        ],
+        "caption": "A different experiment.",
+        "counters": {
+         "batch": "8"
+        },
+        "badCounters": [
+         "batch"
+        ]
+       }
+      },
+      {
+       "label": "Rent an 80 GB GPU",
+       "why": "It costs ~2× per hour for something accumulation does for free.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "+$1.80/h",
+          "kind": "err"
+         }
+        ],
+        "caption": "Paying for memory you don't need.",
+        "counters": {
+         "batch": "16"
+        },
+        "badCounters": [
+         "batch"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: a 1.3B model at 4K context on 40 GB.",
+    "active": [
+     "gpu",
+     "w",
+     "opt",
+     "act"
+    ],
+    "tags": [
+     {
+      "on": "gpu",
+      "text": "peak 31 GB",
+      "kind": "ok"
+     }
+    ],
+    "counters": {
+     "mem": "31 GB",
+     "batch": "64",
+     "speed": "1.3× per step"
+    },
+    "caption": "Next: spread training across 8 GPUs, then 64."
+   }
+  },
+  {
+   "id": "scale",
+   "name": "Scale out",
+   "icon": "hub",
+   "color": "violet",
+   "goal": "train faster on many GPUs, and train models no single GPU can hold.",
+   "builds": "DDP for speed, FSDP for memory, and a TP × PP × DP plan for a 70B model.",
+   "brief": "Now the job is a **7B** model on a node of **8× A100 80GB**, then a 70B model on 8 such nodes.",
+   "requirements": [
+    "All 8 GPUs work on the same model",
+    "7B training state fits",
+    "A 70B layout keeps GPUs busy"
+   ],
+   "counters": [
+    {
+     "id": "gpus",
+     "label": "GPUs used well"
+    },
+    {
+     "id": "fit",
+     "label": "7B state per GPU"
+    },
+    {
+     "id": "eff",
+     "label": "Scaling efficiency"
+    }
+   ],
+   "parts": [
+    {
+     "id": "r0",
+     "label": "GPU 0",
+     "x": 140,
+     "y": 170,
+     "color": "lime",
+     "kind": "chip",
+     "icon": "developer_board",
+     "sub": "A100 80GB"
+    },
+    {
+     "id": "r1",
+     "label": "GPU 1",
+     "x": 140,
+     "y": 450,
+     "color": "lime",
+     "kind": "chip",
+     "icon": "developer_board"
+    },
+    {
+     "id": "nv",
+     "label": "NVLink",
+     "x": 420,
+     "y": 300,
+     "color": "teal",
+     "icon": "cable",
+     "sub": "600 GB/s"
+    },
+    {
+     "id": "r7",
+     "label": "GPU 2-7",
+     "x": 700,
+     "y": 300,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "developer_board",
+     "sub": "×6"
+    },
+    {
+     "id": "node2",
+     "label": "other nodes",
+     "x": 910,
+     "y": 300,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "dns",
+     "sub": "InfiniBand",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "r0",
+     "nv"
+    ],
+    [
+     "r1",
+     "nv"
+    ],
+    [
+     "nv",
+     "r7"
+    ],
+    [
+     "r7",
+     "node2"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "r0"
+    ],
+    "counters": {
+     "gpus": "1 of 8",
+     "fit": "112 GB",
+     "eff": "—"
+    },
+    "badCounters": [
+     "gpus",
+     "fit"
+    ],
+    "caption": "Seven GPUs idle."
+   },
+   "missions": [
+    {
+     "name": "Data parallel",
+     "ask": "Start with a 350M model that fits on one GPU. How do you use all 8?",
+     "scene": {
+      "active": [
+       "r0",
+       "r1",
+       "r7"
+      ]
+     },
+     "files": {
+      "train.py": "# torchrun --nproc_per_node=8 train.py\ndist.init_process_group(\"nccl\")\nrank = int(os.environ[\"LOCAL_RANK\"]); torch.cuda.set_device(rank)\nmodel = DDP(model.cuda(rank), device_ids=[rank])\nsampler = DistributedSampler(ds)                 # each rank sees a different shard\nloader = DataLoader(ds, batch_size=32, sampler=sampler)\nfor epoch in range(E):\n    sampler.set_epoch(epoch)                     # reshuffle differently each epoch\n    ...\nif rank == 0: save_checkpoint(model.module)      # one writer"
+     },
+     "decision": "DDP + DistributedSampler for data parallelism.",
+     "choices": [
+      {
+       "label": "DDP via `torchrun`: one process per GPU, a `DistributedSampler`, `set_epoch` each epoch, gradients all-reduced over NVLink",
+       "why": "Right. Each GPU trains on a different shard; gradients are averaged after backward, overlapped with compute. 7.3× faster on 8 GPUs.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "nv",
+          "text": "all-reduce · 91%",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Same model, different data, synced gradients.",
+        "counters": {
+         "gpus": "8 of 8",
+         "eff": "91%"
+        },
+        "flows": [
+         {
+          "from": "r0",
+          "to": "nv",
+          "label": "grads"
+         },
+         {
+          "from": "r1",
+          "to": "nv",
+          "label": "grads",
+          "delay": 0.2
+         },
+         {
+          "from": "nv",
+          "to": "r7",
+          "label": "avg",
+          "delay": 0.4
+         }
+        ]
+       }
+      },
+      {
+       "label": "Forget the DistributedSampler",
+       "why": "Every GPU trains on the same batches: 8× the compute for 1× the learning.",
+       "scene": {
+        "warn": [
+         "r1"
+        ],
+        "tags": [
+         {
+          "on": "r1",
+          "text": "duplicate data",
+          "kind": "err"
+         }
+        ],
+        "caption": "Eight copies of one run.",
+        "counters": {
+         "gpus": "8 (redundant)",
+         "eff": "12%"
+        },
+        "badCounters": [
+         "gpus",
+         "eff"
+        ]
+       }
+      },
+      {
+       "label": "`nn.DataParallel`",
+       "why": "One process drives all GPUs; GPU 0 gathers everything and becomes the bottleneck.",
+       "scene": {
+        "warn": [
+         "r0"
+        ],
+        "tags": [
+         {
+          "on": "r0",
+          "text": "GPU 0 at 100%",
+          "kind": "err"
+         }
+        ],
+        "caption": "Single-process parallelism.",
+        "counters": {
+         "gpus": "8",
+         "eff": "55%"
+        },
+        "badCounters": [
+         "gpus",
+         "eff"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "7B doesn't fit",
+     "ask": "The 7B model needs **112 GB** of weights, grads and Adam state, and DDP keeps a full copy on every GPU. OOM. What now?",
+     "scene": {
+      "active": [
+       "r0",
+       "r1",
+       "r7"
+      ],
+      "warn": [
+       "r0",
+       "r1"
+      ],
+      "tags": [
+       {
+        "on": "r0",
+        "text": "112 GB > 80 GB",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "fit": "112 GB"
+      },
+      "badCounters": [
+       "fit"
+      ],
+      "caption": "Data parallel copies everything to every GPU."
+     },
+     "files": {
+      "train.py": "# torchrun --nproc_per_node=8 train.py\ndist.init_process_group(\"nccl\")\nrank = int(os.environ[\"LOCAL_RANK\"]); torch.cuda.set_device(rank)\nmodel = FSDP(model, auto_wrap_policy=transformer_wrap,\n             sharding_strategy=ShardingStrategy.FULL_SHARD,   # like ZeRO-3\n             mixed_precision=bf16_policy, device_id=rank)\n# 112 GB of state / 8 GPUs = 14 GB each, + activations\nsampler = DistributedSampler(ds)                 # each rank sees a different shard\nloader = DataLoader(ds, batch_size=32, sampler=sampler)\nfor epoch in range(E):\n    sampler.set_epoch(epoch)                     # reshuffle differently each epoch\n    ...\nif rank == 0: save_checkpoint(model.module)      # one writer"
+     },
+     "decision": "FSDP / ZeRO-3 shards weights, grads and optimizer state across GPUs.",
+     "choices": [
+      {
+       "label": "FSDP with full sharding (ZeRO-3): each GPU holds 1/8 of weights, grads and optimizer state, gathering layers just in time",
+       "why": "Right. 112 GB ÷ 8 = 14 GB per GPU plus activations. Extra communication, but NVLink keeps it ~85% efficient.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "nv",
+          "text": "14 GB each",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Shard the state, not just the data.",
+        "counters": {
+         "fit": "14 GB + act",
+         "eff": "85%"
+        },
+        "flows": [
+         {
+          "from": "nv",
+          "to": "r0",
+          "label": "gather layer"
+         },
+         {
+          "from": "nv",
+          "to": "r1",
+          "label": "gather layer",
+          "delay": 0.2
+         }
+        ]
+       }
+      },
+      {
+       "label": "Use an 8-bit optimizer and keep DDP",
+       "why": "Saves ~42 GB: 70 GB per GPU plus activations still doesn't fit.",
+       "scene": {
+        "warn": [
+         "r0"
+        ],
+        "tags": [
+         {
+          "on": "r0",
+          "text": "~95 GB",
+          "kind": "err"
+         }
+        ],
+        "caption": "Not enough on its own.",
+        "counters": {
+         "fit": "~95 GB"
+        },
+        "badCounters": [
+         "fit"
+        ]
+       }
+      },
+      {
+       "label": "Offload everything to CPU RAM",
+       "why": "It fits, but PCIe transfers make each step 4–6× slower.",
+       "scene": {
+        "warn": [
+         "r0"
+        ],
+        "tags": [
+         {
+          "on": "r0",
+          "text": "5× slower",
+          "kind": "err"
+         }
+        ],
+        "caption": "Fits, crawls.",
+        "counters": {
+         "fit": "fits",
+         "eff": "20%"
+        },
+        "badCounters": [
+         "eff"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "70B across nodes",
+     "ask": "For 70B on 64 GPUs (8 nodes), FSDP alone spends most of each step on inter-node traffic. How do you lay it out?",
+     "scene": {
+      "active": [
+       "r7",
+       "node2"
+      ],
+      "warn": [
+       "node2"
+      ],
+      "flows": [
+       {
+        "from": "r7",
+        "to": "node2",
+        "label": "all-gather every layer",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "eff": "38%"
+      },
+      "badCounters": [
+       "eff"
+      ],
+      "caption": "NVLink inside a node is ~10× faster than the network between nodes.",
+      "show": [
+       "node2"
+      ]
+     },
+     "adds": [
+      "node2"
+     ],
+     "files": {
+      "parallelism.md": "# 70B: too big even sharded on one node? split the model itself\n#   tensor parallel (TP=8) inside a node: each layer's matmuls split across GPUs,\n#       needs NVLink (all-reduce every layer)\n#   pipeline parallel (PP=4) across nodes: layers 0-19 | 20-39 | 40-59 | 60-79,\n#       micro-batches (m=16) keep the bubble small: idle ≈ (PP-1)/(m+PP-1) = 16%\n#   data parallel on top for throughput: DP × TP × PP = 2 × 8 × 4 = 64 GPUs"
+     },
+     "decision": "TP within a node, PP across nodes with micro-batches, DP on top.",
+     "choices": [
+      {
+       "label": "Tensor parallel 8 inside each node (NVLink), pipeline parallel 4 across nodes with 16 micro-batches, data parallel 2 on top",
+       "why": "Right. The chattiest split (TP) stays on NVLink; PP only sends activations between stages; micro-batches shrink the pipeline bubble to ~16%.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "node2",
+          "text": "TP8 × PP4 × DP2",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Put the chattiest split on the fastest link.",
+        "counters": {
+         "eff": "72%",
+         "gpus": "64"
+        },
+        "flows": [
+         {
+          "from": "r7",
+          "to": "node2",
+          "label": "activations only"
+         }
+        ]
+       }
+      },
+      {
+       "label": "Tensor parallel 64 across all nodes",
+       "why": "Every layer does an all-reduce over the slow network; efficiency collapses.",
+       "scene": {
+        "warn": [
+         "node2"
+        ],
+        "tags": [
+         {
+          "on": "node2",
+          "text": "20% efficiency",
+          "kind": "err"
+         }
+        ],
+        "caption": "Chatty traffic on a slow link.",
+        "counters": {
+         "eff": "20%"
+        },
+        "badCounters": [
+         "eff"
+        ]
+       }
+      },
+      {
+       "label": "Pipeline parallel 64, one layer group per GPU, no micro-batches",
+       "why": "Each GPU waits for the one before it: ~98% of time is bubble.",
+       "scene": {
+        "warn": [
+         "node2"
+        ],
+        "tags": [
+         {
+          "on": "node2",
+          "text": "bubble 98%",
+          "kind": "err"
+         }
+        ],
+        "caption": "A 64-stage queue.",
+        "counters": {
+         "eff": "2%"
+        },
+        "badCounters": [
+         "eff"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 4 done: from 1 GPU to 64.",
+    "active": [
+     "r0",
+     "r1",
+     "nv",
+     "r7",
+     "node2"
+    ],
+    "flows": [
+     {
+      "from": "r0",
+      "to": "nv",
+      "label": "TP"
+     },
+     {
+      "from": "nv",
+      "to": "r7",
+      "label": "TP",
+      "delay": 0.2
+     },
+     {
+      "from": "r7",
+      "to": "node2",
+      "label": "PP",
+      "delay": 0.5
+     }
+    ],
+    "counters": {
+     "gpus": "64",
+     "fit": "14 GB + act",
+     "eff": "72%"
+    },
+    "caption": "Next: share GPUs across teams and spend less."
+   }
+  },
+  {
+   "id": "share",
+   "name": "Share and save",
+   "icon": "savings",
+   "color": "teal",
+   "goal": "run many teams' GPU work on one cluster, serve models cheaply, and cut the bill.",
+   "builds": "A scheduling policy, MIG/MPS sharing, an optimized inference setup and a cost playbook.",
+   "brief": "Five teams share 32 A100s. Training jobs queue for days, inference uses whole GPUs at 15%, and the monthly bill is **$74k**.",
+   "requirements": [
+    "Important jobs don't wait behind experiments",
+    "Small services share GPUs safely",
+    "Inference cost per request is known and lower",
+    "Training survives cheap spot GPUs"
+   ],
+   "counters": [
+    {
+     "id": "wait",
+     "label": "Queue wait (prod jobs)"
+    },
+    {
+     "id": "util",
+     "label": "Avg GPU util"
+    },
+    {
+     "id": "bill",
+     "label": "Monthly bill"
+    }
+   ],
+   "parts": [
+    {
+     "id": "teams",
+     "label": "5 teams",
+     "x": 110,
+     "y": 300,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "q",
+     "label": "job queue",
+     "x": 360,
+     "y": 300,
+     "color": "sky",
+     "icon": "queue",
+     "sub": "Kubernetes + Kueue"
+    },
+    {
+     "id": "train",
+     "label": "training pool",
+     "x": 640,
+     "y": 160,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "model_training",
+     "sub": "A100 × 24"
+    },
+    {
+     "id": "inf",
+     "label": "inference pool",
+     "x": 640,
+     "y": 450,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "api",
+     "sub": "A100 × 8"
+    },
+    {
+     "id": "fin",
+     "label": "cost report",
+     "x": 890,
+     "y": 300,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "payments",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "teams",
+     "q"
+    ],
+    [
+     "q",
+     "train"
+    ],
+    [
+     "q",
+     "inf"
+    ],
+    [
+     "train",
+     "fin"
+    ],
+    [
+     "inf",
+     "fin"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "teams",
+     "q"
+    ],
+    "counters": {
+     "wait": "2 days",
+     "util": "31%",
+     "bill": "$74k"
+    },
+    "badCounters": [
+     "wait",
+     "util",
+     "bill"
+    ],
+    "caption": "Shared hardware needs rules."
+   },
+   "missions": [
+    {
+     "name": "Who goes first",
+     "ask": "A production retrain waits 2 days behind someone's hyperparameter sweep. How should the cluster schedule?",
+     "scene": {
+      "active": [
+       "q",
+       "train"
+      ],
+      "warn": [
+       "q"
+      ],
+      "tags": [
+       {
+        "on": "q",
+        "text": "prod job waiting",
+        "kind": "err"
+       }
+      ]
+     },
+     "decision": "Schedule with quotas, priorities and checkpoint-friendly preemption.",
+     "choices": [
+      {
+       "label": "Per-team quotas with borrowing, priority classes (prod > research), and preemption of low-priority jobs that checkpoint",
+       "why": "Right. Teams get a guaranteed share and can borrow idle GPUs; prod jobs preempt sweeps, which resume from their last checkpoint.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "q",
+          "text": "prod starts in 4 min",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Quotas, priorities, preemption.",
+        "counters": {
+         "wait": "4 min",
+         "util": "68%"
+        },
+        "flows": [
+         {
+          "from": "q",
+          "to": "train",
+          "label": "prod first"
+         }
+        ]
+       }
+      },
+      {
+       "label": "First come, first served",
+       "why": "That's the current problem: whoever submits first holds the GPUs.",
+       "scene": {
+        "warn": [
+         "q"
+        ],
+        "tags": [
+         {
+          "on": "q",
+          "text": "2 days",
+          "kind": "err"
+         }
+        ],
+        "caption": "No policy is a policy.",
+        "counters": {
+         "wait": "2 days"
+        },
+        "badCounters": [
+         "wait"
+        ]
+       }
+      },
+      {
+       "label": "Give each team a fixed 6 GPUs",
+       "why": "No more queue fights, but idle GPUs in one team can't help another: utilization falls.",
+       "scene": {
+        "warn": [
+         "train"
+        ],
+        "tags": [
+         {
+          "on": "train",
+          "text": "util 24%",
+          "kind": "err"
+         }
+        ],
+        "caption": "Fair and wasteful.",
+        "counters": {
+         "util": "24%"
+        },
+        "badCounters": [
+         "util"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Small services",
+     "ask": "Seven small inference services each hold a whole A100 at ~10% utilization. Two belong to different customers. How do you share?",
+     "scene": {
+      "active": [
+       "inf"
+      ],
+      "warn": [
+       "inf"
+      ],
+      "tags": [
+       {
+        "on": "inf",
+        "text": "7 GPUs at 10%",
+        "kind": "err"
+       }
+      ]
+     },
+     "files": {
+      "sharing.sh": "# A100 80GB nodes, split for small inference services\nnvidia-smi mig -cgi 1g.10gb,1g.10gb,1g.10gb,1g.10gb,1g.10gb,1g.10gb,1g.10gb -C\n# 7 isolated GPUs: own memory, own SMs, faults don't spread\n# MPS: many processes share SMs concurrently, no memory isolation (same team)\n# time-slicing: turns taking the whole GPU, no isolation (dev / notebooks)"
+     },
+     "decision": "Use MIG for isolated sharing; MPS/time-slicing only within a trusted team.",
+     "choices": [
+      {
+       "label": "MIG: split an A100 into 7 × `1g.10gb` instances, one per service, each with its own memory and compute",
+       "why": "Right. MIG gives hardware isolation: a crash or memory spike in one customer's service can't touch another. MPS or time-slicing are fine only within one trusted team.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "inf",
+          "text": "7 services · 1 GPU",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Hard partitions for different tenants.",
+        "counters": {
+         "util": "74%"
+        }
+       }
+      },
+      {
+       "label": "Time-slicing: 7 pods share one GPU",
+       "why": "No memory isolation: one customer's spike can OOM another customer's service.",
+       "scene": {
+        "warn": [
+         "inf"
+        ],
+        "tags": [
+         {
+          "on": "inf",
+          "text": "noisy neighbour OOM",
+          "kind": "err"
+         }
+        ],
+        "caption": "Sharing without walls.",
+        "counters": {
+         "util": "70%"
+        },
+        "badCounters": [
+         "util"
+        ]
+       }
+      },
+      {
+       "label": "Merge all seven into one process",
+       "why": "Different teams, different release cycles, one shared failure.",
+       "scene": {
+        "warn": [
+         "inf"
+        ],
+        "tags": [
+         {
+          "on": "inf",
+          "text": "1 bug → 7 outages",
+          "kind": "err"
+         }
+        ],
+        "caption": "Coupling everything.",
+        "counters": {
+         "util": "70%"
+        },
+        "badCounters": [
+         "util"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cheaper inference",
+     "ask": "The main model serves at batch 1 in FP32: **400 req/s per GPU**. How do you serve the same traffic on fewer GPUs?",
+     "scene": {
+      "active": [
+       "inf"
+      ],
+      "counters": {
+       "bill": "$74k"
+      },
+      "badCounters": [
+       "bill"
+      ],
+      "caption": "Most inference GPUs wait between single requests."
+     },
+     "files": {
+      "inference.py": "# inference: same model, cheaper per request\nmodel = torch.compile(model.eval().half())   # fused kernels\nwith torch.inference_mode():\n    out = model(batch)                       # dynamic batching: wait ≤ 10 ms, up to 32\n# INT8 weight-only quantization: ~2× smaller, accuracy checked on the eval set\n# measure: requests/s per GPU and $ per 1M predictions, at the p95 target"
+     },
+     "decision": "Batch, use lower precision and compile to raise requests per GPU.",
+     "choices": [
+      {
+       "label": "Dynamic batching (≤ 10 ms wait, up to 32), FP16 + `torch.compile`, INT8 weights checked against the eval set",
+       "why": "Right. 400 → 3,100 req/s per GPU at the same p95. Eight inference GPUs become two.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "inf",
+          "text": "3,100 req/s/GPU",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Batch, lower precision, fuse.",
+        "counters": {
+         "util": "82%",
+         "bill": "$61k"
+        }
+       }
+      },
+      {
+       "label": "Autoscale more replicas at batch 1",
+       "why": "Each replica is just as inefficient; the bill goes up.",
+       "scene": {
+        "warn": [
+         "inf"
+        ],
+        "tags": [
+         {
+          "on": "inf",
+          "text": "+4 GPUs",
+          "kind": "err"
+         }
+        ],
+        "caption": "Scaling the waste.",
+        "counters": {
+         "bill": "$83k"
+        },
+        "badCounters": [
+         "bill"
+        ]
+       }
+      },
+      {
+       "label": "Move inference to CPUs",
+       "why": "This model at CPU speed needs ~60 large instances to keep p95.",
+       "scene": {
+        "warn": [
+         "inf"
+        ],
+        "tags": [
+         {
+          "on": "inf",
+          "text": "p95 900 ms",
+          "kind": "err"
+         }
+        ],
+        "caption": "Cheaper per hour, not per request.",
+        "counters": {
+         "bill": "$79k"
+        },
+        "badCounters": [
+         "bill"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The bill",
+     "ask": "Training is ~70% of the bill, all on on-demand A100s at $3.20/h. What's the biggest safe saving?",
+     "scene": {
+      "active": [
+       "train",
+       "fin"
+      ],
+      "counters": {
+       "bill": "$61k"
+      },
+      "badCounters": [
+       "bill"
+      ],
+      "caption": "Measure cost per run before cutting.",
+      "show": [
+       "fin"
+      ]
+     },
+     "adds": [
+      "fin"
+     ],
+     "files": {
+      "cost-playbook.md": "# cost playbook (A100 at $3.20/h on-demand, $1.10/h spot)\ntraining:  spot + checkpoint every 20 min → resume on preemption      (-65%)\n           bf16 + fused kernels → 1.8× faster per step                (-44%)\ninference: right-size: 7B INT8 fits an L4 ($0.80/h) instead of an A100\n           batch 32 → 3,100 req/s per GPU vs 400 at batch 1\n           scale to zero overnight for internal tools\ntrack:     $ per training run, $ per 1M tokens, GPU util by team"
+     },
+     "decision": "Train on spot with frequent checkpoints; track cost per run and per team.",
+     "choices": [
+      {
+       "label": "Spot GPUs ($1.10/h) for training with checkpoints every 20 min and auto-resume; report $ per run and per team",
+       "why": "Right. Preemptions cost at most 20 minutes of work; the hourly price falls 65%. Per-team cost reports keep it from creeping back.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "fin",
+          "text": "$/run per team",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Cheap capacity made safe by checkpoints.",
+        "counters": {
+         "bill": "$38k",
+         "util": "82%"
+        },
+        "flows": [
+         {
+          "from": "train",
+          "to": "fin",
+          "label": "$ per run"
+         },
+         {
+          "from": "inf",
+          "to": "fin",
+          "label": "$ per 1M req",
+          "delay": 0.3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Spot GPUs, no checkpointing",
+       "why": "A preemption at hour 30 of 32 restarts the whole run.",
+       "scene": {
+        "warn": [
+         "train"
+        ],
+        "tags": [
+         {
+          "on": "train",
+          "text": "restart from 0",
+          "kind": "err"
+         }
+        ],
+        "caption": "Cheap and fragile.",
+        "counters": {
+         "bill": "$52k"
+        },
+        "badCounters": [
+         "bill"
+        ]
+       }
+      },
+      {
+       "label": "Cap each team at a GPU-hours budget",
+       "why": "Teams stop experimenting, and nothing gets cheaper per run.",
+       "scene": {
+        "warn": [
+         "train"
+        ],
+        "tags": [
+         {
+          "on": "train",
+          "text": "fewer experiments",
+          "kind": "err"
+         }
+        ],
+        "caption": "Saving by doing less.",
+        "counters": {
+         "bill": "$55k"
+        },
+        "badCounters": [
+         "bill"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 5 done: GPU computing, from one kernel to a shared cluster.",
+    "active": [
+     "q",
+     "train",
+     "inf",
+     "fin"
+    ],
+    "flows": [
+     {
+      "from": "teams",
+      "to": "q",
+      "label": "jobs"
+     },
+     {
+      "from": "q",
+      "to": "train",
+      "label": "by priority",
+      "delay": 0.3
+     },
+     {
+      "from": "q",
+      "to": "inf",
+      "label": "MIG slices",
+      "delay": 0.5
+     }
+    ],
+    "counters": {
+     "wait": "4 min",
+     "util": "82%",
+     "bill": "$38k"
+    },
+    "caption": "Module complete. Next: monitoring and observability."
+   }
+  }
+ ]
+}

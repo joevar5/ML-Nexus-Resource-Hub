@@ -1,0 +1,1352 @@
+{
+ "title": "Data quality: from silent bad data to gated pipelines",
+ "note": "Row counts, scores and times are typical, not measured.",
+ "levels": [
+  {
+   "id": "catch",
+   "name": "Catch bad data",
+   "icon": "filter_alt",
+   "color": "teal",
+   "goal": "write the checks that would have caught last month's bad batch.",
+   "builds": "A Great Expectations suite: schema, nulls, ranges, allowed values, uniqueness.",
+   "brief": "The fraud model's precision dropped from 0.91 to 0.62 overnight. Cause: an upstream change sent `amount` in **cents** instead of dollars and 8% of rows had no `user_id`. Training happily used it.",
+   "requirements": [
+    "Schema changes are caught",
+    "Missing keys are caught",
+    "Values outside sane ranges are caught",
+    "Normal noise doesn't fail the run"
+   ],
+   "counters": [
+    {
+     "id": "caught",
+     "label": "Bad batch caught"
+    },
+    {
+     "id": "checks",
+     "label": "Expectations"
+    },
+    {
+     "id": "false",
+     "label": "False alarms / week"
+    }
+   ],
+   "parts": [
+    {
+     "id": "src",
+     "label": "payments export",
+     "x": 110,
+     "y": 300,
+     "color": "slate",
+     "kind": "db",
+     "icon": "database",
+     "sub": "daily batch"
+    },
+    {
+     "id": "ge",
+     "label": "GE suite",
+     "x": 380,
+     "y": 300,
+     "color": "teal",
+     "icon": "rule",
+     "sub": "transactions",
+     "hidden": true
+    },
+    {
+     "id": "feat",
+     "label": "feature build",
+     "x": 650,
+     "y": 300,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "build"
+    },
+    {
+     "id": "model",
+     "label": "fraud model",
+     "x": 890,
+     "y": 300,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "neurology",
+     "sub": "retrain nightly"
+    }
+   ],
+   "links": [
+    [
+     "src",
+     "feat"
+    ],
+    [
+     "feat",
+     "model"
+    ],
+    [
+     "src",
+     "ge"
+    ],
+    [
+     "ge",
+     "feat"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "src",
+     "feat",
+     "model"
+    ],
+    "flows": [
+     {
+      "from": "src",
+      "to": "feat",
+      "label": "2.1M rows"
+     },
+     {
+      "from": "feat",
+      "to": "model",
+      "label": "train",
+      "delay": 0.4
+     }
+    ],
+    "counters": {
+     "caught": "no",
+     "checks": "0",
+     "false": "0"
+    },
+    "badCounters": [
+     "caught"
+    ],
+    "caption": "Bad data doesn't crash. It quietly trains a worse model."
+   },
+   "missions": [
+    {
+     "name": "Where to check",
+     "ask": "Where should the validation run?",
+     "scene": {
+      "active": [
+       "src",
+       "feat"
+      ]
+     },
+     "adds": [
+      "ge"
+     ],
+     "files": {
+      "validate.py": "import great_expectations as gx\n\nctx = gx.get_context()\nsuite = ctx.suites.add(gx.ExpectationSuite(name=\"transactions\"))\nsuite.add_expectation(gx.expectations.ExpectTableColumnsToMatchOrderedList(\n    column_list=[\"txn_id\", \"user_id\", \"amount\", \"currency\", \"ts\"]))\nsuite.add_expectation(gx.expectations.ExpectColumnValuesToNotBeNull(column=\"user_id\"))"
+     },
+     "decision": "Validate at ingestion, before features and training.",
+     "choices": [
+      {
+       "label": "After training: compare the new model's metrics to the old",
+       "why": "By then you've spent the GPU hours, and a metric drop doesn't tell you which column broke.",
+       "scene": {
+        "warn": [
+         "model"
+        ],
+        "tags": [
+         {
+          "on": "model",
+          "text": "found 6 h later",
+          "kind": "err"
+         }
+        ],
+        "caption": "Detecting it at the most expensive point.",
+        "counters": {
+         "caught": "late"
+        },
+        "badCounters": [
+         "caught"
+        ]
+       }
+      },
+      {
+       "label": "Right after ingestion, before any feature building or training",
+       "why": "Right. Catch it where it enters: it's cheapest to stop there, and the failing expectation names the exact column.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "ge",
+          "text": "gate at the door",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Validate at the boundary.",
+        "counters": {
+         "caught": "possible"
+        },
+        "flows": [
+         {
+          "from": "src",
+          "to": "ge",
+          "label": "batch"
+         },
+         {
+          "from": "ge",
+          "to": "feat",
+          "label": "only if valid",
+          "delay": 0.4
+         }
+        ],
+        "show": [
+         "ge"
+        ]
+       }
+      },
+      {
+       "label": "Inside the model code with `assert`s",
+       "why": "Every consumer of the data needs its own copy, and the checks hide in model code nobody reviews.",
+       "scene": {
+        "warn": [
+         "feat"
+        ],
+        "tags": [
+         {
+          "on": "feat",
+          "text": "checks scattered",
+          "kind": "err"
+         }
+        ],
+        "caption": "Validation nobody owns.",
+        "counters": {
+         "caught": "partial"
+        },
+        "badCounters": [
+         "caught"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cents vs dollars",
+     "ask": "The schema and non-null checks pass on the bad batch: the columns are all there and the types are right. What catches `amount` in cents?",
+     "scene": {
+      "active": [
+       "ge"
+      ],
+      "warn": [
+       "feat"
+      ],
+      "flows": [
+       {
+        "from": "ge",
+        "to": "feat",
+        "label": "passes",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "feat",
+        "text": "amount ×100",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "caught": "no"
+      },
+      "badCounters": [
+       "caught"
+      ],
+      "caption": "Right types, wrong values."
+     },
+     "files": {
+      "validate.py": "import great_expectations as gx\n\nctx = gx.get_context()\nsuite = ctx.suites.add(gx.ExpectationSuite(name=\"transactions\"))\nsuite.add_expectation(gx.expectations.ExpectTableColumnsToMatchOrderedList(\n    column_list=[\"txn_id\", \"user_id\", \"amount\", \"currency\", \"ts\"]))\nsuite.add_expectation(gx.expectations.ExpectColumnValuesToNotBeNull(column=\"user_id\"))\nsuite.add_expectation(gx.expectations.ExpectColumnValuesToBeBetween(\n    column=\"amount\", min_value=0, max_value=50_000))\nsuite.add_expectation(gx.expectations.ExpectColumnValuesToBeInSet(\n    column=\"currency\", value_set=[\"USD\", \"EUR\", \"GBP\", \"INR\"]))\nsuite.add_expectation(gx.expectations.ExpectColumnValuesToBeUnique(column=\"txn_id\"))"
+     },
+     "decision": "Check values (ranges, sets, uniqueness), not just types.",
+     "choices": [
+      {
+       "label": "Value expectations: `amount` between 0 and 50,000; `currency` in a set; `txn_id` unique",
+       "why": "Right. Amounts jumped to millions, so the range check fails 34% of rows. Value checks catch what type checks can't.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "ge",
+          "text": "amount out of range: 34%",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Ranges catch unit changes.",
+        "counters": {
+         "caught": "yes",
+         "checks": "5"
+        }
+       }
+      },
+      {
+       "label": "Check that `amount` is a float",
+       "why": "It was a float before and after. Types don't change when units do.",
+       "scene": {
+        "warn": [
+         "ge"
+        ],
+        "tags": [
+         {
+          "on": "ge",
+          "text": "still passes",
+          "kind": "err"
+         }
+        ],
+        "caption": "The type was never the problem.",
+        "counters": {
+         "checks": "3"
+        },
+        "badCounters": [
+         "checks"
+        ]
+       }
+      },
+      {
+       "label": "Eyeball a sample of 10 rows each morning",
+       "why": "10 rows of numbers like 4,599 look normal if you don't know they should be 45.99.",
+       "scene": {
+        "warn": [
+         "ge"
+        ],
+        "tags": [
+         {
+          "on": "ge",
+          "text": "looked fine",
+          "kind": "err"
+         }
+        ],
+        "caption": "Humans miss units too.",
+        "counters": {
+         "caught": "maybe"
+        },
+        "badCounters": [
+         "caught"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Too strict",
+     "ask": "Your new rule *`merchant_category` is never null* fails **every day**: about 0.4% of rows are always null, and that's expected. People start ignoring the failures.",
+     "scene": {
+      "active": [
+       "ge"
+      ],
+      "warn": [
+       "ge"
+      ],
+      "tags": [
+       {
+        "on": "ge",
+        "text": "fails daily",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "false": "7"
+      },
+      "badCounters": [
+       "false"
+      ],
+      "caption": "A check that always fails is a check nobody reads."
+     },
+     "files": {
+      "validate.py": "import great_expectations as gx\n\nctx = gx.get_context()\nsuite = ctx.suites.add(gx.ExpectationSuite(name=\"transactions\"))\nsuite.add_expectation(gx.expectations.ExpectTableColumnsToMatchOrderedList(\n    column_list=[\"txn_id\", \"user_id\", \"amount\", \"currency\", \"ts\"]))\nsuite.add_expectation(gx.expectations.ExpectColumnValuesToNotBeNull(column=\"user_id\"))\nsuite.add_expectation(gx.expectations.ExpectColumnValuesToBeBetween(\n    column=\"amount\", min_value=0, max_value=50_000))\nsuite.add_expectation(gx.expectations.ExpectColumnValuesToBeInSet(\n    column=\"currency\", value_set=[\"USD\", \"EUR\", \"GBP\", \"INR\"]))\nsuite.add_expectation(gx.expectations.ExpectColumnValuesToBeUnique(column=\"txn_id\"))\n# mostly=0.99: up to 1% nulls in an optional field is normal\nsuite.add_expectation(gx.expectations.ExpectColumnValuesToNotBeNull(\n    column=\"merchant_category\", mostly=0.99))"
+     },
+     "decision": "Use tolerances (`mostly`) for fields that are normally a little noisy.",
+     "choices": [
+      {
+       "label": "Delete the rule",
+       "why": "Then a 40% null day passes too.",
+       "scene": {
+        "warn": [
+         "ge"
+        ],
+        "tags": [
+         {
+          "on": "ge",
+          "text": "40% nulls pass",
+          "kind": "err"
+         }
+        ],
+        "caption": "No check at all.",
+        "counters": {
+         "false": "0"
+        },
+        "badCounters": []
+       }
+      },
+      {
+       "label": "Keep it with a tolerance: `mostly=0.99` (up to 1% nulls allowed)",
+       "why": "Right. Thresholds encode what normal looks like. 0.4% passes; the day it hits 8% it fails.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "ge",
+          "text": "0.4% ok · 8% fails",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Checks that match reality.",
+        "counters": {
+         "false": "0"
+        }
+       }
+      },
+      {
+       "label": "Fill the nulls with \"unknown\" before validating",
+       "why": "That hides exactly the signal you want, so a broken feed can't be seen any more.",
+       "scene": {
+        "warn": [
+         "ge"
+        ],
+        "tags": [
+         {
+          "on": "ge",
+          "text": "hides the breakage",
+          "kind": "err"
+         }
+        ],
+        "caption": "Painting over the data.",
+        "counters": {
+         "false": "0",
+         "caught": "hidden"
+        },
+        "badCounters": [
+         "caught"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: the suite catches the bad batch.",
+    "active": [
+     "src",
+     "ge"
+    ],
+    "flows": [
+     {
+      "from": "src",
+      "to": "ge",
+      "label": "bad batch"
+     }
+    ],
+    "tags": [
+     {
+      "on": "ge",
+      "text": "2 checks failed",
+      "kind": "ok"
+     }
+    ],
+    "counters": {
+     "caught": "yes",
+     "checks": "6",
+     "false": "0"
+    },
+    "caption": "Next: make the pipeline act on a failure."
+   }
+  },
+  {
+   "id": "gate",
+   "name": "Gate the pipeline",
+   "icon": "block",
+   "color": "sky",
+   "goal": "make a failed check stop the pipeline safely and tell the right person.",
+   "builds": "A checkpoint gate with quarantine, critical vs warning checks, and a versioned schema.",
+   "brief": "The suite works, but it only prints a report. Last night it flagged a bad batch and training ran anyway.",
+   "requirements": [
+    "A failed critical check stops training",
+    "Bad batches are kept for debugging",
+    "Warnings don't stop the pipeline",
+    "Schema changes are planned, not surprises"
+   ],
+   "counters": [
+    {
+     "id": "trained",
+     "label": "Trained on bad data"
+    },
+    {
+     "id": "quar",
+     "label": "Quarantine"
+    },
+    {
+     "id": "schema",
+     "label": "Schema"
+    }
+   ],
+   "parts": [
+    {
+     "id": "src",
+     "label": "new batch",
+     "x": 110,
+     "y": 300,
+     "color": "slate",
+     "kind": "db",
+     "icon": "database"
+    },
+    {
+     "id": "gate",
+     "label": "checkpoint",
+     "x": 380,
+     "y": 300,
+     "color": "teal",
+     "icon": "rule",
+     "sub": "transactions_gate"
+    },
+    {
+     "id": "train",
+     "label": "training",
+     "x": 650,
+     "y": 180,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "model_training"
+    },
+    {
+     "id": "q",
+     "label": "quarantine/",
+     "x": 650,
+     "y": 450,
+     "color": "peach",
+     "kind": "db",
+     "icon": "inventory",
+     "sub": "s3",
+     "hidden": true
+    },
+    {
+     "id": "team",
+     "label": "data on-call",
+     "x": 890,
+     "y": 450,
+     "color": "slate",
+     "kind": "person",
+     "sub": "Slack",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "src",
+     "gate"
+    ],
+    [
+     "gate",
+     "train"
+    ],
+    [
+     "gate",
+     "q"
+    ],
+    [
+     "q",
+     "team"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "src",
+     "gate",
+     "train"
+    ],
+    "flows": [
+     {
+      "from": "gate",
+      "to": "train",
+      "label": "report only",
+      "kind": "err"
+     }
+    ],
+    "counters": {
+     "trained": "yes",
+     "quar": "none",
+     "schema": "implicit"
+    },
+    "badCounters": [
+     "trained"
+    ],
+    "caption": "A check that doesn't stop anything is only a report."
+   },
+   "missions": [
+    {
+     "name": "On failure",
+     "ask": "The checkpoint fails. What should the pipeline do with the batch?",
+     "scene": {
+      "active": [
+       "gate"
+      ],
+      "warn": [
+       "gate"
+      ],
+      "tags": [
+       {
+        "on": "gate",
+        "text": "2 failed",
+        "kind": "err"
+       }
+      ]
+     },
+     "adds": [
+      "q",
+      "team"
+     ],
+     "files": {
+      "gate.py": "# pipeline step, runs before feature building and training\nresult = ctx.checkpoints.get(\"transactions_gate\").run(\n    batch_parameters={\"path\": batch_path})\n\nif not result.success:\n    move(batch_path, \"s3://ml-data/quarantine/\")      # keep it for debugging\n    alert(f\"batch {batch_id} failed {failed(result)}\")  # Slack + ticket\n    raise SystemExit(1)                                 # stop: don't train on it"
+     },
+     "decision": "Failed batches go to quarantine with an alert; the pipeline exits non-zero.",
+     "choices": [
+      {
+       "label": "Drop the failing rows and continue with the rest",
+       "why": "34% of rows vanish silently, and the remaining ones still came from the broken export.",
+       "scene": {
+        "warn": [
+         "train"
+        ],
+        "tags": [
+         {
+          "on": "train",
+          "text": "trained on 66%",
+          "kind": "err"
+         }
+        ],
+        "caption": "Silently trains on partial data.",
+        "counters": {
+         "trained": "partial"
+        },
+        "badCounters": [
+         "trained"
+        ]
+       }
+      },
+      {
+       "label": "Stop: move the batch to `quarantine/`, alert data on-call with the failed checks, exit non-zero",
+       "why": "Right. Yesterday's good model keeps serving, the bad batch is kept for debugging, and the person who can fix the export is told why.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "q",
+          "text": "kept for debugging",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Fail closed, keep the evidence.",
+        "counters": {
+         "trained": "no",
+         "quar": "1 batch"
+        },
+        "flows": [
+         {
+          "from": "gate",
+          "to": "q",
+          "label": "bad batch"
+         },
+         {
+          "from": "q",
+          "to": "team",
+          "label": "alert: amount range",
+          "delay": 0.5
+         }
+        ],
+        "show": [
+         "q",
+         "team"
+        ]
+       }
+      },
+      {
+       "label": "Delete the batch and retry tomorrow",
+       "why": "The evidence is gone, and tomorrow's batch comes from the same broken export.",
+       "scene": {
+        "warn": [
+         "gate"
+        ],
+        "tags": [
+         {
+          "on": "gate",
+          "text": "same failure tomorrow",
+          "kind": "err"
+         }
+        ],
+        "caption": "Destroying the clue.",
+        "counters": {
+         "quar": "deleted"
+        },
+        "badCounters": [
+         "quar"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Not every check is equal",
+     "ask": "Row count dropped 15% on a holiday and the pipeline stopped. That shouldn't block retraining. How do you split it?",
+     "scene": {
+      "active": [
+       "gate"
+      ],
+      "warn": [
+       "gate"
+      ],
+      "tags": [
+       {
+        "on": "gate",
+        "text": "stopped: rows -15%",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "trained": "blocked"
+      },
+      "badCounters": [
+       "trained"
+      ],
+      "caption": "Some checks protect the model. Others are worth a look."
+     },
+     "files": {
+      "severity.py": "# critical: break the model if wrong → fail the batch\n#   schema, txn_id unique, amount in range, user_id not null\n# warning: worth a look, not worth stopping for → log + dashboard\n#   merchant_category nulls 1-5%, row count -20% vs last week\nsuite_critical = ...   # checkpoint \"transactions_gate\"    (action: fail)\nsuite_warning  = ...   # checkpoint \"transactions_monitor\" (action: notify)"
+     },
+     "decision": "Critical checks fail the batch; warning checks only notify.",
+     "choices": [
+      {
+       "label": "Two levels: critical checks (schema, keys, ranges) fail the batch; warning checks (volume, small null rises) notify only",
+       "why": "Right. Each check gets a severity matching what it would break. The holiday dip shows on the dashboard without blocking.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "gate",
+          "text": "warning: rows -15%",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Severity per check.",
+        "counters": {
+         "trained": "yes, clean data"
+        }
+       }
+      },
+      {
+       "label": "Make every check a warning",
+       "why": "Then the cents bug only produces a notification while training runs on it.",
+       "scene": {
+        "warn": [
+         "train"
+        ],
+        "tags": [
+         {
+          "on": "train",
+          "text": "trained on cents",
+          "kind": "err"
+         }
+        ],
+        "caption": "No gate any more.",
+        "counters": {
+         "trained": "yes, bad data"
+        },
+        "badCounters": [
+         "trained"
+        ]
+       }
+      },
+      {
+       "label": "Turn off the row-count check",
+       "why": "A real 90% drop from a broken export would then go unnoticed.",
+       "scene": {
+        "warn": [
+         "gate"
+        ],
+        "tags": [
+         {
+          "on": "gate",
+          "text": "90% drop missed",
+          "kind": "err"
+         }
+        ],
+        "caption": "Blind on volume.",
+        "counters": {
+         "trained": "yes"
+        },
+        "badCounters": []
+       }
+      }
+     ]
+    },
+    {
+     "name": "A new column",
+     "ask": "The payments team will add `device_type` next week. Last time a rename broke the pipeline at 2 a.m. How do you handle schema changes?",
+     "scene": {
+      "active": [
+       "src",
+       "gate"
+      ],
+      "counters": {
+       "schema": "implicit"
+      },
+      "badCounters": [
+       "schema"
+      ],
+      "caption": "Schemas change. Surprise changes are the problem."
+     },
+     "files": {
+      "schemas/transactions.v2.yaml": "# schemas/transactions.v2.yaml\nversion: 2\ncolumns:\n  txn_id:            {type: string, required: true}\n  user_id:           {type: string, required: true}\n  amount:            {type: float,  required: true}\n  currency:          {type: string, required: true}\n  ts:                {type: timestamp, required: true}\n  merchant_category: {type: string, required: false}\n  device_type:       {type: string, required: false, added_in: 2}   # new, optional\n# rule: adding an optional column = minor version; renaming/removing = major + migration"
+     },
+     "decision": "Version the schema; additive changes are minor, breaking ones need a migration.",
+     "choices": [
+      {
+       "label": "Make the column-list check accept any columns",
+       "why": "Renames and removals then pass too, and break features downstream.",
+       "scene": {
+        "warn": [
+         "gate"
+        ],
+        "tags": [
+         {
+          "on": "gate",
+          "text": "rename passes",
+          "kind": "err"
+         }
+        ],
+        "caption": "No contract at all.",
+        "counters": {
+         "schema": "anything goes"
+        },
+        "badCounters": [
+         "schema"
+        ]
+       }
+      },
+      {
+       "label": "A versioned schema contract: new optional columns are a minor version; renames and removals need a major version and a migration",
+       "why": "Right. `device_type` ships as v2 (optional, `added_in: 2`), validation accepts v1 and v2, and breaking changes are agreed before they happen.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "gate",
+          "text": "schema v2 accepted",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Change by contract.",
+        "counters": {
+         "schema": "v2 · versioned"
+        }
+       }
+      },
+      {
+       "label": "Ask them to tell you on Slack before changing anything",
+       "why": "It works until someone new joins the payments team.",
+       "scene": {
+        "warn": [
+         "src"
+        ],
+        "tags": [
+         {
+          "on": "src",
+          "text": "nobody told us",
+          "kind": "err"
+         }
+        ],
+        "caption": "A contract that lives in someone's memory.",
+        "counters": {
+         "schema": "verbal"
+        },
+        "badCounters": [
+         "schema"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: bad data can't reach training.",
+    "active": [
+     "gate",
+     "train",
+     "q",
+     "team"
+    ],
+    "flows": [
+     {
+      "from": "src",
+      "to": "gate",
+      "label": "batch"
+     },
+     {
+      "from": "gate",
+      "to": "train",
+      "label": "valid only",
+      "delay": 0.4
+     }
+    ],
+    "counters": {
+     "trained": "no",
+     "quar": "1 batch",
+     "schema": "v2 · versioned"
+    },
+    "caption": "Next: watch quality over weeks, not just per batch."
+   }
+  },
+  {
+   "id": "watch",
+   "name": "Watch it over time",
+   "icon": "monitoring",
+   "color": "violet",
+   "goal": "see slow quality decay and silent pipeline stops, not just single bad batches.",
+   "builds": "Daily profiles with drift scores, freshness and volume metrics, alerts, and Data Docs.",
+   "brief": "Every batch passes its checks. Yet model precision drifts down 1 point a week, and once the export didn't run for 3 days and nothing complained.",
+   "requirements": [
+    "Gradual shifts are visible",
+    "A missing batch alerts",
+    "Anyone can see what failed and when"
+   ],
+   "counters": [
+    {
+     "id": "drift",
+     "label": "Drift visible"
+    },
+    {
+     "id": "fresh",
+     "label": "Missing batch noticed"
+    },
+    {
+     "id": "docs",
+     "label": "Quality reports"
+    }
+   ],
+   "parts": [
+    {
+     "id": "pipe",
+     "label": "daily pipeline",
+     "x": 120,
+     "y": 300,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "schedule"
+    },
+    {
+     "id": "prof",
+     "label": "profiler",
+     "x": 380,
+     "y": 300,
+     "color": "teal",
+     "icon": "query_stats",
+     "sub": "per-column stats"
+    },
+    {
+     "id": "prom",
+     "label": "Prometheus",
+     "x": 650,
+     "y": 180,
+     "color": "violet",
+     "kind": "db",
+     "icon": "monitoring",
+     "hidden": true
+    },
+    {
+     "id": "docs",
+     "label": "Data Docs",
+     "x": 650,
+     "y": 450,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "description",
+     "hidden": true
+    },
+    {
+     "id": "oncall",
+     "label": "data on-call",
+     "x": 890,
+     "y": 300,
+     "color": "slate",
+     "kind": "person",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "pipe",
+     "prof"
+    ],
+    [
+     "prof",
+     "prom"
+    ],
+    [
+     "prof",
+     "docs"
+    ],
+    [
+     "prom",
+     "oncall"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "pipe",
+     "prof"
+    ],
+    "counters": {
+     "drift": "no",
+     "fresh": "after 3 days",
+     "docs": "none"
+    },
+    "badCounters": [
+     "drift",
+     "fresh"
+    ],
+    "caption": "Per-batch checks can't see a slow trend."
+   },
+   "missions": [
+    {
+     "name": "Slow drift",
+     "ask": "Mean `amount` rises 3% a week as a new market grows. Every batch is in range. How do you see it?",
+     "scene": {
+      "active": [
+       "prof"
+      ],
+      "counters": {
+       "drift": "no"
+      },
+      "badCounters": [
+       "drift"
+      ],
+      "caption": "Each day looks fine compared with yesterday."
+     },
+     "adds": [
+      "prom"
+     ],
+     "files": {
+      "monitor.py": "# monitor.py, daily\ntoday = profile(batch)                    # row count, null %, mean, quantiles per column\nref   = load_profile(\"last_30_days\")\npsi_amount = psi(ref[\"amount\"], today[\"amount\"])\nmetrics.gauge(\"dq_rows\", today.rows)\nmetrics.gauge(\"dq_psi_amount\", psi_amount)          # > 0.2 = shifted\nmetrics.gauge(\"dq_last_success_ts\", time.time())\n# alerts: psi > 0.2 for 2 days, rows < 70% of 7-day avg, no success in 26 h"
+     },
+     "decision": "Profile each batch and track distribution drift (PSI) against a reference.",
+     "choices": [
+      {
+       "label": "Profile every batch and compare its distribution with a 30-day reference (PSI); export the score as a metric",
+       "why": "Right. PSI on `amount` went 0.04 → 0.23 over six weeks. Above 0.2 means a real shift: time to check the model.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "prom",
+          "text": "PSI 0.23",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Compare with a reference, not with yesterday.",
+        "counters": {
+         "drift": "PSI 0.23"
+        },
+        "flows": [
+         {
+          "from": "prof",
+          "to": "prom",
+          "label": "dq_psi_amount"
+         }
+        ],
+        "show": [
+         "prom"
+        ]
+       }
+      },
+      {
+       "label": "Tighten the range on `amount`",
+       "why": "Valid new-market transactions then fail the gate, and you still can't see the trend.",
+       "scene": {
+        "warn": [
+         "prof"
+        ],
+        "tags": [
+         {
+          "on": "prof",
+          "text": "valid rows rejected",
+          "kind": "err"
+         }
+        ],
+        "caption": "Blocking real data.",
+        "counters": {
+         "drift": "no"
+        },
+        "badCounters": [
+         "drift"
+        ]
+       }
+      },
+      {
+       "label": "Retrain more often",
+       "why": "Retraining on shifted data may be right, but you'd be doing it blind, without knowing what changed.",
+       "scene": {
+        "warn": [
+         "prof"
+        ],
+        "tags": [
+         {
+          "on": "prof",
+          "text": "blind retrains",
+          "kind": "err"
+         }
+        ],
+        "caption": "Treating without a diagnosis.",
+        "counters": {
+         "drift": "no"
+        },
+        "badCounters": [
+         "drift"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Silent stop",
+     "ask": "The export didn't run for 3 days. No batch arrived, so no check failed. What alert would have caught it?",
+     "scene": {
+      "active": [
+       "pipe"
+      ],
+      "warn": [
+       "pipe"
+      ],
+      "tags": [
+       {
+        "on": "pipe",
+        "text": "no run for 3 days",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "fresh": "after 3 days"
+      },
+      "badCounters": [
+       "fresh"
+      ],
+      "caption": "No data produces no failures."
+     },
+     "adds": [
+      "oncall"
+     ],
+     "decision": "Alert on freshness and volume, not only on failures.",
+     "choices": [
+      {
+       "label": "Alert when a validation fails",
+       "why": "Nothing ran, so nothing failed.",
+       "scene": {
+        "warn": [
+         "pipe"
+        ],
+        "tags": [
+         {
+          "on": "pipe",
+          "text": "silence",
+          "kind": "err"
+         }
+        ],
+        "caption": "Waiting for an error that never comes.",
+        "counters": {
+         "fresh": "never"
+        },
+        "badCounters": [
+         "fresh"
+        ]
+       }
+      },
+      {
+       "label": "Freshness and volume: alert if the last successful batch is older than 26 h, or rows < 70% of the 7-day average",
+       "why": "Right. Alerting on a *missing* success catches failed, stuck and never-started runs alike.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "oncall",
+          "text": "paged at 26 h",
+          "kind": "ok"
+         }
+        ],
+        "caption": "A missing success is an alert too.",
+        "counters": {
+         "fresh": "26 h"
+        },
+        "flows": [
+         {
+          "from": "prom",
+          "to": "oncall",
+          "label": "DataStale"
+         }
+        ],
+        "show": [
+         "oncall"
+        ]
+       }
+      },
+      {
+       "label": "Check the bucket by hand on Mondays",
+       "why": "That's up to 7 days late, and only if someone remembers.",
+       "scene": {
+        "warn": [
+         "pipe"
+        ],
+        "tags": [
+         {
+          "on": "pipe",
+          "text": "found Monday",
+          "kind": "err"
+         }
+        ],
+        "caption": "A human cron job.",
+        "counters": {
+         "fresh": "up to 7 days"
+        },
+        "badCounters": [
+         "fresh"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Who sees it",
+     "ask": "Analysts ask \"was last Tuesday's data OK?\" and you dig through logs each time. What do you publish?",
+     "scene": {
+      "active": [
+       "prof"
+      ],
+      "counters": {
+       "docs": "none"
+      },
+      "badCounters": [
+       "docs"
+      ],
+      "caption": "Quality results should be readable without you."
+     },
+     "adds": [
+      "docs"
+     ],
+     "decision": "Publish Data Docs and a quality dashboard after every run.",
+     "choices": [
+      {
+       "label": "GE Data Docs built after each run, plus a dashboard of the drift, freshness and pass-rate metrics",
+       "why": "Right. Each run's results are browsable by date, and the dashboard shows trends. Analysts answer their own question.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "docs",
+          "text": "every run, by date",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Self-serve quality history.",
+        "counters": {
+         "docs": "Data Docs + dashboard"
+        },
+        "flows": [
+         {
+          "from": "prof",
+          "to": "docs",
+          "label": "build docs"
+         }
+        ],
+        "show": [
+         "docs"
+        ]
+       }
+      },
+      {
+       "label": "Email the full validation JSON to the team daily",
+       "why": "Nobody reads a daily JSON email; it gets filtered within a week.",
+       "scene": {
+        "warn": [
+         "prof"
+        ],
+        "tags": [
+         {
+          "on": "prof",
+          "text": "filtered to spam",
+          "kind": "err"
+         }
+        ],
+        "caption": "Noise as reporting.",
+        "counters": {
+         "docs": "unread"
+        },
+        "badCounters": [
+         "docs"
+        ]
+       }
+      },
+      {
+       "label": "Keep the results in the pipeline logs",
+       "why": "Logs expire in 14 days and need cluster access to read.",
+       "scene": {
+        "warn": [
+         "prof"
+        ],
+        "tags": [
+         {
+          "on": "prof",
+          "text": "gone after 14 days",
+          "kind": "err"
+         }
+        ],
+        "caption": "History that disappears.",
+        "counters": {
+         "docs": "logs"
+        },
+        "badCounters": [
+         "docs"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: data quality you can trust and see.",
+    "active": [
+     "pipe",
+     "prof",
+     "prom",
+     "docs",
+     "oncall"
+    ],
+    "flows": [
+     {
+      "from": "pipe",
+      "to": "prof",
+      "label": "daily"
+     },
+     {
+      "from": "prof",
+      "to": "prom",
+      "label": "PSI · rows · fresh",
+      "delay": 0.3
+     },
+     {
+      "from": "prof",
+      "to": "docs",
+      "label": "report",
+      "delay": 0.5
+     }
+    ],
+    "counters": {
+     "drift": "PSI tracked",
+     "fresh": "26 h",
+     "docs": "Data Docs + dashboard"
+    },
+    "caption": "Module complete. Next: MLOps."
+   }
+  }
+ ]
+}

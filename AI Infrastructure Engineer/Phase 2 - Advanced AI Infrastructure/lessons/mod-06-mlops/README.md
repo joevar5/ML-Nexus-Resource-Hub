@@ -1,6 +1,7 @@
 ---
 level: Intermediate
 read: 3
+scenes: infra/mod-06-mlops.scenes.json
 knows:
   - how to train a model in Python
   - Git and CI basics (Phase 1)
@@ -32,34 +33,17 @@ Read these in order. Each one is split into short sections, so you see one idea 
 
 ---
 
-## 2. Guided labs
+## 2. Build Lab
 
-Short, step-by-step runs. Do each one right after the lesson it builds on.
+One lab, 4 levels, played on a map: **Track experiments → Register and promote → Automate with CI/CD → Roll it out**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="labs/lab-01-mlflow-tracking.md"><b>MLflow tracking server end to end</b><span>Run a server, log runs and compare them.</span><em>After lesson 1</em></a></li>
-  <li><a href="labs/lab-02-model-registry.md"><b>Model registry and promotion</b><span>Register a model and promote it by stage.</span><em>After lesson 2</em></a></li>
-  <li><a href="labs/lab-03-cicd-models.md"><b>CI/CD for models with GitHub Actions</b><span>Test and ship a model on every push.</span><em>After lesson 3</em></a></li>
-  <li><a href="labs/lab-04-canary-deployment.md"><b>Canary deployment with Argo Rollouts</b><span>Shift traffic to a new model step by step.</span><em>After lesson 4</em></a></li>
+  <li><a href="build-lab/p2-mlops-build-lab.md"><b>MLOps Build Lab: From Lost Notebook to Safe Rollout</b><span>MLflow tracking, the model registry, aliases and approval, CI gates against the champion, canary and shadow rollouts.</span><em>4 levels · ~40 min</em></a></li>
 </ol>
 
 ---
 
-## 3. Exercises
-
-Bigger builds with less hand-holding. Pick the ones that match your project.
-
-<ol class="step-list">
-  <li><a href="exercises/exercise-01-mlflow-tracking-deep-dive/README.md"><b>MLflow tracking deep dive</b><span>Nested runs, autologging and custom metrics.</span><em>After lesson 1</em></a></li>
-  <li><a href="exercises/exercise-03-experiment-tracking-mlflow/README.md"><b>Experiment tracking and registry</b><span>Tracking plus registry on one project.</span><em>After lesson 2</em></a></li>
-  <li><a href="exercises/exercise-02-model-registry-promotion/README.md"><b>Registry and promotion workflow</b><span>Approval gates between staging and production.</span><em>After lesson 2</em></a></li>
-  <li><a href="exercises/exercise-04-ci-cd-ml-pipelines/README.md"><b>CI/CD for ML pipelines</b><span>A pipeline that blocks a worse model.</span><em>After lesson 3</em></a></li>
-  <li><a href="exercises/exercise-05-deployment-strategies/README.md"><b>Deployment strategies</b><span>Canary, blue-green and shadow on the same model.</span><em>After lesson 4</em></a></li>
-</ol>
-
----
-
-## 4. Check yourself
+## 3. Check yourself
 
 
 

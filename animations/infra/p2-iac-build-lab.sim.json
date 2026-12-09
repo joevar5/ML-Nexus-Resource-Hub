@@ -1,0 +1,2188 @@
+{
+ "title": "Infrastructure as code: from console clicks to guarded GitOps",
+ "note": "Prices and sizes are typical AWS on-demand/spot figures, not quotes.",
+ "levels": [
+  {
+   "id": "first",
+   "name": "First apply",
+   "icon": "terraform",
+   "color": "violet",
+   "goal": "describe ML infrastructure in code and change it safely: variables, a plan you read, then apply.",
+   "builds": "A pinned provider, variables per environment, and a plan → review → apply routine.",
+   "brief": "The ML platform was built by clicking in the AWS console. Nobody can say how prod differs from dev, and rebuilding it would take a week.",
+   "requirements": [
+    "The same code builds dev and prod",
+    "Provider versions don't change under you",
+    "Every change is reviewed as a plan first"
+   ],
+   "counters": [
+    {
+     "id": "code",
+     "label": "Infra in code"
+    },
+    {
+     "id": "envs",
+     "label": "Env differences"
+    },
+    {
+     "id": "surprise",
+     "label": "Surprise changes"
+    }
+   ],
+   "parts": [
+    {
+     "id": "you",
+     "label": "You",
+     "x": 110,
+     "y": 300,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "tf",
+     "label": "Terraform",
+     "x": 380,
+     "y": 300,
+     "color": "violet",
+     "icon": "terraform",
+     "sub": "main.tf"
+    },
+    {
+     "id": "plan",
+     "label": "plan",
+     "x": 640,
+     "y": 170,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "fact_check",
+     "hidden": true
+    },
+    {
+     "id": "aws",
+     "label": "AWS account",
+     "x": 880,
+     "y": 300,
+     "color": "sky",
+     "kind": "db",
+     "icon": "cloud",
+     "sub": "us-east-1"
+    }
+   ],
+   "links": [
+    [
+     "you",
+     "tf"
+    ],
+    [
+     "tf",
+     "plan"
+    ],
+    [
+     "tf",
+     "aws"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "you",
+     "aws"
+    ],
+    "counters": {
+     "code": "0%",
+     "envs": "unknown",
+     "surprise": "often"
+    },
+    "badCounters": [
+     "code",
+     "envs",
+     "surprise"
+    ],
+    "caption": "If it's not in code, it can't be reviewed or rebuilt."
+   },
+   "missions": [
+    {
+     "name": "Pin it",
+     "ask": "Your first `main.tf` has `provider \"aws\" {}` with no version. A teammate runs it a month later and resources get changed. Why?",
+     "scene": {
+      "active": [
+       "tf"
+      ],
+      "warn": [
+       "aws"
+      ],
+      "tags": [
+       {
+        "on": "aws",
+        "text": "unexpected diff",
+        "kind": "err"
+       }
+      ],
+      "caption": "Unpinned providers upgrade themselves."
+     },
+     "files": {
+      "main.tf": "terraform {\n  required_version = \">= 1.7\"\n  required_providers {\n    aws = { source = \"hashicorp/aws\", version = \"~> 5.40\" }   # pinned major\n  }\n}\nprovider \"aws\" { region = var.region }\n\nresource \"aws_s3_bucket\" \"datasets\" {\n  bucket = \"${var.project}-${var.env}-datasets\"\n  tags   = local.tags\n}"
+     },
+     "decision": "Pin Terraform and provider versions; commit the lock file.",
+     "choices": [
+      {
+       "label": "Pin Terraform and provider versions (`~> 5.40`) and commit `.terraform.lock.hcl`",
+       "why": "Right. Everyone gets the same provider build; upgrades become deliberate PRs.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "tf",
+          "text": "aws ~> 5.40",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Same code, same behaviour.",
+        "counters": {
+         "code": "started",
+         "surprise": "rarer"
+        }
+       }
+      },
+      {
+       "label": "Always run with `-upgrade`",
+       "why": "That makes surprise upgrades guaranteed.",
+       "scene": {
+        "warn": [
+         "tf"
+        ],
+        "tags": [
+         {
+          "on": "tf",
+          "text": "new provider each run",
+          "kind": "err"
+         }
+        ],
+        "caption": "Inviting the problem.",
+        "counters": {
+         "surprise": "always"
+        },
+        "badCounters": [
+         "surprise"
+        ]
+       }
+      },
+      {
+       "label": "Only one person runs Terraform",
+       "why": "One laptop as the source of truth: what if they leave?",
+       "scene": {
+        "warn": [
+         "you"
+        ],
+        "tags": [
+         {
+          "on": "you",
+          "text": "bus factor 1",
+          "kind": "err"
+         }
+        ],
+        "caption": "A human lock file.",
+        "counters": {
+         "surprise": "hidden"
+        },
+        "badCounters": [
+         "surprise"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Dev and prod",
+     "ask": "Prod needs the same resources with different names, sizes and tags. How do you avoid two copies of the code?",
+     "scene": {
+      "active": [
+       "tf"
+      ],
+      "counters": {
+       "envs": "unknown"
+      },
+      "badCounters": [
+       "envs"
+      ]
+     },
+     "files": {
+      "variables.tf": "variable \"env\"     { type = string }                 # dev | staging | prod\nvariable \"region\"  { type = string, default = \"us-east-1\" }\nvariable \"project\" { type = string, default = \"mlplat\" }\nlocals {\n  tags = { project = var.project, env = var.env, owner = \"ml-platform\" }\n}\n# envs/dev.tfvars:  env = \"dev\"\n# envs/prod.tfvars: env = \"prod"
+     },
+     "decision": "One codebase; per-environment values in tfvars.",
+     "choices": [
+      {
+       "label": "Copy the folder to `prod/` and edit it",
+       "why": "Two copies drift. A fix in dev never reaches prod.",
+       "scene": {
+        "warn": [
+         "tf"
+        ],
+        "tags": [
+         {
+          "on": "tf",
+          "text": "2 copies drift",
+          "kind": "err"
+         }
+        ],
+        "caption": "Copy-paste infrastructure.",
+        "counters": {
+         "envs": "drifting"
+        },
+        "badCounters": [
+         "envs"
+        ]
+       }
+      },
+      {
+       "label": "Variables (`env`, `region`, sizes) with a `.tfvars` file per environment and shared `locals` for tags",
+       "why": "Right. One codebase; the differences are a short, reviewable file per environment.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "tf",
+          "text": "dev.tfvars · prod.tfvars",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Code shared, values per env.",
+        "counters": {
+         "envs": "2 short files",
+         "code": "40%"
+        }
+       }
+      },
+      {
+       "label": "`count = var.env == \"prod\" ? 1 : 0` on every resource",
+       "why": "Conditions everywhere make the code impossible to read.",
+       "scene": {
+        "warn": [
+         "tf"
+        ],
+        "tags": [
+         {
+          "on": "tf",
+          "text": "if-else everywhere",
+          "kind": "err"
+         }
+        ],
+        "caption": "Logic instead of values.",
+        "counters": {
+         "envs": "tangled"
+        },
+        "badCounters": [
+         "envs"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Read before apply",
+     "ask": "You change the bucket's name prefix and run `terraform apply -auto-approve`. The 4 TB dataset bucket is **destroyed and recreated empty**. What should the routine be?",
+     "scene": {
+      "active": [
+       "tf",
+       "aws"
+      ],
+      "warn": [
+       "aws"
+      ],
+      "flows": [
+       {
+        "from": "tf",
+        "to": "aws",
+        "label": "-/+ replace",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "aws",
+        "text": "4 TB deleted",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "surprise": "4 TB lost"
+      },
+      "badCounters": [
+       "surprise"
+      ],
+      "caption": "Some changes replace, not update."
+     },
+     "adds": [
+      "plan"
+     ],
+     "files": {
+      "workflow.sh": "terraform fmt -check && terraform validate\nterraform plan -var-file=envs/prod.tfvars -out=prod.plan\n# read it: + create, ~ update in place, -/+ REPLACE (destroys first!)\nterraform apply prod.plan          # applies exactly what you reviewed"
+     },
+     "decision": "Always plan, review the diff, then apply the saved plan.",
+     "choices": [
+      {
+       "label": "`plan -out`, read it (look for `-/+` replace), get it reviewed, then `apply` that saved plan; add `prevent_destroy` on data buckets",
+       "why": "Right. The plan would have shown `must be replaced`. Applying the saved plan means exactly what was reviewed happens.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "plan",
+          "text": "-/+ caught in review",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Plan, review, apply the plan.",
+        "counters": {
+         "surprise": "none",
+         "code": "80%"
+        },
+        "flows": [
+         {
+          "from": "tf",
+          "to": "plan",
+          "label": "plan -out"
+         }
+        ],
+        "show": [
+         "plan"
+        ]
+       }
+      },
+      {
+       "label": "Take a backup before each apply",
+       "why": "Restoring 4 TB takes a day. The real problem is not reading the plan.",
+       "scene": {
+        "warn": [
+         "aws"
+        ],
+        "tags": [
+         {
+          "on": "aws",
+          "text": "restore: 22 h",
+          "kind": "err"
+         }
+        ],
+        "caption": "Recovery instead of prevention.",
+        "counters": {
+         "surprise": "restorable"
+        },
+        "badCounters": [
+         "surprise"
+        ]
+       }
+      },
+      {
+       "label": "Never rename anything",
+       "why": "You'll need to change names, sizes and settings, and some of those replace too.",
+       "scene": {
+        "warn": [
+         "tf"
+        ],
+        "tags": [
+         {
+          "on": "tf",
+          "text": "frozen code",
+          "kind": "err"
+         }
+        ],
+        "caption": "Avoiding change.",
+        "counters": {
+         "surprise": "postponed"
+        },
+        "badCounters": [
+         "surprise"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: infrastructure in code, changed safely.",
+    "active": [
+     "tf",
+     "plan",
+     "aws"
+    ],
+    "flows": [
+     {
+      "from": "tf",
+      "to": "plan",
+      "label": "reviewed"
+     },
+     {
+      "from": "plan",
+      "to": "aws",
+      "label": "apply",
+      "delay": 0.4
+     }
+    ],
+    "counters": {
+     "code": "80%",
+     "envs": "2 short files",
+     "surprise": "none"
+    },
+    "caption": "Next: where Terraform keeps its memory."
+   }
+  },
+  {
+   "id": "state",
+   "name": "Share the state",
+   "icon": "database",
+   "color": "teal",
+   "goal": "let a team run Terraform without overwriting each other or the state file.",
+   "builds": "A remote, locked, encrypted state per environment and component, and safe ways to adopt and rename.",
+   "brief": "Two engineers ran `apply` at the same time from their laptops. Each had its own `terraform.tfstate`. Now Terraform thinks the EKS cluster doesn't exist.",
+   "requirements": [
+    "One shared state, locked during applies",
+    "A mistake in one component can't damage the others",
+    "Hand-made resources are adopted without recreating"
+   ],
+   "counters": [
+    {
+     "id": "lock",
+     "label": "Concurrent applies"
+    },
+    {
+     "id": "blast",
+     "label": "Blast radius"
+    },
+    {
+     "id": "drift",
+     "label": "Unmanaged resources"
+    }
+   ],
+   "parts": [
+    {
+     "id": "a",
+     "label": "engineer A",
+     "x": 110,
+     "y": 170,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "b",
+     "label": "engineer B",
+     "x": 110,
+     "y": 450,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "s3",
+     "label": "S3 state",
+     "x": 420,
+     "y": 300,
+     "color": "teal",
+     "icon": "database",
+     "sub": "versioned",
+     "hidden": true
+    },
+    {
+     "id": "ddb",
+     "label": "DynamoDB lock",
+     "x": 680,
+     "y": 450,
+     "color": "peach",
+     "kind": "db",
+     "icon": "lock",
+     "hidden": true
+    },
+    {
+     "id": "aws",
+     "label": "AWS",
+     "x": 880,
+     "y": 170,
+     "color": "sky",
+     "kind": "db",
+     "icon": "cloud"
+    }
+   ],
+   "links": [
+    [
+     "a",
+     "s3"
+    ],
+    [
+     "b",
+     "s3"
+    ],
+    [
+     "s3",
+     "ddb"
+    ],
+    [
+     "s3",
+     "aws"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "a",
+     "b"
+    ],
+    "warn": [
+     "aws"
+    ],
+    "tags": [
+     {
+      "on": "aws",
+      "text": "state says: no cluster",
+      "kind": "err"
+     }
+    ],
+    "counters": {
+     "lock": "none",
+     "blast": "everything",
+     "drift": "12"
+    },
+    "badCounters": [
+     "lock",
+     "blast",
+     "drift"
+    ],
+    "caption": "State is Terraform's map of what exists."
+   },
+   "missions": [
+    {
+     "name": "One shared state",
+     "ask": "Where should the state live?",
+     "scene": {
+      "active": [
+       "a",
+       "b"
+      ]
+     },
+     "adds": [
+      "s3",
+      "ddb"
+     ],
+     "files": {
+      "backend.tf": "terraform {\n  backend \"s3\" {\n    bucket         = \"mlplat-tfstate\"           # versioned + encrypted bucket\n    key            = \"prod/network/terraform.tfstate\"\n    region         = \"us-east-1\"\n    dynamodb_table = \"mlplat-tf-locks\"          # one apply at a time\n    encrypt        = true\n  }\n}"
+     },
+     "decision": "Remote state in versioned, encrypted S3 with DynamoDB locking.",
+     "choices": [
+      {
+       "label": "An S3 backend (versioned, encrypted) with a DynamoDB lock table",
+       "why": "Right. Everyone reads the same state; the lock makes the second `apply` wait; versioning lets you recover a bad write.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "ddb",
+          "text": "lock held by A",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Shared, locked, versioned.",
+        "counters": {
+         "lock": "1 at a time"
+        },
+        "flows": [
+         {
+          "from": "a",
+          "to": "s3",
+          "label": "apply"
+         },
+         {
+          "from": "s3",
+          "to": "ddb",
+          "label": "lock",
+          "delay": 0.3
+         },
+         {
+          "from": "b",
+          "to": "s3",
+          "label": "waits",
+          "kind": "err",
+          "delay": 0.6
+         }
+        ],
+        "show": [
+         "s3",
+         "ddb"
+        ]
+       }
+      },
+      {
+       "label": "Commit `terraform.tfstate` to git",
+       "why": "No locking, merge conflicts on a JSON file, and secrets in plain text in the repo history.",
+       "scene": {
+        "warn": [
+         "a"
+        ],
+        "tags": [
+         {
+          "on": "a",
+          "text": "secrets in git",
+          "kind": "err"
+         }
+        ],
+        "caption": "The worst of both.",
+        "counters": {
+         "lock": "none"
+        },
+        "badCounters": [
+         "lock"
+        ]
+       }
+      },
+      {
+       "label": "A shared network drive",
+       "why": "No locking: two applies still corrupt it.",
+       "scene": {
+        "warn": [
+         "b"
+        ],
+        "tags": [
+         {
+          "on": "b",
+          "text": "corrupted",
+          "kind": "err"
+         }
+        ],
+        "caption": "Shared, not safe.",
+        "counters": {
+         "lock": "none"
+        },
+        "badCounters": [
+         "lock"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Split it",
+     "ask": "Everything (VPC, EKS, buckets, serving) is one state. A typo in a serving change triggers a plan that touches the VPC. How should state be organised?",
+     "scene": {
+      "active": [
+       "s3"
+      ],
+      "warn": [
+       "s3"
+      ],
+      "tags": [
+       {
+        "on": "s3",
+        "text": "1 state · 410 resources",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "blast": "everything"
+      },
+      "badCounters": [
+       "blast"
+      ],
+      "caption": "One state means one blast radius."
+     },
+     "files": {
+      "layout.txt": "live/\n  dev/   network/  eks/  data/  serving/\n  prod/  network/  eks/  data/  serving/     # one state per env × component\nmodules/\n  vpc/  eks-gpu/  ml-buckets/                # shared, versioned code\n# eks reads network outputs:\ndata \"terraform_remote_state\" \"network\" { ... key = \"prod/network/terraform.tfstate\" }"
+     },
+     "decision": "Split state per environment and component.",
+     "choices": [
+      {
+       "label": "One state per environment × component (network, eks, data, serving), sharing outputs via `terraform_remote_state`",
+       "why": "Right. A serving change can only touch serving; plans are faster; teams own their component.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "s3",
+          "text": "8 small states",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Small states, small blast radius.",
+        "counters": {
+         "blast": "1 component"
+        }
+       }
+      },
+      {
+       "label": "Terraform workspaces for each component",
+       "why": "Workspaces are for the same code with different values, not different components.",
+       "scene": {
+        "warn": [
+         "s3"
+        ],
+        "tags": [
+         {
+          "on": "s3",
+          "text": "same code, wrong tool",
+          "kind": "err"
+         }
+        ],
+        "caption": "Misusing workspaces.",
+        "counters": {
+         "blast": "unclear"
+        },
+        "badCounters": [
+         "blast"
+        ]
+       }
+      },
+      {
+       "label": "Use `-target` to only touch what you mean",
+       "why": "Fine for emergencies; as a habit it leaves the state half-applied.",
+       "scene": {
+        "warn": [
+         "s3"
+        ],
+        "tags": [
+         {
+          "on": "s3",
+          "text": "partial applies",
+          "kind": "err"
+         }
+        ],
+        "caption": "A habit Terraform warns against.",
+        "counters": {
+         "blast": "luck"
+        },
+        "badCounters": [
+         "blast"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Adopt and rename",
+     "ask": "The models bucket was created by hand and you renamed a resource in code. `plan` wants to **create** the bucket (name taken) and **destroy+create** the renamed one. Fix both.",
+     "scene": {
+      "active": [
+       "s3",
+       "aws"
+      ],
+      "warn": [
+       "aws"
+      ],
+      "tags": [
+       {
+        "on": "aws",
+        "text": "plan: 1 destroy, 2 create",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "drift": "12"
+      },
+      "badCounters": [
+       "drift"
+      ],
+      "caption": "State and reality disagree."
+     },
+     "files": {
+      "adopt.tf": "# someone created the bucket by hand: adopt it, don't recreate it\nimport {\n  to = aws_s3_bucket.models\n  id = \"mlplat-prod-models\"\n}\n# renamed a resource in code: move it in state instead of destroy/create\nmoved {\n  from = aws_s3_bucket.model_store\n  to   = aws_s3_bucket.models\n}"
+     },
+     "decision": "Adopt with `import`, rename with `moved`, both in code.",
+     "choices": [
+      {
+       "label": "An `import` block for the hand-made bucket, a `moved` block for the rename; plan shows 0 changes",
+       "why": "Right. Both are recorded in code and reviewed in the PR; nothing is destroyed.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "aws",
+          "text": "0 to add, 0 to destroy",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Teach the state, don't rebuild the world.",
+        "counters": {
+         "drift": "0"
+        }
+       }
+      },
+      {
+       "label": "Delete the bucket by hand so Terraform can create it",
+       "why": "You'd lose every model file in it.",
+       "scene": {
+        "warn": [
+         "aws"
+        ],
+        "tags": [
+         {
+          "on": "aws",
+          "text": "models deleted",
+          "kind": "err"
+         }
+        ],
+        "caption": "Data loss to tidy state.",
+        "counters": {
+         "drift": "11"
+        },
+        "badCounters": [
+         "drift"
+        ]
+       }
+      },
+      {
+       "label": "Edit the state JSON file by hand",
+       "why": "One wrong edit corrupts the state; use the commands built for this.",
+       "scene": {
+        "warn": [
+         "s3"
+        ],
+        "tags": [
+         {
+          "on": "s3",
+          "text": "state corrupted",
+          "kind": "err"
+         }
+        ],
+        "caption": "Surgery without tools.",
+        "counters": {
+         "drift": "?"
+        },
+        "badCounters": [
+         "drift"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: state is shared, locked and split.",
+    "active": [
+     "a",
+     "b",
+     "s3",
+     "ddb",
+     "aws"
+    ],
+    "warn": [],
+    "flows": [
+     {
+      "from": "a",
+      "to": "s3",
+      "label": "apply"
+     },
+     {
+      "from": "s3",
+      "to": "ddb",
+      "label": "lock",
+      "delay": 0.3
+     }
+    ],
+    "counters": {
+     "lock": "1 at a time",
+     "blast": "1 component",
+     "drift": "0"
+    },
+    "caption": "Next: build the actual ML platform."
+   }
+  },
+  {
+   "id": "build",
+   "name": "Build the ML platform",
+   "icon": "construction",
+   "color": "sky",
+   "goal": "write the network, GPU cluster and permissions an ML platform needs.",
+   "builds": "A 3-AZ VPC with private subnets and an S3 endpoint, EKS with a scale-to-zero GPU pool, and least-privilege IAM.",
+   "brief": "Now build it for real: a cluster for training and serving, private networking, and access to dataset buckets.",
+   "requirements": [
+    "Nodes aren't reachable from the internet",
+    "GPUs cost nothing when idle",
+    "Pods get only the access they need"
+   ],
+   "counters": [
+    {
+     "id": "exposed",
+     "label": "Public nodes"
+    },
+    {
+     "id": "idle",
+     "label": "Idle GPU cost / month"
+    },
+    {
+     "id": "perm",
+     "label": "Pod permissions"
+    }
+   ],
+   "parts": [
+    {
+     "id": "vpc",
+     "label": "VPC",
+     "x": 130,
+     "y": 300,
+     "color": "teal",
+     "icon": "lan",
+     "sub": "3 AZs"
+    },
+    {
+     "id": "eks",
+     "label": "EKS",
+     "x": 400,
+     "y": 300,
+     "color": "sky",
+     "icon": "hub",
+     "sub": "mlplat-prod",
+     "hidden": true
+    },
+    {
+     "id": "gpu",
+     "label": "GPU node group",
+     "x": 660,
+     "y": 170,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "developer_board",
+     "sub": "g5.2xlarge",
+     "hidden": true
+    },
+    {
+     "id": "s3",
+     "label": "datasets",
+     "x": 660,
+     "y": 450,
+     "color": "peach",
+     "kind": "db",
+     "icon": "inventory"
+    },
+    {
+     "id": "pod",
+     "label": "trainer pod",
+     "x": 890,
+     "y": 300,
+     "color": "violet",
+     "kind": "chip",
+     "icon": "model_training",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "vpc",
+     "eks"
+    ],
+    [
+     "eks",
+     "gpu"
+    ],
+    [
+     "gpu",
+     "pod"
+    ],
+    [
+     "pod",
+     "s3"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "vpc"
+    ],
+    "counters": {
+     "exposed": "?",
+     "idle": "—",
+     "perm": "—"
+    },
+    "caption": "Network first, then compute, then access."
+   },
+   "missions": [
+    {
+     "name": "The network",
+     "ask": "Where do the cluster's nodes go, and how do they read 40 TB of training data from S3?",
+     "scene": {
+      "active": [
+       "vpc",
+       "s3"
+      ]
+     },
+     "files": {
+      "network.tf": "module \"vpc\" {\n  source          = \"../../modules/vpc\"\n  cidr            = \"10.20.0.0/16\"\n  azs             = [\"us-east-1a\", \"us-east-1b\", \"us-east-1c\"]\n  private_subnets = [\"10.20.0.0/19\", \"10.20.32.0/19\", \"10.20.64.0/19\"]   # nodes\n  public_subnets  = [\"10.20.96.0/22\", \"10.20.100.0/22\", \"10.20.104.0/22\"] # load balancers\n  nat_per_az      = true\n}\nresource \"aws_vpc_endpoint\" \"s3\" {          # S3 traffic skips the NAT ($0.045/GB)\n  vpc_id = module.vpc.id, service_name = \"com.amazonaws.us-east-1.s3\", vpc_endpoint_type = \"Gateway\"\n}"
+     },
+     "decision": "Private subnets in 3 AZs, NAT for egress, S3 via a gateway endpoint.",
+     "choices": [
+      {
+       "label": "Private subnets across 3 AZs for nodes, public subnets only for load balancers, NAT for egress, and an S3 gateway endpoint",
+       "why": "Right. Nodes have no public IPs; S3 traffic uses the free gateway endpoint instead of NAT (which charges $0.045/GB, ~$1,800 for 40 TB).",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "vpc",
+          "text": "private · S3 endpoint",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Private by default, cheap paths to data.",
+        "counters": {
+         "exposed": "0"
+        }
+       }
+      },
+      {
+       "label": "Public subnets so nodes can download things",
+       "why": "Every node gets a public IP and attack surface.",
+       "scene": {
+        "warn": [
+         "vpc"
+        ],
+        "tags": [
+         {
+          "on": "vpc",
+          "text": "nodes public",
+          "kind": "err"
+         }
+        ],
+        "caption": "Exposed for convenience.",
+        "counters": {
+         "exposed": "all"
+        },
+        "badCounters": [
+         "exposed"
+        ]
+       }
+      },
+      {
+       "label": "Private subnets, S3 through the NAT gateway",
+       "why": "It works, but 40 TB through NAT costs ~$1,800 each time you read the dataset.",
+       "scene": {
+        "warn": [
+         "vpc"
+        ],
+        "tags": [
+         {
+          "on": "vpc",
+          "text": "$1,800 per epoch read",
+          "kind": "err"
+         }
+        ],
+        "caption": "Private and expensive.",
+        "counters": {
+         "exposed": "0"
+        },
+        "badCounters": []
+       }
+      }
+     ]
+    },
+    {
+     "name": "GPU nodes",
+     "ask": "Training runs ~6 hours a day. How do you define the GPU node group?",
+     "scene": {
+      "active": [
+       "eks"
+      ],
+      "counters": {
+       "idle": "—"
+      },
+      "show": [
+       "eks",
+       "gpu"
+      ]
+     },
+     "adds": [
+      "eks",
+      "gpu"
+     ],
+     "files": {
+      "eks.tf": "module \"eks\" {\n  source  = \"terraform-aws-modules/eks/aws\"\n  version = \"~> 20.8\"\n  cluster_name = \"mlplat-prod\"\n  subnet_ids   = module.vpc.private_subnets\n  eks_managed_node_groups = {\n    system = { instance_types = [\"m6i.large\"], min_size = 2, max_size = 4 }\n    gpu = {\n      instance_types = [\"g5.2xlarge\"]\n      ami_type       = \"AL2_x86_64_GPU\"\n      capacity_type  = \"SPOT\"\n      min_size = 0, max_size = 10, desired_size = 0        # scale to zero\n      taints = [{ key = \"nvidia.com/gpu\", value = \"true\", effect = \"NO_SCHEDULE\" }]\n    }\n  }\n}"
+     },
+     "decision": "Spot GPU node group, scale to zero, tainted.",
+     "choices": [
+      {
+       "label": "`desired_size = 4` on-demand g5.2xlarge, always on",
+       "why": "18 idle hours × 4 nodes ≈ $3,500/month for nothing.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "$3,500/mo idle",
+          "kind": "err"
+         }
+        ],
+        "caption": "Paying for sleep.",
+        "counters": {
+         "idle": "$3,500"
+        },
+        "badCounters": [
+         "idle"
+        ]
+       }
+      },
+      {
+       "label": "Spot capacity, `min_size = 0`, GPU AMI, a `nvidia.com/gpu` taint; the autoscaler adds nodes when GPU pods are pending",
+       "why": "Right. Nodes appear for jobs and disappear after; the taint keeps CPU pods off. Spot cuts the hourly price ~60% (jobs checkpoint).",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "0 → 4 → 0",
+          "kind": "ok"
+         }
+        ],
+        "caption": "GPUs exist only while there's work.",
+        "counters": {
+         "idle": "$0"
+        },
+        "flows": [
+         {
+          "from": "eks",
+          "to": "gpu",
+          "label": "scale on pending pods"
+         }
+        ]
+       }
+      },
+      {
+       "label": "One huge p4d.24xlarge for everything",
+       "why": "$32/h, always on, and 8 A100s for jobs that need 1 GPU each.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "$23k/mo",
+          "kind": "err"
+         }
+        ],
+        "caption": "Oversized and always on.",
+        "counters": {
+         "idle": "$23,000"
+        },
+        "badCounters": [
+         "idle"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Access to data",
+     "ask": "The trainer pod needs to read the datasets bucket. How does it get credentials?",
+     "scene": {
+      "active": [
+       "pod",
+       "s3"
+      ],
+      "counters": {
+       "perm": "—"
+      },
+      "show": [
+       "pod"
+      ]
+     },
+     "adds": [
+      "pod"
+     ],
+     "files": {
+      "iam.tf": "# IRSA: only the training service account can read datasets\nmodule \"train_irsa\" {\n  source = \"terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts-eks\"\n  role_name = \"mlplat-train\"\n  oidc_providers = { main = {\n    provider_arn = module.eks.oidc_provider_arn\n    namespace_service_accounts = [\"training:trainer\"]\n  } }\n  role_policy_arns = { read = aws_iam_policy.datasets_read.arn }\n}\n# datasets_read: s3:GetObject + s3:ListBucket on the datasets bucket only"
+     },
+     "decision": "IRSA roles per service account with least-privilege policies.",
+     "choices": [
+      {
+       "label": "Give the node IAM role `AmazonS3FullAccess`",
+       "why": "Every pod on the node, including third-party ones, can then read and delete every bucket.",
+       "scene": {
+        "warn": [
+         "s3"
+        ],
+        "tags": [
+         {
+          "on": "s3",
+          "text": "any pod · any bucket",
+          "kind": "err"
+         }
+        ],
+        "caption": "Access for everyone.",
+        "counters": {
+         "perm": "all S3, all pods"
+        },
+        "badCounters": [
+         "perm"
+        ]
+       }
+      },
+      {
+       "label": "IRSA: a role for the `training:trainer` service account with `GetObject`/`ListBucket` on the datasets bucket only",
+       "why": "Right. Only that service account can assume the role, and only for that bucket. Nothing is stored in the pod.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "pod",
+          "text": "read datasets only",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Least privilege, per workload.",
+        "counters": {
+         "perm": "1 SA · read 1 bucket"
+        },
+        "flows": [
+         {
+          "from": "pod",
+          "to": "s3",
+          "label": "GetObject"
+         }
+        ]
+       }
+      },
+      {
+       "label": "Access keys in a Kubernetes Secret",
+       "why": "Long-lived keys leak in logs, images and laptops, and need manual rotation.",
+       "scene": {
+        "warn": [
+         "pod"
+        ],
+        "tags": [
+         {
+          "on": "pod",
+          "text": "long-lived keys",
+          "kind": "err"
+         }
+        ],
+        "caption": "Secrets that never expire.",
+        "counters": {
+         "perm": "static keys"
+        },
+        "badCounters": [
+         "perm"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: a private, scale-to-zero, least-privilege ML platform.",
+    "active": [
+     "vpc",
+     "eks",
+     "gpu",
+     "pod",
+     "s3"
+    ],
+    "flows": [
+     {
+      "from": "vpc",
+      "to": "eks",
+      "label": "private"
+     },
+     {
+      "from": "eks",
+      "to": "gpu",
+      "label": "on demand",
+      "delay": 0.3
+     },
+     {
+      "from": "pod",
+      "to": "s3",
+      "label": "IRSA read",
+      "delay": 0.6
+     }
+    ],
+    "counters": {
+     "exposed": "0",
+     "idle": "$0",
+     "perm": "1 SA · read 1 bucket"
+    },
+    "caption": "Next: let git drive every change."
+   }
+  },
+  {
+   "id": "gitops",
+   "name": "Git drives it",
+   "icon": "merge",
+   "color": "peach",
+   "goal": "make every infrastructure and deployment change go through a pull request, and keep reality matching git.",
+   "builds": "A CI pipeline that plans, scans and prices each PR, Argo CD for the cluster, and nightly drift detection.",
+   "brief": "People still run `terraform apply` from laptops with admin keys, and `kubectl edit` in prod. Nobody can say what changed last Tuesday.",
+   "requirements": [
+    "Every change is a reviewed PR",
+    "No long-lived cloud keys in CI",
+    "Cluster state follows git",
+    "Manual changes are detected"
+   ],
+   "counters": [
+    {
+     "id": "path",
+     "label": "Change path"
+    },
+    {
+     "id": "keys",
+     "label": "Stored admin keys"
+    },
+    {
+     "id": "drift",
+     "label": "Drift found"
+    }
+   ],
+   "parts": [
+    {
+     "id": "dev",
+     "label": "engineer",
+     "x": 110,
+     "y": 300,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "pr",
+     "label": "pull request",
+     "x": 360,
+     "y": 300,
+     "color": "peach",
+     "icon": "merge"
+    },
+    {
+     "id": "ci",
+     "label": "CI: plan + scan",
+     "x": 620,
+     "y": 170,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "checklist",
+     "hidden": true
+    },
+    {
+     "id": "argo",
+     "label": "Argo CD",
+     "x": 620,
+     "y": 450,
+     "color": "teal",
+     "kind": "tool",
+     "icon": "sync",
+     "hidden": true
+    },
+    {
+     "id": "cloud",
+     "label": "AWS + EKS",
+     "x": 880,
+     "y": 300,
+     "color": "sky",
+     "kind": "db",
+     "icon": "cloud"
+    }
+   ],
+   "links": [
+    [
+     "dev",
+     "pr"
+    ],
+    [
+     "pr",
+     "ci"
+    ],
+    [
+     "pr",
+     "argo"
+    ],
+    [
+     "ci",
+     "cloud"
+    ],
+    [
+     "argo",
+     "cloud"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "dev",
+     "cloud"
+    ],
+    "flows": [
+     {
+      "from": "dev",
+      "to": "cloud",
+      "label": "apply from laptop",
+      "kind": "err"
+     }
+    ],
+    "counters": {
+     "path": "laptops",
+     "keys": "6",
+     "drift": "unknown"
+    },
+    "badCounters": [
+     "path",
+     "keys",
+     "drift"
+    ],
+    "caption": "Changes that skip review are changes nobody can explain."
+   },
+   "missions": [
+    {
+     "name": "Plan in the PR",
+     "ask": "What should happen when someone opens a Terraform PR?",
+     "scene": {
+      "active": [
+       "pr"
+      ]
+     },
+     "adds": [
+      "ci"
+     ],
+     "files": {
+      ".github/workflows/terraform.yml": "# .github/workflows/terraform.yml\non:\n  pull_request: {paths: [\"live/**\", \"modules/**\"]}\n  push: {branches: [main]}\njobs:\n  plan:\n    permissions: {id-token: write, pull-requests: write}   # OIDC, no stored keys\n    steps:\n      - run: terraform init && terraform plan -out=tf.plan -no-color\n      - run: tfsec . && checkov -d .                         # misconfig scan\n      - run: infracost diff --path tf.plan                   # $ change on the PR\n      - uses: ./.github/actions/comment-plan                 # plan posted to the PR\n  apply:\n    if: github.ref == 'refs/heads/main'\n    environment: production                                  # approval required\n    steps:\n      - run: terraform apply tf.plan"
+     },
+     "decision": "PRs get plan, security scan and cost diff; apply on merge with OIDC.",
+     "choices": [
+      {
+       "label": "CI runs `plan` (OIDC, no stored keys), tfsec/checkov and infracost, posts the plan and the $ change to the PR; apply runs on merge after approval",
+       "why": "Right. Reviewers see exactly what will change and what it costs; CI gets short-lived credentials through OIDC.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "ci",
+          "text": "plan + $412/mo on PR",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Review the real diff, then apply on merge.",
+        "counters": {
+         "path": "PR → CI",
+         "keys": "0"
+        },
+        "flows": [
+         {
+          "from": "pr",
+          "to": "ci",
+          "label": "plan · scan · cost"
+         },
+         {
+          "from": "ci",
+          "to": "cloud",
+          "label": "apply on merge",
+          "delay": 0.5
+         }
+        ],
+        "show": [
+         "ci"
+        ]
+       }
+      },
+      {
+       "label": "Review the `.tf` code diff only",
+       "why": "Code diffs don't show replacements or what else depends on the change.",
+       "scene": {
+        "warn": [
+         "pr"
+        ],
+        "tags": [
+         {
+          "on": "pr",
+          "text": "replace not visible",
+          "kind": "err"
+         }
+        ],
+        "caption": "Reviewing intent, not effect.",
+        "counters": {
+         "path": "PR, blind"
+        },
+        "badCounters": [
+         "path"
+        ]
+       }
+      },
+      {
+       "label": "CI with admin access keys in repo secrets",
+       "why": "Long-lived admin keys are the most valuable thing to steal from CI.",
+       "scene": {
+        "warn": [
+         "ci"
+        ],
+        "tags": [
+         {
+          "on": "ci",
+          "text": "admin keys in CI",
+          "kind": "err"
+         }
+        ],
+        "caption": "Moving the risk, not removing it.",
+        "counters": {
+         "keys": "1 admin"
+        },
+        "badCounters": [
+         "keys"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The cluster side",
+     "ask": "Terraform builds the cluster. What deploys the serving manifests inside it?",
+     "scene": {
+      "active": [
+       "pr",
+       "cloud"
+      ]
+     },
+     "adds": [
+      "argo"
+     ],
+     "files": {
+      "argocd/serving.yaml": "# argocd/apps/serving.yaml: the cluster follows git\napiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata: {name: llm-serving, namespace: argocd}\nspec:\n  source: {repoURL: https://github.com/acme/ml-deploy, path: serving/prod, targetRevision: main}\n  destination: {server: https://kubernetes.default.svc, namespace: serving}\n  syncPolicy:\n    automated: {prune: true, selfHeal: true}    # undo manual kubectl edits"
+     },
+     "decision": "Argo CD syncs the cluster from git, with self-heal.",
+     "choices": [
+      {
+       "label": "Argo CD watching the deploy repo, with automated sync, `prune` and `selfHeal`",
+       "why": "Right. Merging the PR is the deploy; a manual `kubectl edit` is reverted within minutes; rollback is `git revert`.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "argo",
+          "text": "synced · self-heal",
+          "kind": "ok"
+         }
+        ],
+        "caption": "The cluster pulls from git.",
+        "counters": {
+         "path": "PR → git → cluster"
+        },
+        "flows": [
+         {
+          "from": "argo",
+          "to": "cloud",
+          "label": "sync"
+         }
+        ],
+        "show": [
+         "argo"
+        ]
+       }
+      },
+      {
+       "label": "CI runs `kubectl apply` after merge",
+       "why": "It pushes once; manual edits afterwards are never noticed or undone.",
+       "scene": {
+        "warn": [
+         "cloud"
+        ],
+        "tags": [
+         {
+          "on": "cloud",
+          "text": "drifts after deploy",
+          "kind": "err"
+         }
+        ],
+        "caption": "Push once, hope it stays.",
+        "counters": {
+         "path": "push"
+        },
+        "badCounters": [
+         "path"
+        ]
+       }
+      },
+      {
+       "label": "Terraform's kubernetes provider for every app manifest",
+       "why": "App deploys get slow and tangled with infrastructure state.",
+       "scene": {
+        "warn": [
+         "cloud"
+        ],
+        "tags": [
+         {
+          "on": "cloud",
+          "text": "infra plan for every deploy",
+          "kind": "err"
+         }
+        ],
+        "caption": "Wrong layer.",
+        "counters": {
+         "path": "tangled"
+        },
+        "badCounters": [
+         "path"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Catch drift",
+     "ask": "Someone resized a node group in the console during an incident and forgot. How do you find out?",
+     "scene": {
+      "active": [
+       "cloud"
+      ],
+      "warn": [
+       "cloud"
+      ],
+      "tags": [
+       {
+        "on": "cloud",
+        "text": "changed by hand",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "drift": "unknown"
+      },
+      "badCounters": [
+       "drift"
+      ],
+      "caption": "Infrastructure drifts outside git, too."
+     },
+     "files": {
+      "drift.sh": "# nightly: does reality still match the code?\nterraform plan -detailed-exitcode -lock=false\n# exit 0 = no drift, 2 = drift → open an issue with the plan diff"
+     },
+     "decision": "Run a scheduled plan to detect drift.",
+     "choices": [
+      {
+       "label": "A nightly `terraform plan -detailed-exitcode` per state; exit 2 opens an issue with the diff",
+       "why": "Right. The resize shows up the next morning, and the team either codifies it or reverts it.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "ci",
+          "text": "drift: node group",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Plan nightly, act on differences.",
+        "counters": {
+         "drift": "next morning"
+        },
+        "flows": [
+         {
+          "from": "ci",
+          "to": "cloud",
+          "label": "plan -detailed-exitcode",
+          "kind": "obs"
+         }
+        ]
+       }
+      },
+      {
+       "label": "Revoke console access completely",
+       "why": "During an incident you may genuinely need it; drift detection is the safety net.",
+       "scene": {
+        "warn": [
+         "cloud"
+        ],
+        "tags": [
+         {
+          "on": "cloud",
+          "text": "can't respond",
+          "kind": "err"
+         }
+        ],
+        "caption": "Removing the escape hatch.",
+        "counters": {
+         "drift": "unknown"
+        },
+        "badCounters": [
+         "drift"
+        ]
+       }
+      },
+      {
+       "label": "Wait until the next apply shows it",
+       "why": "That could be weeks later, mixed into an unrelated change.",
+       "scene": {
+        "warn": [
+         "cloud"
+        ],
+        "tags": [
+         {
+          "on": "cloud",
+          "text": "found in 3 weeks",
+          "kind": "err"
+         }
+        ],
+        "caption": "Surprise in someone else's PR.",
+        "counters": {
+         "drift": "weeks"
+        },
+        "badCounters": [
+         "drift"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 4 done: git is the only way in.",
+    "active": [
+     "pr",
+     "ci",
+     "argo",
+     "cloud"
+    ],
+    "flows": [
+     {
+      "from": "pr",
+      "to": "ci",
+      "label": "plan"
+     },
+     {
+      "from": "ci",
+      "to": "cloud",
+      "label": "apply",
+      "delay": 0.3
+     },
+     {
+      "from": "argo",
+      "to": "cloud",
+      "label": "sync",
+      "delay": 0.5
+     }
+    ],
+    "counters": {
+     "path": "PR → CI / Argo",
+     "keys": "0",
+     "drift": "next morning"
+    },
+    "caption": "Next: secrets and guardrails."
+   }
+  },
+  {
+   "id": "secure",
+   "name": "Secrets and guardrails",
+   "icon": "shield",
+   "color": "slate",
+   "goal": "keep secrets out of code and state, and block dangerous or expensive changes automatically.",
+   "builds": "Generated and rotated secrets fetched at runtime, and policy-as-code checks on every plan.",
+   "brief": "A security review found the MLflow database password in `terraform.tfstate`, and last month someone merged a PR that added **8 p4d.24xlarge** nodes ($190k/month).",
+   "requirements": [
+    "No secret in code, CI logs or state",
+    "Risky changes fail before apply",
+    "Expensive GPU changes need an explicit approval"
+   ],
+   "counters": [
+    {
+     "id": "secrets",
+     "label": "Secrets in state"
+    },
+    {
+     "id": "policy",
+     "label": "Policy checks"
+    },
+    {
+     "id": "blocked",
+     "label": "Risky plans blocked"
+    }
+   ],
+   "parts": [
+    {
+     "id": "pr",
+     "label": "pull request",
+     "x": 120,
+     "y": 300,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "merge"
+    },
+    {
+     "id": "opa",
+     "label": "conftest / OPA",
+     "x": 400,
+     "y": 300,
+     "color": "slate",
+     "icon": "policy",
+     "hidden": true
+    },
+    {
+     "id": "state",
+     "label": "tfstate",
+     "x": 660,
+     "y": 170,
+     "color": "teal",
+     "kind": "db",
+     "icon": "database"
+    },
+    {
+     "id": "sm",
+     "label": "Secrets Manager",
+     "x": 660,
+     "y": 450,
+     "color": "violet",
+     "kind": "db",
+     "icon": "key",
+     "hidden": true
+    },
+    {
+     "id": "pod",
+     "label": "mlflow pod",
+     "x": 890,
+     "y": 450,
+     "color": "sky",
+     "kind": "chip",
+     "icon": "science"
+    }
+   ],
+   "links": [
+    [
+     "pr",
+     "opa"
+    ],
+    [
+     "opa",
+     "state"
+    ],
+    [
+     "sm",
+     "pod"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "state"
+    ],
+    "warn": [
+     "state"
+    ],
+    "tags": [
+     {
+      "on": "state",
+      "text": "db password in plain text",
+      "kind": "err"
+     }
+    ],
+    "counters": {
+     "secrets": "3",
+     "policy": "0",
+     "blocked": "0"
+    },
+    "badCounters": [
+     "secrets",
+     "policy"
+    ],
+    "caption": "Anything Terraform reads or creates can end up in state."
+   },
+   "missions": [
+    {
+     "name": "The password",
+     "ask": "The MLflow DB password is a `variable` passed in from CI. It still ends up in plain text in the state. How do you fix it?",
+     "scene": {
+      "active": [
+       "state",
+       "pod"
+      ]
+     },
+     "adds": [
+      "sm"
+     ],
+     "files": {
+      "secrets.tf": "data \"aws_secretsmanager_secret_version\" \"db\" {   # created outside Terraform\n  secret_id = \"mlplat/prod/mlflow-db\"\n}\n# better: don't read it at all, let the pod fetch it at runtime\n# (External Secrets Operator → Secrets Manager / Vault); state never holds it\nresource \"aws_db_instance\" \"mlflow\" {\n  manage_master_user_password = true    # AWS generates and rotates it\n  storage_encrypted           = true\n}"
+     },
+     "decision": "Generate secrets in a secret manager and fetch at runtime; keep them out of state.",
+     "choices": [
+      {
+       "label": "Let AWS generate and rotate it (`manage_master_user_password`), and have the pod fetch it at runtime via External Secrets",
+       "why": "Right. Terraform never sees the value, so state can't leak it; rotation needs no deploy.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "sm",
+          "text": "generated · rotated",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Secrets live in a secret store, not in Terraform.",
+        "counters": {
+         "secrets": "0"
+        },
+        "flows": [
+         {
+          "from": "sm",
+          "to": "pod",
+          "label": "fetched at runtime"
+         }
+        ],
+        "show": [
+         "sm"
+        ]
+       }
+      },
+      {
+       "label": "Mark the variable `sensitive = true`",
+       "why": "That hides it from plan output, but it's still stored in plain text in state.",
+       "scene": {
+        "warn": [
+         "state"
+        ],
+        "tags": [
+         {
+          "on": "state",
+          "text": "still in state",
+          "kind": "err"
+         }
+        ],
+        "caption": "Hidden from logs, not from state.",
+        "counters": {
+         "secrets": "3"
+        },
+        "badCounters": [
+         "secrets"
+        ]
+       }
+      },
+      {
+       "label": "Base64-encode it",
+       "why": "Base64 is an encoding, not encryption.",
+       "scene": {
+        "warn": [
+         "state"
+        ],
+        "tags": [
+         {
+          "on": "state",
+          "text": "decoded in 1 s",
+          "kind": "err"
+         }
+        ],
+        "caption": "Obfuscation.",
+        "counters": {
+         "secrets": "3"
+        },
+        "badCounters": [
+         "secrets"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Guardrails",
+     "ask": "How would the $190k/month p4d PR have been stopped?",
+     "scene": {
+      "active": [
+       "pr"
+      ],
+      "counters": {
+       "policy": "0"
+      },
+      "badCounters": [
+       "policy"
+      ],
+      "caption": "Reviewers miss things in a 400-line plan."
+     },
+     "adds": [
+      "opa"
+     ],
+     "files": {
+      "policy/gpu.rego": "# policy/gpu.rego  (conftest test tf.plan.json)\npackage main\ndeny[msg] {\n  r := input.resource_changes[_]\n  r.type == \"aws_eks_node_group\"\n  startswith(r.change.after.instance_types[_], \"p4d\")\n  not r.change.after.tags[\"cost-approved\"]\n  msg := sprintf(\"%s: p4d needs a cost-approved tag\", [r.address])\n}\ndeny[msg] {\n  r := input.resource_changes[_]\n  r.type == \"aws_s3_bucket_public_access_block\"\n  r.change.after.block_public_acls == false\n  msg := sprintf(\"%s: buckets must block public access\", [r.address])\n}"
+     },
+     "decision": "Check plans with policy as code (OPA/conftest) before apply.",
+     "choices": [
+      {
+       "label": "Policy as code: conftest (OPA) on the JSON plan, denying p4d nodes without a `cost-approved` tag and any public bucket; run in CI before apply",
+       "why": "Right. The rule is code, tested and versioned; the PR fails with a clear message, every time.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "opa",
+          "text": "deny: p4d needs approval",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Rules that never get tired.",
+        "counters": {
+         "policy": "2 rules",
+         "blocked": "1"
+        },
+        "flows": [
+         {
+          "from": "pr",
+          "to": "opa",
+          "label": "tf.plan.json"
+         }
+        ],
+        "show": [
+         "opa"
+        ]
+       }
+      },
+      {
+       "label": "Add a reviewer from finance",
+       "why": "One more human who has to read Terraform plans.",
+       "scene": {
+        "warn": [
+         "pr"
+        ],
+        "tags": [
+         {
+          "on": "pr",
+          "text": "approved anyway",
+          "kind": "err"
+         }
+        ],
+        "caption": "More people, same blind spot.",
+        "counters": {
+         "policy": "manual"
+        },
+        "badCounters": [
+         "policy"
+        ]
+       }
+      },
+      {
+       "label": "Set an AWS budget alert",
+       "why": "It tells you after the money is spent.",
+       "scene": {
+        "warn": [
+         "pr"
+        ],
+        "tags": [
+         {
+          "on": "pr",
+          "text": "alert after $40k",
+          "kind": "err"
+         }
+        ],
+        "caption": "Too late.",
+        "counters": {
+         "policy": "after the fact"
+        },
+        "badCounters": [
+         "policy"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Policy hygiene",
+     "ask": "Your policies are working. A team says they slow down urgent fixes. What do you do?",
+     "scene": {
+      "active": [
+       "opa"
+      ],
+      "counters": {
+       "blocked": "1"
+      }
+     },
+     "decision": "Enforced policies with tests, clear messages and an audited override.",
+     "choices": [
+      {
+       "label": "Keep them, test them like code, return clear messages, and allow a documented, audited override (an approval label) for emergencies",
+       "why": "Right. Guardrails stay on, but nobody is stuck: overrides are visible and reviewed later.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "opa",
+          "text": "override: audited",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Strict, with a visible escape hatch.",
+        "counters": {
+         "blocked": "1",
+         "policy": "tested"
+        }
+       }
+      },
+      {
+       "label": "Turn policies into warnings only",
+       "why": "Warnings in CI logs are ignored; the $190k PR would pass.",
+       "scene": {
+        "warn": [
+         "opa"
+        ],
+        "tags": [
+         {
+          "on": "opa",
+          "text": "warnings ignored",
+          "kind": "err"
+         }
+        ],
+        "caption": "Guardrails removed.",
+        "counters": {
+         "blocked": "0"
+        },
+        "badCounters": [
+         "blocked"
+        ]
+       }
+      },
+      {
+       "label": "Let admins skip the checks silently",
+       "why": "Skips nobody sees become the normal path.",
+       "scene": {
+        "warn": [
+         "opa"
+        ],
+        "tags": [
+         {
+          "on": "opa",
+          "text": "silent skips",
+          "kind": "err"
+         }
+        ],
+        "caption": "An invisible back door.",
+        "counters": {
+         "blocked": "0"
+        },
+        "badCounters": [
+         "blocked"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 5 done: infrastructure as code, from first apply to guarded GitOps.",
+    "active": [
+     "pr",
+     "opa",
+     "state",
+     "sm",
+     "pod"
+    ],
+    "warn": [],
+    "flows": [
+     {
+      "from": "pr",
+      "to": "opa",
+      "label": "plan checked"
+     },
+     {
+      "from": "sm",
+      "to": "pod",
+      "label": "secret at runtime",
+      "delay": 0.4
+     }
+    ],
+    "counters": {
+     "secrets": "0",
+     "policy": "tested",
+     "blocked": "1"
+    },
+    "caption": "Module complete. Next: LLM infrastructure."
+   }
+  }
+ ]
+}

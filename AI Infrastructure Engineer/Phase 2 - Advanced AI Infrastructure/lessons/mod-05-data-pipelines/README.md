@@ -1,6 +1,7 @@
 ---
 level: Intermediate
 read: 2
+scenes: infra/mod-05-data-pipelines.scenes.json
 knows:
   - Python and pandas
   - basic SQL (Phase 1)
@@ -29,22 +30,12 @@ Read these in order. Each one is split into short sections, so you see one idea 
 
 ---
 
-## 2. Guided labs
+## 2. Build Lab
 
-Short, step-by-step runs. Do each one right after the lesson it builds on.
-
-<ol class="step-list">
-  <li><a href="labs/lab-01-data-quality.md"><b>Validate data with Great Expectations</b><span>Write a suite of checks and fail a bad batch.</span><em>After lesson 1</em></a></li>
-</ol>
-
----
-
-## 3. Exercises
-
-Bigger builds with less hand-holding. Pick the ones that match your project.
+One lab, 3 levels, played on a map: **Catch bad data → Gate the pipeline → Watch it over time**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="exercises/exercise-01-data-quality-great-expectations/README.md"><b>Data quality with Great Expectations</b><span>A full validation pipeline with reports and alerts.</span><em>After the lab</em></a></li>
+  <li><a href="build-lab/p2-data-quality-build-lab.md"><b>Data Quality Build Lab: Stop Bad Data at the Door</b><span>Great Expectations suites, tolerances, quarantine gates, severity levels, schema contracts, drift and freshness.</span><em>3 levels · ~30 min</em></a></li>
 </ol>
 
 ---

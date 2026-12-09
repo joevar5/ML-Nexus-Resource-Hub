@@ -1,0 +1,234 @@
+{
+ "title": "Data quality",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "batch0",
+   "label": "users batch",
+   "sub": "user_id · age · country",
+   "icon": "table",
+   "x": 500,
+   "y": 280,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "src",
+   "label": "New batch",
+   "sub": "user_id · age · country",
+   "icon": "table",
+   "x": 100,
+   "y": 200,
+   "color": "sky",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "sch",
+   "label": "Schema check",
+   "sub": "columns, types, nullable",
+   "icon": "rule",
+   "x": 360,
+   "y": 200,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "ge",
+   "label": "Expectation suite",
+   "sub": "nulls · unique · ranges",
+   "icon": "checklist",
+   "x": 620,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "train",
+   "label": "Training set",
+   "sub": "only clean rows",
+   "icon": "model_training",
+   "x": 880,
+   "y": 200,
+   "color": "lime",
+   "hidden": true
+  },
+  {
+   "id": "quar",
+   "label": "Quarantine",
+   "sub": "failed rows kept aside",
+   "icon": "inventory",
+   "x": 620,
+   "y": 420,
+   "color": "peach",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "alert",
+   "label": "Alert + report",
+   "sub": "Data Docs",
+   "icon": "notifications_active",
+   "x": 880,
+   "y": 420,
+   "color": "slate",
+   "hidden": true,
+   "kind": "tool"
+  }
+ ],
+ "links": [
+  [
+   "src",
+   "sch"
+  ],
+  [
+   "sch",
+   "ge"
+  ],
+  [
+   "ge",
+   "train"
+  ],
+  [
+   "ge",
+   "quar"
+  ],
+  [
+   "quar",
+   "alert"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lesson",
+   "label": "Lesson"
+  },
+  {
+   "id": "checks",
+   "label": "Checks passed"
+  },
+  {
+   "id": "action",
+   "label": "Action"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "Module 05 · Data Quality: one lesson",
+   "show": [
+    "batch0"
+   ],
+   "active": [
+    "batch0"
+   ],
+   "flows": [],
+   "caption": "Bad data trains a bad model. Check it before training ever sees it.",
+   "explain": [
+    "The scene follows one **users batch** with `user_id`, `age` and `country`, the lesson's running example.",
+    "Watch how many checks pass and what the pipeline does with the rows that fail."
+   ],
+   "counters": {
+    "lesson": "0/1",
+    "checks": "—",
+    "action": "—"
+   }
+  },
+  {
+   "name": "Lesson 1",
+   "icon": "checklist",
+   "title": "Lesson 1 · Data Quality and Validation",
+   "show": [
+    "src",
+    "sch",
+    "ge",
+    "train",
+    "quar",
+    "alert"
+   ],
+   "active": [
+    "src",
+    "sch",
+    "ge",
+    "train",
+    "quar",
+    "alert"
+   ],
+   "flows": [
+    {
+     "from": "src",
+     "to": "sch",
+     "label": "validate",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "sch",
+     "to": "ge",
+     "label": "schema OK",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "ge",
+     "to": "train",
+     "label": "passed rows",
+     "delay": 2,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "ge",
+     "to": "quar",
+     "label": "age = 140",
+     "delay": 2.4,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "quar",
+     "to": "alert",
+     "label": "report",
+     "delay": 3.2,
+     "dur": 3,
+     "kind": "err"
+    }
+   ],
+   "caption": "Checks as code: pass, block, quarantine or alert.",
+   "explain": [
+    "**Great Expectations** turns rules into a suite: `user_id` not null and unique, `age` between 18 and 100, `country` in US/UK/CA/AU, at most 1% nulls. Schemas (Pandera) catch wrong columns and types first.",
+    "A schema change is safe if it only **adds optional columns**; dropping a column or making one non-nullable breaks consumers. Failing rows go to quarantine with a report, and the same suite runs in CI."
+   ],
+   "counters": {
+    "lesson": "1/1",
+    "checks": "7 / 8",
+    "action": "quarantine 1 rule"
+   },
+   "tags": [
+    {
+     "on": "ge",
+     "text": "age ∉ [18, 100]",
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "quar"
+   ],
+   "callouts": [
+    {
+     "on": "src",
+     "title": "expectations.py",
+     "code": "expect_column_values_to_not_be_null('user_id')\nexpect_column_values_to_be_unique('user_id')\nexpect_column_values_to_be_between('age', 18, 100)\nexpect_column_values_to_be_in_set('country', [...])",
+     "width": 440,
+     "dx": -60,
+     "dy": 340
+    }
+   ]
+  }
+ ]
+}
