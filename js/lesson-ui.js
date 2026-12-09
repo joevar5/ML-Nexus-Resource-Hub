@@ -100,28 +100,33 @@
     // ---------- Course path: Phase plan → mission → module → lessons → exercises → quiz → project ----------
     // The phase's *-learning-plan.md lists the order in its header as "path:" (module and project folders).
     const plans = new Map();
-    const RANK = { 'lecture-notes': 1, exercises: 2, 'build-lab': 2, quizzes: 3 };
+    // Phase 1 keeps lessons in lecture-notes/; Phase 2 keeps them as top-level .md files in the module
+    const RANK = { 'lecture-notes': 1, labs: 2, exercises: 2, 'build-lab': 2, quizzes: 3 };
     const KIND = { 0: 'Module', 1: 'Lesson', 2: 'Build Lab', 3: 'Quiz' };
     function courseSteps(planPath) {
         if (!plans.has(planPath)) plans.set(planPath, fetch(planPath).then(r => r.ok ? r.text() : '').then(t => {
             const dir = planPath.slice(0, planPath.lastIndexOf('/')), steps = [];
             let mission = 1;
             for (const entry of split(t).meta.path || []) {
-                if (entry.endsWith('.md')) { // a single page, e.g. a tool primer placed before its project
+                if (entry.endsWith('.md')) { // a single page: a tool primer, or one page of a module split across missions
                     const f = flattenedFiles.find(f => f.path === `${dir}/${entry}`);
-                    if (f) steps.push({ path: f.path, name: f.name, mission, module: 'Primer', kind: 'Primer', of: 1, n: 1 });
+                    const mod = entry.match(/^lessons\/([^/]+)\/(.+)$/), sub = mod?.[2].split('/');
+                    const rank = !mod ? 0 : sub.length === 1 ? (/^readme\.md$/i.test(sub[0]) ? 0 : 1) : RANK[sub[0]] ?? 1;
+                    if (f) steps.push(mod ? { path: f.path, name: f.name, mission, module: mod[1], kind: KIND[rank] }
+                        : { path: f.path, name: f.name, mission, module: 'Primer', kind: 'Primer' });
                     continue;
                 }
                 const base = `${dir}/${entry}/`, isProject = entry.startsWith('projects/');
                 const files = flattenedFiles.filter(f => f.path.startsWith(base) && f.path.endsWith('.md'))
-                    .map(f => { const rest = f.path.slice(base.length), sub = rest.split('/'); return { ...f, rank: sub.length === 1 ? (/^readme\.md$/i.test(rest) ? 0 : isProject ? 1 : 4) : RANK[sub[0]] ?? 4, sub }; })
+                    .map(f => { const rest = f.path.slice(base.length), sub = rest.split('/'); return { ...f, rank: sub.length === 1 ? (/^readme\.md$/i.test(rest) ? 0 : isProject || !/^resources\.md$/i.test(rest) ? 1 : 4) : RANK[sub[0]] ?? 4, sub }; })
                     .filter(f => (isProject ? f.sub.length === 1 : f.rank < 4) && !steps.some(st => st.path === f.path))
                     .sort((a, b) => a.rank - b.rank || a.path.localeCompare(b.path, undefined, { numeric: true }));
                 const group = files.map(f => ({ path: f.path, name: f.name, mission, module: entry.split('/').pop(), kind: isProject ? 'Project' : KIND[f.rank] }));
-                group.forEach(g => { const same = group.filter(h => h.kind === g.kind); g.of = same.length; g.n = same.indexOf(g) + 1; });
                 steps.push(...group);
                 if (isProject) mission++;
             }
+            // "Lesson 2 of 3" counts within one module inside one mission
+            steps.forEach(g => { const same = steps.filter(h => h.mission === g.mission && h.module === g.module && h.kind === g.kind); g.of = same.length; g.n = same.indexOf(g) + 1; });
             steps.titles = split(t).meta.missions || [];
             return steps;
         }).catch(() => []));
@@ -255,7 +260,8 @@
         const content = document.getElementById('markdown-content');
         content.querySelector('.ms-wrap')?.remove();
         document.querySelectorAll('.lc, .lc-done').forEach(e => e.remove());
-        if (!/\/(lecture-notes|exercises)\//.test(filePath)) return; // quizzes stay one page: the quiz scorer walks them whole
+        // Phase 2 lessons are numbered files straight in the module folder (lessons/mod-07-x/03-y.md)
+        if (!/\/(lecture-notes|exercises)\//.test(filePath) && !/\/lessons\/mod-[^/]+\/\d+-[^/]+\.md$/.test(filePath)) return; // quizzes stay one page: the quiz scorer walks them whole
         if (meta.sim || meta.arena) return; // the simulation is the lesson; the text under it is short reference
         const goals = takeGoals(content);
         const kids = [...content.children];

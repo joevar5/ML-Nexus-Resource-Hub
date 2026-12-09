@@ -1,60 +1,63 @@
-# Module 04: Kubernetes Fundamentals
+---
+level: Advanced
+read: 2
+knows:
+  - Pods, Deployments and Services (Phase 1)
+  - a GPU Docker image (module 03)
+---
 
-> Trimmed: Phase 1 covers Kubernetes basics. Only Helm, GPU scheduling, and monitoring and troubleshooting are kept (used by Project 105).
+# Kubernetes for GPUs
 
-**Duration:** 60 hours · **Difficulty:** Intermediate to Advanced · **Prerequisites:** Modules 02–03
+**Why this module.** Phase 1 ran CPU pods. A GPU node costs 20x more, so a GPU sitting idle or a pod stuck in Pending is real money. This module covers packaging with Helm, putting the right pods on the right GPUs, and debugging when they don't start.
 
-## Overview
+**By the end you can:**
 
-Docker gets one container running reliably. Kubernetes is what happens when you need hundreds of them to survive node failures, traffic spikes, and 3am deploys without a human babysitting them. This module takes you from "what even is a pod" to running a real ML system on a cluster — deployments, GPU scheduling, autoscaling, and the debugging skills to fix it when it inevitably breaks.
+- Package a model server as a Helm chart with per-environment values
+- Schedule pods onto GPU nodes with the GPU Operator, taints and affinity
+- Share a GPU with MIG or time-slicing
+- Debug Pending, CrashLoopBackOff and OOMKilled pods with kubectl and Prometheus
 
-## What you'll walk away with
+---
 
-- A working mental model of K8s architecture — control plane, nodes, and how scheduling decisions actually get made
-- The ability to deploy, network, and scale an ML inference service with confidence
-- GPU workloads running correctly on a cluster (this is where most people get stuck the first time)
-- Helm charts you'd trust to package a real application
-- A troubleshooting reflex: logs → describe → events, instead of guessing
+## 1. Lessons
 
-## Lessons
+Read these in order. Each one is split into short sections, so you see one idea at a time.
 
-| # | Lesson | Hours |
-|---|--------|-------|
-| 01 | [Helm Package Manager](./01-helm-package-manager.md) — charts, values, templating | 6 |
-| 02 | [GPU Scheduling](./02-gpu-scheduling.md) — device plugins, GPU sharing, multi-GPU pods | 5 |
-| 03 | [Monitoring & Troubleshooting](./03-monitoring-troubleshooting.md) — metrics, logs, health probes, debugging | 6 |
+<ol class="step-list">
+  <li><a href="01-helm-package-manager.md"><b>Helm package manager</b><span>Charts, templates, per-environment values and publishing charts.</span></a></li>
+  <li><a href="02-gpu-scheduling.md"><b>GPU scheduling</b><span>The NVIDIA GPU Operator, GPU requests, node affinity, GPU sharing and utilization.</span></a></li>
+  <li><a href="03-monitoring-troubleshooting.md"><b>Monitoring and troubleshooting</b><span>kubectl debugging, logging, Prometheus metrics, alerts and tracing.</span></a></li>
+</ol>
 
-## Hands-on
+---
 
-1. **First ML deployment** — 3 replicas of an inference service, live
-2. **Full stack** — model server + Redis + PostgreSQL, wired with real networking
-3. **Autoscaling** — HPA scaling pods on CPU/memory
-4. **Ingress with TLS** — a real HTTPS endpoint for your ML API
-5. **GPU deployment** — GPU-accelerated inference with resource limits set correctly
+## 2. Guided labs
 
-## Before you start
+Short, step-by-step runs. Do each one right after the lesson it builds on.
 
-```bash
-kubectl version --client
-minikube status        # or: kubectl cluster-info (Docker Desktop K8s)
-helm version            # optional, installed during the module
-```
+<ol class="step-list">
+  <li><a href="labs/lab-01-helm-chart.md"><b>Package an app with Helm</b><span>Turn raw manifests into a chart you can install with one command.</span><em>After lesson 1</em></a></li>
+  <li><a href="labs/lab-02-debugging.md"><b>Debug a broken deployment</b><span>Find and fix a deployment that won't come up.</span><em>After lesson 3</em></a></li>
+</ol>
 
-Local cluster (minikube, kind, or Docker Desktop) is enough for everything except the optional cloud-cluster exercises.
+---
 
-## Assessment
+## 3. Exercises
 
-- **Practical** — deploy a complete ML system with 3+ replicas, load-balanced service, TLS ingress, ConfigMaps/Secrets, persistent storage, resource limits, health checks, and HPA
+Bigger builds with less hand-holding. Pick the ones that match your project.
 
-## The mistakes everyone makes here
+<ol class="step-list">
+  <li><a href="exercises/exercise-01-helm-chart-authoring/README.md"><b>Production-grade Helm chart</b><span>Probes, resources, secrets and values for three environments.</span><em>After lesson 1</em></a></li>
+  <li><a href="exercises/exercise-02-gpu-scheduling/README.md"><b>GPU scheduling patterns</b><span>Taints, tolerations, affinity and GPU sharing on a real cluster.</span><em>After lesson 2</em></a></li>
+  <li><a href="exercises/exercise-03-monitoring-troubleshooting/README.md"><b>Monitoring and troubleshooting</b><span>Instrument the cluster and work through broken scenarios.</span><em>After lesson 3</em></a></li>
+</ol>
 
-- **CrashLoopBackOff / ImagePullBackOff** — `kubectl logs` and `kubectl describe pod` first, always
-- **Service unreachable** — check that the service's selector actually matches your pod labels
-- **Pods stuck Pending** — usually a resource request the cluster can't satisfy; check `kubectl top nodes`
-- **GPU not detected inside a pod** — almost always the device plugin isn't installed or the node isn't labeled
+---
 
-## What's next
+## Keep open while you work
 
-Ship the practical, then choose your direction: **Module 05 (Data Pipelines)** or **Module 06 (MLOps)** — both build directly on what you deployed here.
+- [Resources](resources.md): docs, tools and articles to go deeper.
 
-More reading in [`resources.md`](./resources.md).
+## What this module unlocks
+
+This module feeds Mission 5: [**Project 105: GPU Cluster and Autoscaling**](../../projects/project-105-gpu-cluster-autoscaling/README.md), where you run LLM serving on Kubernetes GPUs that scale with the queue.

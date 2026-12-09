@@ -1,0 +1,1713 @@
+{
+ "title": "LLM infrastructure",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "bot",
+   "label": "support-bot",
+   "sub": "Llama-3.1-8B-Instruct",
+   "icon": "smart_toy",
+   "x": 500,
+   "y": 280,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "w",
+   "label": "Weights",
+   "sub": "8B × 2 B ≈ 16 GB",
+   "icon": "inventory_2",
+   "x": 100,
+   "y": 200,
+   "color": "violet",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "kv",
+   "label": "KV cache",
+   "sub": "grows per token",
+   "icon": "stacked_line_chart",
+   "x": 100,
+   "y": 420,
+   "color": "peach",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "a10",
+   "label": "A10G",
+   "sub": "24 GB · $1.00–1.50/h",
+   "icon": "developer_board",
+   "x": 520,
+   "y": 300,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "t4",
+   "label": "T4",
+   "sub": "16 GB: too small",
+   "icon": "developer_board",
+   "x": 860,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "a80",
+   "label": "A100-80GB",
+   "sub": "$4.00–5.50/h",
+   "icon": "developer_board",
+   "x": 860,
+   "y": 420,
+   "color": "slate",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "u20",
+   "label": "20 users",
+   "sub": "chatting at once",
+   "icon": "groups",
+   "x": 100,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "vs",
+   "label": "vllm serve",
+   "sub": "OpenAI API :8000",
+   "icon": "dns",
+   "x": 400,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "cb",
+   "label": "Continuous batching",
+   "sub": "join / leave each step",
+   "icon": "low_priority",
+   "x": 760,
+   "y": 200,
+   "color": "lime",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "pa",
+   "label": "PagedAttention",
+   "sub": "KV cache in small blocks",
+   "icon": "grid_view",
+   "x": 760,
+   "y": 420,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "q",
+   "label": "Question",
+   "sub": "\"How do I reset 2FA?\"",
+   "icon": "help",
+   "x": 100,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "emb",
+   "label": "Embed",
+   "sub": "query → vector",
+   "icon": "scatter_plot",
+   "x": 360,
+   "y": 200,
+   "color": "sky",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "vdb",
+   "label": "Vector search",
+   "sub": "top-k = 5 chunks",
+   "icon": "database",
+   "x": 620,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "db"
+  },
+  {
+   "id": "rr",
+   "label": "Re-ranker",
+   "sub": "cross-encoder",
+   "icon": "sort",
+   "x": 620,
+   "y": 420,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "gen",
+   "label": "LLM + context",
+   "sub": "answer with sources",
+   "icon": "smart_toy",
+   "x": 880,
+   "y": 420,
+   "color": "lime",
+   "hidden": true
+  },
+  {
+   "id": "chk",
+   "label": "Chunks",
+   "sub": "512 tokens · 64 overlap",
+   "icon": "article",
+   "x": 360,
+   "y": 420,
+   "color": "sky",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "f32",
+   "label": "Embeddings",
+   "sub": "float32 · 1024-d",
+   "icon": "scatter_plot",
+   "x": 100,
+   "y": 200,
+   "color": "sky",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "i8",
+   "label": "Scalar quantize",
+   "sub": "int8: 4× smaller",
+   "icon": "compress",
+   "x": 420,
+   "y": 200,
+   "color": "lime",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "qd",
+   "label": "Qdrant",
+   "sub": "HNSW index",
+   "icon": "database",
+   "x": 760,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "db"
+  },
+  {
+   "id": "srch",
+   "label": "Search",
+   "sub": "nearest by cosine",
+   "icon": "travel_explore",
+   "x": 760,
+   "y": 420,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "base",
+   "label": "Base model",
+   "sub": "frozen · 4-bit NF4",
+   "icon": "lock",
+   "x": 100,
+   "y": 200,
+   "color": "slate",
+   "hidden": true
+  },
+  {
+   "id": "lora",
+   "label": "LoRA adapter",
+   "sub": "rank 16 · 131k per matrix",
+   "icon": "extension",
+   "x": 640,
+   "y": 420,
+   "color": "lime",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "ds",
+   "label": "Support tickets",
+   "sub": "instruction pairs",
+   "icon": "dataset",
+   "x": 100,
+   "y": 420,
+   "color": "sky",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "ft",
+   "label": "QLoRA on 1 GPU",
+   "sub": "A10G 24 GB",
+   "icon": "model_training",
+   "x": 420,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "ad",
+   "label": "adapter.safetensors",
+   "sub": "tens of MB",
+   "icon": "save",
+   "x": 840,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "w16",
+   "label": "BF16 weights",
+   "sub": "16 GB",
+   "icon": "inventory_2",
+   "x": 100,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "awq",
+   "label": "AWQ INT4",
+   "sub": "≈ 4.5 GB",
+   "icon": "compress",
+   "x": 420,
+   "y": 200,
+   "color": "lime",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "fre",
+   "label": "Freed VRAM",
+   "sub": "→ KV cache",
+   "icon": "stacked_line_chart",
+   "x": 420,
+   "y": 420,
+   "color": "peach",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "a10b",
+   "label": "A10G",
+   "sub": "~4× the concurrent requests",
+   "icon": "developer_board",
+   "x": 780,
+   "y": 300,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "cli",
+   "label": "Tenants",
+   "sub": "API keys",
+   "icon": "groups",
+   "x": 100,
+   "y": 300,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "gw",
+   "label": "Gateway",
+   "sub": "auth · rate limit · quota",
+   "icon": "shield",
+   "x": 340,
+   "y": 300,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "ca",
+   "label": "Cache",
+   "sub": "response + semantic",
+   "icon": "bolt",
+   "x": 580,
+   "y": 420,
+   "color": "lime",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "ro",
+   "label": "Router",
+   "sub": "pick a model",
+   "icon": "alt_route",
+   "x": 580,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "sm",
+   "label": "8B model",
+   "sub": "cheap, fast",
+   "icon": "smart_toy",
+   "x": 860,
+   "y": 200,
+   "color": "sky",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "lg",
+   "label": "70B model",
+   "sub": "hard questions",
+   "icon": "smart_toy",
+   "x": 860,
+   "y": 420,
+   "color": "violet",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "task",
+   "label": "Task",
+   "sub": "\"refund order #1042\"",
+   "icon": "assignment",
+   "x": 100,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "ag",
+   "label": "Agent loop",
+   "sub": "plan → act → observe",
+   "icon": "autorenew",
+   "x": 420,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "tool",
+   "label": "Tools",
+   "sub": "orders API · email",
+   "icon": "construction",
+   "x": 780,
+   "y": 200,
+   "color": "sky",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "qq",
+   "label": "Task queue",
+   "sub": "Celery / Temporal",
+   "icon": "queue",
+   "x": 100,
+   "y": 420,
+   "color": "lime",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "lim",
+   "label": "Guards",
+   "sub": "step limit · timeouts",
+   "icon": "block",
+   "x": 420,
+   "y": 420,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "tr8",
+   "label": "Trace",
+   "sub": "steps + cost per task",
+   "icon": "account_tree",
+   "x": 780,
+   "y": 420,
+   "color": "sky",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "lb",
+   "label": "Traffic",
+   "sub": "Istio split",
+   "icon": "call_split",
+   "x": 100,
+   "y": 300,
+   "color": "slate",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "stb",
+   "label": "stable v1",
+   "sub": "most traffic",
+   "icon": "check_circle",
+   "x": 480,
+   "y": 200,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "can",
+   "label": "canary v2",
+   "sub": "5 → 10 → 25 → 50 → 100%",
+   "icon": "science",
+   "x": 480,
+   "y": 420,
+   "color": "peach",
+   "hidden": true
+  },
+  {
+   "id": "gate",
+   "label": "Gate",
+   "sub": "error rate · p95",
+   "icon": "rule",
+   "x": 840,
+   "y": 420,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "brk",
+   "label": "Circuit breaker",
+   "sub": "open after 5 failures",
+   "icon": "power",
+   "x": 840,
+   "y": 200,
+   "color": "lime",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "nl",
+   "label": "Question",
+   "sub": "\"orders in May?\"",
+   "icon": "help",
+   "x": 100,
+   "y": 300,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "pred",
+   "label": "Model SQL",
+   "sub": "COUNT(*) … BETWEEN",
+   "icon": "code",
+   "x": 400,
+   "y": 200,
+   "color": "violet",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "ref",
+   "label": "Reference SQL",
+   "sub": "COUNT(id) … >= AND <",
+   "icon": "code",
+   "x": 400,
+   "y": 420,
+   "color": "sky",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "db",
+   "label": "Run both",
+   "sub": "read-only SQLite",
+   "icon": "database",
+   "x": 680,
+   "y": 300,
+   "color": "peach",
+   "hidden": true,
+   "kind": "db"
+  },
+  {
+   "id": "sc10",
+   "label": "Same rows?",
+   "sub": "execution accuracy",
+   "icon": "check_circle",
+   "x": 900,
+   "y": 300,
+   "color": "lime",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "wait",
+   "label": "Queue",
+   "sub": "vllm:num_requests_waiting",
+   "icon": "hourglass_top",
+   "x": 100,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "pm",
+   "label": "Prometheus",
+   "sub": "sum over pods",
+   "icon": "database",
+   "x": 100,
+   "y": 420,
+   "color": "sky",
+   "hidden": true,
+   "kind": "db"
+  },
+  {
+   "id": "keda",
+   "label": "KEDA",
+   "sub": "threshold: 5 per replica",
+   "icon": "tune",
+   "x": 440,
+   "y": 300,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "r1",
+   "label": "vLLM pod 1",
+   "sub": "GPU",
+   "icon": "dns",
+   "x": 800,
+   "y": 200,
+   "color": "teal",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "r2",
+   "label": "vLLM pod 2",
+   "sub": "GPU · new",
+   "icon": "dns",
+   "x": 800,
+   "y": 420,
+   "color": "teal",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "pr",
+   "label": "Preference pairs",
+   "sub": "prompt · chosen · rejected",
+   "icon": "thumbs_up_down",
+   "x": 100,
+   "y": 300,
+   "color": "sky",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "sft",
+   "label": "SFT model",
+   "sub": "policy being tuned",
+   "icon": "model_training",
+   "x": 440,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "rf",
+   "label": "Reference",
+   "sub": "frozen SFT copy",
+   "icon": "lock",
+   "x": 440,
+   "y": 420,
+   "color": "slate",
+   "hidden": true
+  },
+  {
+   "id": "dpo",
+   "label": "DPO loss",
+   "sub": "beta = 0.1",
+   "icon": "functions",
+   "x": 800,
+   "y": 300,
+   "color": "lime",
+   "hidden": true,
+   "kind": "tool"
+  }
+ ],
+ "links": [
+  [
+   "w",
+   "a10"
+  ],
+  [
+   "kv",
+   "a10"
+  ],
+  [
+   "a10",
+   "t4"
+  ],
+  [
+   "a10",
+   "a80"
+  ],
+  [
+   "u20",
+   "vs"
+  ],
+  [
+   "vs",
+   "cb"
+  ],
+  [
+   "cb",
+   "pa"
+  ],
+  [
+   "q",
+   "emb"
+  ],
+  [
+   "emb",
+   "vdb"
+  ],
+  [
+   "vdb",
+   "rr"
+  ],
+  [
+   "rr",
+   "gen"
+  ],
+  [
+   "chk",
+   "vdb"
+  ],
+  [
+   "f32",
+   "i8"
+  ],
+  [
+   "i8",
+   "qd"
+  ],
+  [
+   "qd",
+   "srch"
+  ],
+  [
+   "base",
+   "ft"
+  ],
+  [
+   "ds",
+   "ft"
+  ],
+  [
+   "ft",
+   "lora"
+  ],
+  [
+   "ft",
+   "ad"
+  ],
+  [
+   "w16",
+   "awq"
+  ],
+  [
+   "awq",
+   "fre"
+  ],
+  [
+   "awq",
+   "a10b"
+  ],
+  [
+   "fre",
+   "a10b"
+  ],
+  [
+   "cli",
+   "gw"
+  ],
+  [
+   "gw",
+   "ro"
+  ],
+  [
+   "gw",
+   "ca"
+  ],
+  [
+   "ro",
+   "sm"
+  ],
+  [
+   "ro",
+   "lg"
+  ],
+  [
+   "task",
+   "ag"
+  ],
+  [
+   "ag",
+   "tool"
+  ],
+  [
+   "qq",
+   "ag"
+  ],
+  [
+   "lim",
+   "ag"
+  ],
+  [
+   "tool",
+   "tr8"
+  ],
+  [
+   "lb",
+   "stb"
+  ],
+  [
+   "lb",
+   "can"
+  ],
+  [
+   "can",
+   "gate"
+  ],
+  [
+   "stb",
+   "brk"
+  ],
+  [
+   "nl",
+   "pred"
+  ],
+  [
+   "nl",
+   "ref"
+  ],
+  [
+   "pred",
+   "db"
+  ],
+  [
+   "ref",
+   "db"
+  ],
+  [
+   "db",
+   "sc10"
+  ],
+  [
+   "wait",
+   "keda"
+  ],
+  [
+   "pm",
+   "keda"
+  ],
+  [
+   "keda",
+   "r1"
+  ],
+  [
+   "keda",
+   "r2"
+  ],
+  [
+   "pr",
+   "sft"
+  ],
+  [
+   "pr",
+   "rf"
+  ],
+  [
+   "sft",
+   "dpo"
+  ],
+  [
+   "rf",
+   "dpo"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lesson",
+   "label": "Lesson"
+  },
+  {
+   "id": "vram",
+   "label": "GPU memory"
+  },
+  {
+   "id": "users",
+   "label": "Users at once"
+  },
+  {
+   "id": "cost",
+   "label": "Cost"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "Module 10 · LLM Infrastructure: twelve lessons",
+   "show": [
+    "bot"
+   ],
+   "active": [
+    "bot"
+   ],
+   "flows": [],
+   "caption": "One support chatbot, from a single GPU to a production platform.",
+   "explain": [
+    "Every scene runs **support-bot**: Llama-3.1-8B-Instruct answering customer questions on one 24 GB A10G.",
+    "Watch GPU memory, how many users it serves at once and what it costs."
+   ],
+   "counters": {
+    "lesson": "0/12",
+    "vram": "—",
+    "users": "—",
+    "cost": "—"
+   }
+  },
+  {
+   "name": "Lesson 1",
+   "icon": "memory",
+   "title": "Lesson 1 · Introduction to LLM Infrastructure",
+   "show": [
+    "w",
+    "kv",
+    "a10",
+    "t4",
+    "a80"
+   ],
+   "active": [
+    "w",
+    "kv",
+    "a10",
+    "t4",
+    "a80"
+   ],
+   "flows": [
+    {
+     "from": "w",
+     "to": "a10",
+     "label": "16 GB",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "kv",
+     "to": "a10",
+     "label": "+ cache",
+     "delay": 0.8,
+     "dur": 3
+    },
+    {
+     "from": "a10",
+     "to": "t4",
+     "label": "doesn't fit",
+     "delay": 1.8,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "a10",
+     "to": "a80",
+     "label": "overkill for 8B",
+     "delay": 2.4,
+     "dur": 3
+    }
+   ],
+   "caption": "Size the GPU for weights plus KV cache plus overhead, not weights alone.",
+   "explain": [
+    "Weights take 2 bytes per parameter in FP16. The lesson's Llama 2 7B is 13 GB on disk but **~23 GB** in practice, so it needs an A10G (24 GB), not a T4 (16 GB).",
+    "LLMs generate **one token at a time**, so a reply takes seconds, not the ~5 ms of a BERT classifier. A 70B model needs about 4× A100-80GB."
+   ],
+   "counters": {
+    "lesson": "1/12",
+    "vram": "~23 GB",
+    "users": "1",
+    "cost": "$1.00–1.50/h"
+   },
+   "meters": {
+    "vr1": 23
+   },
+   "warn": [
+    "t4"
+   ]
+  },
+  {
+   "name": "Lesson 2",
+   "icon": "dns",
+   "title": "Lesson 2 · vLLM Deployment",
+   "show": [
+    "u20",
+    "vs",
+    "cb",
+    "pa"
+   ],
+   "active": [
+    "u20",
+    "vs",
+    "cb",
+    "pa"
+   ],
+   "flows": [
+    {
+     "from": "u20",
+     "to": "vs",
+     "label": "/v1/chat/completions",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "vs",
+     "to": "cb",
+     "label": "schedule",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "cb",
+     "to": "pa",
+     "label": "allocate KV blocks",
+     "delay": 2,
+     "dur": 3
+    },
+    {
+     "from": "vs",
+     "to": "u20",
+     "label": "stream tokens",
+     "delay": 3,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "vLLM keeps the GPU busy: 20–40% utilization becomes 60–90%.",
+   "explain": [
+    "**Continuous batching** adds a new request the moment another one finishes, instead of waiting for the whole batch. **PagedAttention** stores the KV cache in small blocks, so little memory is wasted.",
+    "Together they make vLLM 10–20× faster than naive Transformers serving. It speaks the OpenAI API, so clients need no changes."
+   ],
+   "counters": {
+    "lesson": "2/12",
+    "vram": "0.90 × 24 GB",
+    "users": "20",
+    "cost": "$1.00–1.50/h"
+   },
+   "callouts": [
+    {
+     "on": "u20",
+     "title": "terminal",
+     "code": "vllm serve meta-llama/Llama-3.1-8B-Instruct \\\n  --gpu-memory-utilization 0.90",
+     "width": 380,
+     "dx": -60,
+     "dy": 322
+    }
+   ]
+  },
+  {
+   "name": "Lesson 3",
+   "icon": "travel_explore",
+   "title": "Lesson 3 · RAG Systems (Retrieval-Augmented Generation)",
+   "show": [
+    "q",
+    "emb",
+    "vdb",
+    "chk",
+    "rr",
+    "gen"
+   ],
+   "active": [
+    "q",
+    "emb",
+    "vdb",
+    "chk",
+    "rr",
+    "gen"
+   ],
+   "flows": [
+    {
+     "from": "q",
+     "to": "emb",
+     "label": "embed",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "chk",
+     "to": "vdb",
+     "label": "indexed docs",
+     "delay": 0.3,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "emb",
+     "to": "vdb",
+     "label": "search",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "vdb",
+     "to": "rr",
+     "label": "5 candidates",
+     "delay": 1.8,
+     "dur": 3
+    },
+    {
+     "from": "rr",
+     "to": "gen",
+     "label": "best 3 + sources",
+     "delay": 2.6,
+     "dur": 3
+    }
+   ],
+   "caption": "Retrieve the right help-centre pages, then let the model answer from them.",
+   "explain": [
+    "Docs are split into **512-token chunks with 64 tokens of overlap**, embedded and stored. A question is embedded the same way and matched to the top 5 chunks.",
+    "A **cross-encoder re-ranker** reorders them. If the best score is below a floor (start at 0.5), answer \"I don't have information on that\" instead of guessing. Retrieval adds 50–200 ms."
+   ],
+   "counters": {
+    "lesson": "3/12",
+    "vram": "0.90 × 24 GB",
+    "users": "20",
+    "cost": "+ retrieval"
+   }
+  },
+  {
+   "name": "Lesson 4",
+   "icon": "database",
+   "title": "Lesson 4 · Vector Databases",
+   "show": [
+    "f32",
+    "i8",
+    "qd",
+    "srch"
+   ],
+   "active": [
+    "f32",
+    "i8",
+    "qd",
+    "srch"
+   ],
+   "flows": [
+    {
+     "from": "f32",
+     "to": "i8",
+     "label": "4 bytes → 1 byte",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "i8",
+     "to": "qd",
+     "label": "upsert",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "qd",
+     "to": "srch",
+     "label": "approximate nearest",
+     "delay": 2,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Quantization, not the vendor, is the biggest cost lever.",
+   "explain": [
+    "An **HNSW** index finds near neighbours without comparing every vector. Scalar int8 quantization cuts storage **4×** with minimal recall loss; product quantization 16–64×; binary ~32×.",
+    "Self-hosted Qdrant runs from about **$30/month** (4 GB) to $300 (64 GB). Pick self-hosted, managed or serverless on cost and operations, not features."
+   ],
+   "counters": {
+    "lesson": "4/12",
+    "vram": "0.90 × 24 GB",
+    "users": "20",
+    "cost": "~$30/mo vectors"
+   }
+  },
+  {
+   "name": "Lesson 5",
+   "icon": "model_training",
+   "title": "Lesson 5 · LLM Fine-Tuning Infrastructure",
+   "show": [
+    "base",
+    "ds",
+    "ft",
+    "lora",
+    "ad"
+   ],
+   "active": [
+    "base",
+    "ds",
+    "ft",
+    "lora",
+    "ad"
+   ],
+   "flows": [
+    {
+     "from": "base",
+     "to": "ft",
+     "label": "load in 4-bit",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "ds",
+     "to": "ft",
+     "label": "batches",
+     "delay": 0.6,
+     "dur": 3
+    },
+    {
+     "from": "ft",
+     "to": "lora",
+     "label": "train only these",
+     "delay": 1.6,
+     "dur": 3
+    },
+    {
+     "from": "ft",
+     "to": "ad",
+     "label": "save",
+     "delay": 2.8,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Full fine-tuning a 7B model needs ~112 GB. QLoRA fits it on one 24 GB GPU.",
+   "explain": [
+    "Full fine-tuning needs ~16 GB per billion parameters before activations. **LoRA** freezes the model and trains small matrices: for a 4096 × 4096 layer at rank 16, **131k** parameters instead of 16.8M.",
+    "**QLoRA** also stores the frozen base in 4-bit NF4: ~6–10 GB for a 7B model, so a T4 or A10G is enough. You ship only the small adapter."
+   ],
+   "counters": {
+    "lesson": "5/12",
+    "vram": "~6–10 GB",
+    "users": "—",
+    "cost": "1 GPU"
+   },
+   "meters": {
+    "vr5": 9
+   }
+  },
+  {
+   "name": "Lesson 6",
+   "icon": "compress",
+   "title": "Lesson 6 · LLM Serving Optimization",
+   "show": [
+    "w16",
+    "awq",
+    "fre",
+    "a10b"
+   ],
+   "active": [
+    "w16",
+    "awq",
+    "fre",
+    "a10b"
+   ],
+   "flows": [
+    {
+     "from": "w16",
+     "to": "awq",
+     "label": "quantize",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "awq",
+     "to": "a10b",
+     "label": "4.5 GB",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "awq",
+     "to": "fre",
+     "label": "11.5 GB freed",
+     "delay": 1.6,
+     "dur": 3
+    },
+    {
+     "from": "fre",
+     "to": "a10b",
+     "label": "more KV cache",
+     "delay": 2.4,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Smaller weights leave more memory for the KV cache, so more users fit.",
+   "explain": [
+    "Decoding is limited by memory bandwidth: on an A10G (~600 GB/s) 16 GB of weights caps one stream at **~37 tokens/s**. INT4 AWQ shrinks the weights to **~4.5 GB**.",
+    "The freed memory holds KV cache for roughly **4× as many concurrent requests**. Set targets first: TPOT p95 under 50 ms is about 20 tokens/s, faster than people read."
+   ],
+   "counters": {
+    "lesson": "6/12",
+    "vram": "4.5 GB weights",
+    "users": "20 → ~80",
+    "cost": "same GPU"
+   },
+   "meters": {
+    "vr6": 4.5
+   }
+  },
+  {
+   "name": "Lesson 7",
+   "icon": "hub",
+   "title": "Lesson 7 · LLM Platform Architecture",
+   "show": [
+    "cli",
+    "gw",
+    "ca",
+    "ro",
+    "sm",
+    "lg"
+   ],
+   "active": [
+    "cli",
+    "gw",
+    "ca",
+    "ro",
+    "sm",
+    "lg"
+   ],
+   "flows": [
+    {
+     "from": "cli",
+     "to": "gw",
+     "label": "key + prompt",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "gw",
+     "to": "ca",
+     "label": "seen before?",
+     "delay": 0.8,
+     "dur": 3
+    },
+    {
+     "from": "gw",
+     "to": "ro",
+     "label": "miss",
+     "delay": 1.6,
+     "dur": 3
+    },
+    {
+     "from": "ro",
+     "to": "sm",
+     "label": "easy",
+     "delay": 2.4,
+     "dur": 3
+    },
+    {
+     "from": "ro",
+     "to": "lg",
+     "label": "hard",
+     "delay": 2.8,
+     "dur": 3
+    }
+   ],
+   "caption": "Many teams, many models, one front door.",
+   "explain": [
+    "The **gateway** checks the API key, applies rate limits and per-tenant quotas, and tracks cost per request so each team gets a bill.",
+    "A **response and semantic cache** answers repeated questions with no GPU at all. The **router** sends easy prompts to the cheap 8B model and hard ones to a bigger model."
+   ],
+   "counters": {
+    "lesson": "7/12",
+    "vram": "per model",
+    "users": "many tenants",
+    "cost": "billed per team"
+   }
+  },
+  {
+   "name": "Lesson 8",
+   "icon": "autorenew",
+   "title": "Lesson 8 · LLM Infrastructure for Agentic Systems",
+   "show": [
+    "task",
+    "ag",
+    "tool",
+    "qq",
+    "lim",
+    "tr8"
+   ],
+   "active": [
+    "task",
+    "ag",
+    "tool",
+    "qq",
+    "lim",
+    "tr8"
+   ],
+   "flows": [
+    {
+     "from": "task",
+     "to": "ag",
+     "label": "goal",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "qq",
+     "to": "ag",
+     "label": "run in a worker",
+     "delay": 0.6,
+     "dur": 3
+    },
+    {
+     "from": "ag",
+     "to": "tool",
+     "label": "call tool",
+     "delay": 1.4,
+     "dur": 3
+    },
+    {
+     "from": "tool",
+     "to": "tr8",
+     "label": "log step + cost",
+     "delay": 2.4,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "lim",
+     "to": "ag",
+     "label": "stop",
+     "delay": 3.2,
+     "dur": 3,
+     "kind": "err"
+    }
+   ],
+   "caption": "An agent is many LLM calls in a loop, so cost and failure multiply.",
+   "explain": [
+    "Long agent tasks run on a **queue** (Celery, Temporal), not inside a web request. Each step can call tools, so keep state between steps.",
+    "The server enforces **step limits, per-step and total timeouts, and loop detection**. A prompt saying \"stop after N steps\" is not a safeguard. Alert when a task costs 10× more than usual."
+   ],
+   "counters": {
+    "lesson": "8/12",
+    "vram": "per model",
+    "users": "—",
+    "cost": "cost per task"
+   }
+  },
+  {
+   "name": "Lesson 9",
+   "icon": "verified",
+   "title": "Lesson 9 · Production LLM Best Practices",
+   "show": [
+    "lb",
+    "stb",
+    "can",
+    "gate",
+    "brk"
+   ],
+   "active": [
+    "lb",
+    "stb",
+    "can",
+    "gate",
+    "brk"
+   ],
+   "flows": [
+    {
+     "from": "lb",
+     "to": "stb",
+     "label": "95%",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "lb",
+     "to": "can",
+     "label": "5%",
+     "delay": 0.4,
+     "dur": 3
+    },
+    {
+     "from": "can",
+     "to": "gate",
+     "label": "error rate, p95",
+     "delay": 1.4,
+     "dur": 3
+    },
+    {
+     "from": "stb",
+     "to": "brk",
+     "label": "failures counted",
+     "delay": 2.4,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Ship a new model to 5% of users first, and roll back on numbers.",
+   "explain": [
+    "A **canary** gets 5, then 10, 25, 50 and 100% of traffic. Each step checks error rate and p95 latency against the stable version, and rolls back if either is worse.",
+    "A **circuit breaker** stops calling a failing backend after 5 failures. Add HA across zones, disaster recovery, PII redaction and content filtering before launch."
+   ],
+   "counters": {
+    "lesson": "9/12",
+    "vram": "per model",
+    "users": "5% on v2",
+    "cost": "—"
+   }
+  },
+  {
+   "name": "Lesson 10",
+   "icon": "table",
+   "title": "Lesson 10 · Text-to-SQL and Evaluation by Execution",
+   "show": [
+    "nl",
+    "pred",
+    "ref",
+    "db",
+    "sc10"
+   ],
+   "active": [
+    "nl",
+    "pred",
+    "ref",
+    "db",
+    "sc10"
+   ],
+   "flows": [
+    {
+     "from": "nl",
+     "to": "pred",
+     "label": "model writes",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "nl",
+     "to": "ref",
+     "label": "gold answer",
+     "delay": 0.4,
+     "dur": 3
+    },
+    {
+     "from": "pred",
+     "to": "db",
+     "label": "execute",
+     "delay": 1.4,
+     "dur": 3
+    },
+    {
+     "from": "ref",
+     "to": "db",
+     "label": "execute",
+     "delay": 1.6,
+     "dur": 3
+    },
+    {
+     "from": "db",
+     "to": "sc10",
+     "label": "412 = 412",
+     "delay": 2.6,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Two different SQL strings, one right answer. Score the result, not the text.",
+   "explain": [
+    "Exact string match marks a correct query wrong just because it is written differently. **Execution accuracy** runs both queries and compares the rows.",
+    "execution accuracy = questions where the results match ÷ total. Run on a read-only copy, with a timeout, and watch for queries that match by luck on a tiny database."
+   ],
+   "counters": {
+    "lesson": "10/12",
+    "vram": "—",
+    "users": "—",
+    "cost": "—"
+   }
+  },
+  {
+   "name": "Lesson 11",
+   "icon": "tune",
+   "title": "Lesson 11 · Autoscaling LLM Serving on Queue Depth (KEDA)",
+   "show": [
+    "wait",
+    "pm",
+    "keda",
+    "r1",
+    "r2"
+   ],
+   "active": [
+    "wait",
+    "pm",
+    "keda",
+    "r1",
+    "r2"
+   ],
+   "flows": [
+    {
+     "from": "wait",
+     "to": "keda",
+     "label": "12 waiting",
+     "delay": 0,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "pm",
+     "to": "keda",
+     "label": "sum(...)",
+     "delay": 0.4,
+     "dur": 3
+    },
+    {
+     "from": "keda",
+     "to": "r1",
+     "label": "keep",
+     "delay": 1.4,
+     "dur": 3
+    },
+    {
+     "from": "keda",
+     "to": "r2",
+     "label": "scale out",
+     "delay": 2,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "CPU says nothing about a GPU server. Scale on requests waiting.",
+   "explain": [
+    "`vllm:num_requests_waiting` is non-zero only when the server is full, so it is the best scale-up signal. KEDA targets **5 waiting per replica**.",
+    "Cap cost with `maxReplicaCount: 4`, scale in slowly (`cooldownPeriod: 300`), and keep `minReplicaCount: 1`: scaling to zero means every first request waits for a cold start."
+   ],
+   "counters": {
+    "lesson": "11/12",
+    "vram": "per pod",
+    "users": "20 → 40",
+    "cost": "1 → 2 GPUs"
+   },
+   "callouts": [
+    {
+     "on": "keda",
+     "title": "scaledobject.yaml",
+     "code": "minReplicaCount: 1\nmaxReplicaCount: 4\ncooldownPeriod: 300\nquery: sum(vllm:num_requests_waiting)\nthreshold: \"5\"",
+     "width": 320,
+     "dx": -110,
+     "dy": -31
+    }
+   ],
+   "badCounters": []
+  },
+  {
+   "name": "Lesson 12",
+   "icon": "thumbs_up_down",
+   "title": "Lesson 12 · Preference Tuning With DPO",
+   "show": [
+    "pr",
+    "sft",
+    "rf",
+    "dpo"
+   ],
+   "active": [
+    "pr",
+    "sft",
+    "rf",
+    "dpo"
+   ],
+   "flows": [
+    {
+     "from": "pr",
+     "to": "sft",
+     "label": "chosen vs rejected",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "pr",
+     "to": "rf",
+     "label": "same pairs",
+     "delay": 0.4,
+     "dur": 3
+    },
+    {
+     "from": "sft",
+     "to": "dpo",
+     "label": "log-probs",
+     "delay": 1.4,
+     "dur": 3
+    },
+    {
+     "from": "rf",
+     "to": "dpo",
+     "label": "log-probs",
+     "delay": 1.6,
+     "dur": 3
+    }
+   ],
+   "caption": "After SFT, teach the model which of two answers people prefer.",
+   "explain": [
+    "**DPO** trains on pairs: a prompt, a chosen answer and a rejected one. It raises the chosen answer's probability relative to a frozen **reference** copy of the SFT model.",
+    "`beta` controls how far the model may drift from the reference: start at **0.1**, use a low learning rate and one epoch, and check held-out accuracy."
+   ],
+   "counters": {
+    "lesson": "12/12",
+    "vram": "LoRA",
+    "users": "—",
+    "cost": "1 GPU"
+   }
+  }
+ ],
+ "meters": [
+  {
+   "id": "vr1",
+   "label": "VRAM used",
+   "on": "a10",
+   "max": 24,
+   "unit": " GB",
+   "warnAt": 24,
+   "width": 140
+  },
+  {
+   "id": "vr5",
+   "label": "Training VRAM",
+   "on": "ft",
+   "max": 24,
+   "unit": " GB",
+   "warnAt": 24,
+   "width": 140
+  },
+  {
+   "id": "vr6",
+   "label": "Weights",
+   "on": "a10b",
+   "max": 16,
+   "unit": " GB",
+   "warnAt": 17,
+   "width": 140
+  }
+ ]
+}

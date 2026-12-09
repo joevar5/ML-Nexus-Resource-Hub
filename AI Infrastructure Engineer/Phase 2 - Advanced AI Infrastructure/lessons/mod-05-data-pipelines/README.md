@@ -1,46 +1,58 @@
-# Module 05: Data Pipelines and Orchestration
+---
+level: Intermediate
+read: 2
+knows:
+  - Python and pandas
+  - basic SQL (Phase 1)
+---
 
-> Trimmed: Airflow, Spark, and Kafka are not used by the Phase 2 projects. Only data quality validation is kept.
+# Data Quality
 
-**Duration:** ~45 hours · **Difficulty:** Intermediate · **Prerequisites:** Modules 02–04, Python, SQL basics
+**Why this module.** A fine-tuned model learns whatever is in its data, mistakes included. Duplicate questions leak into the test set and wrong SQL labels teach wrong SQL. This module covers checking data automatically before it ever reaches training.
 
-## Overview
+**By the end you can:**
 
-Models are only as good as the data reaching them, and getting data from "raw and messy" to "clean and ready for training" reliably, on a schedule, at scale — is its own discipline. This module covers the tools that make that automatic: Airflow for orchestration, DVC for data versioning, Spark for processing data too big to fit on one machine, and Kafka for the stuff that never stops arriving.
+- Write data checks (schema, ranges, nulls, uniqueness) as code
+- Run them with Great Expectations and read the report
+- Handle schema changes without breaking the pipeline
+- Decide what to do when a check fails: block, quarantine or alert
 
-## What you'll walk away with
+---
 
-- Airflow DAGs you'd actually trust to run unattended, with retries and alerts wired up
-- Datasets and pipelines versioned with DVC the same way you version code
-- Spark jobs that process real-scale data on Kubernetes, not toy examples
-- A working feel for when to reach for streaming (Kafka) vs. batch
-- Data quality checks that catch drift and bad data before it reaches training
+## 1. Lessons
 
-## Lessons
+Read these in order. Each one is split into short sections, so you see one idea at a time.
 
-| # | Lesson |
-|---|--------|
-| 01 | [Data Quality & Validation](./01-data-quality-validation.md) — Great Expectations, Pandera, drift detection |
+<ol class="step-list">
+  <li><a href="01-data-quality-validation.md"><b>Data quality and validation</b><span>Validation frameworks, Great Expectations, schema evolution, monitoring and handling bad data.</span></a></li>
+</ol>
 
-## Hands-on
+---
 
-1. **Airflow pipeline** — pull from multiple sources, transform, validate, alert on failure
-2. **Data versioning** — DVC on a 10GB+ dataset with full lineage tracking
-3. **Spark pipeline** — feature engineering over a 100GB+ dataset, running on Kubernetes
-4. **End-to-end pipeline** — Airflow + DVC + Spark + data quality checks, triggering model training
+## 2. Guided labs
 
-Full write-ups in [`labs/`](./labs/).
+Short, step-by-step runs. Do each one right after the lesson it builds on.
 
-## Assessment
+<ol class="step-list">
+  <li><a href="labs/lab-01-data-quality.md"><b>Validate data with Great Expectations</b><span>Write a suite of checks and fail a bad batch.</span><em>After lesson 1</em></a></li>
+</ol>
 
-- **Practical** — build a production data pipeline with monitoring, submitted for review
+---
 
-## Tooling
+## 3. Exercises
 
-Airflow 2.7+, DVC 3.0+, Spark 3.4+/PySpark, Kafka 3.5+, Great Expectations or Pandera for validation — all running on the Docker/Kubernetes setup from earlier modules.
+Bigger builds with less hand-holding. Pick the ones that match your project.
 
-## What's next
+<ol class="step-list">
+  <li><a href="exercises/exercise-01-data-quality-great-expectations/README.md"><b>Data quality with Great Expectations</b><span>A full validation pipeline with reports and alerts.</span><em>After the lab</em></a></li>
+</ol>
 
-Once your pipeline is producing clean, versioned data, move to **Module 06: MLOps** — where you'll track experiments and register the models that pipeline feeds.
+---
 
-More reading in [`resources.md`](./resources.md).
+## Keep open while you work
+
+- [Resources](resources.md): docs, tools and articles to go deeper.
+
+## What this module unlocks
+
+This module feeds Mission 2: [**Project 102: Text-to-SQL Fine-Tuning**](../../projects/project-102-text-to-sql-finetuning/README.md), where you fine-tune a model to write safe SQL and prove it beats the base model.

@@ -1,44 +1,82 @@
-# Module 09: Infrastructure as Code (IaC)
+---
+level: Intermediate
+read: 3
+knows:
+  - the cloud basics from module 02
+  - Git and pull requests
+---
 
-**Duration:** ~32–41 hours · **Difficulty:** Intermediate · **Prerequisites:** Modules 02–04
+# Infrastructure as Code
 
-## Overview
+**Why this module.** A GPU cluster built by clicking in a console can't be reviewed, copied or rebuilt in a hurry. Terraform turns it into code: every change is a pull request, every environment is the same, and a lost cluster comes back with one command.
 
-Clicking through a cloud console to build infrastructure doesn't scale, isn't reviewable, and isn't reproducible when you need to rebuild a GPU cluster at 3am after something dies. This module is about defining infrastructure as code instead — mainly Terraform, with a look at Pulumi for when you'd rather write Python than HCL — so your infrastructure changes go through Git like everything else you build.
+**By the end you can:**
 
-## What you'll walk away with
+- Write Terraform with providers, variables, outputs and modules
+- Keep state remote, locked and encrypted
+- Provision a VPC, an EKS cluster with GPU nodes, S3 and IAM from code
+- Run plan and apply from CI with policy checks and drift detection
 
-- Terraform you'd trust with real cloud spend: state managed remotely, changes reviewed via plan/apply
-- GPU instances, Kubernetes clusters, and storage provisioned from code, not clicked into existence
-- A Pulumi alternative in your toolkit for when Python beats HCL
-- A GitOps workflow — PRs that plan infrastructure changes before they apply
-- Enough security sense to keep credentials out of your Terraform state and Git history
+---
 
-## Lessons
+## 1. Lessons
 
-| # | Lesson |
-|---|--------|
-| 01 | [Terraform Fundamentals](./01-terraform-fundamentals.md) — HCL, providers, resources, your first project |
-| 02 | [Terraform State Management](./02-terraform-state-management.md) — remote backends, locking, workspaces |
-| 03 | [Building AI Infrastructure with Terraform](./03-building-ai-infrastructure-terraform.md) — GPU instances, EKS/GKE/AKS |
-| 04 | [GitOps & IaC CI/CD](./04-gitops-iac-cicd.md) — PR workflows, automated plan/apply, policy as code |
-| 05 | [Security Best Practices](./05-security-best-practices.md) — secrets management, scanning, cost estimation |
+Read these in order. Each one is split into short sections, so you see one idea at a time.
 
-## Hands-on
+<ol class="step-list">
+  <li><a href="01-terraform-fundamentals.md"><b>Terraform fundamentals</b><span>HCL, providers, data sources, variables and outputs.</span></a></li>
+  <li><a href="02-terraform-state-management.md"><b>State management</b><span>Remote state on S3 + DynamoDB, locking, state commands and workspaces.</span></a></li>
+  <li><a href="03-building-ai-infrastructure-terraform.md"><b>Building AI infrastructure</b><span>GPU instances, EKS, S3, VPC, security groups and IAM, end to end.</span></a></li>
+  <li><a href="04-gitops-iac-cicd.md"><b>GitOps and IaC CI/CD</b><span>PR workflows, IaC tests, Atlantis, policy as code and drift detection.</span></a></li>
+  <li><a href="05-security-best-practices.md"><b>Security best practices</b><span>Secrets, state encryption, scanning and least-privilege IAM.</span></a></li>
+</ol>
 
-Eight exercises in [`labs/`](./labs/) — from deploying a single EC2 instance up to building reusable Terraform modules, standing up a GKE cluster, deploying with Pulumi, and wiring a GitOps CI/CD workflow.
+---
 
-## Assessment
+## 2. Guided labs
 
-- **Quiz** — [`quizzes/module-quiz.md`](./quizzes/module-quiz.md), 23 questions, 70% to pass
-- **Practical** — design and deploy a complete ML infrastructure stack (GPU training instance, K8s inference cluster, S3 storage, monitoring) entirely via Terraform with remote state
+Short, step-by-step runs. Do each one right after the lesson it builds on.
 
-## Tooling
+<ol class="step-list">
+  <li><a href="labs/lab-01-terraform-aws-vpc.md"><b>Terraform an AWS VPC</b><span>Your first plan and apply.</span><em>After lesson 1</em></a></li>
+  <li><a href="labs/lab-03-terraform-state-backend.md"><b>Remote state backend</b><span>S3 + DynamoDB with locking.</span><em>After lesson 2</em></a></li>
+  <li><a href="labs/lab-02-terraform-eks.md"><b>Terraform an EKS cluster</b><span>A cluster with a GPU node group.</span><em>After lesson 3</em></a></li>
+  <li><a href="labs/lab-04-iac-cicd.md"><b>IaC in CI/CD</b><span>Plan on every pull request.</span><em>After lesson 4</em></a></li>
+  <li><a href="labs/lab-06-policy-as-code.md"><b>Policy as code with Conftest</b><span>Block risky changes before apply.</span><em>After lesson 4</em></a></li>
+  <li><a href="labs/lab-05-secret-management.md"><b>Secrets with Vault and Terraform</b><span>Keep secrets out of code and state.</span><em>After lesson 5</em></a></li>
+</ol>
 
-Terraform 1.5+, Pulumi (Python SDK), plus `tflint`, `tfsec`, and `terraform-docs` if you want the full production setup. AWS/GCP/Azure CLIs from Module 02.
+---
 
-## What's next
+## 3. Exercises
 
-With infrastructure defined as code, move to **Module 10: LLM Infrastructure** — where you'll provision the GPU clusters LLM serving actually needs.
+Bigger builds with less hand-holding. Pick the ones that match your project.
 
-More reading in [`resources.md`](./resources.md).
+<ol class="step-list">
+  <li><a href="exercises/exercise-01-terraform-ml-infrastructure/README.md"><b>Production ML infrastructure</b><span>A full ML stack in Terraform.</span><em>After lesson 3</em></a></li>
+  <li><a href="exercises/exercise-02-state-management-at-scale/README.md"><b>State at scale</b><span>Split and manage state across teams.</span><em>After lesson 2</em></a></li>
+  <li><a href="exercises/exercise-03-gitops-argocd/README.md"><b>GitOps with Argo CD</b><span>Let Git drive what runs in the cluster.</span><em>After lesson 4</em></a></li>
+  <li><a href="exercises/exercise-05-policy-as-code/README.md"><b>Policy as code</b><span>OPA and Sentinel guardrails.</span><em>After lesson 4</em></a></li>
+  <li><a href="exercises/exercise-04-secret-management/README.md"><b>Secret management</b><span>Secrets from IaC through to runtime.</span><em>After lesson 5</em></a></li>
+  <li><a href="exercises/exercise-06-iac-for-ml-workloads/README.md"><b>IaC for ML workloads</b><span>GPU pools, storage and serving as code.</span><em>Capstone</em></a></li>
+</ol>
+
+---
+
+## 4. Check yourself
+
+
+
+<ol class="step-list">
+  <li><a href="quizzes/module-quiz.md"><b>Module quiz</b><span>Questions on Terraform, state, GitOps and security. Already know this? Take it first and skip ahead if you pass.</span><em>Quiz</em></a></li>
+</ol>
+
+---
+
+## Keep open while you work
+
+- [Resources](resources.md): docs, tools and articles to go deeper.
+
+## What this module unlocks
+
+This module feeds Mission 5: [**Project 105: GPU Cluster and Autoscaling**](../../projects/project-105-gpu-cluster-autoscaling/README.md), where you run LLM serving on Kubernetes GPUs that scale with the queue.

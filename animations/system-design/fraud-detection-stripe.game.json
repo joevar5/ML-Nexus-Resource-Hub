@@ -1,0 +1,264 @@
+{
+  "title": "Design it: payment fraud, from a pilot to 100M payments a day",
+  "intro": "Grow a fraud system from a 10,000-payment pilot to a whole payments network. Each stage brings more traffic or a smarter attacker; pick the part that fixes it.",
+  "outro": "A supervised model, streaming velocity features, a fast scoring path, matured labels, out-of-time evaluation, cost-based decision bands, a random holdback and frequent retraining: the design this lesson walks through.",
+  "start": ["pay"],
+  "metrics": [
+    { "id": "volume", "label": "Payments / day" },
+    { "id": "rate", "label": "Payments / s" },
+    { "id": "caught", "label": "Fraud caught" },
+    { "id": "blocked", "label": "Good payments blocked" },
+    { "id": "latency", "label": "p99 latency" }
+  ],
+  "nodes": [
+    { "id": "pay", "label": "Payment request", "icon": "credit_card", "x": 0, "y": 0 },
+    { "id": "score", "label": "Risk scoring", "icon": "speed", "x": 1, "y": 0 },
+    { "id": "decide", "label": "Decision engine", "icon": "rule", "x": 2, "y": 0 },
+    { "id": "features", "label": "Velocity features", "icon": "bolt", "x": 0, "y": 1 },
+    { "id": "model", "label": "Fraud model", "icon": "model_training", "x": 1, "y": 1 },
+    { "id": "review", "label": "3DS + review", "icon": "verified_user", "x": 2, "y": 1 },
+    { "id": "labels", "label": "Matured labels", "icon": "label", "x": 0, "y": 2 },
+    { "id": "retrain", "label": "Retraining + holdback", "icon": "autorenew", "x": 1, "y": 2 }
+  ],
+  "edges": [
+    ["pay", "score"],
+    ["features", "score"],
+    ["model", "score"],
+    ["score", "decide"],
+    ["decide", "review"],
+    ["labels", "retrain"],
+    ["retrain", "model"]
+  ],
+  "steps": [
+    {
+      "title": "Rules vs. a model",
+      "fails": "model",
+      "alert": { "name": "Fraud walks around the rules" },
+      "metrics": { "volume": "10K", "rate": "<1", "caught": "45%", "blocked": "2%", "latency": "20 ms" },
+      "bad": ["caught"],
+      "after": { "caught": "72%", "blocked": "0.8%" },
+      "question": "Pilot: 10,000 payments a day, protected by hand-written rules (block cards from country X, block orders over $2,000). Fraudsters learn the rules within days. You have past chargebacks marking which payments were fraud. What do you build?",
+      "choices": [
+        {
+          "label": "Write more rules",
+          "sub": "An analyst adds a rule for every new pattern",
+          "why": "Rules can't weigh hundreds of signals together, and every new rule blocks some good customers too. You stay one step behind."
+        },
+        {
+          "label": "Supervised classifier",
+          "sub": "Learn P(fraud) from labelled past payments",
+          "correct": true,
+          "why": "Chargebacks give real labels, so a model can learn how hundreds of signals combine. Rules stay as a fast override layer on top."
+        },
+        {
+          "label": "Unsupervised anomaly detection",
+          "sub": "Flag payments that look unusual",
+          "why": "Unusual isn't fraud: big holiday orders are unusual and fine, and careful fraudsters look normal. Use it only where you have no labels."
+        }
+      ],
+      "adds": ["model"],
+      "scale": "10K payments/day"
+    },
+    {
+      "title": "Card testing",
+      "fails": "features",
+      "alert": { "name": "800 $1 charges from one IP in 10 minutes" },
+      "metrics": { "volume": "1M", "rate": "12", "caught": "72%", "blocked": "0.8%", "latency": "25 ms" },
+      "bad": ["caught"],
+      "after": { "caught": "84%" },
+      "question": "A bot tries 800 stolen card numbers with $1 charges from the same IP and device. Each payment, looked at alone, is small and normal. What does the model need?",
+      "choices": [
+        {
+          "label": "More fields on each payment",
+          "sub": "Billing address, card brand, currency",
+          "why": "Every single test charge still looks harmless. The signal is in how many there are, not in any one of them."
+        },
+        {
+          "label": "Nightly batch aggregates",
+          "sub": "Count yesterday's payments per card and IP",
+          "why": "The attack is over in 10 minutes. Counts that arrive tomorrow are too late."
+        },
+        {
+          "label": "Streaming velocity features",
+          "sub": "Counts per card, IP, device and email over 1 min, 1 h, 24 h",
+          "correct": true,
+          "why": "\"Distinct cards seen from this IP in the last hour = 800\" makes the attack obvious, and stream processing keeps it seconds fresh."
+        }
+      ],
+      "adds": ["features"],
+      "scale": "1M payments/day"
+    },
+    {
+      "title": "Inside the payment path",
+      "fails": "score",
+      "alert": { "name": "Checkout times out at peak" },
+      "metrics": { "volume": "100M", "rate": "1,200", "caught": "84%", "blocked": "0.8%", "latency": "350 ms" },
+      "bad": ["latency"],
+      "after": { "latency": "60 ms" },
+      "question": "100M payments a day is about 1,200 a second, with 5-10x peaks on Black Friday. The score must come back before the card is authorised, and p99 is now 350 ms. What do you change?",
+      "choices": [
+        {
+          "label": "Score after authorisation",
+          "sub": "Approve now, check asynchronously",
+          "why": "The money is gone by the time you decide. Fraud scoring has to happen before the charge goes to the card network."
+        },
+        {
+          "label": "One fast model, precomputed features",
+          "sub": "Key-value feature lookups plus a single model under a ~100 ms budget",
+          "correct": true,
+          "why": "Aggregates are already computed by the stream, so scoring is a few lookups and one forward pass. Heavy analysis moves offline."
+        },
+        {
+          "label": "A bigger ensemble",
+          "sub": "Ten models voting for more accuracy",
+          "why": "A small accuracy gain for a large latency and cost hit, on every one of 100M payments."
+        }
+      ],
+      "adds": ["score"],
+      "scale": "100M payments/day"
+    },
+    {
+      "title": "Labels arrive late",
+      "fails": "labels",
+      "alert": { "name": "Last week's fraud is labelled 'good'" },
+      "metrics": { "volume": "100M", "rate": "1,200", "caught": "84%", "blocked": "0.8%", "latency": "60 ms" },
+      "bad": ["caught"],
+      "after": { "caught": "87%" },
+      "question": "A cardholder disputes a charge weeks after the payment. Training on yesterday's payments treats most of their fraud as legitimate. How do you label?",
+      "choices": [
+        {
+          "label": "Wait for labels to mature",
+          "sub": "Use payments old enough for disputes to arrive, plus early fraud warnings",
+          "correct": true,
+          "why": "Older windows have mostly complete labels, and issuer early fraud warnings arrive days, not weeks, after the payment."
+        },
+        {
+          "label": "Train on the freshest data anyway",
+          "sub": "Newest patterns matter most",
+          "why": "Fresh fraud is labelled as good, so the model learns that new fraud patterns are safe."
+        },
+        {
+          "label": "Label with the model's own scores",
+          "sub": "High score means fraud",
+          "why": "The model learns to copy itself and its mistakes get baked in."
+        }
+      ],
+      "adds": ["labels"],
+      "scale": "100M payments/day"
+    },
+    {
+      "title": "Measuring it",
+      "fails": "model",
+      "alert": { "name": "0.99 AUC offline, flat in production" },
+      "metrics": { "volume": "100M", "rate": "1,200", "caught": "87%", "blocked": "0.8%", "latency": "60 ms" },
+      "bad": ["caught"],
+      "after": { "caught": "88%" },
+      "question": "Fraud is about 0.1% of payments. Offline the model looks perfect, but live it barely beats the old one. How should you evaluate?",
+      "choices": [
+        {
+          "label": "Random split, accuracy",
+          "sub": "Shuffle all payments, report % correct",
+          "why": "Accuracy is 99.9% for a model that allows everything, and a random split leaks future fraud rings into training."
+        },
+        {
+          "label": "Out-of-time split, PR-AUC and recall at a fixed block rate",
+          "sub": "Train on the past, test on a later month",
+          "correct": true,
+          "why": "Mirrors production (the model always predicts the future), and PR metrics focus on the rare fraud class. Weight by dollars too."
+        },
+        {
+          "label": "Training loss",
+          "sub": "Lower loss, better model",
+          "why": "Says nothing about how much fraud you stop or how many good customers you turn away."
+        }
+      ],
+      "scale": "100M payments/day"
+    },
+    {
+      "title": "Acting on the score",
+      "fails": "decide",
+      "alert": { "name": "Merchants complain about lost sales" },
+      "metrics": { "volume": "100M", "rate": "1,200", "caught": "88%", "blocked": "1.9%", "latency": "60 ms" },
+      "bad": ["blocked"],
+      "after": { "caught": "90%", "blocked": "0.4%" },
+      "question": "Blocking every payment above 0.5 stops fraud but declines many good customers, and a $5 coffee shop and a $3,000 laptop store need different trade-offs. How do you decide?",
+      "choices": [
+        {
+          "label": "Raise the global threshold",
+          "sub": "Block only above 0.9",
+          "why": "Fewer false declines, but high-value fraud between 0.5 and 0.9 now goes through for everyone."
+        },
+        {
+          "label": "Block above 0.5 everywhere",
+          "sub": "Simple and consistent",
+          "why": "A false decline costs the sale and often the customer. Uniform blocking ignores amount and margin."
+        },
+        {
+          "label": "Cost-based bands per merchant",
+          "sub": "Allow, ask for 3DS, send to review, or block",
+          "correct": true,
+          "why": "Block when expected fraud loss beats the margin you'd lose. Middle scores get a 3DS challenge or manual review instead of a hard decline."
+        }
+      ],
+      "adds": ["decide", "review"],
+      "scale": "100M payments/day"
+    },
+    {
+      "title": "Blind to what it blocks",
+      "fails": "retrain",
+      "alert": { "name": "Each retrain is a bit worse" },
+      "metrics": { "volume": "100M", "rate": "1,200", "caught": "90%", "blocked": "0.4%", "latency": "60 ms" },
+      "bad": ["caught"],
+      "after": { "caught": "92%" },
+      "question": "Blocked payments never reach the card network, so they never get a dispute or a label. You can't tell which blocks were right. How do you get unbiased training and evaluation data?",
+      "choices": [
+        {
+          "label": "Treat every blocked payment as fraud",
+          "sub": "The model was confident, after all",
+          "why": "Its false positives become 'fraud' labels, so it grows more certain about its own mistakes."
+        },
+        {
+          "label": "Random holdback with propensity weights",
+          "sub": "Let a tiny random share of would-be blocks through",
+          "correct": true,
+          "why": "Those payments get real outcomes. Weighting by 1 / chance of being let through gives an unbiased view of what blocking costs and saves."
+        },
+        {
+          "label": "Train only on allowed payments",
+          "sub": "Those have real labels",
+          "why": "The riskiest region disappears from training, so the model forgets what blocked fraud looks like."
+        }
+      ],
+      "adds": ["retrain"],
+      "scale": "100M payments/day"
+    },
+    {
+      "title": "Fraudsters adapt",
+      "fails": "model",
+      "alert": { "name": "New attack, caught rate drops" },
+      "metrics": { "volume": "100M", "rate": "1,200", "caught": "81%", "blocked": "0.4%", "latency": "60 ms" },
+      "bad": ["caught"],
+      "after": { "caught": "93%" },
+      "question": "A fraud ring changes tactics: new device fingerprints, real-looking emails, slower testing. Caught rate falls over two weeks. How do you keep up?",
+      "choices": [
+        {
+          "label": "Retrain once a year",
+          "sub": "Big careful releases",
+          "why": "Attackers adapt in days. A year-old model is fighting last year's fraud."
+        },
+        {
+          "label": "Freeze the model, add analysts",
+          "sub": "Humans catch the new pattern",
+          "why": "Useful for hours, not for months. Manual review doesn't scale to 1,200 payments a second."
+        },
+        {
+          "label": "Drift monitors, quick rules, frequent retraining",
+          "sub": "Rules for hours, retrain in days, shadow-test before rollout",
+          "correct": true,
+          "why": "Score and feature drift alarms catch the change, a rule plugs the hole today, and a retrained model shipped through shadow mode fixes it properly."
+        }
+      ],
+      "scale": "100M payments/day"
+    }
+  ]
+}

@@ -441,13 +441,13 @@ const mlProjects = [
     },
     {
         title: 'SafeGuard',
-        image: 'ML and GenAI System Design/MLSD/4. Trust & Safety/miscellaneous/harmful_content_detection_heterogeneous_post_data.png',
+        image: 'ML and GenAI System Design/MLSD/2. Trust & Safety/miscellaneous/harmful_content_detection_heterogeneous_post_data.png',
         imageAlt: 'A post split into its image, text and author signals',
         description: 'Designed a proactive moderation system for a 500M-posts-a-day social platform — multimodal fusion of text, image and author signals, with a multi-task classifier that scores violence, nudity, self-harm and hate speech at once.',
         icon: 'shield',
         status: 'Live',
         tags: ['classical-ml'],
-        link: 'ML and GenAI System Design/MLSD/4. Trust & Safety/Harmful Content Detection.md'
+        link: 'ML and GenAI System Design/MLSD/2. Trust & Safety/Harmful Content Detection.md'
     }
 ];
 
@@ -602,7 +602,7 @@ function startFlap(board, words) {
 function initCardFx(view, flapId, words) {
     if (view.dataset.fx) return;
     view.dataset.fx = '1';
-    startFlap(document.getElementById(flapId), words);
+    if (flapId) startFlap(document.getElementById(flapId), words);
 
     // Tilt + glow: at most one update per frame, transform-only so it stays on the compositor.
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1200,7 +1200,7 @@ async function renderMissionOutline(phaseNode, container, phasePath) {
         g.steps.push(s);
     }
     const nodes = [{ type: 'file', path: plan.path, name: 'Start here: Phase plan' }];
-    let moduleNo = 0; // modules are numbered in learning order, not by folder name (mod-004 is the 2nd module you take)
+    const moduleNo = {}; // modules are numbered in learning order, not by folder name (mod-004 is the 2nd module you take); a module split across missions keeps one number
     missions.forEach((m, i) => nodes.push({
         type: 'directory', name: `mission-${i + 1}`, icon: 'flag',
         label: `Mission ${i + 1}${titles[i] ? ' · ' + titles[i] : ''}`,
@@ -1212,7 +1212,7 @@ async function renderMissionOutline(phaseNode, container, phasePath) {
             const code = isProject && child(phaseNode, ['projects', g.module])?.children.filter(c => c.type === 'directory');
             if (code?.length) kids.push({ type: 'directory', name: 'code', label: 'Code & configs', icon: 'code', children: code });
             return { type: 'directory', name: g.module, icon: isProject ? 'construction' : 'folder', files: g.steps.map(s => s.path),
-                label: isProject ? `Project · ${/arena/i.test(g.steps[0].name) ? folderName(g.module) : projectName(g.steps[0].name)}` : `${++moduleNo} · ${prettyModule(g.module).replace(/^\d+ · /, '')}`, children: kids };
+                label: isProject ? `Project · ${/arena/i.test(g.steps[0].name) ? folderName(g.module) : projectName(g.steps[0].name)}` : `${moduleNo[g.module] ||= Object.keys(moduleNo).length + 1} · ${prettyModule(g.module).replace(/^\d+ · /, '')}`, children: kids };
         })
     }));
     const exams = child(phaseNode, ['assessments']);
@@ -1403,6 +1403,13 @@ function handleRouting() {
 
     const decodedPath = decodeURIComponent(hash);
 
+    // MLSD folders were renumbered (Trust & Safety 4→2); keep old links working.
+    const moved = decodedPath.replace('MLSD/4. Trust & Safety/', 'MLSD/2. Trust & Safety/');
+    if (moved !== decodedPath) {
+        window.location.replace('#' + encodeURIComponent(moved));
+        return;
+    }
+
     if (decodedPath === 'about') {
         showAuthorPage();
         return;
@@ -1446,22 +1453,31 @@ function shouldShowPhase2PrereqModal(decodedPath) {
 
 function showPhase2PrereqModal(decodedPath) {
     const { completed, total, pct } = getPhase1Progress();
-    document.getElementById('phase2-prereq-progress-text').textContent =
-        `${completed} / ${total} · ${pct}%`;
-    document.getElementById('phase2-prereq-progress-bar').style.width = `${pct}%`;
-
     const modal = document.getElementById('phase2-prereq-modal');
+    const ring = document.getElementById('p2g-ring'), bar = document.getElementById('phase2-prereq-progress-bar');
+    document.getElementById('phase2-prereq-progress-text').textContent = `${completed} / ${total} pages · ${pct}%`;
+    document.getElementById('p2g-pct').textContent = `${pct}%`;
+    ring.style.strokeDashoffset = 100; bar.style.width = '0%';
+    modal.classList.remove('is-closing');
     modal.style.display = 'flex';
+    requestAnimationFrame(() => requestAnimationFrame(() => { ring.style.strokeDashoffset = 100 - pct; bar.style.width = `${pct}%`; }));
+    const go = document.getElementById('phase2-prereq-continue-btn');
+    go.focus({ preventScroll: true });
 
-    document.getElementById('phase2-prereq-continue-btn').onclick = () => {
-        localStorage.setItem(PHASE2_PREREQ_KEY, 'true');
-        modal.style.display = 'none';
-        loadFile(decodedPath);
+    const close = then => {
+        document.removeEventListener('keydown', onKey);
+        modal.classList.add('is-closing');
+        setTimeout(() => { modal.style.display = 'none'; modal.classList.remove('is-closing'); then(); }, 200);
     };
-
-    document.getElementById('phase2-prereq-back-btn').onclick = () => {
-        modal.style.display = 'none';
-        window.location.hash = encodeURIComponent(PHASE1_DIR + '/phase-1-learning-plan.md');
+    const back = () => close(() => { window.location.hash = encodeURIComponent(PHASE1_DIR + '/phase-1-learning-plan.md'); });
+    const onKey = e => { if (e.key === 'Escape') back(); };
+    document.addEventListener('keydown', onKey);
+    modal.onclick = e => { if (e.target === modal) back(); };
+    document.getElementById('phase2-prereq-close').onclick = back;
+    document.getElementById('phase2-prereq-back-btn').onclick = back;
+    go.onclick = () => {
+        localStorage.setItem(PHASE2_PREREQ_KEY, 'true');
+        close(() => loadFile(decodedPath));
     };
 }
 
@@ -1525,36 +1541,11 @@ function showAuthorPage() {
     document.getElementById('about-author-link').className = 'flex items-center gap-md p-3 bg-primary-container text-on-primary-container rounded-lg transition-colors';
 
     populateLearnStats();
+    initAboutFx();
 
     document.getElementById('progress-bar').style.width = '0%';
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
-
-// About-page flip cards: hover flips for mouse users (CSS); the "See impact" / "Back" buttons give
-// keyboard and touch users the same reveal. The hidden face is visibility:hidden, so focus moves
-// to the matching button once the flip reaches its halfway point.
-function setFlipCard(card, flipped) {
-    card.classList.toggle('is-flipped', flipped);
-    card.querySelectorAll('.flip-toggle').forEach(btn => btn.setAttribute('aria-expanded', String(flipped)));
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    setTimeout(() => {
-        const face = card.querySelector(flipped ? '.flip-card-back' : '.flip-card-front');
-        const target = face && face.querySelector('.flip-toggle');
-        if (target) target.focus({ preventScroll: true });
-    }, reduceMotion ? 0 : 400);
-}
-
-document.addEventListener('click', (e) => {
-    const toggle = e.target.closest('.flip-toggle');
-    if (!toggle) return;
-    const card = toggle.closest('.flip-card-container');
-    if (card) setFlipCard(card, !card.classList.contains('is-flipped'));
-});
-
-document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    document.querySelectorAll('.flip-card-container.is-flipped').forEach(card => setFlipCard(card, false));
-});
 
 // Fills the "Learn with me" stat tiles on the About page from the live file tree, so the
 // numbers track the content instead of going stale as lessons are added.
@@ -1573,22 +1564,7 @@ function populateLearnStats() {
         }
     })(filesTree, '');
 
-    const set = (id, value) => {
-        const el = document.getElementById(id);
-        if (el) el.textContent = value;
-    };
-    set('stat-modules', modules);
-    set('stat-projects', projects);
-    set('stat-agent-lessons', agentLessons);
-    const designs = (filesTree.find(n => n.name === 'ML and GenAI System Design') || {}).children || [];
-    let designCount = 0;
-    (function walk(nodes) {
-        for (const n of nodes) {
-            if (n.type === 'directory') { if (n.name !== 'miscellaneous') walk(n.children || []); }
-            else if (n.name.endsWith('.md') && n.name !== 'README.md') designCount++;
-        }
-    })(designs);
-    const counts = { modules, projects, agents: agentLessons, designs: designCount };
+    const counts = { modules, projects, agents: agentLessons };
     document.querySelectorAll('[data-stat]').forEach(el => {
         if (counts[el.dataset.stat] !== undefined) el.textContent = counts[el.dataset.stat];
     });
@@ -1604,37 +1580,26 @@ function heroSearch(query) {
 const reduceHomeMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Hero cards drift toward the pointer; --mx/--my run -0.5..0.5 and each card scales them by its depth.
-(function heroParallax() {
-    const hero = document.getElementById('hero-main');
-    if (!hero || reduceHomeMotion) return;
+document.querySelectorAll('#hero-main, #about-hero').forEach(function heroParallax(hero) {
+    if (reduceHomeMotion) return;
     hero.addEventListener('pointermove', (e) => {
         const r = hero.getBoundingClientRect();
         hero.style.setProperty('--mx', ((e.clientX - r.left) / r.width - 0.5).toFixed(3));
         hero.style.setProperty('--my', ((e.clientY - r.top) / r.height - 0.5).toFixed(3));
     });
     hero.addEventListener('pointerleave', () => { hero.style.setProperty('--mx', 0); hero.style.setProperty('--my', 0); });
-})();
+});
 
-// Hero terminal: types an infra -> scale -> train -> serve session on a loop; the tab bar tracks the stage.
-(function heroTerminal() {
-    const body = document.getElementById('term-body');
+// Hero terminals: type a session on a loop; the tab bar tracks the stage. Paused while hidden,
+// since every typed character is a DOM mutation the Tailwind CDN observer rescans.
+function typeTerminal(body, steps) {
     if (!body) return;
-    const steps = [
-        ['infra', 'terraform apply -auto-approve', 'Apply complete! Resources: 12 added, 0 changed, 0 destroyed.'],
-        ['infra', 'docker build -t llm-api:v1 .', 'Successfully tagged llm-api:v1'],
-        ['scale', 'kubectl apply -f deploy.yaml', 'deployment.apps/llm-api created'],
-        ['scale', 'kubectl autoscale deployment llm-api --min=2 --max=16 --cpu-percent=70', 'horizontalpodautoscaler.autoscaling/llm-api autoscaled'],
-        ['train', 'torchrun --nproc_per_node=8 train.py --fsdp', 'step 1200 · loss 1.42 · 4,812 tok/s/GPU'],
-        ['train', 'nvidia-smi --query-gpu=name,utilization.gpu --format=csv,noheader', 'NVIDIA H100 80GB HBM3, 97 %'],
-        ['serve', 'vllm serve meta-llama/Llama-3.1-8B-Instruct --tensor-parallel-size 2', 'INFO: Uvicorn running on http://0.0.0.0:8000'],
-        ['serve', 'curl -s localhost:8000/v1/chat/completions -d @ask.json', '200 OK · first token in 84 ms · 112 tok/s']
-    ];
-    const tabs = document.querySelectorAll('.term-tabs b');
+    const tabs = body.parentElement.querySelectorAll('.term-tabs b');
     const stage = (name) => tabs.forEach(t => t.classList.toggle('is-on', t.dataset.stage === name));
     const line = (cls, text) => { const el = document.createElement('span'); el.className = cls; el.textContent = text; body.appendChild(el); return el; };
     if (reduceHomeMotion) {
         steps.forEach(([, cmd, out]) => { line('cmd', cmd); line('out', out); });
-        stage('serve');
+        stage(steps[steps.length - 1][0]);
         return;
     }
     const wait = (ms) => new Promise(r => setTimeout(r, ms));
@@ -1642,9 +1607,11 @@ const reduceHomeMotion = window.matchMedia('(prefers-reduced-motion: reduce)').m
         for (;;) {
             body.textContent = '';
             for (const [name, cmd, out] of steps) {
+                while (!body.offsetParent) await wait(500);
                 stage(name);
                 const el = line('cmd typing', '');
-                for (const ch of cmd) { el.textContent += ch; await wait(26); }
+                const text = el.appendChild(document.createTextNode(''));
+                for (const ch of cmd) { text.data += ch; await wait(26); }
                 el.classList.remove('typing');
                 await wait(380);
                 line('out', out);
@@ -1653,7 +1620,50 @@ const reduceHomeMotion = window.matchMedia('(prefers-reduced-motion: reduce)').m
             await wait(3000);
         }
     })();
-})();
+}
+
+typeTerminal(document.getElementById('term-body'), [
+    ['infra', 'terraform apply -auto-approve', 'Apply complete! Resources: 12 added, 0 changed, 0 destroyed.'],
+    ['infra', 'docker build -t llm-api:v1 .', 'Successfully tagged llm-api:v1'],
+    ['scale', 'kubectl apply -f deploy.yaml', 'deployment.apps/llm-api created'],
+    ['scale', 'kubectl autoscale deployment llm-api --min=2 --max=16 --cpu-percent=70', 'horizontalpodautoscaler.autoscaling/llm-api autoscaled'],
+    ['train', 'torchrun --nproc_per_node=8 train.py --fsdp', 'step 1200 · loss 1.42 · 4,812 tok/s/GPU'],
+    ['train', 'nvidia-smi --query-gpu=name,utilization.gpu --format=csv,noheader', 'NVIDIA H100 80GB HBM3, 97 %'],
+    ['serve', 'vllm serve meta-llama/Llama-3.1-8B-Instruct --tensor-parallel-size 2', 'INFO: Uvicorn running on http://0.0.0.0:8000'],
+    ['serve', 'curl -s localhost:8000/v1/chat/completions -d @ask.json', '200 OK · first token in 84 ms · 112 tok/s']
+]);
+
+// About page, set up on first visit: whoami terminal + impact numbers that count up when scrolled into view.
+function initAboutFx() {
+    const view = document.getElementById('author-view');
+    if (view.dataset.about) return;
+    view.dataset.about = '1';
+    initCardFx(view); // same cursor tilt + glow as the Coding/Projects cards
+    typeTerminal(document.getElementById('about-term'), [
+        ['whoami', 'whoami', 'joel · AI infra engineer · builds InfraDojo · security focal'],
+        ['infra', 'vllm serve llama-3.1-8b --enable-prefix-caching', 'PagedAttention + continuous batching · 2.4x throughput · 35% lower cost'],
+        ['infra', 'python finetune.py --method qlora --bits 4', 'up to 18x less GPU memory · trains on a single GPU'],
+        ['agents', 'rag query "refund policy" --hybrid --rerank', 'qdrant + faiss · hybrid search · re-ranked top 5'],
+        ['agents', 'agent run --tools search,sql --guardrails on', 'deployed on docker + kubernetes · guardrails on every tool call'],
+        ['security', 'threat-model --method STRIDE watsonx.governance', 'threats, reviews and risk assessments logged'],
+        ['security', 'ci scan --sast --dast --deps --containers', 'compliance: FedRAMP · SOC 2 · HIPAA · FIPS'],
+        ['whoami', 'cat now.txt', 'building InfraDojo: free AI infrastructure lessons for everyone']
+    ]);
+    if (reduceHomeMotion) return; // numbers already show their final values in the HTML
+    // Writes a text node's .data, not textContent, so each frame is a cheap characterData change.
+    const decimals = (el) => (el.dataset.count.split('.')[1] || '').length;
+    const io = new IntersectionObserver(entries => entries.forEach(en => {
+        if (!en.isIntersecting) return;
+        io.unobserve(en.target);
+        const node = en.target.firstChild, to = parseFloat(en.target.dataset.count), dec = decimals(en.target), t0 = performance.now();
+        (function tick(now) {
+            const k = Math.min(1, (now - t0) / 1200);
+            node.data = (to * (1 - Math.pow(1 - k, 3))).toFixed(dec);
+            if (k < 1) requestAnimationFrame(tick);
+        })(t0);
+    }), { threshold: 0.6 });
+    view.querySelectorAll('[data-count]').forEach(n => { n.firstChild.data = (0).toFixed(decimals(n)); io.observe(n); });
+}
 
 // Navigate from a hand-built view (e.g. Projects cards) into a real content file
 function openDoc(path) {

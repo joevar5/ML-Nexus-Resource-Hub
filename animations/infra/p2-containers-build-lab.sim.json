@@ -1,0 +1,1804 @@
+{
+ "title": "GPU containers: from no GPU to four",
+ "note": "Sizes, times and throughput are typical for A10G/A100 boxes, not measured.",
+ "levels": [
+  {
+   "id": "see",
+   "name": "See the GPU",
+   "icon": "visibility",
+   "color": "lime",
+   "goal": "make a container see the host's GPU, with a CUDA version the driver supports.",
+   "builds": "A `docker run` that prints the GPU name, on the right GPU, with matching CUDA.",
+   "brief": "Your laptop has no GPU, so the team gave you a cloud box with **2× A10G**. `nvidia-smi` works on the host. Your PyTorch container says there is no GPU.",
+   "requirements": [
+    "`torch.cuda.is_available()` is True inside the container",
+    "Image CUDA fits the host driver",
+    "The inference container uses only GPU 1"
+   ],
+   "counters": [
+    {
+     "id": "cuda",
+     "label": "cuda available"
+    },
+    {
+     "id": "ver",
+     "label": "CUDA vs driver"
+    },
+    {
+     "id": "gpus",
+     "label": "GPUs visible"
+    }
+   ],
+   "parts": [
+    {
+     "id": "you",
+     "label": "You",
+     "x": 110,
+     "y": 440,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "drv",
+     "label": "NVIDIA driver",
+     "x": 360,
+     "y": 440,
+     "color": "violet",
+     "icon": "memory",
+     "sub": "550 · CUDA ≤ 12.4"
+    },
+    {
+     "id": "tk",
+     "label": "Container Toolkit",
+     "x": 360,
+     "y": 200,
+     "color": "teal",
+     "kind": "tool",
+     "icon": "extension",
+     "sub": "nvidia-ctk",
+     "hidden": true
+    },
+    {
+     "id": "ctr",
+     "label": "pytorch container",
+     "x": 640,
+     "y": 200,
+     "color": "sky",
+     "icon": "deployed_code",
+     "sub": "torch 2.3"
+    },
+    {
+     "id": "g0",
+     "label": "GPU 0",
+     "x": 640,
+     "y": 440,
+     "color": "lime",
+     "kind": "chip",
+     "icon": "developer_board",
+     "sub": "A10G 24 GB"
+    },
+    {
+     "id": "g1",
+     "label": "GPU 1",
+     "x": 880,
+     "y": 440,
+     "color": "lime",
+     "kind": "chip",
+     "icon": "developer_board",
+     "sub": "A10G 24 GB"
+    }
+   ],
+   "links": [
+    [
+     "you",
+     "ctr"
+    ],
+    [
+     "drv",
+     "g0"
+    ],
+    [
+     "drv",
+     "g1"
+    ],
+    [
+     "tk",
+     "ctr"
+    ],
+    [
+     "tk",
+     "drv"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "you",
+     "ctr"
+    ],
+    "counters": {
+     "cuda": "False",
+     "ver": "?",
+     "gpus": "0"
+    },
+    "caption": "A container only sees devices it is given."
+   },
+   "missions": [
+    {
+     "name": "No GPU inside",
+     "ask": "`nvidia-smi` works on the host, but inside `docker run pytorch …`, `torch.cuda.is_available()` prints **False**. What's missing?",
+     "scene": {
+      "active": [
+       "ctr"
+      ],
+      "warn": [
+       "ctr"
+      ],
+      "tags": [
+       {
+        "on": "ctr",
+        "text": "cuda: False",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "cuda": "False"
+      },
+      "badCounters": [
+       "cuda"
+      ],
+      "caption": "Containers are isolated from host devices by default."
+     },
+     "adds": [
+      "tk"
+     ],
+     "files": {
+      "run.sh": "docker run --rm --gpus all \\\n  nvcr.io/nvidia/pytorch:24.05-py3 \\\n  python -c 'import torch; print(torch.cuda.get_device_name(0))'"
+     },
+     "decision": "Install the NVIDIA Container Toolkit and pass `--gpus`.",
+     "choices": [
+      {
+       "label": "CUDA isn't installed in the image: add `apt install cuda` to the Dockerfile",
+       "why": "The image already has CUDA libraries. What it lacks is the device files and the host driver's user-space libraries, which only the runtime can mount in.",
+       "scene": {
+        "warn": [
+         "ctr"
+        ],
+        "tags": [
+         {
+          "on": "ctr",
+          "text": "still False",
+          "kind": "err"
+         }
+        ],
+        "caption": "A bigger image, still no GPU.",
+        "counters": {
+         "cuda": "False"
+        },
+        "badCounters": [
+         "cuda"
+        ]
+       }
+      },
+      {
+       "label": "Install the NVIDIA Container Toolkit on the host and run with `--gpus all`",
+       "why": "Right. The toolkit hooks into Docker and mounts `/dev/nvidia*` and the driver's `libcuda.so` into the container when you ask for GPUs.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "ctr",
+          "text": "A10G found",
+          "kind": "ok"
+         }
+        ],
+        "caption": "The toolkit hands the GPU to the container.",
+        "counters": {
+         "cuda": "True",
+         "gpus": "2"
+        },
+        "flows": [
+         {
+          "from": "tk",
+          "to": "drv",
+          "label": "mount /dev/nvidia*"
+         },
+         {
+          "from": "tk",
+          "to": "ctr",
+          "label": "libcuda.so",
+          "delay": 0.5
+         }
+        ]
+       }
+      },
+      {
+       "label": "Run with `--privileged`",
+       "why": "Privileged mode exposes every host device and still doesn't load the driver libraries correctly. It's also a security hole.",
+       "scene": {
+        "warn": [
+         "ctr"
+        ],
+        "tags": [
+         {
+          "on": "ctr",
+          "text": "privileged + no libcuda",
+          "kind": "err"
+         }
+        ],
+        "caption": "All of the risk, none of the GPU.",
+        "counters": {
+         "cuda": "False"
+        },
+        "badCounters": [
+         "cuda"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Version mismatch",
+     "ask": "A teammate's image is built on `cuda:12.6`. It fails with **CUDA driver version is insufficient for CUDA runtime version**. The host driver is 550. Why?",
+     "scene": {
+      "active": [
+       "ctr",
+       "drv"
+      ],
+      "warn": [
+       "drv"
+      ],
+      "tags": [
+       {
+        "on": "drv",
+        "text": "max CUDA 12.4",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "ver": "12.6 > 12.4"
+      },
+      "badCounters": [
+       "ver"
+      ],
+      "caption": "The driver sets the newest CUDA a container can use."
+     },
+     "files": {
+      "run.sh": "docker run --rm --gpus all \\\n  nvcr.io/nvidia/pytorch:24.05-py3 \\\n  python -c 'import torch; print(torch.cuda.get_device_name(0))'\n\n# host driver 550 supports CUDA <= 12.4 (top right of nvidia-smi)\n# so the image's CUDA must be 12.4 or older"
+     },
+     "decision": "Image CUDA must be ≤ the host driver's supported CUDA.",
+     "choices": [
+      {
+       "label": "Install driver 560 inside the image",
+       "why": "The kernel driver lives on the host. A driver inside a container can't load into the host kernel.",
+       "scene": {
+        "warn": [
+         "ctr"
+        ],
+        "tags": [
+         {
+          "on": "ctr",
+          "text": "driver in image ignored",
+          "kind": "err"
+         }
+        ],
+        "caption": "Drivers don't ship in containers.",
+        "counters": {
+         "ver": "12.6 > 12.4"
+        },
+        "badCounters": [
+         "ver"
+        ]
+       }
+      },
+      {
+       "label": "Use an image whose CUDA is ≤ the driver's maximum (12.4 here), or upgrade the host driver",
+       "why": "Right. Drivers are backward compatible: driver 550 runs CUDA 12.4 and older. Read the maximum from the top right of `nvidia-smi`.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "drv",
+          "text": "12.4 ≤ 12.4",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Match the image to the host.",
+        "counters": {
+         "ver": "12.4 ✓"
+        }
+       }
+      },
+      {
+       "label": "Point `LD_LIBRARY_PATH` at the image's own libcuda",
+       "why": "That libcuda wouldn't match the host kernel module, so you'd get a different error, or a crash later.",
+       "scene": {
+        "warn": [
+         "ctr"
+        ],
+        "tags": [
+         {
+          "on": "ctr",
+          "text": "libcuda mismatch",
+          "kind": "err"
+         }
+        ],
+        "caption": "Swapping the error for a worse one.",
+        "counters": {
+         "ver": "mismatch"
+        },
+        "badCounters": [
+         "ver"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "One GPU each",
+     "ask": "Training runs on GPU 0. You start the inference container with `--gpus all` and training crashes with **CUDA out of memory**. How do you keep them apart?",
+     "scene": {
+      "active": [
+       "g0",
+       "ctr"
+      ],
+      "warn": [
+       "g0"
+      ],
+      "flows": [
+       {
+        "from": "ctr",
+        "to": "g0",
+        "label": "+9 GB",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "g0",
+        "text": "OOM",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "gpus": "2"
+      },
+      "badCounters": [
+       "gpus"
+      ],
+      "caption": "`--gpus all` grabs every GPU, including the busy one."
+     },
+     "files": {
+      "run.sh": "docker run --rm --gpus all \\\n  nvcr.io/nvidia/pytorch:24.05-py3 \\\n  python -c 'import torch; print(torch.cuda.get_device_name(0))'\n\n# host driver 550 supports CUDA <= 12.4 (top right of nvidia-smi)\n# so the image's CUDA must be 12.4 or older\n\n# only GPU 1, for the inference container\ndocker run -d --gpus '\"device=1\"' --name infer infer:1.0"
+     },
+     "decision": "Pin each container to its GPUs with `--gpus device=…`.",
+     "choices": [
+      {
+       "label": "Set `torch.cuda.set_per_process_memory_fraction(0.5)` in both",
+       "why": "Two processes still fight over one GPU's compute, and the training job needs the full 24 GB anyway.",
+       "scene": {
+        "warn": [
+         "g0"
+        ],
+        "tags": [
+         {
+          "on": "g0",
+          "text": "both slow",
+          "kind": "err"
+         }
+        ],
+        "caption": "Sharing a GPU that should be split.",
+        "counters": {
+         "gpus": "2"
+        },
+        "badCounters": [
+         "gpus"
+        ]
+       }
+      },
+      {
+       "label": "Give the inference container only GPU 1: `--gpus '\"device=1\"'`",
+       "why": "Right. The container sees one GPU (as `cuda:0` inside), and training keeps GPU 0 to itself.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "g1",
+          "text": "infer only",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Each workload owns its GPU.",
+        "counters": {
+         "gpus": "1"
+        },
+        "flows": [
+         {
+          "from": "ctr",
+          "to": "g1",
+          "label": "device=1"
+         }
+        ],
+        "active": [
+         "g1"
+        ]
+       }
+      },
+      {
+       "label": "Restart training when it crashes",
+       "why": "It will crash again the next time inference gets a burst of traffic.",
+       "scene": {
+        "warn": [
+         "g0"
+        ],
+        "tags": [
+         {
+          "on": "g0",
+          "text": "OOM again",
+          "kind": "err"
+         }
+        ],
+        "caption": "A retry, not a fix.",
+        "counters": {
+         "gpus": "2"
+        },
+        "badCounters": [
+         "gpus"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: the container sees the right GPU.",
+    "active": [
+     "tk",
+     "ctr",
+     "g1"
+    ],
+    "tags": [
+     {
+      "on": "ctr",
+      "text": "A10G · CUDA 12.4",
+      "kind": "ok"
+     }
+    ],
+    "counters": {
+     "cuda": "True",
+     "ver": "12.4 ✓",
+     "gpus": "1"
+    },
+    "caption": "Next: build a GPU image that isn't 10 GB."
+   }
+  },
+  {
+   "id": "build",
+   "name": "Build the image",
+   "icon": "construction",
+   "color": "sky",
+   "goal": "build your own GPU image: the right base, small enough to pull fast, quick to rebuild.",
+   "builds": "A multi-stage Dockerfile on a CUDA runtime base, around 3 GB, rebuilding in seconds.",
+   "brief": "The serving image must start fast on new nodes. Your first try is a 9.8 GB image that takes 6 minutes to pull and 12 minutes to rebuild after any code change.",
+   "requirements": [
+    "Base image matches CUDA 12.4",
+    "Image under ~4 GB",
+    "A code change rebuilds in seconds",
+    "Runs as a non-root user"
+   ],
+   "counters": [
+    {
+     "id": "size",
+     "label": "Image size"
+    },
+    {
+     "id": "pull",
+     "label": "Pull on a new node"
+    },
+    {
+     "id": "rebuild",
+     "label": "Rebuild after edit"
+    }
+   ],
+   "parts": [
+    {
+     "id": "dev",
+     "label": "Dockerfile",
+     "x": 110,
+     "y": 300,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "description"
+    },
+    {
+     "id": "base",
+     "label": "base image",
+     "x": 360,
+     "y": 300,
+     "color": "violet",
+     "icon": "layers",
+     "sub": "nvidia/cuda"
+    },
+    {
+     "id": "img",
+     "label": "infer:1.0",
+     "x": 620,
+     "y": 300,
+     "color": "sky",
+     "icon": "inventory_2"
+    },
+    {
+     "id": "reg",
+     "label": "registry",
+     "x": 880,
+     "y": 300,
+     "color": "teal",
+     "kind": "db",
+     "icon": "cloud_upload",
+     "sub": "ECR"
+    }
+   ],
+   "links": [
+    [
+     "dev",
+     "base"
+    ],
+    [
+     "base",
+     "img"
+    ],
+    [
+     "img",
+     "reg"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "dev",
+     "img"
+    ],
+    "counters": {
+     "size": "9.8 GB",
+     "pull": "6 min",
+     "rebuild": "12 min"
+    },
+    "badCounters": [
+     "size",
+     "pull",
+     "rebuild"
+    ],
+    "caption": "Every GB is paid for on every new node."
+   },
+   "missions": [
+    {
+     "name": "Pick a base",
+     "ask": "Which base image do you start from for a PyTorch inference server on CUDA 12.4?",
+     "scene": {
+      "active": [
+       "base"
+      ]
+     },
+     "files": {
+      "Dockerfile": "FROM nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04\nRUN apt-get update && apt-get install -y --no-install-recommends python3-pip \\\n    && rm -rf /var/lib/apt/lists/*\nCOPY . /app\nRUN pip install --no-cache-dir -r /app/requirements.txt\nCMD [\"python3\", \"/app/serve.py\"]"
+     },
+     "decision": "Serve from a `cudnn-runtime` base that matches the host's CUDA.",
+     "choices": [
+      {
+       "label": "`ubuntu:22.04`, then install CUDA and cuDNN yourself",
+       "why": "Hours of matching cuDNN, NCCL and CUDA versions by hand, and an image that's still large.",
+       "scene": {
+        "warn": [
+         "base"
+        ],
+        "tags": [
+         {
+          "on": "base",
+          "text": "cuDNN mismatch",
+          "kind": "err"
+         }
+        ],
+        "caption": "Rebuilding what NVIDIA already ships.",
+        "counters": {
+         "size": "8.1 GB"
+        },
+        "badCounters": [
+         "size"
+        ]
+       }
+      },
+      {
+       "label": "`nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04`",
+       "why": "Right. The runtime flavour has the CUDA and cuDNN libraries needed to *run*, with no compilers. It matches the driver from Level 1.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "base",
+          "text": "runtime · 12.4",
+          "kind": "ok"
+         }
+        ],
+        "caption": "The smallest base that runs CUDA.",
+        "counters": {
+         "size": "5.2 GB"
+        }
+       }
+      },
+      {
+       "label": "`nvidia/cuda:12.4.1-cudnn-devel-ubuntu22.04`",
+       "why": "devel adds nvcc, headers and static libraries: about 4 GB you never use while serving.",
+       "scene": {
+        "warn": [
+         "base"
+        ],
+        "tags": [
+         {
+          "on": "base",
+          "text": "+4 GB compilers",
+          "kind": "err"
+         }
+        ],
+        "caption": "Shipping a compiler to production.",
+        "counters": {
+         "size": "9.8 GB"
+        },
+        "badCounters": [
+         "size"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Needs a compiler",
+     "ask": "Your model uses a custom CUDA op that must be compiled with `nvcc`, which the runtime image doesn't have. How do you keep the image small?",
+     "scene": {
+      "active": [
+       "base",
+       "img"
+      ],
+      "warn": [
+       "img"
+      ],
+      "tags": [
+       {
+        "on": "img",
+        "text": "nvcc: not found",
+        "kind": "err"
+       }
+      ],
+      "caption": "Building needs tools that running doesn't."
+     },
+     "files": {
+      "Dockerfile": "# build stage: compilers and headers for the custom op\nFROM nvidia/cuda:12.4.1-cudnn-devel-ubuntu22.04 AS build\nRUN apt-get update && apt-get install -y --no-install-recommends python3-pip\nCOPY requirements.txt .\nRUN pip wheel --no-cache-dir -r requirements.txt -w /wheels\n\n# runtime stage: only what serving needs\nFROM nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04\nRUN apt-get update && apt-get install -y --no-install-recommends python3-pip \\\n    && rm -rf /var/lib/apt/lists/*\nCOPY --from=build /wheels /wheels\nRUN pip install --no-cache-dir /wheels/*\nCOPY . /app\nCMD [\"python3\", \"/app/serve.py\"]"
+     },
+     "decision": "Multi-stage build: devel to compile, runtime to ship.",
+     "choices": [
+      {
+       "label": "Switch back to the devel base",
+       "why": "It builds, but you're back to a 9.8 GB image.",
+       "scene": {
+        "warn": [
+         "img"
+        ],
+        "tags": [
+         {
+          "on": "img",
+          "text": "9.8 GB again",
+          "kind": "err"
+         }
+        ],
+        "caption": "Compilers in production.",
+        "counters": {
+         "size": "9.8 GB",
+         "pull": "6 min"
+        },
+        "badCounters": [
+         "size",
+         "pull"
+        ]
+       }
+      },
+      {
+       "label": "Multi-stage: compile wheels in a `devel` stage, copy only the wheels into the `runtime` stage",
+       "why": "Right. The final image has the compiled op but no compiler. That's about 3.1 GB, and it pulls in under 2 minutes.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "img",
+          "text": "3.1 GB",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Build big, ship small.",
+        "counters": {
+         "size": "3.1 GB",
+         "pull": "1.8 min"
+        }
+       }
+      },
+      {
+       "label": "Compile the op when the container starts",
+       "why": "Every pod spends 4 minutes compiling before it can serve, and still needs nvcc in the image.",
+       "scene": {
+        "warn": [
+         "img"
+        ],
+        "tags": [
+         {
+          "on": "img",
+          "text": "4 min cold start",
+          "kind": "err"
+         }
+        ],
+        "caption": "Build time moved into start time.",
+        "counters": {
+         "pull": "6 min"
+        },
+        "badCounters": [
+         "pull"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Slow rebuilds",
+     "ask": "You change one line in `serve.py` and the build reinstalls torch (2.5 GB) again: **12 minutes**. What's wrong in the Dockerfile?",
+     "scene": {
+      "active": [
+       "dev",
+       "img"
+      ],
+      "warn": [
+       "dev"
+      ],
+      "tags": [
+       {
+        "on": "dev",
+        "text": "cache miss",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "rebuild": "12 min"
+      },
+      "badCounters": [
+       "rebuild"
+      ],
+      "caption": "A changed layer invalidates every layer after it."
+     },
+     "files": {
+      "Dockerfile": "# build stage: compilers and headers for the custom op\nFROM nvidia/cuda:12.4.1-cudnn-devel-ubuntu22.04 AS build\nRUN apt-get update && apt-get install -y --no-install-recommends python3-pip\nCOPY requirements.txt .\nRUN pip wheel --no-cache-dir -r requirements.txt -w /wheels\n\n# runtime stage: only what serving needs\nFROM nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04\nRUN apt-get update && apt-get install -y --no-install-recommends python3-pip \\\n    && rm -rf /var/lib/apt/lists/*\nCOPY --from=build /wheels /wheels\nRUN pip install --no-cache-dir /wheels/*\nCOPY . /app            # code last: edits don't reinstall torch\nRUN useradd -m app\nUSER app\nCMD [\"python3\", \"/app/serve.py\"]"
+     },
+     "decision": "Install dependencies before copying code so the cache survives code edits.",
+     "choices": [
+      {
+       "label": "Copy `requirements.txt` and install first, copy the code last; also add `USER app`",
+       "why": "Right. Dependencies change rarely, so their layer stays cached; a code edit only rebuilds the last layer. Running as non-root is the same small edit.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "dev",
+          "text": "cached",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Order layers from rarely to often changed.",
+        "counters": {
+         "rebuild": "8 s"
+        }
+       }
+      },
+      {
+       "label": "Use `--no-cache` so builds are predictable",
+       "why": "That makes every build reinstall everything, every time.",
+       "scene": {
+        "warn": [
+         "dev"
+        ],
+        "tags": [
+         {
+          "on": "dev",
+          "text": "always 12 min",
+          "kind": "err"
+         }
+        ],
+        "caption": "Turning the cache off on purpose.",
+        "counters": {
+         "rebuild": "12 min"
+        },
+        "badCounters": [
+         "rebuild"
+        ]
+       }
+      },
+      {
+       "label": "Build on a bigger machine",
+       "why": "Faster, but you still download and install 2.5 GB for a one-line change.",
+       "scene": {
+        "warn": [
+         "dev"
+        ],
+        "tags": [
+         {
+          "on": "dev",
+          "text": "9 min",
+          "kind": "err"
+         }
+        ],
+        "caption": "More money for the same waste.",
+        "counters": {
+         "rebuild": "9 min"
+        },
+        "badCounters": [
+         "rebuild"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: a 3.1 GB image that rebuilds in seconds.",
+    "active": [
+     "img",
+     "reg"
+    ],
+    "flows": [
+     {
+      "from": "img",
+      "to": "reg",
+      "label": "push infer:1.0"
+     }
+    ],
+    "tags": [
+     {
+      "on": "img",
+      "text": "3.1 GB · non-root",
+      "kind": "ok"
+     }
+    ],
+    "counters": {
+     "size": "3.1 GB",
+     "pull": "1.8 min",
+     "rebuild": "8 s"
+    },
+    "caption": "Next: run it next to other workloads and watch the GPU."
+   }
+  },
+  {
+   "id": "run",
+   "name": "Run and watch",
+   "icon": "monitor_heart",
+   "color": "peach",
+   "goal": "run the GPU container next to others without crashes, and see what the GPU is doing.",
+   "builds": "A compose file with shared memory set, a reserved GPU and a dcgm-exporter feeding metrics.",
+   "brief": "The image runs. Now it shares a box with a training job, loads data with 8 DataLoader workers, and nobody can tell whether the GPU is busy.",
+   "requirements": [
+    "DataLoader workers don't crash",
+    "Inference has its own GPU in compose",
+    "GPU utilization and memory are visible as metrics"
+   ],
+   "counters": [
+    {
+     "id": "shm",
+     "label": "Shared memory"
+    },
+    {
+     "id": "util",
+     "label": "GPU util seen"
+    },
+    {
+     "id": "crash",
+     "label": "Crashes / day"
+    }
+   ],
+   "parts": [
+    {
+     "id": "infer",
+     "label": "infer container",
+     "x": 120,
+     "y": 260,
+     "color": "sky",
+     "icon": "deployed_code",
+     "sub": "8 DataLoader workers"
+    },
+    {
+     "id": "g1",
+     "label": "GPU 1",
+     "x": 400,
+     "y": 260,
+     "color": "lime",
+     "kind": "chip",
+     "icon": "developer_board",
+     "sub": "A10G"
+    },
+    {
+     "id": "dcgm",
+     "label": "dcgm-exporter",
+     "x": 650,
+     "y": 260,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "monitoring",
+     "sub": ":9400",
+     "hidden": true
+    },
+    {
+     "id": "prom",
+     "label": "Prometheus",
+     "x": 880,
+     "y": 260,
+     "color": "violet",
+     "kind": "db",
+     "icon": "query_stats",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "infer",
+     "g1"
+    ],
+    [
+     "g1",
+     "dcgm"
+    ],
+    [
+     "dcgm",
+     "prom"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "infer",
+     "g1"
+    ],
+    "counters": {
+     "shm": "64 MB",
+     "util": "unknown",
+     "crash": "3"
+    },
+    "badCounters": [
+     "crash"
+    ],
+    "caption": "Running is not the same as running well."
+   },
+   "missions": [
+    {
+     "name": "Bus error",
+     "ask": "With `num_workers=8`, the container dies with **bus error: insufficient shared memory (shm)**. What do you change?",
+     "scene": {
+      "active": [
+       "infer"
+      ],
+      "warn": [
+       "infer"
+      ],
+      "tags": [
+       {
+        "on": "infer",
+        "text": "bus error",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "shm": "64 MB"
+      },
+      "badCounters": [
+       "shm"
+      ],
+      "caption": "Workers hand batches over through /dev/shm."
+     },
+     "files": {
+      "compose.yaml": "services:\n  infer:\n    image: infer:1.0\n    shm_size: 8gb                 # DataLoader workers share batches here\n    deploy:\n      resources:\n        reservations:\n          devices:\n            - driver: nvidia\n              device_ids: [\"1\"]\n              capabilities: [gpu]"
+     },
+     "decision": "Set `shm_size` (or `--ipc=host`) for multi-worker DataLoaders.",
+     "choices": [
+      {
+       "label": "Set `num_workers=0`",
+       "why": "No crash, but data loading now runs on one CPU thread and the GPU sits idle 60% of the time.",
+       "scene": {
+        "warn": [
+         "g1"
+        ],
+        "tags": [
+         {
+          "on": "g1",
+          "text": "GPU idle 60%",
+          "kind": "err"
+         }
+        ],
+        "caption": "Stable and slow.",
+        "counters": {
+         "shm": "64 MB"
+        },
+        "badCounters": [
+         "shm"
+        ]
+       }
+      },
+      {
+       "label": "Give the container more shared memory: `shm_size: 8gb` (or `--ipc=host`)",
+       "why": "Right. Docker's default /dev/shm is 64 MB. PyTorch workers pass tensors through it, so it needs room for several batches.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "infer",
+          "text": "shm 8 GB",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Workers have room to hand over batches.",
+        "counters": {
+         "shm": "8 GB",
+         "crash": "0"
+        }
+       }
+      },
+      {
+       "label": "Add more RAM to the host",
+       "why": "Host RAM isn't the limit; the container's 64 MB /dev/shm mount is.",
+       "scene": {
+        "warn": [
+         "infer"
+        ],
+        "tags": [
+         {
+          "on": "infer",
+          "text": "still 64 MB shm",
+          "kind": "err"
+         }
+        ],
+        "caption": "The wrong limit raised.",
+        "counters": {
+         "shm": "64 MB"
+        },
+        "badCounters": [
+         "shm"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Is it busy?",
+     "ask": "Users say inference is slow. Is the GPU saturated or idle? You have no numbers. What do you add?",
+     "scene": {
+      "active": [
+       "g1"
+      ],
+      "tags": [
+       {
+        "on": "g1",
+        "text": "util: ?",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "util": "unknown"
+      },
+      "badCounters": [
+       "util"
+      ],
+      "caption": "You can't fix what you can't see."
+     },
+     "adds": [
+      "dcgm",
+      "prom"
+     ],
+     "files": {
+      "compose.yaml": "services:\n  infer:\n    image: infer:1.0\n    shm_size: 8gb                 # DataLoader workers share batches here\n    deploy:\n      resources:\n        reservations:\n          devices:\n            - driver: nvidia\n              device_ids: [\"1\"]\n              capabilities: [gpu]\n  dcgm:\n    image: nvcr.io/nvidia/k8s/dcgm-exporter:3.3.5-3.4.1-ubuntu22.04\n    cap_add: [SYS_ADMIN]\n    ports: [\"9400:9400\"]          # GPU util, memory, temp for Prometheus\n    deploy: {resources: {reservations: {devices: [{driver: nvidia, count: all, capabilities: [gpu]}]}}}"
+     },
+     "decision": "Export GPU metrics with dcgm-exporter into Prometheus.",
+     "choices": [
+      {
+       "label": "SSH in and run `watch nvidia-smi` when someone complains",
+       "why": "One person, one moment, no history, and no alert.",
+       "scene": {
+        "warn": [
+         "g1"
+        ],
+        "tags": [
+         {
+          "on": "g1",
+          "text": "no history",
+          "kind": "err"
+         }
+        ],
+        "caption": "Monitoring by hand.",
+        "counters": {
+         "util": "spot checks"
+        },
+        "badCounters": [
+         "util"
+        ]
+       }
+      },
+      {
+       "label": "Run NVIDIA's `dcgm-exporter` and scrape it with Prometheus",
+       "why": "Right. It exports utilization, memory used, temperature and power per GPU (`DCGM_FI_DEV_GPU_UTIL`, `DCGM_FI_DEV_FB_USED`), with history you can graph and alert on.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "dcgm",
+          "text": ":9400 scraped",
+          "kind": "ok"
+         }
+        ],
+        "caption": "GPU metrics with history.",
+        "counters": {
+         "util": "38%"
+        },
+        "flows": [
+         {
+          "from": "g1",
+          "to": "dcgm",
+          "label": "util · mem · temp"
+         },
+         {
+          "from": "dcgm",
+          "to": "prom",
+          "label": "scrape 15s",
+          "delay": 0.5
+         }
+        ]
+       }
+      },
+      {
+       "label": "Log `torch.cuda.memory_allocated()` from the app",
+       "why": "That's memory for one process only, and says nothing about utilization.",
+       "scene": {
+        "warn": [
+         "infer"
+        ],
+        "tags": [
+         {
+          "on": "infer",
+          "text": "memory only",
+          "kind": "err"
+         }
+        ],
+        "caption": "Half the picture.",
+        "counters": {
+         "util": "unknown"
+        },
+        "badCounters": [
+         "util"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Read the graph",
+     "ask": "The dashboard shows GPU util at **38%** while requests queue up. What's the most likely bottleneck?",
+     "scene": {
+      "active": [
+       "infer",
+       "g1",
+       "dcgm"
+      ],
+      "flows": [
+       {
+        "from": "g1",
+        "to": "dcgm",
+        "label": "38%"
+       }
+      ],
+      "tags": [
+       {
+        "on": "g1",
+        "text": "38% busy",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "util": "38%"
+      },
+      "badCounters": [
+       "util"
+      ],
+      "caption": "A starved GPU looks idle."
+     },
+     "decision": "Low util plus a queue means the GPU is starved: batch and move preprocessing off the hot path.",
+     "choices": [
+      {
+       "label": "The GPU is starved: preprocessing on CPU or batch size 1. Batch requests and move preprocessing off the hot path",
+       "why": "Right. Low util with a queue means the GPU waits for work. Batching 16 requests took this service to 85% util and 3× the throughput.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "g1",
+          "text": "85% busy",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Feed the GPU, don't buy another one.",
+        "counters": {
+         "util": "85%"
+        }
+       }
+      },
+      {
+       "label": "Buy a bigger GPU",
+       "why": "A faster GPU would sit idle even more of the time.",
+       "scene": {
+        "warn": [
+         "g1"
+        ],
+        "tags": [
+         {
+          "on": "g1",
+          "text": "12% on H100",
+          "kind": "err"
+         }
+        ],
+        "caption": "A bigger idle GPU.",
+        "counters": {
+         "util": "12%"
+        },
+        "badCounters": [
+         "util"
+        ]
+       }
+      },
+      {
+       "label": "The GPU is broken",
+       "why": "It's healthy: temperature and power are normal. It just isn't being given enough work.",
+       "scene": {
+        "warn": [
+         "g1"
+        ],
+        "tags": [
+         {
+          "on": "g1",
+          "text": "healthy, idle",
+          "kind": "err"
+         }
+        ],
+        "caption": "Blaming the hardware.",
+        "counters": {
+         "util": "38%"
+        },
+        "badCounters": [
+         "util"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: stable containers you can see into.",
+    "active": [
+     "infer",
+     "g1",
+     "dcgm",
+     "prom"
+    ],
+    "flows": [
+     {
+      "from": "infer",
+      "to": "g1",
+      "label": "batch 16"
+     },
+     {
+      "from": "dcgm",
+      "to": "prom",
+      "label": "85%",
+      "delay": 0.4
+     }
+    ],
+    "counters": {
+     "shm": "8 GB",
+     "util": "85%",
+     "crash": "0"
+    },
+    "caption": "Next: train on all four GPUs and ship a benchmarked image."
+   }
+  },
+  {
+   "id": "scale",
+   "name": "Scale and ship",
+   "icon": "rocket_launch",
+   "color": "violet",
+   "goal": "train on several GPUs inside one container, then ship a benchmarked, versioned image.",
+   "builds": "A `torchrun` launch on 4 GPUs, a benchmark table, and a tag that says exactly what's inside.",
+   "brief": "The training box has **4× A100**. Your training container should use all four, and the team wants proof the GPU image is worth its cost before it goes to production.",
+   "requirements": [
+    "All 4 GPUs train together",
+    "Collective comms don't hang",
+    "CPU vs GPU numbers are measured",
+    "The tag names the CUDA and torch versions"
+   ],
+   "counters": [
+    {
+     "id": "gpus",
+     "label": "GPUs training"
+    },
+    {
+     "id": "step",
+     "label": "Step time"
+    },
+    {
+     "id": "bench",
+     "label": "Benchmark"
+    }
+   ],
+   "parts": [
+    {
+     "id": "ctr",
+     "label": "train container",
+     "x": 130,
+     "y": 300,
+     "color": "sky",
+     "icon": "deployed_code",
+     "sub": "torchrun"
+    },
+    {
+     "id": "a0",
+     "label": "GPU 0",
+     "x": 420,
+     "y": 180,
+     "color": "lime",
+     "kind": "chip",
+     "icon": "developer_board",
+     "sub": "A100"
+    },
+    {
+     "id": "a1",
+     "label": "GPU 1",
+     "x": 420,
+     "y": 420,
+     "color": "lime",
+     "kind": "chip",
+     "icon": "developer_board",
+     "sub": "A100"
+    },
+    {
+     "id": "a2",
+     "label": "GPU 2",
+     "x": 650,
+     "y": 180,
+     "color": "lime",
+     "kind": "chip",
+     "icon": "developer_board",
+     "sub": "A100"
+    },
+    {
+     "id": "a3",
+     "label": "GPU 3",
+     "x": 650,
+     "y": 420,
+     "color": "lime",
+     "kind": "chip",
+     "icon": "developer_board",
+     "sub": "A100"
+    },
+    {
+     "id": "reg",
+     "label": "registry",
+     "x": 890,
+     "y": 300,
+     "color": "teal",
+     "kind": "db",
+     "icon": "cloud_upload",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "ctr",
+     "a0"
+    ],
+    [
+     "ctr",
+     "a1"
+    ],
+    [
+     "a0",
+     "a2"
+    ],
+    [
+     "a1",
+     "a3"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "ctr",
+     "a0"
+    ],
+    "counters": {
+     "gpus": "1",
+     "step": "820 ms",
+     "bench": "none"
+    },
+    "badCounters": [
+     "gpus"
+    ],
+    "caption": "Three GPUs idle while one trains."
+   },
+   "missions": [
+    {
+     "name": "Use all four",
+     "ask": "`python train.py` in the container uses only GPU 0. How do you launch it across all 4?",
+     "scene": {
+      "active": [
+       "ctr",
+       "a0"
+      ],
+      "dim": [
+       "a1",
+       "a2",
+       "a3"
+      ]
+     },
+     "files": {
+      "train.sh": "docker run --rm --gpus all \\\n  -v $PWD/data:/data -v $PWD/ckpt:/ckpt \\\n  train:1.0 torchrun --nproc_per_node=4 train.py --batch-size 64"
+     },
+     "decision": "Launch with torchrun, one DDP process per GPU.",
+     "choices": [
+      {
+       "label": "`torchrun --nproc_per_node=4 train.py` with DDP, and `--gpus all`",
+       "why": "Right. torchrun starts one process per GPU and sets `LOCAL_RANK`; DDP averages gradients so each step processes 4× the data.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "ctr",
+          "text": "4 ranks",
+          "kind": "ok"
+         }
+        ],
+        "caption": "One process per GPU.",
+        "counters": {
+         "gpus": "4",
+         "step": "230 ms"
+        },
+        "flows": [
+         {
+          "from": "ctr",
+          "to": "a1",
+          "label": "rank 1"
+         },
+         {
+          "from": "ctr",
+          "to": "a0",
+          "label": "rank 0"
+         },
+         {
+          "from": "a0",
+          "to": "a2",
+          "label": "rank 2",
+          "delay": 0.3
+         },
+         {
+          "from": "a1",
+          "to": "a3",
+          "label": "rank 3",
+          "delay": 0.3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Start 4 containers, each with one GPU",
+       "why": "They'd train 4 separate models; nothing syncs their gradients.",
+       "scene": {
+        "warn": [
+         "a1"
+        ],
+        "tags": [
+         {
+          "on": "a1",
+          "text": "4 different models",
+          "kind": "err"
+         }
+        ],
+        "caption": "Parallel, but not together.",
+        "counters": {
+         "gpus": "4 × 1"
+        },
+        "badCounters": [
+         "gpus"
+        ]
+       }
+      },
+      {
+       "label": "Wrap the model in `nn.DataParallel`",
+       "why": "It works, but one Python process drives all GPUs and GPU 0 becomes a bottleneck; DDP is ~1.5–2× faster.",
+       "scene": {
+        "warn": [
+         "a0"
+        ],
+        "tags": [
+         {
+          "on": "a0",
+          "text": "GPU 0 overloaded",
+          "kind": "err"
+         }
+        ],
+        "caption": "The old way.",
+        "counters": {
+         "gpus": "4",
+         "step": "410 ms"
+        },
+        "badCounters": [
+         "gpus",
+         "step"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "It hangs",
+     "ask": "With 4 processes, training freezes at the first all-reduce. No error, GPUs at 100% spinning. What do you add?",
+     "scene": {
+      "active": [
+       "a0",
+       "a1",
+       "a2",
+       "a3"
+      ],
+      "warn": [
+       "a0",
+       "a1"
+      ],
+      "tags": [
+       {
+        "on": "a0",
+        "text": "hang at all-reduce",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "step": "∞"
+      },
+      "badCounters": [
+       "step"
+      ],
+      "caption": "NCCL moves gradients through shared memory between processes."
+     },
+     "files": {
+      "train.sh": "docker run --rm --gpus all --ipc=host \\\n  -e NCCL_DEBUG=INFO \\\n  -v $PWD/data:/data -v $PWD/ckpt:/ckpt \\\n  train:1.0 torchrun --nproc_per_node=4 train.py --batch-size 64"
+     },
+     "decision": "Multi-GPU containers need `--ipc=host`; debug NCCL with `NCCL_DEBUG=INFO`.",
+     "choices": [
+      {
+       "label": "Increase the NCCL timeout to 2 hours",
+       "why": "It will wait 2 hours and then fail the same way.",
+       "scene": {
+        "warn": [
+         "a0"
+        ],
+        "tags": [
+         {
+          "on": "a0",
+          "text": "still hanging",
+          "kind": "err"
+         }
+        ],
+        "caption": "Waiting longer for a deadlock.",
+        "counters": {
+         "step": "∞"
+        },
+        "badCounters": [
+         "step"
+        ]
+       }
+      },
+      {
+       "label": "Run with `--ipc=host` (shared memory for NCCL) and `NCCL_DEBUG=INFO` to see the transport it picks",
+       "why": "Right. NCCL's intra-node transport needs more than the 64 MB default /dev/shm. With host IPC it uses shared memory and NVLink, and the debug log confirms it.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "a0",
+          "text": "NVLink · all-reduce ok",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Collectives have room to talk.",
+        "counters": {
+         "step": "230 ms"
+        },
+        "flows": [
+         {
+          "from": "a0",
+          "to": "a2",
+          "label": "all-reduce"
+         },
+         {
+          "from": "a1",
+          "to": "a3",
+          "label": "all-reduce",
+          "delay": 0.2
+         }
+        ]
+       }
+      },
+      {
+       "label": "Switch the backend to `gloo`",
+       "why": "gloo runs collectives on the CPU. It won't hang, but steps get 5× slower.",
+       "scene": {
+        "warn": [
+         "ctr"
+        ],
+        "tags": [
+         {
+          "on": "ctr",
+          "text": "CPU all-reduce",
+          "kind": "err"
+         }
+        ],
+        "caption": "Unstuck, and slow.",
+        "counters": {
+         "step": "1.1 s"
+        },
+        "badCounters": [
+         "step"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Prove it, ship it",
+     "ask": "Before production, the team asks: is the GPU image worth it, and which exact image is running?",
+     "scene": {
+      "active": [
+       "ctr"
+      ],
+      "counters": {
+       "bench": "none"
+      },
+      "badCounters": [
+       "bench"
+      ],
+      "caption": "Measure it, then name it so nobody has to guess."
+     },
+     "adds": [
+      "reg"
+     ],
+     "files": {
+      "benchmark.md": "# benchmark.md (A10G, batch 32, ResNet-50)\n| setup              | images/s | p95 ms |\n|--------------------|----------|--------|\n| CPU, 8 vCPU        | 41       | 780    |\n| GPU, FP32          | 1,350    | 24     |\n| GPU, FP16 (amp)    | 2,610    | 13     |\ntag: infer:1.0-cu124-torch2.3"
+     },
+     "decision": "Benchmark warm, at fixed batch size, and tag images with CUDA and framework versions.",
+     "choices": [
+      {
+       "label": "Tag it `infer:latest` and say \"GPUs are faster\"",
+       "why": "`latest` changes under you, and a claim with no numbers can't justify the cost.",
+       "scene": {
+        "warn": [
+         "ctr"
+        ],
+        "tags": [
+         {
+          "on": "ctr",
+          "text": "which latest?",
+          "kind": "err"
+         }
+        ],
+        "caption": "No proof, no version.",
+        "counters": {
+         "bench": "none"
+        },
+        "badCounters": [
+         "bench"
+        ]
+       }
+      },
+      {
+       "label": "Benchmark CPU vs GPU FP32 vs FP16 at the same batch size, and tag `infer:1.0-cu124-torch2.3`",
+       "why": "Right. 41 → 2,610 images/s justifies the GPU, and the tag tells anyone on call exactly which CUDA and torch are inside.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "reg",
+          "text": "1.0-cu124-torch2.3",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Numbers and a precise tag.",
+        "counters": {
+         "bench": "64× faster"
+        },
+        "flows": [
+         {
+          "from": "ctr",
+          "to": "reg",
+          "label": "push"
+         }
+        ],
+        "show": [
+         "reg"
+        ]
+       }
+      },
+      {
+       "label": "Benchmark one request on a cold container",
+       "why": "The first call includes CUDA init and cuDNN autotuning (seconds). Warm up, then measure many batches.",
+       "scene": {
+        "warn": [
+         "ctr"
+        ],
+        "tags": [
+         {
+          "on": "ctr",
+          "text": "1st call 3.2 s",
+          "kind": "err"
+         }
+        ],
+        "caption": "Measuring start-up, not speed.",
+        "counters": {
+         "bench": "misleading"
+        },
+        "badCounters": [
+         "bench"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 4 done: GPU containers, from one GPU to four, measured and shipped.",
+    "active": [
+     "ctr",
+     "a0",
+     "a1",
+     "a2",
+     "a3",
+     "reg"
+    ],
+    "flows": [
+     {
+      "from": "a0",
+      "to": "a2",
+      "label": "all-reduce"
+     },
+     {
+      "from": "a1",
+      "to": "a3",
+      "label": "all-reduce",
+      "delay": 0.2
+     },
+     {
+      "from": "ctr",
+      "to": "reg",
+      "label": "infer:1.0-cu124",
+      "delay": 0.5
+     }
+    ],
+    "counters": {
+     "gpus": "4",
+     "step": "230 ms",
+     "bench": "64× faster"
+    },
+    "caption": "Module complete. Next: Kubernetes for GPU workloads."
+   }
+  }
+ ]
+}

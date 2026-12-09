@@ -1,48 +1,76 @@
-# Module 08: Monitoring & Observability
+---
+level: Intermediate
+read: 3
+scenes: infra/mod-08-monitoring-observability.scenes.json
+knows:
+  - Prometheus and Grafana basics (Phase 1)
+  - how a model API handles a request
+---
 
-**Duration:** ~30–35 hours · **Difficulty:** Intermediate to Advanced · **Prerequisites:** Modules 03–04, basic networking
+# Observability
 
-## Overview
+**Why this module.** Phase 1 added metrics and alerts. An LLM service needs more: time to first token, tokens per second, GPU memory, a trace across retrieval and generation, and SLOs that say when slow is too slow. This module takes you from simple dashboards to real observability.
 
-When something breaks in production at 2am, the difference between a five-minute fix and a five-hour outage is whether you built observability in ahead of time. This module covers the three pillars — metrics, logs, and traces — and, specifically, what's different about monitoring *ML* systems: model drift, prediction quality, and GPU utilization on top of the usual infrastructure health.
+**By the end you can:**
 
-## What you'll walk away with
+- Write PromQL for rates, percentiles and recording rules
+- Trace a request across services with OpenTelemetry, Jaeger or Tempo
+- Monitor model quality and data drift, not just uptime
+- Set SLOs and error budgets, and run a blameless postmortem
 
-- Prometheus collecting real metrics, queried with PromQL you actually understand
-- Grafana dashboards people would want to look at, not a wall of default panels
-- Centralized logging (ELK/EFK) so you're not SSHing into pods to `tail -f`
-- Distributed tracing that shows you exactly where a slow request lost its time
-- Alerts tuned enough that people don't start ignoring them
-- Model-specific monitoring: drift detection, prediction quality, A/B metrics
+---
 
-## Lessons
+## 1. Lessons
 
-| # | Lesson |
-|---|--------|
-| 01 | [Prometheus Metrics](./01-prometheus-metrics.md) — architecture, metric types, PromQL, recording rules |
-| 02 | [Distributed Tracing](./02-distributed-tracing.md) — Jaeger/Zipkin, instrumenting services, trace analysis |
-| 03 | [ML Model Observability](./03-ml-model-observability.md) — performance metrics, drift detection, rollbacks |
-| 04 | [Best Practices & Culture](./04-best-practices-culture.md) — SLIs/SLOs, error budgets, capacity planning |
+Read these in order. Each one is split into short sections, so you see one idea at a time.
 
-## Hands-on
+<ol class="step-list">
+  <li><a href="01-prometheus-metrics.md"><b>Prometheus metrics</b><span>Architecture, PromQL, instrumenting Python, exporters and recording rules.</span></a></li>
+  <li><a href="02-distributed-tracing.md"><b>Distributed tracing</b><span>OpenTelemetry, Jaeger, Tempo and linking traces with logs and metrics.</span></a></li>
+  <li><a href="03-ml-model-observability.md"><b>ML model observability</b><span>Model metrics, drift, training pipelines, explainability and fairness.</span></a></li>
+  <li><a href="04-best-practices-culture.md"><b>Best practices and culture</b><span>Cost-effective observability, incident response and postmortems.</span></a></li>
+</ol>
 
-Five labs in [`labs/`](./labs/): stand up Prometheus + Grafana, centralize logs with Loki, add distributed tracing, build a model-monitoring dashboard, and combine it all into one production observability stack.
+---
 
-## Assessment
+## 2. Guided labs
 
-- **Quiz** — [`quizzes/module-quiz.md`](./quizzes/module-quiz.md), 10 questions, 80% to pass
-- **Practical** — design an observability strategy for a given ML system
-- **Capstone** — implement the complete monitoring stack end to end
+Short, step-by-step runs. Do each one right after the lesson it builds on.
 
-## Tooling
+<ol class="step-list">
+  <li><a href="labs/lab-01-prometheus-instrumentation.md"><b>Instrument a Python service</b><span>Expose metrics and query them with PromQL.</span><em>After lesson 1</em></a></li>
+  <li><a href="labs/lab-02-distributed-tracing.md"><b>Tracing with OpenTelemetry and Jaeger</b><span>Follow one request through several services.</span><em>After lesson 2</em></a></li>
+</ol>
 
-```bash
-pip install prometheus-client opentelemetry-api opentelemetry-sdk python-json-logger
-```
-Prometheus, Grafana, and Alertmanager binaries or Docker images; Elasticsearch/Kibana or Loki for logs; Jaeger for tracing.
+---
 
-## What's next
+## 3. Exercises
 
-With visibility into your infrastructure, move to **Module 09: Infrastructure as Code** to make sure this whole monitoring stack is reproducible, not hand-built.
+Bigger builds with less hand-holding. Pick the ones that match your project.
 
-More reading in [`resources.md`](./resources.md).
+<ol class="step-list">
+  <li><a href="exercises/exercise-01-promql-deep-dive/README.md"><b>PromQL deep dive</b><span>Answer real questions about a service with PromQL.</span><em>After lesson 1</em></a></li>
+  <li><a href="exercises/exercise-02-distributed-tracing-otel/README.md"><b>Distributed tracing with OTel</b><span>Find the slow span in a multi-service request.</span><em>After lesson 2</em></a></li>
+  <li><a href="exercises/exercise-03-ml-model-monitoring/README.md"><b>Model monitoring and drift</b><span>Detect drift and alert on it.</span><em>After lesson 3</em></a></li>
+  <li><a href="exercises/exercise-04-slo-and-error-budgets/README.md"><b>SLOs and error budgets</b><span>Define SLIs, SLOs and burn-rate alerts.</span><em>After lesson 4</em></a></li>
+</ol>
+
+---
+
+## 4. Check yourself
+
+
+
+<ol class="step-list">
+  <li><a href="quizzes/module-quiz.md"><b>Module quiz</b><span>Questions on PromQL, tracing, model monitoring and SLOs. Already know this? Take it first and skip ahead if you pass.</span><em>Quiz</em></a></li>
+</ol>
+
+---
+
+## Keep open while you work
+
+- [Resources](resources.md): docs, tools and articles to go deeper.
+
+## What this module unlocks
+
+This module feeds Mission 1: [**Project 101: LLM Serving Platform**](../../projects/project-101-llm-serving-platform/arena.md), where you serve an open model with vLLM and cut its cost per million tokens.

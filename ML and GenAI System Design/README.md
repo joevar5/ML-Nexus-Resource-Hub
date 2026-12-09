@@ -37,7 +37,8 @@ Models that predict a score, then rank or filter by it.
   <li><a href="MLSD/README.md"><b>MLSD overview</b><span>How the case studies are organised, and what each one teaches.</span><em>Watch it</em></a></li>
   <li><a href="MLSD/1.%20Recommendation%20&%20Personalization/Video%20Recommendation%20System.md"><b>Video Recommendation System</b><span>10 billion videos to one homepage in 200 ms.</span><em>Design it</em></a></li>
   <li><a href="MLSD/1.%20Recommendation%20&%20Personalization/People%20You%20May%20Know.md"><b>People You May Know</b><span>Friend suggestions for 300M daily users, scored overnight.</span><em>Design it</em></a></li>
-  <li><a href="MLSD/4.%20Trust%20&%20Safety/Harmful%20Content%20Detection.md"><b>Harmful Content Detection</b><span>Catch harm in 500M posts a day without removing good ones.</span><em>Design it</em></a></li>
+  <li><a href="MLSD/2.%20Trust%20&%20Safety/Fraud%20Detection%20(Stripe).md"><b>Fraud Detection (Stripe)</b><span>Stop a stolen card in under 100 ms without declining good customers.</span><em>Design it</em></a></li>
+  <li><a href="MLSD/2.%20Trust%20&%20Safety/Harmful%20Content%20Detection.md"><b>Harmful Content Detection</b><span>Catch harm in 500M posts a day without removing good ones.</span><em>Design it</em></a></li>
 </ol>
 
 ---
@@ -56,4 +57,4 @@ Models that generate text, so they must be grounded, fast and safe.
 
 ## Coming next
 
-Search & retrieval, ads ranking, fraud detection, computer vision and forecasting designs are in progress and will appear here when they're finished.
+Search & retrieval, ads ranking, computer vision and forecasting designs are in progress and will appear here when they're finished.

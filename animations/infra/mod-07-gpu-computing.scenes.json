@@ -1,0 +1,1165 @@
+{
+ "title": "GPU computing",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "job",
+   "label": "train-7b",
+   "sub": "7B params · AdamW",
+   "icon": "model_training",
+   "x": 500,
+   "y": 280,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "mm",
+   "label": "1000 × 1000 matmul",
+   "sub": "1M outputs",
+   "icon": "grid_on",
+   "x": 100,
+   "y": 300,
+   "color": "peach",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "cpu",
+   "label": "CPU",
+   "sub": "a few big cores · 50–100 GB/s",
+   "icon": "memory",
+   "x": 500,
+   "y": 200,
+   "color": "slate",
+   "hidden": true
+  },
+  {
+   "id": "gpu1",
+   "label": "GPU",
+   "sub": "thousands of cores · 600–2,000 GB/s",
+   "icon": "developer_board",
+   "x": 500,
+   "y": 420,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "vram",
+   "label": "VRAM",
+   "sub": "8–80 GB",
+   "icon": "sd_card",
+   "x": 860,
+   "y": 420,
+   "color": "lime",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "host",
+   "label": "Host (CPU)",
+   "sub": "h_a, h_b: 1M floats",
+   "icon": "computer",
+   "x": 100,
+   "y": 200,
+   "color": "slate",
+   "hidden": true
+  },
+  {
+   "id": "dev",
+   "label": "Device (GPU)",
+   "sub": "d_a, d_b, d_c",
+   "icon": "developer_board",
+   "x": 420,
+   "y": 200,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "grid",
+   "label": "Grid",
+   "sub": "3,907 blocks × 256 threads",
+   "icon": "apps",
+   "x": 760,
+   "y": 200,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "warp",
+   "label": "Warp",
+   "sub": "32 threads in lockstep",
+   "icon": "view_week",
+   "x": 760,
+   "y": 420,
+   "color": "peach",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "dl",
+   "label": "DataLoader",
+   "sub": "num_workers=4 · pin_memory",
+   "icon": "conveyor_belt",
+   "x": 100,
+   "y": 200,
+   "color": "sky",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "mdl",
+   "label": "model.to('cuda')",
+   "sub": "params on the GPU",
+   "icon": "deployed_code",
+   "x": 420,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "amp",
+   "label": "autocast(bf16)",
+   "sub": "Tensor Cores",
+   "icon": "bolt",
+   "x": 760,
+   "y": 200,
+   "color": "lime",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "step",
+   "label": "loss.backward()",
+   "sub": "optimizer.step()",
+   "icon": "trending_down",
+   "x": 760,
+   "y": 420,
+   "color": "teal",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "g0",
+   "label": "GPU 0",
+   "sub": "grads g₀",
+   "icon": "developer_board",
+   "x": 160,
+   "y": 200,
+   "color": "teal",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "g1",
+   "label": "GPU 1",
+   "sub": "grads g₁",
+   "icon": "developer_board",
+   "x": 840,
+   "y": 200,
+   "color": "teal",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "g2",
+   "label": "GPU 2",
+   "sub": "grads g₂",
+   "icon": "developer_board",
+   "x": 840,
+   "y": 420,
+   "color": "teal",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "g3",
+   "label": "GPU 3",
+   "sub": "grads g₃",
+   "icon": "developer_board",
+   "x": 160,
+   "y": 420,
+   "color": "teal",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "ring",
+   "label": "Ring AllReduce",
+   "sub": "average of g₀…g₃",
+   "icon": "sync",
+   "x": 500,
+   "y": 310,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "tr",
+   "label": "torchrun",
+   "sub": "--nproc_per_node=4",
+   "icon": "terminal",
+   "x": 500,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "smp",
+   "label": "DistributedSampler",
+   "sub": "¼ of the data each",
+   "icon": "call_split",
+   "x": 500,
+   "y": 420,
+   "color": "sky",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "big",
+   "label": "LLaMA-70B",
+   "sub": "~280 GB · 80 layers",
+   "icon": "inventory_2",
+   "x": 100,
+   "y": 300,
+   "color": "peach",
+   "hidden": true
+  },
+  {
+   "id": "s0",
+   "label": "GPU 0",
+   "sub": "layers 1–20",
+   "icon": "developer_board",
+   "x": 400,
+   "y": 200,
+   "color": "teal",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "s1",
+   "label": "GPU 1",
+   "sub": "layers 21–40",
+   "icon": "developer_board",
+   "x": 640,
+   "y": 200,
+   "color": "teal",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "s2",
+   "label": "GPU 2",
+   "sub": "layers 41–60",
+   "icon": "developer_board",
+   "x": 640,
+   "y": 420,
+   "color": "teal",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "s3",
+   "label": "GPU 3",
+   "sub": "layers 61–80",
+   "icon": "developer_board",
+   "x": 400,
+   "y": 420,
+   "color": "teal",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "par",
+   "label": "Parameters",
+   "sub": "7B × 4 B = 28 GB",
+   "icon": "tune",
+   "x": 100,
+   "y": 200,
+   "color": "sky",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "grd",
+   "label": "Gradients",
+   "sub": "28 GB",
+   "icon": "trending_down",
+   "x": 100,
+   "y": 420,
+   "color": "violet",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "opt",
+   "label": "Adam states",
+   "sub": "2 × 28 = 56 GB",
+   "icon": "functions",
+   "x": 400,
+   "y": 420,
+   "color": "peach",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "act",
+   "label": "Activations",
+   "sub": "grow with batch × seq",
+   "icon": "stacked_bar_chart",
+   "x": 400,
+   "y": 200,
+   "color": "lime",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "a100",
+   "label": "A100-80GB",
+   "sub": "CUDA out of memory",
+   "icon": "developer_board",
+   "x": 760,
+   "y": 200,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "fix7",
+   "label": "Fixes",
+   "sub": "BF16 · checkpointing · ZeRO",
+   "icon": "build",
+   "x": 760,
+   "y": 420,
+   "color": "lime",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "prof",
+   "label": "Nsight Systems",
+   "sub": "timeline of the step",
+   "icon": "timeline",
+   "x": 100,
+   "y": 200,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "util",
+   "label": "GPU",
+   "sub": "waits on the CPU",
+   "icon": "developer_board",
+   "x": 420,
+   "y": 200,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "stall",
+   "label": "DataLoader stall",
+   "sub": "GPU idle between steps",
+   "icon": "hourglass_empty",
+   "x": 420,
+   "y": 420,
+   "color": "peach",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "bs",
+   "label": "Batch-size sweep",
+   "sub": "largest that fits",
+   "icon": "tune",
+   "x": 760,
+   "y": 420,
+   "color": "lime",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "dcgm",
+   "label": "DCGM exporter",
+   "sub": "→ Prometheus alerts",
+   "icon": "monitoring",
+   "x": 760,
+   "y": 200,
+   "color": "sky",
+   "hidden": true,
+   "kind": "tool"
+  }
+ ],
+ "links": [
+  [
+   "mm",
+   "cpu"
+  ],
+  [
+   "mm",
+   "gpu1"
+  ],
+  [
+   "gpu1",
+   "vram"
+  ],
+  [
+   "host",
+   "dev"
+  ],
+  [
+   "dev",
+   "grid"
+  ],
+  [
+   "grid",
+   "warp"
+  ],
+  [
+   "dl",
+   "mdl"
+  ],
+  [
+   "mdl",
+   "amp"
+  ],
+  [
+   "amp",
+   "step"
+  ],
+  [
+   "g0",
+   "ring"
+  ],
+  [
+   "g1",
+   "ring"
+  ],
+  [
+   "g2",
+   "ring"
+  ],
+  [
+   "g3",
+   "ring"
+  ],
+  [
+   "tr",
+   "g0"
+  ],
+  [
+   "tr",
+   "g1"
+  ],
+  [
+   "smp",
+   "g2"
+  ],
+  [
+   "smp",
+   "g3"
+  ],
+  [
+   "big",
+   "s0"
+  ],
+  [
+   "s0",
+   "s1"
+  ],
+  [
+   "s1",
+   "s2"
+  ],
+  [
+   "s2",
+   "s3"
+  ],
+  [
+   "par",
+   "act"
+  ],
+  [
+   "grd",
+   "opt"
+  ],
+  [
+   "act",
+   "a100"
+  ],
+  [
+   "opt",
+   "a100"
+  ],
+  [
+   "a100",
+   "fix7"
+  ],
+  [
+   "prof",
+   "util"
+  ],
+  [
+   "util",
+   "stall"
+  ],
+  [
+   "stall",
+   "bs"
+  ],
+  [
+   "util",
+   "dcgm"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lesson",
+   "label": "Lesson"
+  },
+  {
+   "id": "gpus",
+   "label": "GPUs"
+  },
+  {
+   "id": "mem",
+   "label": "Memory"
+  },
+  {
+   "id": "speed",
+   "label": "Speed-up"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "Module 07 · GPU Computing: eight lessons",
+   "show": [
+    "job"
+   ],
+   "active": [
+    "job"
+   ],
+   "flows": [],
+   "caption": "One training job, from a single GPU to many.",
+   "explain": [
+    "Every scene follows **train-7b**: a 7-billion-parameter model trained with AdamW.",
+    "Watch three numbers: how many GPUs, how much memory the job needs, and how much faster it gets."
+   ],
+   "counters": {
+    "lesson": "0/8",
+    "gpus": "—",
+    "mem": "—",
+    "speed": "—"
+   }
+  },
+  {
+   "name": "Lesson 1",
+   "icon": "developer_board",
+   "title": "Lesson 1 · Introduction to GPU Computing for AI",
+   "show": [
+    "mm",
+    "cpu",
+    "gpu1",
+    "vram"
+   ],
+   "active": [
+    "mm",
+    "cpu",
+    "gpu1",
+    "vram"
+   ],
+   "flows": [
+    {
+     "from": "mm",
+     "to": "cpu",
+     "label": "row by row",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "mm",
+     "to": "gpu1",
+     "label": "1M threads at once",
+     "delay": 0.6,
+     "dur": 3
+    },
+    {
+     "from": "gpu1",
+     "to": "vram",
+     "label": "feed the cores",
+     "delay": 1.6,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "A CPU does a few things fast. A GPU does a million small things at once.",
+   "explain": [
+    "A neural network is mostly matrix multiplication. Every output cell of a 1000 × 1000 matmul is independent, so a GPU computes them in parallel.",
+    "Speed is also about **memory bandwidth**: DDR4/DDR5 gives 50–100 GB/s, GPU HBM gives 600–2,000 GB/s. VRAM is small, though: 8–80 GB."
+   ],
+   "counters": {
+    "lesson": "1/8",
+    "gpus": "1",
+    "mem": "80 GB VRAM",
+    "speed": "—"
+   },
+   "meters": {
+    "bwc": 100,
+    "bwg": 2000
+   }
+  },
+  {
+   "name": "Lesson 2",
+   "icon": "code",
+   "title": "Lesson 2 · CUDA Programming Fundamentals",
+   "show": [
+    "host",
+    "dev",
+    "grid",
+    "warp"
+   ],
+   "active": [
+    "host",
+    "dev",
+    "grid",
+    "warp"
+   ],
+   "flows": [
+    {
+     "from": "host",
+     "to": "dev",
+     "label": "cudaMemcpy H→D",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "dev",
+     "to": "grid",
+     "label": "vectorAdd<<<3907, 256>>>",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "grid",
+     "to": "warp",
+     "label": "warps of 32",
+     "delay": 2,
+     "dur": 3
+    },
+    {
+     "from": "dev",
+     "to": "host",
+     "label": "cudaMemcpy D→H",
+     "delay": 3,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Copy in, launch a grid of threads, copy back.",
+   "explain": [
+    "The lesson adds two arrays of **1 million** floats: 256 threads per block, so (1,000,000 + 255) / 256 = **3,907 blocks**.",
+    "Threads run in **warps of 32** that share one instruction. An `if/else` that splits a warp runs both branches. Pinned host memory makes the copies about 2–3× faster."
+   ],
+   "counters": {
+    "lesson": "2/8",
+    "gpus": "1",
+    "mem": "12 MB",
+    "speed": "—"
+   },
+   "callouts": [
+    {
+     "on": "host",
+     "title": "vector_add.cu",
+     "code": "__global__ void vectorAdd(float *a, float *b, float *c, int n) {\n  int i = blockIdx.x * blockDim.x + threadIdx.x;\n  if (i < n) c[i] = a[i] + b[i]; }",
+     "width": 580,
+     "dx": -70,
+     "dy": 347
+    }
+   ],
+   "tags": [
+    {
+     "on": "warp",
+     "text": "if/else → divergence",
+     "kind": "err"
+    }
+   ]
+  },
+  {
+   "name": "Lesson 3",
+   "icon": "bolt",
+   "title": "Lesson 3 · PyTorch GPU Acceleration",
+   "show": [
+    "dl",
+    "mdl",
+    "amp",
+    "step"
+   ],
+   "active": [
+    "dl",
+    "mdl",
+    "amp",
+    "step"
+   ],
+   "flows": [
+    {
+     "from": "dl",
+     "to": "mdl",
+     "label": "x.to('cuda', non_blocking=True)",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "mdl",
+     "to": "amp",
+     "label": "forward in bf16",
+     "delay": 1.2,
+     "dur": 3
+    },
+    {
+     "from": "amp",
+     "to": "step",
+     "label": "scaled loss",
+     "delay": 2.2,
+     "dur": 3
+    },
+    {
+     "from": "step",
+     "to": "mdl",
+     "label": "update weights",
+     "delay": 3.2,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Same model, same GPU: feed it faster and use lower precision.",
+   "explain": [
+    "Put the model and every batch on the **same device**. `pin_memory=True` makes copies about 2× faster, and `non_blocking=True` overlaps them with compute.",
+    "**Mixed precision** (FP16/BF16 with `torch.autocast`) halves activation memory and gives 2–3× speed on Tensor Cores."
+   ],
+   "counters": {
+    "lesson": "3/8",
+    "gpus": "1",
+    "mem": "½ activations",
+    "speed": "2–3×"
+   }
+  },
+  {
+   "name": "Lesson 4",
+   "icon": "sync",
+   "title": "Lesson 4 · Distributed Training Fundamentals",
+   "show": [
+    "g0",
+    "g1",
+    "g2",
+    "g3",
+    "ring"
+   ],
+   "active": [
+    "g0",
+    "g1",
+    "g2",
+    "g3",
+    "ring"
+   ],
+   "flows": [
+    {
+     "from": "g0",
+     "to": "ring",
+     "label": "g₀",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "g1",
+     "to": "ring",
+     "label": "g₁",
+     "delay": 0.3,
+     "dur": 3
+    },
+    {
+     "from": "g2",
+     "to": "ring",
+     "label": "g₂",
+     "delay": 0.6,
+     "dur": 3
+    },
+    {
+     "from": "g3",
+     "to": "ring",
+     "label": "g₃",
+     "delay": 0.9,
+     "dur": 3
+    },
+    {
+     "from": "ring",
+     "to": "g0",
+     "label": "avg",
+     "delay": 2.2,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "ring",
+     "to": "g1",
+     "label": "avg",
+     "delay": 2.4,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "ring",
+     "to": "g2",
+     "label": "avg",
+     "delay": 2.6,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "ring",
+     "to": "g3",
+     "label": "avg",
+     "delay": 2.8,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Data parallelism: each GPU sees different data, then they agree on one gradient.",
+   "explain": [
+    "Each GPU holds a full copy of the model and trains on its own slice of the batch. **AllReduce** averages the gradients so every copy takes the same step.",
+    "**Ring AllReduce** passes chunks to a neighbour (reduce-scatter, then all-gather), so no single GPU becomes the bottleneck. Models too big for one 80 GB card need model or pipeline parallelism instead."
+   ],
+   "counters": {
+    "lesson": "4/8",
+    "gpus": "4",
+    "mem": "full copy each",
+    "speed": "~4×"
+   }
+  },
+  {
+   "name": "Lesson 5",
+   "icon": "hub",
+   "title": "Lesson 5 · Multi-GPU Training Strategies",
+   "show": [
+    "tr",
+    "smp",
+    "g0",
+    "g1",
+    "g2",
+    "g3"
+   ],
+   "active": [
+    "tr",
+    "smp",
+    "g0",
+    "g1",
+    "g2",
+    "g3"
+   ],
+   "flows": [
+    {
+     "from": "tr",
+     "to": "g0",
+     "label": "rank 0",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "tr",
+     "to": "g1",
+     "label": "rank 1",
+     "delay": 0.4,
+     "dur": 3
+    },
+    {
+     "from": "smp",
+     "to": "g2",
+     "label": "shard 2",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "smp",
+     "to": "g3",
+     "label": "shard 3",
+     "delay": 1.4,
+     "dur": 3
+    }
+   ],
+   "caption": "One process per GPU, one shard of data per process.",
+   "explain": [
+    "`torchrun` starts 4 processes. Each wraps the model in **DistributedDataParallel**, and `DistributedSampler` hands each one a different quarter of the data.",
+    "DDP syncs gradients during `backward()` with NCCL. It is typically **1.5–2× faster** than the old `DataParallel`. Use `no_sync()` to skip syncs while accumulating gradients."
+   ],
+   "counters": {
+    "lesson": "5/8",
+    "gpus": "4",
+    "mem": "full copy each",
+    "speed": "DDP 1.5–2× DP"
+   }
+  },
+  {
+   "name": "Lesson 6",
+   "icon": "view_timeline",
+   "title": "Lesson 6 · Model and Pipeline Parallelism",
+   "show": [
+    "big",
+    "s0",
+    "s1",
+    "s2",
+    "s3"
+   ],
+   "active": [
+    "big",
+    "s0",
+    "s1",
+    "s2",
+    "s3"
+   ],
+   "flows": [
+    {
+     "from": "big",
+     "to": "s0",
+     "label": "split by layer",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "s0",
+     "to": "s1",
+     "label": "micro-batch 1",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "s1",
+     "to": "s2",
+     "label": "micro-batch 1",
+     "delay": 1.8,
+     "dur": 3
+    },
+    {
+     "from": "s0",
+     "to": "s1",
+     "label": "micro-batch 2",
+     "delay": 2.6,
+     "dur": 3
+    },
+    {
+     "from": "s2",
+     "to": "s3",
+     "label": "micro-batch 1",
+     "delay": 2.6,
+     "dur": 3
+    }
+   ],
+   "caption": "When the model doesn't fit on one GPU, split the model, not the data.",
+   "explain": [
+    "LLaMA-70B needs about **280 GB** in FP32, and one A100 holds 80 GB. Pipeline parallelism gives each GPU 20 of the 80 layers (~70 GB each).",
+    "Micro-batches keep every stage busy instead of waiting. **Tensor parallelism** splits a single matrix across GPUs (Y = X·[W₁ | W₂]). DeepSpeed combines both."
+   ],
+   "counters": {
+    "lesson": "6/8",
+    "gpus": "4",
+    "mem": "~70 GB per GPU",
+    "speed": "—"
+   },
+   "tags": [
+    {
+     "on": "big",
+     "text": "280 GB > 80 GB",
+     "kind": "err"
+    }
+   ]
+  },
+  {
+   "name": "Lesson 7",
+   "icon": "memory_alt",
+   "title": "Lesson 7 · GPU Memory Management & Optimization",
+   "show": [
+    "par",
+    "grd",
+    "opt",
+    "act",
+    "a100",
+    "fix7"
+   ],
+   "active": [
+    "par",
+    "grd",
+    "opt",
+    "act",
+    "a100",
+    "fix7"
+   ],
+   "flows": [
+    {
+     "from": "par",
+     "to": "act",
+     "label": "28 GB",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "grd",
+     "to": "opt",
+     "label": "28 + 56 GB",
+     "delay": 0.6,
+     "dur": 3
+    },
+    {
+     "from": "act",
+     "to": "a100",
+     "label": "load",
+     "delay": 1.4,
+     "dur": 3
+    },
+    {
+     "from": "opt",
+     "to": "a100",
+     "label": "load",
+     "delay": 1.6,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "a100",
+     "to": "fix7",
+     "label": "shrink it",
+     "delay": 2.8,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Training needs about 4× the model size, plus activations.",
+   "explain": [
+    "For 7B parameters: weights **28 GB**, gradients **28 GB**, Adam states **56 GB**, plus activations. About **120 GB** in FP32, ~60 GB in FP16. One A100 holds 80 GB.",
+    "Fixes, cheapest first: smaller batch, mixed precision (2× less), **gradient checkpointing** (recompute activations), Flash Attention, then **ZeRO** (stage 1: 4×, stage 2: 8× less optimizer memory)."
+   ],
+   "counters": {
+    "lesson": "7/8",
+    "gpus": "1 → 4",
+    "mem": "~120 GB",
+    "speed": "—"
+   },
+   "warn": [
+    "a100"
+   ],
+   "meters": {
+    "mem": 120
+   },
+   "badCounters": [
+    "mem"
+   ]
+  },
+  {
+   "name": "Lesson 8",
+   "icon": "speed",
+   "title": "Lesson 8 · Advanced GPU Optimization",
+   "show": [
+    "prof",
+    "util",
+    "stall",
+    "bs",
+    "dcgm"
+   ],
+   "active": [
+    "prof",
+    "util",
+    "stall",
+    "bs",
+    "dcgm"
+   ],
+   "flows": [
+    {
+     "from": "prof",
+     "to": "util",
+     "label": "profile one step",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "util",
+     "to": "stall",
+     "label": "gaps in the timeline",
+     "delay": 1,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "stall",
+     "to": "bs",
+     "label": "more workers, bigger batch",
+     "delay": 2,
+     "dur": 3
+    },
+    {
+     "from": "util",
+     "to": "dcgm",
+     "label": "utilization metrics",
+     "delay": 3,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Measure first. A GPU waiting on data is the most common bottleneck.",
+   "explain": [
+    "Profile with the **PyTorch Profiler** or **Nsight Systems** and look for gaps where the GPU sits idle. Sustained utilization **under 80%** means there is room to optimise.",
+    "Fix the input pipeline, sweep the batch size to the largest that fits, then watch utilization and memory in production with the **DCGM exporter** and Prometheus."
+   ],
+   "counters": {
+    "lesson": "8/8",
+    "gpus": "4",
+    "mem": "fits",
+    "speed": "util < 80% → fix"
+   },
+   "meters": {
+    "gu": 30
+   },
+   "warn": [
+    "stall"
+   ]
+  }
+ ],
+ "meters": [
+  {
+   "id": "bwc",
+   "label": "Bandwidth",
+   "on": "cpu",
+   "max": 2000,
+   "unit": " GB/s",
+   "warnAt": 99999,
+   "width": 170
+  },
+  {
+   "id": "bwg",
+   "label": "Bandwidth",
+   "on": "gpu1",
+   "max": 2000,
+   "unit": " GB/s",
+   "warnAt": 99999,
+   "width": 170
+  },
+  {
+   "id": "mem",
+   "label": "Needed",
+   "on": "a100",
+   "max": 130,
+   "unit": " GB",
+   "warnAt": 81,
+   "width": 150
+  },
+  {
+   "id": "gu",
+   "label": "GPU utilization",
+   "on": "util",
+   "max": 100,
+   "unit": "%",
+   "warnAt": 101,
+   "width": 150
+  }
+ ]
+}

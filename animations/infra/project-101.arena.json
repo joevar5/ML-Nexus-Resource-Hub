@@ -1,0 +1,1106 @@
+{
+  "title": "Project 101 Arena: LLM Serving Platform",
+  "tagline": "Serve Llama-3.1-8B on one 24 GB GPU, then make it fast and cheap enough for 20 users, and prove it with numbers.",
+  "outro": "You served an open LLM with vLLM, benchmarked it honestly, quantized it to INT4, tuned the scheduler and prefix cache, survived launch day and priced it at **$0.222 per 1M tokens** at full load. **Next:** Project 102, teach a model your domain.",
+  "ranks": [
+    {
+      "xp": 0,
+      "name": "Intern"
+    },
+    {
+      "xp": 150,
+      "name": "Junior Engineer"
+    },
+    {
+      "xp": 350,
+      "name": "Inference Engineer"
+    },
+    {
+      "xp": 600,
+      "name": "Senior Engineer"
+    },
+    {
+      "xp": 850,
+      "name": "LLM Platform Lead"
+    }
+  ],
+  "badges": [
+    {
+      "id": "memory-math",
+      "name": "Memory math",
+      "icon": "calculate",
+      "desc": "Found every capacity-plan mistake."
+    },
+    {
+      "id": "first-token",
+      "name": "First token",
+      "icon": "rocket_launch",
+      "desc": "Started vLLM right on the first try."
+    },
+    {
+      "id": "metric-minded",
+      "name": "Metric minded",
+      "icon": "speed",
+      "desc": "Matched every symptom to its metric."
+    },
+    {
+      "id": "honest-bench",
+      "name": "Honest bench",
+      "icon": "fact_check",
+      "desc": "Benchmarked like production."
+    },
+    {
+      "id": "right-format",
+      "name": "Right format",
+      "icon": "compress",
+      "desc": "Picked a format the GPU can run."
+    },
+    {
+      "id": "quality-gate",
+      "name": "Quality gate",
+      "icon": "verified",
+      "desc": "Didn't ship an unverified model."
+    },
+    {
+      "id": "cache-hit",
+      "name": "Cache hit",
+      "icon": "cached",
+      "desc": "Built a cacheable prompt first try."
+    },
+    {
+      "id": "scheduler",
+      "name": "Scheduler",
+      "icon": "tune",
+      "desc": "Tuned vLLM without a preemption."
+    },
+    {
+      "id": "launch-day",
+      "name": "Launch day",
+      "icon": "local_fire_department",
+      "desc": "Kept the targets through launch."
+    },
+    {
+      "id": "honest-price",
+      "name": "Honest price",
+      "icon": "payments",
+      "desc": "Gave finance a number that holds."
+    }
+  ],
+  "service": {
+    "viewBox": "20 50 520 320",
+    "parts": [
+      {
+        "id": "users",
+        "label": "20 users",
+        "icon": "group",
+        "x": 70,
+        "y": 110,
+        "color": "sky",
+        "level": "serve"
+      },
+      {
+        "id": "vllm",
+        "label": "vLLM :8000",
+        "icon": "dns",
+        "x": 210,
+        "y": 110,
+        "color": "sky",
+        "level": "serve"
+      },
+      {
+        "id": "gpu",
+        "label": "A10G 24 GB",
+        "icon": "memory",
+        "x": 350,
+        "y": 110,
+        "color": "sky",
+        "level": "serve"
+      },
+      {
+        "id": "bench",
+        "label": "Benchmark",
+        "icon": "speed",
+        "x": 70,
+        "y": 220,
+        "color": "violet",
+        "level": "measure"
+      },
+      {
+        "id": "int4",
+        "label": "INT4 weights",
+        "icon": "compress",
+        "x": 490,
+        "y": 110,
+        "color": "lime",
+        "level": "quantize"
+      },
+      {
+        "id": "eval",
+        "label": "Eval set",
+        "icon": "checklist",
+        "x": 490,
+        "y": 220,
+        "color": "lime",
+        "level": "quantize"
+      },
+      {
+        "id": "cache",
+        "label": "Prefix cache",
+        "icon": "cached",
+        "x": 210,
+        "y": 220,
+        "color": "peach",
+        "level": "tune"
+      },
+      {
+        "id": "sched",
+        "label": "Scheduler",
+        "icon": "tune",
+        "x": 350,
+        "y": 220,
+        "color": "peach",
+        "level": "tune"
+      },
+      {
+        "id": "replica",
+        "label": "Replica 2",
+        "icon": "dns",
+        "x": 210,
+        "y": 320,
+        "color": "rose",
+        "level": "launch"
+      },
+      {
+        "id": "cost",
+        "label": "$0.222 / 1M",
+        "icon": "payments",
+        "x": 350,
+        "y": 320,
+        "color": "rose",
+        "level": "launch"
+      }
+    ],
+    "links": [
+      [
+        "users",
+        "vllm"
+      ],
+      [
+        "vllm",
+        "gpu"
+      ],
+      [
+        "gpu",
+        "int4"
+      ],
+      [
+        "int4",
+        "eval"
+      ],
+      [
+        "bench",
+        "vllm"
+      ],
+      [
+        "vllm",
+        "cache"
+      ],
+      [
+        "cache",
+        "sched"
+      ],
+      [
+        "sched",
+        "gpu"
+      ],
+      [
+        "users",
+        "replica"
+      ],
+      [
+        "replica",
+        "sched"
+      ],
+      [
+        "sched",
+        "cost"
+      ]
+    ]
+  },
+  "levels": [
+    {
+      "id": "serve",
+      "name": "Serve it",
+      "icon": "rocket_launch",
+      "color": "sky",
+      "goal": "Get Llama-3.1-8B answering on one 24 GB GPU behind an OpenAI-compatible API.",
+      "story": "Your team wants its own LLM instead of paying per token to a hosted API. You have **one A10G with 24 GB** and **Llama-3.1-8B-Instruct**. A colleague wrote a capacity plan. Check it before anything starts.",
+      "done": "The model answers on :8000 with room left for the KV cache.",
+      "challenges": [
+        {
+          "type": "spot",
+          "title": "The capacity plan",
+          "targets": [
+            "3 mistakes"
+          ],
+          "file": "capacity-plan.md · Llama-3.1-8B on A10G 24 GB",
+          "ask": "Before you start the server, check the plan. Click the **3 lines** that would crash it or get the memory wrong.",
+          "code": "GPU            A10G · 24 GB · Ampere\nweights        8B params x 2 bytes (16-bit) = ~16 GB\nKV per token   2 x 32 layers x 32 heads x 128 dim x 2 bytes = 0.5 MB\ngpu-memory-utilization  1.0   (use every byte)\noverhead       ~1.5 GB for activations and CUDA\nmax-model-len  32768   (the model supports it, so allow it)\nAPI            OpenAI-compatible, port 8000",
+          "bugs": [
+            {
+              "line": 3,
+              "why": "Llama-3.1-8B uses grouped-query attention: **8 KV heads**, not 32. That's **128 KiB per token**, a quarter of this figure. Use `num_key_value_heads`, or you'll think 4x fewer requests fit."
+            },
+            {
+              "line": 4,
+              "why": "At 1.0 there's no headroom, so the first spike in activations is an out-of-memory crash. **0.90** is the usual starting point."
+            },
+            {
+              "line": 6,
+              "why": "24 x 0.9 - 16 - 1.5 leaves ~4 GB of KV cache, about **30,900 tokens** in total. vLLM refuses to start if one request's max length doesn't fit. And at 2k tokens per chat you only need **2048**."
+            }
+          ],
+          "notes": {
+            "1": "Ampere: remember that later. FP8 needs Ada or Hopper.",
+            "2": "Right: 2 bytes per parameter at 16-bit.",
+            "5": "A fair guess for activations and CUDA overhead.",
+            "7": "Good: clients can use the OpenAI SDK unchanged."
+          },
+          "learn": "GPU memory = **weights + KV cache + overhead**. KV per token is `2 x layers x KV heads x head dim x bytes`, with the **KV heads**, not the attention heads. Leave headroom (`0.90`) and set `max-model-len` to what your traffic needs.",
+          "hints": [
+            "Check the KV head count, the safety margin, and whether one request even fits."
+          ],
+          "badge": "memory-math"
+        },
+        {
+          "type": "command",
+          "title": "Start the server",
+          "targets": [
+            "fits in 24 GB",
+            "headroom",
+            "starts"
+          ],
+          "ask": "Start vLLM with a context length that fits your chat traffic and a memory limit that leaves headroom.",
+          "shell": "zsh: ubuntu@a10g-01",
+          "lines": [
+            [
+              "vllm serve meta-llama/Llama-3.1-8B-Instruct \\"
+            ],
+            [
+              "    ",
+              {
+                "id": "len",
+                "label": "context length",
+                "check": "One request fits in the KV cache",
+                "options": [
+                  {
+                    "v": "--max-model-len 32768",
+                    "fail": "32,768 tokens is more than the ~30,900 the KV cache holds in total. vLLM refuses to start.",
+                    "out": [
+                      "ValueError: The model's max seq len (32768) is larger than the maximum number of tokens that can be stored in KV cache (30912)."
+                    ]
+                  },
+                  {
+                    "v": "--max-model-len 2048"
+                  }
+                ]
+              },
+              " \\"
+            ],
+            [
+              "    ",
+              {
+                "id": "util",
+                "label": "memory limit",
+                "check": "Leaves headroom against OOM",
+                "options": [
+                  {
+                    "v": "--gpu-memory-utilization 0.99",
+                    "fail": "No headroom. It starts, then the first burst of long prompts crashes it.",
+                    "out": [
+                      "INFO: Started server on :8000",
+                      "... 14 min later ...",
+                      "torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 1.02 GiB"
+                    ]
+                  },
+                  {
+                    "v": "--gpu-memory-utilization 0.90"
+                  }
+                ]
+              }
+            ]
+          ],
+          "success": [
+            "INFO: Loading weights took 15.9 GB",
+            "INFO: # GPU blocks: 1932 · KV cache holds 30,912 tokens",
+            "INFO: Started OpenAI-compatible server on http://0.0.0.0:8000",
+            "$ curl :8000/v1/models → meta-llama/Llama-3.1-8B-Instruct"
+          ],
+          "learn": "`--max-model-len` caps the tokens per request and `--gpu-memory-utilization` caps what vLLM may claim. vLLM **pre-allocates** the KV cache at startup, so `nvidia-smi` always looks full. That's normal.",
+          "hints": [
+            "30,900 tokens fit in total. Pick a length a chat actually needs, and keep 10% spare."
+          ],
+          "badge": "first-token",
+          "files": {
+            "serve.sh": "#!/usr/bin/env bash\n# Llama-3.1-8B-Instruct on one 24 GB A10G, OpenAI-compatible API on :8000\nvllm serve meta-llama/Llama-3.1-8B-Instruct \\\n    --max-model-len 2048 \\\n    --gpu-memory-utilization 0.90\n"
+          }
+        }
+      ]
+    },
+    {
+      "id": "measure",
+      "name": "Measure it",
+      "icon": "speed",
+      "color": "violet",
+      "goal": "Write down the targets and benchmark the baseline the way production will hit it.",
+      "story": "Product's targets: **p95 TTFT under 1 s** (no blank screen) and **p95 TPOT under 50 ms** (smooth streaming). Expected traffic: **20 users**, **600-token prompts**, **200-token replies**. An optimization without a before number is a guess.",
+      "done": "You have a baseline: TTFT 2.4 s, TPOT 58 ms, goodput 41%. It misses both targets.",
+      "challenges": [
+        {
+          "type": "conveyor",
+          "kind": "Sort it",
+          "title": "Which number is this?",
+          "targets": [
+            "10 symptoms",
+            ">= 8 right"
+          ],
+          "ask": "Stamp each symptom with the metric that measures it. **TTFT**: wait before the first token. **TPOT**: time between tokens. **Throughput**: total tokens per second. **Goodput**: requests that met *both* targets.",
+          "seconds": 9,
+          "pass": 0.8,
+          "stamps": [
+            {
+              "v": "ttft",
+              "label": "TTFT",
+              "sub": "first token"
+            },
+            {
+              "v": "tpot",
+              "label": "TPOT",
+              "sub": "per token"
+            },
+            {
+              "v": "thr",
+              "label": "Throughput",
+              "sub": "tokens/s"
+            },
+            {
+              "v": "good",
+              "label": "Goodput",
+              "sub": "met targets"
+            }
+          ],
+          "items": [
+            {
+              "name": "Blank screen for 3 s",
+              "meta": "then the answer streams fine",
+              "answer": "ttft",
+              "why": "Waiting for the first token is TTFT. It's set by the queue plus prefill.",
+              "icon": "hourglass_empty"
+            },
+            {
+              "name": "Words arrive in stutters",
+              "meta": "fast start, choppy stream",
+              "answer": "tpot",
+              "why": "Gaps between tokens are TPOT. Decode is memory-bandwidth bound.",
+              "icon": "graphic_eq"
+            },
+            {
+              "name": "12,000 tokens/s across the fleet",
+              "meta": "dashboard headline",
+              "answer": "thr",
+              "why": "Total tokens per second is throughput. It says nothing about who waited too long.",
+              "icon": "bar_chart"
+            },
+            {
+              "name": "83% of requests within SLO",
+              "meta": "TTFT < 1 s and TPOT < 50 ms",
+              "answer": "good",
+              "why": "Requests that met both targets are goodput: the number that matters.",
+              "icon": "verified"
+            },
+            {
+              "name": "User pastes an 8,000-token log",
+              "meta": "everyone's first token is late",
+              "answer": "ttft",
+              "why": "A huge prompt means a long prefill, so first tokens are late.",
+              "icon": "description"
+            },
+            {
+              "name": "Each token re-reads all 16 GB of weights",
+              "meta": "why INT4 helps",
+              "answer": "tpot",
+              "why": "Per-token time is roughly weight bytes / memory bandwidth. Fewer bytes means faster TPOT.",
+              "icon": "memory"
+            },
+            {
+              "name": "Batch 64 doubles tokens/s",
+              "meta": "but p95 latency triples",
+              "answer": "thr",
+              "why": "Bigger batches raise throughput while each user waits longer. That's why throughput alone misleads.",
+              "icon": "stacked_bar_chart"
+            },
+            {
+              "name": "Fast on average, 1 in 10 too slow",
+              "meta": "mean looks fine",
+              "answer": "good",
+              "why": "Goodput counts the slow tail that the mean hides.",
+              "icon": "rule"
+            },
+            {
+              "name": "20 requests queued behind a full KV cache",
+              "meta": "nothing generated yet",
+              "answer": "ttft",
+              "why": "Queueing time counts toward the first token.",
+              "icon": "queue"
+            },
+            {
+              "name": "Price per million tokens",
+              "meta": "what finance asks for",
+              "answer": "good",
+              "why": "Price it with throughput measured *while targets still hold*, which is goodput-level throughput, not the saturation maximum.",
+              "icon": "payments"
+            }
+          ],
+          "learn": "**Prefill** (reading the prompt) sets **TTFT**. **Decode** (one token at a time) sets **TPOT**. **Throughput** is the GPU's total output, and **goodput** is the part of it that met your targets. Optimize goodput.",
+          "hints": [
+            "Is the user waiting to start, waiting between words, or are you counting the whole fleet?"
+          ],
+          "badge": "metric-minded"
+        },
+        {
+          "type": "command",
+          "title": "Benchmark the baseline",
+          "targets": [
+            "your workload",
+            "20 users",
+            "goodput"
+          ],
+          "ask": "Fire load that looks like production at the server and report goodput against your targets.",
+          "shell": "zsh: ubuntu@a10g-01 (terminal 2)",
+          "lines": [
+            [
+              "vllm bench serve --model meta-llama/Llama-3.1-8B-Instruct \\"
+            ],
+            [
+              "    --dataset-name random ",
+              {
+                "id": "shape",
+                "label": "workload shape",
+                "check": "Matches real prompts and replies",
+                "options": [
+                  {
+                    "v": "--random-input-len 32 --random-output-len 32",
+                    "fail": "32-token toy requests skip the long prefill your users cause. The numbers look great and mean nothing.",
+                    "out": [
+                      "p95 TTFT: 41 ms · p95 TPOT: 22 ms (toy traffic)"
+                    ]
+                  },
+                  {
+                    "v": "--random-input-len 600 --random-output-len 200"
+                  }
+                ]
+              },
+              " \\"
+            ],
+            [
+              "    --num-prompts 200 ",
+              {
+                "id": "conc",
+                "label": "concurrency",
+                "check": "Loads it like 20 users",
+                "options": [
+                  {
+                    "v": "--max-concurrency 1",
+                    "fail": "One request at a time measures an idle GPU. No queueing, no KV pressure.",
+                    "out": [
+                      "p95 TTFT: 0.21 s (one user, empty queue)"
+                    ]
+                  },
+                  {
+                    "v": "--max-concurrency 20"
+                  }
+                ]
+              },
+              " \\"
+            ],
+            [
+              "    ",
+              {
+                "id": "good",
+                "label": "targets",
+                "check": "Reports goodput",
+                "options": [
+                  {
+                    "v": "",
+                    "label": "(no targets)",
+                    "fail": "No targets, so no goodput. You get averages, not whether users were served in time.",
+                    "out": [
+                      "Goodput: n/a (no --goodput targets given)"
+                    ]
+                  },
+                  {
+                    "v": "--goodput ttft:1000 tpot:50"
+                  }
+                ]
+              }
+            ]
+          ],
+          "success": [
+            "Successful requests: 200",
+            "p95 TTFT: 2,410 ms    (target 1,000) ✗",
+            "p95 TPOT: 58 ms       (target 50) ✗",
+            "Output throughput: 1,050 tok/s",
+            "Goodput: 41% of requests met both targets"
+          ],
+          "learn": "Benchmark with your **real prompt and reply lengths**, at your **real concurrency**, and report **goodput** against written targets. Send a warm-up first, and read p95, not the mean.",
+          "hints": [
+            "Three things must look like production: request size, number of users, and the targets."
+          ],
+          "badge": "honest-bench",
+          "files": {
+            "bench.sh": "#!/usr/bin/env bash\n# Production-shaped load: 600-token prompts, 200-token replies, 20 users\nvllm bench serve \\\n    --model meta-llama/Llama-3.1-8B-Instruct \\\n    --dataset-name random --random-input-len 600 --random-output-len 200 \\\n    --num-prompts 200 --max-concurrency 20 \\\n    --goodput ttft:1000 tpot:50\n"
+          }
+        }
+      ]
+    },
+    {
+      "id": "quantize",
+      "name": "Shrink it",
+      "icon": "compress",
+      "color": "lime",
+      "goal": "Cut the weights from 16 GB to ~4.5 GB without losing quality.",
+      "story": "The baseline is **memory-starved**: 16 GB of weights leaves room for only ~15 chats of 2k tokens, so 20 users queue. Every decoded token also re-reads all 16 GB. Quantization attacks both.",
+      "done": "INT4 weights: ~4x the room for concurrent chats, quality within the bar.",
+      "challenges": [
+        {
+          "type": "command",
+          "title": "Pick a format",
+          "targets": [
+            "runs on Ampere",
+            "4x the KV room"
+          ],
+          "ask": "Serve a quantized checkpoint that **runs on an A10G (Ampere)** and frees the most memory.",
+          "shell": "zsh: ubuntu@a10g-01",
+          "lines": [
+            [
+              "vllm serve ",
+              {
+                "id": "fmt",
+                "label": "checkpoint",
+                "check": "Format runs on this GPU",
+                "options": [
+                  {
+                    "v": "./Llama-3.1-8B-Instruct-FP8",
+                    "fail": "FP8 needs Ada or Hopper (L4, H100). The A10G is Ampere: no FP8 tensor cores.",
+                    "out": [
+                      "ValueError: fp8 quantization is not supported on this GPU (compute capability 8.6 < 8.9)"
+                    ]
+                  },
+                  {
+                    "v": "hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4"
+                  }
+                ]
+              },
+              " \\"
+            ],
+            [
+              "    --max-model-len 2048 --gpu-memory-utilization 0.90"
+            ]
+          ],
+          "success": [
+            "INFO: Loading weights took 5.4 GB  (awq_marlin kernel)",
+            "INFO: KV cache holds 119,000 tokens  (was 30,912)",
+            "INFO: Started server on :8000"
+          ],
+          "learn": "Check the hardware table: **FP8** is near-lossless on Ada and Hopper, **INT4 weight-only (AWQ/GPTQ)** is the best value on Ampere cards like the A10G. Smaller weights mean faster decode **and** room for ~4x more requests.",
+          "hints": [
+            "Line 1 of the capacity plan said which GPU generation you have."
+          ],
+          "badge": "right-format"
+        },
+        {
+          "type": "spot",
+          "title": "Did quality hold?",
+          "targets": [
+            "2 problems"
+          ],
+          "file": "quant-report.md · INT4 vs 16-bit",
+          "ask": "Your teammate says INT4 is ready to ship. Click the **2 lines** that don't support that.",
+          "code": "weights        15.9 GB -> 5.4 GB\np95 TPOT       58 ms -> 33 ms\neval (short)   71.2 -> 70.4   (bar: within 2 points)\neval (4k ctx)  not run, same model so it should be fine\nnvidia-smi     21.6 / 24 GB used, so INT4 saved no memory?\nconclusion     ship INT4, re-check quality next quarter",
+          "bugs": [
+            {
+              "line": 4,
+              "why": "Quantization errors add up over long contexts. The lesson's checklist says to verify **including long context** before you ship."
+            },
+            {
+              "line": 6,
+              "why": "Ship only after quality is verified on every slice you serve. 'Next quarter' means users find the regression first."
+            }
+          ],
+          "notes": {
+            "1": "As expected: ~3x smaller.",
+            "2": "Less to read per token, so decode is faster.",
+            "3": "Within the bar on short prompts.",
+            "5": "Not a problem: vLLM pre-allocates memory for the KV cache, so `nvidia-smi` always looks full. The freed 10 GB became KV cache."
+          },
+          "learn": "Quantization is **lossy**, so it has to earn its place on **your eval set, including long contexts**. Judge memory savings by the KV-cache size in vLLM's logs, not by `nvidia-smi`.",
+          "hints": [
+            "One line skips a test. One line ships without it. One line looks scary but is normal."
+          ],
+          "badge": "quality-gate"
+        }
+      ]
+    },
+    {
+      "id": "tune",
+      "name": "Tune it",
+      "icon": "tune",
+      "color": "peach",
+      "goal": "Set the scheduler for 20 users and stop recomputing the shared prompt.",
+      "story": "Every request starts with the same **700 tokens** of system prompt, tools and examples. Long prefills also freeze other users' streams. Two cheap wins left, both lossless.",
+      "done": "Goodput 98%: p95 TTFT 0.6 s, p95 TPOT 31 ms.",
+      "challenges": [
+        {
+          "type": "pipeline",
+          "kind": "Prompt builder",
+          "title": "Make the prompt cacheable",
+          "targets": [
+            "4 blocks",
+            "2 traps"
+          ],
+          "ask": "Prefix caching reuses work for an **identical start** of the prompt. Order the prompt so the shared part comes first. Two blocks are traps.",
+          "blocks": [
+            {
+              "id": "sys",
+              "label": "System prompt (300 tok, shared)",
+              "icon": "badge",
+              "need": "The stable system prompt goes first."
+            },
+            {
+              "id": "tools",
+              "label": "Tool definitions (180 tok, shared)",
+              "icon": "build",
+              "need": "Then the tools: still identical for everyone."
+            },
+            {
+              "id": "ex",
+              "label": "Few-shot examples (220 tok, shared)",
+              "icon": "menu_book",
+              "need": "Then the examples: the last shared block."
+            },
+            {
+              "id": "user",
+              "label": "User question (changes)",
+              "icon": "chat",
+              "need": "The part that changes goes last."
+            },
+            {
+              "id": "ts",
+              "label": "\"Now: 2026-12-09 14:03:27\" at the top",
+              "icon": "schedule",
+              "fail": "A timestamp at the top makes every prompt different from token 1. Cache hit rate: 0%.",
+              "metric": "0%"
+            },
+            {
+              "id": "name",
+              "label": "\"Hi Priya!\" greeting at the top",
+              "icon": "waving_hand",
+              "fail": "A per-user greeting first breaks the shared prefix for everyone else.",
+              "metric": "0%"
+            }
+          ],
+          "answer": [
+            "sys",
+            "tools",
+            "ex",
+            "user"
+          ],
+          "checks": [
+            {
+              "label": "700 shared tokens form one prefix",
+              "steps": [
+                0,
+                1,
+                2
+              ]
+            },
+            {
+              "label": "Only the question changes",
+              "steps": [
+                3
+              ]
+            }
+          ],
+          "runLabel": "Send 100 requests",
+          "flow": "100 requests -> prefix cache",
+          "metric": {
+            "label": "Prefix cache hit rate",
+            "ok": "97%",
+            "fail": "0%"
+          },
+          "learn": "Prefix caching matches **exact token prefixes**: put **stable content first** (system, tools, examples) and per-request text last. One timestamp at the top defeats it.",
+          "hints": [
+            "Shared, shared, shared, then the part that changes."
+          ],
+          "badge": "cache-hit",
+          "files": {
+            "prompt-template.txt": "[system]  You are the support assistant for Acme Cloud...   (300 tokens, same for everyone)\n[tools]   search_docs(query), open_ticket(summary)            (180 tokens, same for everyone)\n[examples] 3 worked Q&A pairs                                 (220 tokens, same for everyone)\n[user]    {name} at {timestamp}: {question}                    (changes every request)\n"
+          }
+        },
+        {
+          "type": "command",
+          "title": "Tune the scheduler",
+          "targets": [
+            "no preemption",
+            "smooth streams",
+            "cached prefix"
+          ],
+          "ask": "Size the scheduler for **20 users**, keep long prefills from stuttering streams, and turn on prefix caching.",
+          "shell": "zsh: ubuntu@a10g-01",
+          "lines": [
+            [
+              "vllm serve hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4 --max-model-len 2048 \\"
+            ],
+            [
+              "    ",
+              {
+                "id": "seqs",
+                "label": "max sequences",
+                "check": "Sized for 20 users",
+                "options": [
+                  {
+                    "v": "--max-num-seqs 256",
+                    "fail": "256 sequences of up to 2k tokens can't all fit in the KV cache. vLLM evicts and recomputes them, so latency spikes.",
+                    "out": [
+                      "WARNING: Sequence group preempted (RECOMPUTE) · total preemptions: 1,284"
+                    ]
+                  },
+                  {
+                    "v": "--max-num-seqs 32"
+                  }
+                ]
+              },
+              " \\"
+            ],
+            [
+              "    ",
+              {
+                "id": "tok",
+                "label": "token budget",
+                "check": "Long prefills don't freeze streams",
+                "options": [
+                  {
+                    "v": "--max-num-batched-tokens 16384",
+                    "fail": "A huge step budget lets one long prefill take the whole step. Everyone else's stream stutters.",
+                    "out": [
+                      "p95 TPOT: 74 ms (target 50) ✗"
+                    ]
+                  },
+                  {
+                    "v": "--max-num-batched-tokens 4096"
+                  }
+                ]
+              },
+              " \\"
+            ],
+            [
+              "    ",
+              {
+                "id": "pc",
+                "label": "prefix cache",
+                "check": "Shared 700 tokens computed once",
+                "options": [
+                  {
+                    "v": "",
+                    "label": "(no prefix cache)",
+                    "fail": "The 700 shared tokens are re-prefilled on every request.",
+                    "out": [
+                      "prefix_cache_hit_rate: 0.00 · p95 TTFT: 1.1 s ✗"
+                    ]
+                  },
+                  {
+                    "v": "--enable-prefix-caching"
+                  }
+                ]
+              }
+            ]
+          ],
+          "success": [
+            "prefix_cache_hit_rate: 0.97 · preemptions: 0",
+            "p95 TTFT: 0.61 s ✓   p95 TPOT: 31 ms ✓",
+            "Goodput: 98% (was 41%)"
+          ],
+          "learn": "`max_num_seqs` bounds requests in flight, `max_num_batched_tokens` trades TTFT against smooth TPOT, and **preemptions** are the warning sign. Change **one setting at a time** and re-run the benchmark.",
+          "hints": [
+            "20 users don't need 256 slots. Smaller step budget, smoother streams."
+          ],
+          "badge": "scheduler",
+          "files": {
+            "serve.sh": "#!/usr/bin/env bash\n# Final: INT4 weights, scheduler capped for 20 users, shared system prompt cached\nvllm serve <int4-awq-checkpoint-of-llama-3.1-8b> \\\n    --max-model-len 2048 \\\n    --gpu-memory-utilization 0.90 \\\n    --max-num-seqs 32 \\\n    --max-num-batched-tokens 4096 \\\n    --enable-prefix-caching\n",
+            "results.md": "# Project 101 results (A10G, 20 users, 600 in / 200 out)\n\n| Metric            | Baseline 16-bit | Final INT4 + tuned |\n|-------------------|-----------------|--------------------|\n| p95 TTFT          | 2.4 s           | 0.6 s              |\n| p95 TPOT          | 58 ms           | 31 ms              |\n| Goodput           | 41%             | 98%                |\n| Eval score        | 71.2            | 70.4 (within 2 pts)|\n\nCost per 1M tokens = GPU $/h / (goodput tokens/s x 3600) x 1,000,000\n"
+          }
+        }
+      ]
+    },
+    {
+      "id": "launch",
+      "name": "Launch day",
+      "icon": "local_fire_department",
+      "color": "rose",
+      "goal": "Keep the service in its targets through launch day, then put a price on it.",
+      "story": "The internal launch is today. Real users behave differently from a benchmark. Keep TTFT and TPOT green, then give finance a cost per million tokens they can trust.",
+      "done": "Survived launch and priced it honestly.",
+      "challenges": [
+        {
+          "type": "incident",
+          "title": "Launch day",
+          "targets": [
+            "5 incidents",
+            "keep goodput up"
+          ],
+          "ask": "Each alert shows the dashboard and the vLLM logs. Pick the fix from the toolbox before goodput runs out. Wrong moves cost health and put that tool on cooldown.",
+          "startTitle": "09:00 · Launch",
+          "startLabel": "Open the doors",
+          "startIcon": "rocket_launch",
+          "startLog": "09:00  INT4 · 32 seqs · prefix cache on · goodput 98%",
+          "endTitle": "18:00 · Launch done",
+          "endSay": "Green all day. Time to price it.",
+          "dash": {
+            "ok": "Goodput",
+            "p95": "p95 TTFT",
+            "mem": "KV cache"
+          },
+          "wrongDefault": "That doesn't fix this. Read the logs again.",
+          "wrongCost": 8,
+          "start": {
+            "ok": "98%",
+            "p95": "0.6 s",
+            "mem": "41%"
+          },
+          "actions": [
+            {
+              "id": "warm",
+              "label": "Send a warm-up request on deploy",
+              "icon": "local_fire_department",
+              "cooldown": 4
+            },
+            {
+              "id": "prefix",
+              "label": "Move the timestamp to the end of the prompt",
+              "icon": "low_priority",
+              "cooldown": 4
+            },
+            {
+              "id": "replica",
+              "label": "Add a second replica behind the LB",
+              "icon": "dns",
+              "cooldown": 5
+            },
+            {
+              "id": "maxtok",
+              "label": "Cap max_tokens per request",
+              "icon": "content_cut",
+              "cooldown": 4
+            },
+            {
+              "id": "cachekey",
+              "label": "Add tenant + model version to cache key",
+              "icon": "key",
+              "cooldown": 4
+            },
+            {
+              "id": "util",
+              "label": "Raise gpu-memory-utilization to 0.99",
+              "icon": "warning",
+              "cooldown": 5
+            },
+            {
+              "id": "tp",
+              "label": "Tensor parallel across 2 GPUs",
+              "icon": "call_split",
+              "cooldown": 5
+            },
+            {
+              "id": "restart",
+              "label": "Restart the pod",
+              "icon": "restart_alt",
+              "cooldown": 4
+            }
+          ],
+          "incidents": [
+            {
+              "time": "09:02",
+              "title": "First user waits 38 s",
+              "alert": "The first request after deploy takes **38 s**. Everything after it is fast.",
+              "logs": [
+                "09:01:58  INFO: Started server on :8000",
+                "09:02:31  INFO: Capturing CUDA graphs... 36.2 s",
+                "09:02:36  request 1 · TTFT 38.4 s",
+                "09:02:37  request 2 · TTFT 0.5 s"
+              ],
+              "metrics": {
+                "ok": "97%",
+                "p95": "0.6 s",
+                "mem": "41%"
+              },
+              "bad": [
+                "p95"
+              ],
+              "drain": 0.8,
+              "fix": "warm",
+              "fixed": "A warm-up request in the readiness probe pays for compilation and CUDA graph capture **before** the pod gets traffic.",
+              "wrong": {
+                "replica": "A new replica has the same cold start.",
+                "restart": "Restarting makes the next first request cold again."
+              }
+            },
+            {
+              "time": "10:40",
+              "title": "TTFT doubled after a prompt change",
+              "alert": "p95 TTFT went from 0.6 s to **1.3 s** right after a prompt-template deploy. Traffic is flat.",
+              "logs": [
+                "diff prompt-template.txt",
+                "+ Current time: {timestamp}",
+                "  [system] You are the support assistant...",
+                "prefix_cache_hit_rate: 0.97 -> 0.00"
+              ],
+              "metrics": {
+                "ok": "62%",
+                "p95": "1.3 s",
+                "mem": "44%"
+              },
+              "bad": [
+                "ok",
+                "p95"
+              ],
+              "drain": 1.0,
+              "fix": "prefix",
+              "fixed": "The timestamp at the top made every prompt unique. Moved after the shared 700 tokens, the hit rate goes back to 97% and TTFT to 0.6 s.",
+              "wrong": {
+                "replica": "Twice the GPUs to recompute work you used to cache.",
+                "restart": "The cache refills and misses again. The prompt is the problem."
+              }
+            },
+            {
+              "time": "12:15",
+              "title": "Runaway replies",
+              "alert": "A few clients send no `max_tokens`. Replies run to **2,000 tokens**, the KV cache fills and requests start getting preempted.",
+              "logs": [
+                "WARNING: Sequence group 8812 preempted (RECOMPUTE)",
+                "kv_cache_usage: 0.99 · running: 32 · waiting: 41",
+                "avg output tokens: 1,640 (expected 200)"
+              ],
+              "metrics": {
+                "ok": "55%",
+                "p95": "2.2 s",
+                "mem": "99%"
+              },
+              "bad": [
+                "ok",
+                "mem"
+              ],
+              "drain": 1.1,
+              "fix": "maxtok",
+              "fixed": "A server-side `max_tokens` cap of 512 stops one client's rambling from holding KV blocks the others need. Preemptions stop.",
+              "wrong": {
+                "util": "No headroom left: you'd swap preemptions for OOM crashes.",
+                "tp": "Splitting an 8B model across GPUs adds communication cost. The fix is the requests, not the hardware."
+              }
+            },
+            {
+              "time": "14:30",
+              "title": "Traffic doubled",
+              "alert": "A second team onboarded: **40 users** now. Queue is growing, GPU is busy, TTFT is breaking.",
+              "logs": [
+                "running: 32 · waiting: 27 · gpu_util: 97%",
+                "p95 TTFT 1.9 s · p95 TPOT 34 ms",
+                "preemptions: 0 (the GPU is just full)"
+              ],
+              "metrics": {
+                "ok": "58%",
+                "p95": "1.9 s",
+                "mem": "88%"
+              },
+              "bad": [
+                "ok",
+                "p95"
+              ],
+              "drain": 1.1,
+              "fix": "replica",
+              "fixed": "The model fits on one GPU, so the lesson's rule applies: **prefer replicas over bigger tensor parallelism**. Two replicas behind the load balancer, queue drained.",
+              "wrong": {
+                "tp": "TP adds GPU-to-GPU traffic on every layer. When the model already fits, replicas scale better.",
+                "util": "The GPU is compute-busy, not short of memory."
+              }
+            },
+            {
+              "time": "16:50",
+              "title": "Wrong customer's answer",
+              "alert": "Team B got an answer that mentions **Team A's** internal project. Someone added a response cache at lunch.",
+              "logs": [
+                "cache_key = sha256(messages + params)",
+                "HIT  key=9f2c...  tenant=team-b  (stored by tenant=team-a)",
+                "temperature=0 · model=llama-3.1-8b-awq"
+              ],
+              "metrics": {
+                "ok": "96%",
+                "p95": "0.5 s",
+                "mem": "40%"
+              },
+              "bad": [
+                "ok"
+              ],
+              "drain": 0.9,
+              "fix": "cachekey",
+              "fixed": "The key now includes **tenant and model version**. Identical questions from different teams no longer share answers, and a model update invalidates old ones.",
+              "wrong": {
+                "restart": "Clears the cache for an hour, then it leaks again.",
+                "prefix": "Prefix caching shares computation, not answers. The leak is the response cache key."
+              }
+            }
+          ],
+          "end": "Five incidents, no outage, and no team saw another team's data.",
+          "learn": "**Warm up** before taking traffic, keep the **prompt prefix stable**, **cap max_tokens**, **scale with replicas** when the model fits, and key response caches by **tenant and model version**.",
+          "hints": [
+            "Read the last log line first: it usually names the cause.",
+            "09 warm · 10 prefix · 12 cap · 14 replica · 16 cache key."
+          ],
+          "badge": "launch-day"
+        },
+        {
+          "type": "spot",
+          "title": "The price tag",
+          "targets": [
+            "2 mistakes"
+          ],
+          "file": "cost-report.md · for finance",
+          "ask": "Finance will plan the budget from this. Click the **2 lines** that make the number look better than it is.",
+          "code": "GPU            A10G on-demand · $1.20 / hour\nthroughput     2,600 tok/s (max we ever saw, p95 TTFT 4.1 s)\nformula        $/1M = $ per hour / (tok/s x 3600) x 1,000,000\nutilization    assume the GPU is busy 100% of the time\nbaseline       16-bit, goodput-level 450 tok/s\nresult         $0.13 per 1M tokens",
+          "bugs": [
+            {
+              "line": 2,
+              "why": "2,600 tok/s was measured while TTFT was 4.1 s, far past the target. Use throughput **at goodput**: ~1,500 tok/s, which gives **$0.222**."
+            },
+            {
+              "line": 4,
+              "why": "Real traffic averages about **30%** load. A GPU you pay for but don't fill makes each token sold ~3.3x dearer: **~$0.74**. That's the argument for autoscaling (Project 105)."
+            }
+          ],
+          "notes": {
+            "1": "Fine: use your real hourly price.",
+            "3": "The right formula.",
+            "5": "A fair baseline: measured while targets held."
+          },
+          "learn": "Price at **goodput-level throughput** and **realistic utilization**: `$1.20 / (1,500 x 3600) x 1M = $0.222` at full load, ~$0.74 at 30%. A number you can defend beats a flattering one.",
+          "hints": [
+            "Was the throughput measured inside the targets? Is the GPU really always busy?"
+          ],
+          "badge": "honest-price",
+          "files": {
+            "cost.py": "def cost_per_million_tokens(gpu_hourly_usd: float, tokens_per_sec: float) -> float:\n    return gpu_hourly_usd / (tokens_per_sec * 3600) * 1_000_000\n\n# A10G at $1.20/h, 1,500 tokens/s measured while targets still hold\nassert round(cost_per_million_tokens(1.20, 1500), 3) == 0.222\n# Real traffic averages 30% load, so the price per token you actually sell is ~3.3x higher\nassert round(cost_per_million_tokens(1.20, 1500 * 0.30), 2) == 0.74\n"
+          }
+        }
+      ]
+    }
+  ]
+}

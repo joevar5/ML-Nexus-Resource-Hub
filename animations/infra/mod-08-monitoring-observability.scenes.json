@@ -1,0 +1,688 @@
+{
+ "title": "Monitoring and observability",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "svc",
+   "label": "predict-api",
+   "sub": "POST /predict",
+   "icon": "api",
+   "x": 500,
+   "y": 280,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "app",
+   "label": "predict-api",
+   "sub": "/metrics",
+   "icon": "api",
+   "x": 100,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "prom",
+   "label": "Prometheus",
+   "sub": "scrape every 15 s",
+   "icon": "database",
+   "x": 420,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "db"
+  },
+  {
+   "id": "rule",
+   "label": "Recording rule",
+   "sub": "p99 per job",
+   "icon": "rule",
+   "x": 420,
+   "y": 420,
+   "color": "lime",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "graf",
+   "label": "Grafana",
+   "sub": "latency dashboard",
+   "icon": "monitoring",
+   "x": 760,
+   "y": 200,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "am",
+   "label": "Alertmanager",
+   "sub": "page on-call",
+   "icon": "notifications_active",
+   "x": 760,
+   "y": 420,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "cl",
+   "label": "Client",
+   "sub": "POST /predict",
+   "icon": "person",
+   "x": 100,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "root",
+   "label": "HTTP POST /predict",
+   "sub": "root span · 100 ms",
+   "icon": "api",
+   "x": 400,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "pre",
+   "label": "Preprocess",
+   "sub": "span",
+   "icon": "tune",
+   "x": 160,
+   "y": 420,
+   "color": "sky",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "inf",
+   "label": "Model inference",
+   "sub": "span",
+   "icon": "memory",
+   "x": 400,
+   "y": 420,
+   "color": "peach",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "post",
+   "label": "Postprocess",
+   "sub": "span",
+   "icon": "output",
+   "x": 640,
+   "y": 420,
+   "color": "sky",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "jg",
+   "label": "Jaeger / Tempo",
+   "sub": "trace_id 4bf92f…",
+   "icon": "account_tree",
+   "x": 760,
+   "y": 200,
+   "color": "lime",
+   "hidden": true
+  },
+  {
+   "id": "trn",
+   "label": "Training data",
+   "sub": "feature: amount",
+   "icon": "bar_chart",
+   "x": 100,
+   "y": 200,
+   "color": "sky",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "live",
+   "label": "Live requests",
+   "sub": "feature: amount",
+   "icon": "show_chart",
+   "x": 100,
+   "y": 420,
+   "color": "peach",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "psi",
+   "label": "Drift check",
+   "sub": "PSI over 10 bins",
+   "icon": "query_stats",
+   "x": 440,
+   "y": 300,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "alr",
+   "label": "Alert: drift",
+   "sub": "PSI > 0.25",
+   "icon": "warning",
+   "x": 780,
+   "y": 200,
+   "color": "peach",
+   "hidden": true
+  },
+  {
+   "id": "rt",
+   "label": "Retrain",
+   "sub": "on fresh data",
+   "icon": "autorenew",
+   "x": 780,
+   "y": 420,
+   "color": "lime",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "slo",
+   "label": "SLO",
+   "sub": "99.9% of requests < 200 ms",
+   "icon": "flag",
+   "x": 100,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "bud",
+   "label": "Error budget",
+   "sub": "43 min / 30 days",
+   "icon": "savings",
+   "x": 400,
+   "y": 200,
+   "color": "lime",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "burn",
+   "label": "Fast burn",
+   "sub": "2 weeks of budget in 2 h",
+   "icon": "local_fire_department",
+   "x": 400,
+   "y": 420,
+   "color": "peach",
+   "hidden": true
+  },
+  {
+   "id": "oc",
+   "label": "On-call",
+   "sub": "mitigate first",
+   "icon": "person",
+   "x": 760,
+   "y": 420,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "pm",
+   "label": "Postmortem",
+   "sub": "blameless · action items",
+   "icon": "description",
+   "x": 760,
+   "y": 200,
+   "color": "sky",
+   "hidden": true,
+   "kind": "tool"
+  }
+ ],
+ "links": [
+  [
+   "app",
+   "prom"
+  ],
+  [
+   "prom",
+   "rule"
+  ],
+  [
+   "prom",
+   "graf"
+  ],
+  [
+   "rule",
+   "am"
+  ],
+  [
+   "cl",
+   "root"
+  ],
+  [
+   "root",
+   "pre"
+  ],
+  [
+   "root",
+   "inf"
+  ],
+  [
+   "root",
+   "post"
+  ],
+  [
+   "root",
+   "jg"
+  ],
+  [
+   "trn",
+   "psi"
+  ],
+  [
+   "live",
+   "psi"
+  ],
+  [
+   "psi",
+   "alr"
+  ],
+  [
+   "alr",
+   "rt"
+  ],
+  [
+   "slo",
+   "bud"
+  ],
+  [
+   "bud",
+   "burn"
+  ],
+  [
+   "burn",
+   "oc"
+  ],
+  [
+   "oc",
+   "pm"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lesson",
+   "label": "Lesson"
+  },
+  {
+   "id": "p99",
+   "label": "p99 latency"
+  },
+  {
+   "id": "drift",
+   "label": "Drift"
+  },
+  {
+   "id": "budget",
+   "label": "Error budget"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "Module 08 · Monitoring & Observability: four lessons",
+   "show": [
+    "svc"
+   ],
+   "active": [
+    "svc"
+   ],
+   "flows": [],
+   "caption": "One model API. Can you tell what it is doing, and why?",
+   "explain": [
+    "Every scene watches **predict-api**, a model behind `POST /predict`.",
+    "Metrics say *that* something is wrong, traces say *where*, model metrics say whether the *predictions* went bad, and SLOs say whether anyone should wake up."
+   ],
+   "counters": {
+    "lesson": "0/4",
+    "p99": "—",
+    "drift": "—",
+    "budget": "—"
+   }
+  },
+  {
+   "name": "Lesson 1",
+   "icon": "database",
+   "title": "Lesson 1 · Prometheus for Metrics Collection",
+   "show": [
+    "app",
+    "prom",
+    "rule",
+    "graf",
+    "am"
+   ],
+   "active": [
+    "app",
+    "prom",
+    "rule",
+    "graf",
+    "am"
+   ],
+   "flows": [
+    {
+     "from": "prom",
+     "to": "app",
+     "label": "scrape /metrics",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "prom",
+     "to": "rule",
+     "label": "evaluate",
+     "delay": 1.2,
+     "dur": 3
+    },
+    {
+     "from": "prom",
+     "to": "graf",
+     "label": "PromQL",
+     "delay": 1.8,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "rule",
+     "to": "am",
+     "label": "p99 > 500 ms",
+     "delay": 2.8,
+     "dur": 3,
+     "kind": "err"
+    }
+   ],
+   "caption": "Prometheus pulls numbers; PromQL turns them into answers.",
+   "explain": [
+    "The app exposes counters, gauges and **histograms** on `/metrics`. Prometheus scrapes them on a schedule and stores time series.",
+    "**Recording rules** precompute expensive queries like p99 latency. Grafana draws them, and Alertmanager pages someone when a rule fires."
+   ],
+   "counters": {
+    "lesson": "1/4",
+    "p99": "480 ms",
+    "drift": "—",
+    "budget": "—"
+   },
+   "callouts": [
+    {
+     "on": "rule",
+     "title": "p99 latency",
+     "code": "histogram_quantile(0.99,\n  sum(rate(duration_bucket[5m]))\n  by (job, le))",
+     "width": 300,
+     "dx": -380,
+     "dy": 119
+    }
+   ]
+  },
+  {
+   "name": "Lesson 2",
+   "icon": "account_tree",
+   "title": "Lesson 2 · Distributed Tracing with Jaeger and Tempo",
+   "show": [
+    "cl",
+    "root",
+    "pre",
+    "inf",
+    "post",
+    "jg"
+   ],
+   "active": [
+    "cl",
+    "root",
+    "pre",
+    "inf",
+    "post",
+    "jg"
+   ],
+   "flows": [
+    {
+     "from": "cl",
+     "to": "root",
+     "label": "traceparent",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "root",
+     "to": "pre",
+     "label": "15 ms",
+     "delay": 0.8,
+     "dur": 3
+    },
+    {
+     "from": "root",
+     "to": "inf",
+     "label": "50 ms",
+     "delay": 1.4,
+     "dur": 3
+    },
+    {
+     "from": "root",
+     "to": "post",
+     "label": "15 ms",
+     "delay": 2,
+     "dur": 3
+    },
+    {
+     "from": "root",
+     "to": "jg",
+     "label": "export spans",
+     "delay": 3,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "A trace splits one 100 ms request into the steps that spent the time.",
+   "explain": [
+    "**OpenTelemetry** creates a span per step and passes the trace ID between services. Here: preprocess 15 ms, **inference 50 ms** (GPU transfer 5, forward pass 40, sync 5), postprocess 15 ms.",
+    "Jaeger or Grafana Tempo stores the spans. Put the `trace_id` in your log lines and link it from metrics, so one click takes you from a slow p99 to the exact request."
+   ],
+   "counters": {
+    "lesson": "2/4",
+    "p99": "100 ms",
+    "drift": "—",
+    "budget": "—"
+   },
+   "meters": {
+    "m_pre": 15,
+    "m_inf": 50,
+    "m_post": 15
+   },
+   "warn": [
+    "inf"
+   ]
+  },
+  {
+   "name": "Lesson 3",
+   "icon": "query_stats",
+   "title": "Lesson 3 · ML-Specific Monitoring and Model Observability",
+   "show": [
+    "trn",
+    "live",
+    "psi",
+    "alr",
+    "rt"
+   ],
+   "active": [
+    "trn",
+    "live",
+    "psi",
+    "alr",
+    "rt"
+   ],
+   "flows": [
+    {
+     "from": "trn",
+     "to": "psi",
+     "label": "expected",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "live",
+     "to": "psi",
+     "label": "actual",
+     "delay": 0.4,
+     "dur": 3
+    },
+    {
+     "from": "psi",
+     "to": "alr",
+     "label": "PSI 0.31",
+     "delay": 1.6,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "alr",
+     "to": "rt",
+     "label": "trigger",
+     "delay": 2.8,
+     "dur": 3
+    }
+   ],
+   "caption": "The API is healthy, but the inputs changed. Predictions quietly get worse.",
+   "explain": [
+    "**Population Stability Index** compares a feature in training with the same feature in live traffic: under 0.1 no change, 0.1–0.25 moderate, **over 0.25 significant**.",
+    "Also track prediction distributions, accuracy once labels arrive, training-pipeline health, feature importance and fairness across groups."
+   ],
+   "counters": {
+    "lesson": "3/4",
+    "p99": "100 ms",
+    "drift": "PSI 0.31",
+    "budget": "—"
+   },
+   "meters": {
+    "m_psi": 0.31
+   },
+   "badCounters": [
+    "drift"
+   ]
+  },
+  {
+   "name": "Lesson 4",
+   "icon": "savings",
+   "title": "Lesson 4 · Best Practices and Observability Culture",
+   "show": [
+    "slo",
+    "bud",
+    "burn",
+    "oc",
+    "pm"
+   ],
+   "active": [
+    "slo",
+    "bud",
+    "burn",
+    "oc",
+    "pm"
+   ],
+   "flows": [
+    {
+     "from": "slo",
+     "to": "bud",
+     "label": "0.1% may fail",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "bud",
+     "to": "burn",
+     "label": "burn rate 168×",
+     "delay": 1.2,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "burn",
+     "to": "oc",
+     "label": "page",
+     "delay": 2.2,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "oc",
+     "to": "pm",
+     "label": "write up",
+     "delay": 3.2,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Alert on the error budget, not on every blip.",
+   "explain": [
+    "An SLO of 99.9% leaves an **error budget** of 0.1%: about **43 minutes** in 30 days. Burning two weeks of it in two hours is worth a page; a single slow request is not.",
+    "After the incident, a **blameless postmortem**: timeline, root cause, what went well, action items with owners. Keep costs in check with sampling, short retention and dropping high-cardinality labels."
+   ],
+   "counters": {
+    "lesson": "4/4",
+    "p99": "480 ms",
+    "drift": "PSI 0.31",
+    "budget": "53%"
+   },
+   "meters": {
+    "m_bud": 53
+   },
+   "warn": [
+    "burn"
+   ]
+  }
+ ],
+ "meters": [
+  {
+   "id": "m_pre",
+   "label": "duration",
+   "on": "pre",
+   "max": 100,
+   "unit": " ms",
+   "warnAt": 45,
+   "width": 110
+  },
+  {
+   "id": "m_inf",
+   "label": "duration",
+   "on": "inf",
+   "max": 100,
+   "unit": " ms",
+   "warnAt": 45,
+   "width": 110
+  },
+  {
+   "id": "m_post",
+   "label": "duration",
+   "on": "post",
+   "max": 100,
+   "unit": " ms",
+   "warnAt": 45,
+   "width": 110
+  },
+  {
+   "id": "m_psi",
+   "label": "PSI",
+   "on": "psi",
+   "max": 0.5,
+   "unit": "",
+   "warnAt": 0.25,
+   "width": 140
+  },
+  {
+   "id": "m_bud",
+   "label": "Budget left",
+   "on": "bud",
+   "max": 100,
+   "unit": "%",
+   "warnAt": 101,
+   "width": 130
+  }
+ ]
+}

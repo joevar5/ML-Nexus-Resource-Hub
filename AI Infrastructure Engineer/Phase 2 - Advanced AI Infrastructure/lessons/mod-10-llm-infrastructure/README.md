@@ -1,55 +1,100 @@
-# Module 10: LLM Infrastructure
+---
+level: Advanced
+read: 5
+scenes: infra/mod-10-llm-infrastructure.scenes.json
+knows:
+  - GPU basics (module 07)
+  - serving a model as an API (Phase 1)
+---
 
-## Overview
+# LLM Infrastructure
 
-This is the module where everything else in the curriculum comes together. LLMs don't follow the usual ML-infra playbook — models run 7B to 70B+ parameters, GPU memory is the constant constraint, and patterns like retrieval, fine-tuning, and agent orchestration each bring their own operational demands. You'll go from serving your first open-source model with vLLM to designing a full multi-model platform that can support both chat and agentic workloads.
+**Why this module.** This is the core of Phase 2. A 7B model needs about 14 GB of GPU memory just for its weights, generates one token at a time, and costs money every second the GPU is on. This module covers serving it fast with vLLM, grounding it with retrieval, fine-tuning it cheaply, and running it as a shared platform. Every Phase 2 project uses something from here.
 
-## What you'll walk away with
+**By the end you can:**
 
-- LLMs served through vLLM with an OpenAI-compatible API, and a working understanding of *why* vLLM is fast
-- A retrieval pipeline (chunking, ranking, evaluation) built well enough to know when it's the right tool and when it isn't
-- A vector database (Qdrant/Weaviate/Chroma) deployed and tuned, not just imported
-- Fine-tuning infrastructure using LoRA/QLoRA, without needing a dozen GPUs
-- Inference optimized through quantization and batching — genuinely lower cost, not just fewer tokens
-- The infrastructure agentic systems need on top of a completion API: tool calling, state, and multi-step orchestration
-- A design for a multi-model platform: routing, caching, observability, all wired together
+- Serve an open model with vLLM and explain PagedAttention and continuous batching
+- Build retrieval with embeddings, a vector database, hybrid search and reranking
+- Fine-tune with LoRA/QLoRA and DPO, and score Text-to-SQL by executing the SQL
+- Run a multi-tenant platform with routing, caching, rate limits and autoscaling on queue depth
 
-## Lessons
+---
 
-| # | Lesson | Hours |
-|---|--------|-------|
-| 01 | [Introduction to LLM Infrastructure](./01-introduction-llm-infrastructure.md) — what's different about LLMs vs. traditional ML infra | 8 |
-| 02 | [vLLM Deployment](./02-vllm-deployment.md) — architecture, OpenAI-compatible serving, production deployment | 10 |
-| 03 | [RAG Systems](./03-rag-systems.md) — chunking, retrieval, ranking, evaluation | 10 |
-| 04 | [Vector Databases](./04-vector-databases.md) — Qdrant/Weaviate/Chroma, deployment and tuning | 10 |
-| 05 | [LLM Fine-Tuning Infrastructure](./05-llm-fine-tuning-infrastructure.md) — LoRA, QLoRA, distributed fine-tuning | 12 |
-| 06 | [LLM Serving Optimization](./06-llm-serving-optimization.md) — quantization, scheduling, caching, speculative decoding, multi-GPU | 10 |
-| 07 | [LLM Platform Architecture](./07-llm-platform-architecture.md) — multi-model serving, routing, caching | 10 |
-| 08 | [LLM Infrastructure for Agentic Systems](./08-llm-infrastructure-for-agents.md) — tool calling, state/memory, multi-step orchestration | 10 |
-| 09 | [Production LLM Best Practices](./09-production-llm-best-practices.md) — HA, security, compliance, operations | 10 |
-| 10 | [Text-to-SQL and Evaluation by Execution](./10-text-to-sql-and-execution-eval.md) — execution accuracy, failure analysis, SQL guardrails | 6 |
-| 11 | [Autoscaling on Queue Depth (KEDA)](./11-autoscaling-on-queue-depth-keda.md) — scaling GPU replicas on vLLM queue depth | 5 |
-| 12 | [Preference Tuning With DPO](./12-preference-tuning-dpo.md) — optional, improve a model from its own failures | 4 |
+## 1. Lessons
 
-RAG (Lessons 03–04) is covered as one retrieval pattern among several you'll use — the same vector-DB infrastructure shows up again in Lesson 08 as agent memory, so it's worth building well the first time even if grounding chat responses isn't your main use case.
+Read these in order. Each one is split into short sections, so you see one idea at a time.
 
-## Hands-on
+<ol class="step-list">
+  <li><a href="01-introduction-llm-infrastructure.md"><b>Introduction to LLM infrastructure</b><span>Why LLMs are different, hardware needs, serving frameworks and deployment patterns.</span></a></li>
+  <li><a href="02-vllm-deployment.md"><b>vLLM deployment</b><span>PagedAttention, continuous batching, the OpenAI-compatible server and tensor parallelism.</span></a></li>
+  <li><a href="03-rag-systems.md"><b>RAG systems</b><span>Embeddings, chunking, retrieval and re-ranking, from query to grounded answer.</span></a></li>
+  <li><a href="04-vector-databases.md"><b>Vector databases</b><span>Similarity search, indexing and quantization, Qdrant, and hosting choices.</span></a></li>
+  <li><a href="05-llm-fine-tuning-infrastructure.md"><b>Fine-tuning infrastructure</b><span>How fine-tuning works and a step-by-step LoRA/QLoRA run.</span></a></li>
+  <li><a href="06-llm-serving-optimization.md"><b>Serving optimization</b><span>Quantization, batching and caching, step by step, with numbers.</span></a></li>
+  <li><a href="07-llm-platform-architecture.md"><b>Platform architecture</b><span>Multi-model serving, routing, caching, gateways, auth and quotas.</span></a></li>
+  <li><a href="08-llm-infrastructure-for-agents.md"><b>Infrastructure for agents</b><span>Tool calling, state, multi-step loops, runaway costs and agent observability.</span></a></li>
+  <li><a href="09-production-llm-best-practices.md"><b>Production best practices</b><span>Readiness checklist, HA, disaster recovery, canary and A/B tests.</span></a></li>
+  <li><a href="10-text-to-sql-and-execution-eval.md"><b>Text-to-SQL and execution eval</b><span>Score the result, not the text: an execution-based eval.</span></a></li>
+  <li><a href="11-autoscaling-on-queue-depth-keda.md"><b>Autoscaling on queue depth</b><span>Scale vLLM on waiting requests, not CPU, with KEDA.</span></a></li>
+  <li><a href="12-preference-tuning-dpo.md"><b>Preference tuning with DPO</b><span>Run DPO after SFT. Optional.</span></a></li>
+</ol>
 
-Eight exercises in [`labs/`](./labs/), progressing from a first vLLM deployment through a full RAG pipeline, vector DB setup, LoRA fine-tuning, streaming responses, cost monitoring, prompt-injection defense, and multi-model serving.
+---
 
-Most exercises target 7B-parameter models — a single consumer/cloud GPU (T4, A10G, or better) with 16GB+ system RAM covers nearly everything here. No free tier covers this reliably: budget for on-demand or spot GPU hours (Lambda Labs, RunPod, or your cloud's spot instances) and set a spend alert before you start.
+## 2. Guided labs
 
-## Assessment
+Short, step-by-step runs. Do each one right after the lesson it builds on.
 
-- **Quiz** — [`quizzes/module-quiz.md`](./quizzes/module-quiz.md), 25 multiple-choice + 3 scenario questions
-- **Capstone** — deploy a production LLM API with monitoring and auto-scaling; you should be able to cut inference cost 50%+ through quantization and batching by the end
+<ol class="step-list">
+  <li><a href="labs/lab-01-vllm-deployment.md"><b>Deploy an LLM with vLLM</b><span>Serve a model and call it like OpenAI.</span><em>After lesson 2</em></a></li>
+  <li><a href="labs/lab-05-streaming-responses.md"><b>Streaming responses</b><span>Stream tokens to the client as they are generated.</span><em>After lesson 2</em></a></li>
+  <li><a href="labs/lab-02-rag-pipeline.md"><b>RAG pipeline end to end</b><span>Chunk, embed, retrieve and answer.</span><em>After lesson 3</em></a></li>
+  <li><a href="labs/lab-03-vector-db-qdrant.md"><b>Stand up Qdrant</b><span>Run a vector database and query it.</span><em>After lesson 4</em></a></li>
+  <li><a href="labs/lab-04-lora-finetune.md"><b>LoRA fine-tune a small model</b><span>Your first adapter, trained and merged.</span><em>After lesson 5</em></a></li>
+  <li><a href="labs/lab-08-multi-model-serving.md"><b>Multi-model serving with routing</b><span>Send each request to the right model.</span><em>After lesson 7</em></a></li>
+  <li><a href="labs/lab-06-cost-monitoring.md"><b>Cost tracking and budget alerts</b><span>Know what every request costs.</span><em>After lesson 9</em></a></li>
+  <li><a href="labs/lab-07-prompt-injection-defense.md"><b>Prompt-injection defenses</b><span>Block attacks before they reach the model.</span><em>After lesson 9</em></a></li>
+</ol>
 
-## Before you start
+---
 
-Make sure you're solid on Docker, Kubernetes, and Prometheus/Grafana (Modules 03/04/08) — this module assumes them and moves fast.
+## 3. Exercises
 
-## What's next
+Bigger builds with less hand-holding. Pick the ones that match your project.
 
-This is the last module in Phase 2. From here: build **Project 103 (LLM Deployment Platform)** to put everything in this curriculum together, or go deeper into a specific area (fine-tuning, serving optimization, agentic platform design) that matches where you want to specialize.
+<ol class="step-list">
+  <li><a href="exercises/exercise-03-vllm-deep-dive/README.md"><b>vLLM deep dive</b><span>Tune the scheduler and measure throughput.</span><em>After lesson 2</em></a></li>
+  <li><a href="exercises/exercise-01-production-llm-serving/README.md"><b>Production LLM serving</b><span>vLLM on Kubernetes, ready for traffic.</span><em>After lesson 2</em></a></li>
+  <li><a href="exercises/exercise-02-production-rag-system/README.md"><b>Production RAG system</b><span>A RAG service with evaluation.</span><em>After lesson 3</em></a></li>
+  <li><a href="exercises/exercise-14-hybrid-retrieval-reranking/README.md"><b>Hybrid retrieval and reranking</b><span>Keyword + vector search with a reranker.</span><em>After lesson 3</em></a></li>
+  <li><a href="exercises/exercise-04-vector-db-benchmarking/README.md"><b>Vector database benchmarking</b><span>Recall vs latency across index settings.</span><em>After lesson 4</em></a></li>
+  <li><a href="exercises/exercise-05-finetuning-at-scale/README.md"><b>Fine-tuning at scale</b><span>LoRA, QLoRA and multi-GPU runs.</span><em>After lesson 5</em></a></li>
+  <li><a href="exercises/exercise-06-inference-optimization-llm/README.md"><b>Inference optimization</b><span>Quantize, batch and cache, then measure.</span><em>After lesson 6</em></a></li>
+  <li><a href="exercises/exercise-13-semantic-caching/README.md"><b>Semantic caching</b><span>Reuse answers for similar questions.</span><em>After lesson 6</em></a></li>
+  <li><a href="exercises/exercise-07-multi-tenant-llm-platform/README.md"><b>Multi-tenant platform</b><span>Keys, quotas and per-tenant billing.</span><em>After lesson 7</em></a></li>
+  <li><a href="exercises/exercise-08-llm-cost-routing/README.md"><b>Cost-aware routing</b><span>Send easy prompts to cheap models.</span><em>After lesson 7</em></a></li>
+  <li><a href="exercises/exercise-09-llm-observability/README.md"><b>LLM observability</b><span>TTFT, tokens and traces on a dashboard.</span><em>After lesson 9</em></a></li>
+  <li><a href="exercises/exercise-10-prompt-management/README.md"><b>Prompt management</b><span>Version and roll out prompts like code.</span><em>After lesson 9</em></a></li>
+  <li><a href="exercises/exercise-11-llm-guardrails/README.md"><b>Guardrails</b><span>Filter unsafe input and output.</span><em>After lesson 9</em></a></li>
+  <li><a href="exercises/exercise-12-llm-evaluation-harness/README.md"><b>Evaluation harness</b><span>Score a model automatically on every change.</span><em>After lesson 10</em></a></li>
+</ol>
 
-More reading in [`resources.md`](./resources.md).
+---
+
+## 4. Check yourself
+
+
+
+<ol class="step-list">
+  <li><a href="quizzes/module-quiz.md"><b>Module quiz</b><span>Questions across serving, RAG, fine-tuning and platforms. Already know this? Take it first and skip ahead if you pass.</span><em>Quiz</em></a></li>
+</ol>
+
+---
+
+## Keep open while you work
+
+- [Resources](resources.md): docs, tools and articles to go deeper.
+
+## What this module unlocks
+
+This module feeds Mission 1: [**Project 101: LLM Serving Platform**](../../projects/project-101-llm-serving-platform/arena.md), where you serve an open model with vLLM and cut its cost per million tokens.

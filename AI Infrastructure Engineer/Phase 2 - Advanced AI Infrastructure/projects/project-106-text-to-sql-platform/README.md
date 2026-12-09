@@ -7,7 +7,7 @@ Wire the fine-tuned model, schema retrieval, gateway, and monitoring into one de
 
 ## Lessons that prepare you
 
-- [Lessons for Projects 101 to 105 (above)](../project-101-llm-serving-platform/README.md)
+- [Lessons for Projects 101 to 105 (above)](../project-101-llm-serving-platform/arena.md)
 - [Lesson 08: LLM Infrastructure for Agents](../../lessons/mod-10-llm-infrastructure/08-llm-infrastructure-for-agents.md)
 - [Exercise 12: LLM Evaluation Harness](../../lessons/mod-10-llm-infrastructure/exercises/exercise-12-llm-evaluation-harness/README.md)
 - [Exercise 11: LLM Guardrails](../../lessons/mod-10-llm-infrastructure/exercises/exercise-11-llm-guardrails/README.md)
