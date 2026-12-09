@@ -4,6 +4,15 @@ Large Language Models power everything from chatbots to code assistants, but dep
 
 **Prerequisites:** the [Cloud Architecture](../mod-02-cloud-computing/01-cloud-architecture.md) lesson, and basic familiarity with GPUs and transformer models.
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Explain why serving LLMs differs from serving classic ML models
+- Estimate GPU memory for weights and KV cache
+- Pick a deployment pattern: single API, multi-model, RAG or fine-tuning pipeline
+- Compare serving frameworks such as vLLM, TGI and TensorRT-LLM
+
 ### Contents
 
 1. [What is LLM Infrastructure?](#what-is-llm-infrastructure)

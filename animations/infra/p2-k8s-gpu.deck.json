@@ -1,0 +1,85 @@
+{
+  "title": "Kubernetes for GPUs",
+  "tagline": "Helm installs it, the GPU Operator makes GPUs visible, requests and taints put pods on the right node, kubectl tells you why not.",
+  "zones": [
+    { "id": "helm", "name": "Helm", "icon": "deployed_code", "color": "#bfdbfe", "hook": "Chart = package, values = settings, release = one install of it." },
+    { "id": "operator", "name": "GPU Operator", "icon": "developer_board", "color": "#bbf7d0", "hook": "One Helm chart installs driver, toolkit, device plugin and DCGM on every GPU node." },
+    { "id": "sched", "name": "GPU Scheduling", "icon": "event_available", "color": "#fde68a", "hook": "Request nvidia.com/gpu, tolerate the GPU taint, pick the GPU type with a selector." },
+    { "id": "share", "name": "Sharing GPUs", "icon": "call_split", "color": "#ddd6fe", "hook": "One pod per GPU by default. MIG and time-slicing split it." },
+    { "id": "debug", "name": "Debug", "icon": "bug_report", "color": "#a5f3fc", "hook": "describe for events, logs --previous for crashes, events sorted by time for the story." },
+    { "id": "obs", "name": "Logs & Metrics", "icon": "monitoring", "color": "#fecaca", "hook": "kube-prometheus-stack for metrics, Loki for logs, DCGM for GPUs." }
+  ],
+  "cards": [
+    { "zone": "helm", "cmd": "helm repo add nvidia https://helm.ngc.nvidia.com/nvidia && helm repo update", "task": "Add a chart repository and refresh it", "meaning": "Registers where charts come from", "hook": "repo add once, repo update before installs." },
+    { "zone": "helm", "cmd": "helm install model-api ./chart -n ml --create-namespace", "task": "Install a chart as a release", "meaning": "Renders templates and applies them", "hook": "helm install <release-name> <chart>." },
+    { "zone": "helm", "cmd": "helm upgrade --install model-api ./chart -f values-prod.yaml", "task": "Install or upgrade in one idempotent command", "meaning": "Install if missing, upgrade if present", "hook": "The CI/CD command. Safe to run twice." },
+    { "zone": "helm", "cmd": "--set image.tag=v1.2.0", "task": "Override one value from the command line", "meaning": "Beats values.yaml for that key", "hook": "-f for files, --set for one-offs." },
+    { "zone": "helm", "cmd": "helm template ./chart -f values.yaml", "task": "See the YAML a chart would create without installing", "meaning": "Renders templates to stdout", "hook": "Debug templates before they hit the cluster." },
+    { "zone": "helm", "cmd": "helm rollback model-api 3", "task": "Go back to revision 3 of a release", "meaning": "Re-applies an earlier revision", "hook": "helm history shows the revision numbers." },
+    { "zone": "helm", "cmd": "helm lint ./chart", "task": "Check a chart for mistakes", "meaning": "Validates structure and templates", "hook": "Run in CI on every chart change." },
+    { "zone": "helm", "cmd": "{{ .Values.resources | toYaml | nindent 12 }}", "task": "Insert a block of values into a template", "meaning": "Converts a map to YAML, indented 12 spaces", "hook": "nindent = newline + indent. Wrong number = broken YAML." },
+
+    { "zone": "operator", "cmd": "helm install gpu-operator nvidia/gpu-operator -n gpu-operator --create-namespace", "task": "Make every GPU node usable by Kubernetes", "meaning": "Installs driver, toolkit, device plugin, DCGM, GFD", "hook": "On EKS/GKE with drivers preinstalled, set driver.enabled=false." },
+    { "zone": "operator", "cmd": "kubectl get nodes -o custom-columns=NAME:.metadata.name,GPU:.status.allocatable.nvidia\\.com/gpu", "task": "See how many GPUs each node offers", "meaning": "Reads allocatable nvidia.com/gpu", "hook": "Empty column = device plugin isn't running there." },
+    { "zone": "operator", "cmd": "kubectl get pods -n gpu-operator", "task": "Check the GPU Operator's parts are healthy", "meaning": "Driver, toolkit, plugin, validator pods", "hook": "The validator pod finishing = GPUs are ready." },
+    { "zone": "operator", "cmd": "nvidia.com/gpu.product", "task": "Find the label that names a node's GPU model", "meaning": "Added by GPU Feature Discovery", "hook": "e.g. NVIDIA-A10G. Use it in nodeSelector." },
+
+    { "zone": "sched", "cmd": "resources.limits: nvidia.com/gpu: 1", "task": "Ask for one whole GPU in a pod", "meaning": "GPUs go in limits; requests default to the same", "hook": "Whole numbers only. No 0.5 GPU." },
+    { "zone": "sched", "cmd": "tolerations: key nvidia.com/gpu, effect NoSchedule", "task": "Let a pod land on tainted GPU nodes", "meaning": "Matches the taint on the GPU node pool", "hook": "Taint the GPU nodes so CPU pods stay off them." },
+    { "zone": "sched", "cmd": "kubectl taint nodes gpu-1 nvidia.com/gpu=present:NoSchedule", "task": "Keep non-GPU pods off a GPU node", "meaning": "Only pods that tolerate it can schedule", "hook": "GPUs are too pricey to host a log shipper." },
+    { "zone": "sched", "cmd": "nodeSelector: nvidia.com/gpu.product: NVIDIA-A100-SXM4-80GB", "task": "Pin a pod to one GPU model", "meaning": "Schedules only on nodes with that label", "hook": "Simple rule = nodeSelector, soft rule = affinity." },
+    { "zone": "sched", "cmd": "preferredDuringSchedulingIgnoredDuringExecution", "task": "Prefer A100s but accept anything", "meaning": "Soft node affinity with a weight", "hook": "required = must, preferred = nice to have." },
+    { "zone": "sched", "cmd": "priorityClassName: inference-high", "task": "Let serving pods evict batch training when GPUs run out", "meaning": "Higher priority can preempt lower", "hook": "Serving beats training when the cluster is full." },
+    { "zone": "sched", "cmd": "kind: Job, backoffLimit: 3", "task": "Run a training run to completion with retries", "meaning": "Pods restart until success or 3 failures", "hook": "Deployment for servers, Job for training." },
+
+    { "zone": "share", "cmd": "MIG (Multi-Instance GPU)", "task": "Split an A100/H100 into isolated slices", "meaning": "Hardware partitions, e.g. nvidia.com/mig-1g.10gb", "hook": "Real isolation: own memory, own compute." },
+    { "zone": "share", "cmd": "Time-slicing", "task": "Let several small pods share one GPU", "meaning": "Device plugin advertises replicas of one GPU", "hook": "No memory isolation. One pod can OOM the others." },
+    { "zone": "share", "cmd": "nvidia.com/mig-1g.10gb: 1", "task": "Request one small MIG slice", "meaning": "1 compute slice, 10 GB memory", "hook": "Good for small models and notebooks." },
+
+    { "zone": "debug", "cmd": "kubectl describe pod <pod>", "task": "Find out why a pod is Pending", "meaning": "Events at the bottom say why", "hook": "Read the Events first. Always." },
+    { "zone": "debug", "cmd": "0/5 nodes are available: 5 Insufficient nvidia.com/gpu", "task": "Decode this scheduling event", "meaning": "No node has a free GPU", "hook": "Scale the GPU pool or free a GPU." },
+    { "zone": "debug", "cmd": "kubectl logs <pod> --previous", "task": "Read logs from the crash before the restart", "meaning": "Output of the last dead container", "hook": "CrashLoopBackOff? --previous has the real error." },
+    { "zone": "debug", "cmd": "kubectl get events --sort-by=.lastTimestamp", "task": "See what just happened in a namespace, in order", "meaning": "Scheduling, pulls, kills, OOMs", "hook": "The timeline of your incident." },
+    { "zone": "debug", "cmd": "kubectl exec -it <pod> -- nvidia-smi", "task": "Check the GPU from inside a running pod", "meaning": "Shows the GPU the pod got", "hook": "No nvidia-smi? Runtime or toolkit is wrong on the node." },
+    { "zone": "debug", "cmd": "OOMKilled (exit 137)", "task": "Decode this pod termination reason", "meaning": "Container used more RAM than its limit", "hook": "CPU RAM, not GPU memory. Raise memory limit." },
+    { "zone": "debug", "cmd": "kubectl top pod -n ml", "task": "See live CPU and memory of pods", "meaning": "Needs metrics-server", "hook": "GPU use isn't here: that's DCGM." },
+    { "zone": "debug", "cmd": "kubectl debug -it <pod> --image=busybox --target=app", "task": "Get a shell next to a container that has no shell", "meaning": "Adds an ephemeral debug container", "hook": "For distroless images." },
+
+    { "zone": "obs", "cmd": "helm install kps prometheus-community/kube-prometheus-stack -n monitoring", "task": "Install Prometheus, Grafana and Alertmanager together", "meaning": "Plus node-exporter and kube-state-metrics", "hook": "One chart, whole monitoring stack." },
+    { "zone": "obs", "cmd": "kind: ServiceMonitor", "task": "Tell Prometheus to scrape your model service", "meaning": "Selects a Service by label and port", "hook": "No ServiceMonitor = no metrics, even if /metrics works." },
+    { "zone": "obs", "cmd": "DCGM_FI_DEV_GPU_UTIL", "task": "Graph GPU utilization per pod", "meaning": "From dcgm-exporter, labelled with pod", "hook": "Under 50% while training = data loading bottleneck." },
+    { "zone": "obs", "cmd": "{namespace=\"ml\", app=\"model-api\"} |= \"error\"", "task": "Search logs for errors in Loki", "meaning": "LogQL: select streams, then filter lines", "hook": "Labels pick the stream, |= greps it." }
+  ],
+  "strips": [
+    {
+      "kind": "flow", "zone": "sched", "title": "How a GPU pod gets placed",
+      "steps": [
+        { "state": "pod asks nvidia.com/gpu: 1" },
+        { "via": "toleration", "state": "GPU nodes allowed" },
+        { "via": "nodeSelector", "state": "right GPU model" },
+        { "via": "device plugin", "state": "free GPU found" },
+        { "via": "kubelet", "state": "GPU mounted, pod Running" }
+      ],
+      "hook": "Pending? One of these steps said no. kubectl describe tells you which."
+    },
+    {
+      "kind": "decode", "zone": "debug", "title": "Pod status → first move",
+      "rows": [
+        { "key": "Pending", "value": "describe pod → Events (no GPU, taint, quota)" },
+        { "key": "ContainerCreating", "value": "describe → volume mount or image pull" },
+        { "key": "ImagePullBackOff", "value": "Wrong tag or missing pull secret" },
+        { "key": "CrashLoopBackOff", "value": "logs --previous" },
+        { "key": "OOMKilled", "value": "Raise memory limit or cut batch size" },
+        { "key": "Running, not Ready", "value": "Readiness probe failing; model still loading?" }
+      ],
+      "hook": "Status tells you where to look, not what's wrong."
+    }
+  ],
+  "pairs": [
+    { "a": { "cmd": "helm install", "says": "Fails if the release exists" }, "b": { "cmd": "helm upgrade --install", "says": "Creates or updates" }, "rule": "Use upgrade --install in pipelines." },
+    { "a": { "cmd": "Taint", "says": "On the node: keep pods away" }, "b": { "cmd": "Toleration", "says": "On the pod: I'm allowed" }, "rule": "Taints repel, tolerations permit. Neither attracts." },
+    { "a": { "cmd": "nodeSelector", "says": "Exact label match, hard rule" }, "b": { "cmd": "nodeAffinity", "says": "Expressions, hard or soft" }, "rule": "Start with nodeSelector, move to affinity when you need 'prefer'." },
+    { "a": { "cmd": "MIG", "says": "Hardware slices with isolated memory" }, "b": { "cmd": "Time-slicing", "says": "Turns sharing, no isolation" }, "rule": "MIG for production sharing, time-slicing for dev." },
+    { "a": { "cmd": "Deployment", "says": "Keeps N pods running forever" }, "b": { "cmd": "Job", "says": "Runs until it succeeds" }, "rule": "Serving = Deployment, training = Job." }
+  ]
+}

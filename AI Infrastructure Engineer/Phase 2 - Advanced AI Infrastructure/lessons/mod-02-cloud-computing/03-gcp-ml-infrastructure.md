@@ -1,5 +1,15 @@
 # Lesson 03: Google Cloud Platform for ML Infrastructure
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Set up GCP projects and IAM for ML
+- Use Compute Engine GPUs and TPUs
+- Store data and models in Cloud Storage
+- Run workloads on GKE and Vertex AI
+- Network and cost-optimize on GCP
+
 ## Lecture Overview
 
 Google Cloud Platform's edge in ML infrastructure comes from three things: it was built by the creators of TensorFlow, it's the only cloud with TPU access, and Vertex AI offers a genuinely unified ML platform. This lesson covers the core services — IAM, Compute Engine, Cloud Storage, TPUs, GKE, Vertex AI, networking, and cost optimization — through hands-on `gcloud`/`gsutil`/`kubectl` commands and Python SDK examples. By the end, you'll be able to provision GPU/TPU compute, manage the ML data lifecycle, train and deploy models on Vertex AI, and control costs with preemptible VMs and committed use discounts.

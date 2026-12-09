@@ -4,6 +4,16 @@ Agents change the infrastructure math. A chat completion is one request in, one 
 
 **Prerequisites:** [Introduction to LLM Infrastructure](./01-introduction-llm-infrastructure.md) and [LLM Platform Architecture](./07-llm-platform-architecture.md).
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Explain why agent workloads stress infrastructure differently
+- Design tool-calling, state and memory services
+- Control cost and latency in multi-step loops
+- Add retries, timeouts and loop limits
+- Observe and secure agent executions
+
 ### Contents
 
 1. [Why Agents Are a Different Infra Problem](#why-agents-are-a-different-infra-problem)

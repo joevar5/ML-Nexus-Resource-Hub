@@ -6,6 +6,16 @@ It's the difference between asking someone to recall a fact from memory and hand
 
 **Prerequisites:** [Lesson 01](./01-introduction-llm-infrastructure.md), [Lesson 02](./02-vllm-deployment.md) (RAG's generation step assumes you can already serve an LLM), Python 3.8+.
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Explain when RAG beats fine-tuning
+- Choose embedding models and chunking strategies
+- Combine retrieval techniques with re-ranking
+- Build a minimal RAG pipeline end to end
+- Measure RAG quality: retrieval recall, faithfulness, correctness
+
 ### Contents
 
 1. [Why RAG](#why-rag)

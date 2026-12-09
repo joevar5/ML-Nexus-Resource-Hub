@@ -1,5 +1,15 @@
 # Lesson 06: Cloud Networking for ML
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Design a VPC for ML workloads
+- Load-balance model APIs and use a CDN where it helps
+- Secure network paths with private subnets and endpoints
+- Connect hybrid and multi-cloud networks
+- Optimize network performance and transfer cost
+
 ## Lesson Overview
 
 ML workloads put unusual demands on a network compared to a typical web app: training clusters need low-latency, high-bandwidth links for AllReduce synchronization across GPUs; inference APIs need a load balancer that can route, health-check, and gradually shift traffic between model versions; and everything needs to be reachable without exposing training instances directly to the internet. This lesson builds that networking layer end-to-end — VPC design, load balancing, CDN delivery, layered security, hybrid connectivity, service mesh, and the performance/monitoring tooling to keep it all running — using AWS as the primary example, since the same patterns carry over directly to GCP and Azure's equivalents.

@@ -4,6 +4,15 @@ Architecting ML systems in the cloud means applying general cloud architecture p
 
 **Prerequisites:** basic familiarity with a cloud provider console (AWS, GCP, or Azure) and general networking concepts (IP addresses, DNS, HTTP).
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Describe the building blocks of cloud architecture for ML
+- Apply ML-specific architecture patterns
+- Design training and inference differently
+- Make the key decisions: regions, compute, storage, deployment
+
 ### Contents
 
 1. [Cloud Architecture Fundamentals](#cloud-architecture-fundamentals)

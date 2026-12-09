@@ -2,6 +2,16 @@
 
 Amazon Web Services (AWS) is the most widely used cloud platform, offering the broadest set of services for ML infrastructure. This lesson covers the essential AWS services for building production ML systems, from compute and storage to managed ML services.
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Set up an AWS account with IAM for ML work
+- Choose EC2 GPU instances for training and inference
+- Use S3 for data and models
+- Run ML workloads on EKS and SageMaker
+- Network them in a VPC
+
 ### Contents
 
 1. [AWS ML Services Landscape](#aws-ml-services-landscape)

@@ -264,6 +264,12 @@
         if (!/\/(lecture-notes|exercises)\//.test(filePath) && !/\/lessons\/mod-[^/]+\/\d+-[^/]+\.md$/.test(filePath)) return; // quizzes stay one page: the quiz scorer walks them whole
         if (meta.sim || meta.arena) return; // the simulation is the lesson; the text under it is short reference
         const goals = takeGoals(content);
+        // A written "Contents" list above the first part repeats the stepper: drop it (and the rule after it)
+        for (const h of [...content.children].filter(e => /^H[23]$/.test(e.tagName) && /^(table of )?contents$/i.test(e.textContent.trim()))) {
+            let el = h.nextElementSibling;
+            while (el && /^(OL|UL|HR)$/.test(el.tagName)) { const n = el.nextElementSibling; el.remove(); el = n; }
+            h.remove();
+        }
         const kids = [...content.children];
         const first = kids.findIndex(e => e.tagName === 'H2');
         if (first < 0) return;
@@ -274,6 +280,17 @@
         });
         // A written "Table of Contents" repeats the stepper and the "On this page" list, so drop it
         secs = secs.filter(s => !/^(table of )?contents$/i.test(s.title) || (s.nodes.forEach(n => n.remove()), false));
+        // Very long parts (some Phase 2 lessons have 6 parts of 1,500+ words) split at their H3s
+        const wc = nodes => nodes.reduce((w, n) => w + n.textContent.split(/\s+/).length, 0);
+        secs = secs.flatMap(s => {
+            if (wc(s.nodes) < 1200 || s.nodes.filter(n => n.tagName === 'H3').length < 2) return [s];
+            const out = [{ title: s.title, nodes: [] }];
+            s.nodes.forEach(n => {
+                if (n.tagName === 'H3' && out[out.length - 1].nodes.length > 1) out.push({ title: n.textContent.trim(), nodes: [] });
+                out[out.length - 1].nodes.push(n);
+            });
+            return out;
+        });
         if (secs.length < 3) return;
         const key = 'ms:' + filePath, gkey = 'goals:' + filePath;
         const load = k => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } };

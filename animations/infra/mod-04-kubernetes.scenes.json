@@ -1,0 +1,376 @@
+{
+ "title": "Kubernetes for ML",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "api",
+   "label": "sentiment-api",
+   "sub": "model on GPU",
+   "icon": "api",
+   "x": 500,
+   "y": 300,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "chart",
+   "label": "Helm chart",
+   "sub": "templates + values",
+   "icon": "inventory_2",
+   "x": 140,
+   "y": 200,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "vals",
+   "label": "values-prod.yaml",
+   "sub": "6 replicas · 4Gi",
+   "icon": "tune",
+   "x": 140,
+   "y": 420,
+   "color": "peach",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "rel",
+   "label": "Release rev 4",
+   "sub": "upgrade --atomic",
+   "icon": "history",
+   "x": 500,
+   "y": 200,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "pods",
+   "label": "Pods",
+   "sub": "ready after model load",
+   "icon": "deployed_code",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "sched",
+   "label": "Scheduler",
+   "sub": "nvidia.com/gpu: 1",
+   "icon": "account_tree",
+   "x": 140,
+   "y": 300,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "a100",
+   "label": "A100 node",
+   "sub": "taint: nvidia.com/gpu",
+   "icon": "developer_board",
+   "x": 500,
+   "y": 200,
+   "color": "lime",
+   "hidden": true
+  },
+  {
+   "id": "t4",
+   "label": "T4 node",
+   "sub": "time-sliced ×4",
+   "icon": "developer_board",
+   "x": 500,
+   "y": 420,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "cpu",
+   "label": "CPU node",
+   "sub": "web pods",
+   "icon": "dns",
+   "x": 860,
+   "y": 300,
+   "color": "slate",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "bad",
+   "label": "CrashLoopBackOff",
+   "sub": "restarts: 14",
+   "icon": "error",
+   "x": 140,
+   "y": 300,
+   "color": "peach",
+   "hidden": true
+  },
+  {
+   "id": "kc",
+   "label": "kubectl",
+   "sub": "describe · logs --previous",
+   "icon": "terminal",
+   "x": 500,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "prom",
+   "label": "Prometheus",
+   "sub": "restarts > 3 in 15 min",
+   "icon": "monitoring",
+   "x": 500,
+   "y": 420,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "oncall",
+   "label": "On-call",
+   "sub": "paged with a runbook",
+   "icon": "person",
+   "x": 860,
+   "y": 300,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  }
+ ],
+ "links": [
+  [
+   "chart",
+   "rel"
+  ],
+  [
+   "vals",
+   "rel"
+  ],
+  [
+   "rel",
+   "pods"
+  ],
+  [
+   "sched",
+   "a100"
+  ],
+  [
+   "sched",
+   "t4"
+  ],
+  [
+   "sched",
+   "cpu"
+  ],
+  [
+   "bad",
+   "kc"
+  ],
+  [
+   "bad",
+   "prom"
+  ],
+  [
+   "prom",
+   "oncall"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lesson",
+   "label": "Lesson"
+  },
+  {
+   "id": "gpu",
+   "label": "GPU"
+  },
+  {
+   "id": "health",
+   "label": "Health"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "Module 04 · Kubernetes: three lessons",
+   "show": [
+    "api"
+   ],
+   "active": [
+    "api"
+   ],
+   "flows": [],
+   "caption": "One GPU model API on a shared cluster.",
+   "explain": [
+    "Every scene follows **sentiment-api**: packaged with Helm, scheduled onto the right GPU, then debugged when it breaks.",
+    "Watch where its GPU comes from and whether it is healthy."
+   ],
+   "counters": {
+    "lesson": "0/3",
+    "gpu": "—",
+    "health": "—"
+   }
+  },
+  {
+   "name": "Lesson 1",
+   "icon": "inventory_2",
+   "title": "Lesson 1 · Helm Package Manager",
+   "show": [
+    "chart",
+    "vals",
+    "rel",
+    "pods"
+   ],
+   "active": [
+    "chart",
+    "vals",
+    "rel",
+    "pods"
+   ],
+   "flows": [
+    {
+     "from": "chart",
+     "to": "rel",
+     "label": "helm upgrade",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "vals",
+     "to": "rel",
+     "label": "-f values-prod.yaml",
+     "delay": 0.5,
+     "dur": 3
+    },
+    {
+     "from": "rel",
+     "to": "pods",
+     "label": "readiness gates traffic",
+     "delay": 1.5,
+     "dur": 3
+    }
+   ],
+   "caption": "One chart, a values file per environment.",
+   "explain": [
+    "A **Helm chart** turns six copied YAML files into templates; `values-prod.yaml` holds only what differs (6 replicas, 4Gi, an ingress).",
+    "`helm upgrade --install --atomic` waits for readiness probes and **rolls back** to the previous revision if the new pods never get ready."
+   ],
+   "counters": {
+    "lesson": "1/3",
+    "gpu": "—",
+    "health": "rev 4 ready"
+   }
+  },
+  {
+   "name": "Lesson 2",
+   "icon": "developer_board",
+   "title": "Lesson 2 · GPU Scheduling in Kubernetes",
+   "show": [
+    "sched",
+    "a100",
+    "t4",
+    "cpu"
+   ],
+   "active": [
+    "sched",
+    "a100",
+    "t4",
+    "cpu"
+   ],
+   "flows": [
+    {
+     "from": "sched",
+     "to": "a100",
+     "label": "train: 1 × A100",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "sched",
+     "to": "t4",
+     "label": "4 small models",
+     "delay": 0.7,
+     "dur": 3
+    },
+    {
+     "from": "sched",
+     "to": "cpu",
+     "label": "web pods",
+     "delay": 1.4,
+     "dur": 3
+    }
+   ],
+   "caption": "GPU pods ask for GPUs; GPU nodes keep everything else out.",
+   "explain": [
+    "Pods request `nvidia.com/gpu: 1` (whole GPUs only). GPU nodes are **tainted** so only pods with a matching toleration land there.",
+    "**Node affinity** on GPU labels picks the model (A100 80GB vs T4). **Time-slicing** shares a T4 four ways; **MIG** gives isolated slices on A100/H100."
+   ],
+   "counters": {
+    "lesson": "2/3",
+    "gpu": "A100 / T4 slice",
+    "health": "placed"
+   }
+  },
+  {
+   "name": "Lesson 3",
+   "icon": "bug_report",
+   "title": "Lesson 3 · Monitoring and Troubleshooting Kubernetes",
+   "show": [
+    "bad",
+    "kc",
+    "prom",
+    "oncall"
+   ],
+   "active": [
+    "bad",
+    "kc",
+    "prom",
+    "oncall"
+   ],
+   "flows": [
+    {
+     "from": "bad",
+     "to": "kc",
+     "label": "describe · logs",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "bad",
+     "to": "prom",
+     "label": "restarts",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "prom",
+     "to": "oncall",
+     "label": "page",
+     "delay": 2,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Read the evidence, then alert before users notice.",
+   "explain": [
+    "**Pending**: `describe` shows why it can't be scheduled. **CrashLoopBackOff**: `logs --previous` shows the crash. **OOMKilled** (137): size the memory limit from the measured peak.",
+    "kube-state-metrics turns pod status into metrics: page on **restarts > 3 in 15 min**, open a ticket for GPU pods **Pending > 10 min**."
+   ],
+   "counters": {
+    "lesson": "3/3",
+    "gpu": "A100",
+    "health": "alerting"
+   },
+   "warn": [
+    "bad"
+   ]
+  }
+ ]
+}

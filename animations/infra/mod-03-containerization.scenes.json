@@ -1,0 +1,187 @@
+{
+ "title": "GPU containers",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "img",
+   "label": "infer:1.0",
+   "sub": "PyTorch + CUDA 12.4",
+   "icon": "inventory_2",
+   "x": 500,
+   "y": 300,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "drv",
+   "label": "NVIDIA driver",
+   "sub": "550 · CUDA ≤ 12.4",
+   "icon": "memory",
+   "x": 140,
+   "y": 420,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "tk",
+   "label": "Container Toolkit",
+   "sub": "--gpus all",
+   "icon": "extension",
+   "x": 140,
+   "y": 200,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "ctr",
+   "label": "Container",
+   "sub": "nvidia/cuda runtime base",
+   "icon": "deployed_code",
+   "x": 500,
+   "y": 200,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "gpu",
+   "label": "GPU",
+   "sub": "A10G 24 GB",
+   "icon": "developer_board",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "dcgm",
+   "label": "dcgm-exporter",
+   "sub": "util · memory · temp",
+   "icon": "monitoring",
+   "x": 860,
+   "y": 420,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  }
+ ],
+ "links": [
+  [
+   "tk",
+   "ctr"
+  ],
+  [
+   "tk",
+   "drv"
+  ],
+  [
+   "ctr",
+   "gpu"
+  ],
+  [
+   "gpu",
+   "dcgm"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lesson",
+   "label": "Lesson"
+  },
+  {
+   "id": "size",
+   "label": "Image size"
+  },
+  {
+   "id": "cuda",
+   "label": "cuda available"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "Module 03 · GPU Containers: one lesson",
+   "show": [
+    "img"
+   ],
+   "active": [
+    "img"
+   ],
+   "flows": [],
+   "caption": "One model image that has to use a GPU.",
+   "explain": [
+    "The scene follows **infer:1.0**, a PyTorch inference image, from \"no GPU found\" to a monitored GPU container.",
+    "Watch the image size and whether CUDA is available inside."
+   ],
+   "counters": {
+    "lesson": "0/1",
+    "size": "9.8 GB",
+    "cuda": "False"
+   }
+  },
+  {
+   "name": "Lesson 1",
+   "icon": "deployed_code",
+   "title": "Lesson 1 · GPU Support in Docker",
+   "show": [
+    "drv",
+    "tk",
+    "ctr",
+    "gpu",
+    "dcgm"
+   ],
+   "active": [
+    "drv",
+    "tk",
+    "ctr",
+    "gpu",
+    "dcgm"
+   ],
+   "flows": [
+    {
+     "from": "tk",
+     "to": "drv",
+     "label": "mount /dev/nvidia*",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "tk",
+     "to": "ctr",
+     "label": "libcuda.so",
+     "delay": 0.7,
+     "dur": 3
+    },
+    {
+     "from": "ctr",
+     "to": "gpu",
+     "label": "CUDA 12.4",
+     "delay": 1.5,
+     "dur": 3
+    },
+    {
+     "from": "gpu",
+     "to": "dcgm",
+     "label": "metrics",
+     "delay": 2.4,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "The driver stays on the host; the toolkit hands the GPU in.",
+   "explain": [
+    "The **NVIDIA Container Toolkit** mounts the GPU devices and the host driver libraries when you run with `--gpus`. The image only needs CUDA **≤ the driver's** version.",
+    "A **multi-stage** build (devel to compile, runtime to ship) takes the image from 9.8 GB to ~3.1 GB. Set `--shm-size` for DataLoader workers and export metrics with **dcgm-exporter**."
+   ],
+   "counters": {
+    "lesson": "1/1",
+    "size": "3.1 GB",
+    "cuda": "True"
+   }
+  }
+ ]
+}

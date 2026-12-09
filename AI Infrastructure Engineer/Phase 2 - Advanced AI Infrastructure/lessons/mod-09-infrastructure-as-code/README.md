@@ -1,6 +1,7 @@
 ---
 level: Intermediate
 read: 3
+scenes: infra/mod-09-infrastructure-as-code.scenes.json
 knows:
   - the cloud basics from module 02
   - Git and pull requests

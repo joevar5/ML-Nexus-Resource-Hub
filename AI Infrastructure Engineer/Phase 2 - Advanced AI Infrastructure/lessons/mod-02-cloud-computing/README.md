@@ -1,6 +1,7 @@
 ---
 level: Intermediate
 read: 3
+scenes: infra/mod-02-cloud-computing.scenes.json
 knows:
   - the Phase 1 cloud module (one AWS deploy)
   - Docker and Kubernetes basics
@@ -36,19 +37,12 @@ Read these in order. Each one is split into short sections, so you see one idea 
 
 ---
 
-## 2. Exercises
+## 2. Build Lab
 
-Bigger builds with less hand-holding. Pick the ones that match your project.
+One lab, 5 levels, played on a map: **Pick the compute → Store the data → Network it → Build or buy → Secure, recover, govern**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="exercises/exercise-01-multi-cloud-cost-analyzer/README.md"><b>Multi-cloud cost analyzer</b><span>Price the same GPU workload on three clouds.</span><em>After lesson 8</em></a></li>
-  <li><a href="exercises/exercise-02-cloud-ml-infrastructure/README.md"><b>Cloud ML infrastructure</b><span>Deploy a training and serving setup end to end.</span><em>After lesson 2</em></a></li>
-  <li><a href="exercises/exercise-05-cloud-networking-for-ml/README.md"><b>Networking for ML</b><span>Private subnets, endpoints and load balancing for a model API.</span><em>After lesson 6</em></a></li>
-  <li><a href="exercises/exercise-06-managed-ml-services-comparison/README.md"><b>Managed services comparison</b><span>Run one model on a managed service and compare it with your own.</span><em>After lesson 7</em></a></li>
-  <li><a href="exercises/exercise-04-cross-region-replication/README.md"><b>Cross-region replication</b><span>Copy model artifacts to a second region.</span><em>After lesson 5</em></a></li>
-  <li><a href="exercises/exercise-03-disaster-recovery/README.md"><b>Disaster recovery</b><span>Bring the service back after a region goes down.</span><em>After lesson 6</em></a></li>
-  <li><a href="exercises/exercise-07-multi-account-security/README.md"><b>Multi-account security</b><span>Separate dev, staging and prod accounts with least-privilege IAM.</span><em>After lesson 2</em></a></li>
-  <li><a href="exercises/exercise-08-finops-automation/README.md"><b>FinOps automation</b><span>Budget alerts and auto-shutdown for idle GPUs.</span><em>Capstone</em></a></li>
+  <li><a href="build-lab/p2-cloud-build-lab.md"><b>Cloud Build Lab: Compute, Data, Network and the Bill</b><span>Pricing across clouds, spot training, Lustre and lifecycle storage, private networking, managed vs own, accounts, DR and FinOps.</span><em>5 levels · ~50 min</em></a></li>
 </ol>
 
 ---

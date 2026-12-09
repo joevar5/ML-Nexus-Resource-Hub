@@ -4,6 +4,16 @@ vLLM is a high-throughput, memory-efficient inference engine built at UC Berkele
 
 **Prerequisites:** [Lesson 01](./01-introduction-llm-infrastructure.md), a Linux box with an NVIDIA GPU (compute capability 7.0+) and CUDA 11.8+, Python 3.8+.
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Explain PagedAttention and continuous batching
+- Serve a model with vLLM's OpenAI-compatible API
+- Tune memory, context length and batching for throughput
+- Run vLLM across GPUs with tensor parallelism
+- Deploy and monitor vLLM on Docker and Kubernetes
+
 ### Contents
 
 1. [Why vLLM](#why-vllm)

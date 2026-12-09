@@ -6,6 +6,16 @@ This lesson is organized in three parts. First, **what fine-tuning is all about*
 
 **Prerequisites:** [Lesson 01](./01-introduction-llm-infrastructure.md), [Lesson 02: vLLM Deployment](./02-vllm-deployment.md) (a fine-tuned model still needs to be served afterward), [Lesson 03: RAG Systems](./03-rag-systems.md#why-rag) (for the fine-tuning-vs-RAG framing this lesson builds on).
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Decide when fine-tuning is the right tool
+- Explain why memory limits training and how PEFT fixes it
+- Fine-tune with LoRA and QLoRA
+- Prepare training data and pick a GPU
+- Scale, track, evaluate, merge and serve a fine-tuned model
+
 ### Contents
 
 1. [Introduction: What Fine-Tuning Is All About](#introduction-what-fine-tuning-is-all-about)

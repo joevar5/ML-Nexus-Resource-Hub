@@ -1,0 +1,80 @@
+{
+  "title": "MLOps",
+  "tagline": "Log every run, register the winner, let CI prove it's better, then roll it out a slice at a time.",
+  "zones": [
+    { "id": "track", "name": "Experiment Tracking", "icon": "science", "color": "#bfdbfe", "hook": "Params in, metrics out, artifacts saved. One run per training attempt." },
+    { "id": "registry", "name": "Model Registry", "icon": "inventory", "color": "#bbf7d0", "hook": "Every registered model gets a version. Aliases point at the one to serve." },
+    { "id": "cicd", "name": "CI/CD for Models", "icon": "sync_alt", "color": "#fde68a", "hook": "Test the code, the data and the model. Deploy only if the new one wins." },
+    { "id": "serve", "name": "Serving Patterns", "icon": "dns", "color": "#ddd6fe", "hook": "Real-time for users, batch for reports, streaming for events." },
+    { "id": "rollout", "name": "Rollout Strategies", "icon": "alt_route", "color": "#a5f3fc", "hook": "Shadow, canary, blue-green, A/B: each limits how many users a bad model hurts." },
+    { "id": "cli", "name": "MLflow CLI", "icon": "terminal", "color": "#fecaca", "hook": "mlflow server runs the UI and API; mlflow models serve turns a model into a REST API." }
+  ],
+  "cards": [
+    { "zone": "track", "cmd": "mlflow.set_tracking_uri(\"http://mlflow:5000\")", "task": "Send runs to a shared MLflow server", "meaning": "Default is a local ./mlruns folder", "hook": "Or set MLFLOW_TRACKING_URI in the environment." },
+    { "zone": "track", "cmd": "mlflow.set_experiment(\"fraud-detection\")", "task": "Group runs under one experiment", "meaning": "Creates it if it doesn't exist", "hook": "One experiment per problem, many runs inside." },
+    { "zone": "track", "cmd": "with mlflow.start_run(run_name=\"xgb-depth6\"):", "task": "Start a run that closes itself", "meaning": "Everything logged inside goes to this run", "hook": "Context manager = run ends even on error." },
+    { "zone": "track", "cmd": "mlflow.log_params({\"lr\": 3e-4, \"max_depth\": 6})", "task": "Record the settings of a run", "meaning": "Inputs, logged once, can't change", "hook": "Params are inputs, metrics are outputs." },
+    { "zone": "track", "cmd": "mlflow.log_metric(\"val_loss\", loss, step=epoch)", "task": "Record a number that changes during training", "meaning": "Plotted over step in the UI", "hook": "step= gives you the curve." },
+    { "zone": "track", "cmd": "mlflow.log_artifact(\"confusion.png\")", "task": "Save a file with the run", "meaning": "Goes to the artifact store (S3, GCS…)", "hook": "Plots, configs, sample predictions." },
+    { "zone": "track", "cmd": "mlflow.set_tag(\"git_sha\", sha)", "task": "Label a run with the code version", "meaning": "Free-form, searchable metadata", "hook": "No git SHA = no reproducibility." },
+    { "zone": "track", "cmd": "mlflow.autolog()", "task": "Log params, metrics and model automatically", "meaning": "Works for sklearn, XGBoost, PyTorch Lightning…", "hook": "Great default; add your own metrics on top." },
+    { "zone": "track", "cmd": "mlflow.search_runs(order_by=[\"metrics.val_auc DESC\"])", "task": "Find the best run in code", "meaning": "Returns a pandas DataFrame of runs", "hook": "Filter with filter_string=\"metrics.val_auc > 0.9\"." },
+
+    { "zone": "registry", "cmd": "mlflow.sklearn.log_model(model, \"model\", registered_model_name=\"fraud\")", "task": "Log and register a model in one step", "meaning": "Creates a new version of 'fraud'", "hook": "Version numbers go up automatically." },
+    { "zone": "registry", "cmd": "mlflow.register_model(\"runs:/<run_id>/model\", \"fraud\")", "task": "Register a model from an earlier run", "meaning": "Adds a version pointing at that artifact", "hook": "runs:/ URIs point inside a run." },
+    { "zone": "registry", "cmd": "client.set_registered_model_alias(\"fraud\", \"champion\", 7)", "task": "Mark version 7 as the one to serve", "meaning": "The alias moves; serving code doesn't change", "hook": "Aliases replace the old Staging/Production stages." },
+    { "zone": "registry", "cmd": "mlflow.pyfunc.load_model(\"models:/fraud@champion\")", "task": "Load whatever model is currently the champion", "meaning": "Resolves the alias at load time", "hook": "@alias for the current pick, /7 for a fixed version." },
+    { "zone": "registry", "cmd": "client.transition_model_version_stage(\"fraud\", 7, \"Production\")", "task": "Move a version to Production the older way", "meaning": "Stage-based workflow, deprecated in MLflow 2.9+", "hook": "You'll see it in older code. New code uses aliases." },
+    { "zone": "registry", "cmd": "client.get_model_version_by_alias(\"fraud\", \"champion\")", "task": "Find which version the alias points at", "meaning": "Returns the ModelVersion with its run_id", "hook": "Then trace back to params and data." },
+
+    { "zone": "cicd", "cmd": "Data tests in CI", "task": "Stop a pipeline when training data is broken", "meaning": "Schema, nulls, ranges, row counts", "hook": "Run before training, not after." },
+    { "zone": "cicd", "cmd": "Champion vs challenger gate", "task": "Deploy a new model only if it beats the current one", "meaning": "Compare metrics on the same frozen test set", "hook": "Same data, same metric, a minimum margin." },
+    { "zone": "cicd", "cmd": "Slice metrics", "task": "Catch a model that's better on average but worse for one group", "meaning": "Metrics per segment (region, device…)", "hook": "Averages hide regressions." },
+    { "zone": "cicd", "cmd": "Latency budget test", "task": "Block a model that's too slow to serve", "meaning": "p95 latency on a benchmark under a limit", "hook": "A better model that misses the SLO isn't better." },
+    { "zone": "cicd", "cmd": "on: push: paths: [\"src/**\", \"data/**\"]", "task": "Run the ML workflow only when code or data changes", "meaning": "GitHub Actions path filter", "hook": "Don't retrain on README edits." },
+
+    { "zone": "serve", "cmd": "FastAPI + model loaded at startup", "task": "Serve predictions to users in milliseconds", "meaning": "Real-time REST endpoint", "hook": "Load the model once, not per request." },
+    { "zone": "serve", "cmd": "gRPC", "task": "Serve high-volume internal calls with less overhead", "meaning": "Binary protobuf over HTTP/2", "hook": "REST for public, gRPC for service-to-service." },
+    { "zone": "serve", "cmd": "Batch scoring job", "task": "Score millions of rows overnight", "meaning": "Spark or Airflow job writes predictions to a table", "hook": "No latency target = batch is cheaper." },
+    { "zone": "serve", "cmd": "Model router", "task": "Send each request to the right model", "meaning": "Picks a model by tenant, feature flag or traffic split", "hook": "The router is where A/B tests live." },
+
+    { "zone": "rollout", "cmd": "Shadow deployment", "task": "Test a new model on real traffic with zero user risk", "meaning": "New model gets a copy of requests, answers are discarded", "hook": "Compare outputs offline before anyone sees them." },
+    { "zone": "rollout", "cmd": "Canary 5% → 25% → 100%", "task": "Roll out to a small slice first", "meaning": "Increase traffic while metrics stay healthy", "hook": "Automate the rollback trigger." },
+    { "zone": "rollout", "cmd": "Blue-green", "task": "Switch all traffic at once, with instant rollback", "meaning": "Two full environments, flip the router", "hook": "Costs double while both run." },
+    { "zone": "rollout", "cmd": "A/B test", "task": "Prove which model drives a business metric", "meaning": "Random split, measure outcome, test significance", "hook": "Canary asks 'is it safe?', A/B asks 'is it better?'." },
+
+    { "zone": "cli", "cmd": "mlflow server --backend-store-uri postgresql://... --default-artifact-root s3://mlflow", "task": "Run a production MLflow tracking server", "meaning": "DB for metadata, bucket for artifacts", "hook": "Never use the local file store for a team." },
+    { "zone": "cli", "cmd": "mlflow ui", "task": "Open the MLflow UI on local runs", "meaning": "Serves ./mlruns on port 5000", "hook": "Quick look, single user." },
+    { "zone": "cli", "cmd": "mlflow models serve -m models:/fraud@champion -p 5001", "task": "Serve a registered model as a REST API", "meaning": "POST /invocations with JSON", "hook": "Fast way to test a model end to end." },
+    { "zone": "cli", "cmd": "mlflow models build-docker -m models:/fraud/7 -n fraud:7", "task": "Package a model version as a Docker image", "meaning": "Image runs the same /invocations server", "hook": "Pin the version in the image tag." }
+  ],
+  "strips": [
+    {
+      "kind": "flow", "zone": "registry", "title": "From run to production",
+      "steps": [
+        { "state": "training run" },
+        { "via": "log_model", "state": "artifact in run" },
+        { "via": "register", "state": "fraud v8" },
+        { "via": "CI gate", "state": "@challenger" },
+        { "via": "canary passes", "state": "@champion" }
+      ],
+      "hook": "Serving loads models:/fraud@champion, so promotion is just moving an alias."
+    },
+    {
+      "kind": "decode", "zone": "rollout", "title": "Which rollout?",
+      "rows": [
+        { "key": "Shadow", "value": "Zero user risk, compare outputs offline" },
+        { "key": "Canary", "value": "Small slice, watch errors and latency" },
+        { "key": "Blue-green", "value": "Flip all at once, instant rollback" },
+        { "key": "A/B", "value": "Measure a business metric with statistics" }
+      ],
+      "hook": "Often in order: shadow, then canary, then A/B."
+    }
+  ],
+  "pairs": [
+    { "a": { "cmd": "log_param", "says": "An input, set once per run" }, "b": { "cmd": "log_metric", "says": "An output, can change per step" }, "rule": "Params in, metrics out." },
+    { "a": { "cmd": "models:/fraud/7", "says": "Exactly version 7, forever" }, "b": { "cmd": "models:/fraud@champion", "says": "Whatever the alias points at now" }, "rule": "Pin versions in tests, use aliases in serving." },
+    { "a": { "cmd": "Canary", "says": "Is it safe? Errors, latency" }, "b": { "cmd": "A/B test", "says": "Is it better? Business metric" }, "rule": "Canary protects, A/B decides." },
+    { "a": { "cmd": "Backend store", "says": "Run metadata in a database" }, "b": { "cmd": "Artifact store", "says": "Files and models in a bucket" }, "rule": "Small facts in the DB, big files in the bucket." }
+  ]
+}

@@ -41,47 +41,17 @@ Read these in order. Each one is split into short sections, so you see one idea 
 
 ---
 
-## 2. Guided labs
+## 2. Build Lab
 
-Short, step-by-step runs. Do each one right after the lesson it builds on.
+One lab, 6 levels, played on a map: **Serve it → Make it fast and cheap → Ground it with RAG → Adapt it → Run the platform → Operate it safely**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="labs/lab-01-vllm-deployment.md"><b>Deploy an LLM with vLLM</b><span>Serve a model and call it like OpenAI.</span><em>After lesson 2</em></a></li>
-  <li><a href="labs/lab-05-streaming-responses.md"><b>Streaming responses</b><span>Stream tokens to the client as they are generated.</span><em>After lesson 2</em></a></li>
-  <li><a href="labs/lab-02-rag-pipeline.md"><b>RAG pipeline end to end</b><span>Chunk, embed, retrieve and answer.</span><em>After lesson 3</em></a></li>
-  <li><a href="labs/lab-03-vector-db-qdrant.md"><b>Stand up Qdrant</b><span>Run a vector database and query it.</span><em>After lesson 4</em></a></li>
-  <li><a href="labs/lab-04-lora-finetune.md"><b>LoRA fine-tune a small model</b><span>Your first adapter, trained and merged.</span><em>After lesson 5</em></a></li>
-  <li><a href="labs/lab-08-multi-model-serving.md"><b>Multi-model serving with routing</b><span>Send each request to the right model.</span><em>After lesson 7</em></a></li>
-  <li><a href="labs/lab-06-cost-monitoring.md"><b>Cost tracking and budget alerts</b><span>Know what every request costs.</span><em>After lesson 9</em></a></li>
-  <li><a href="labs/lab-07-prompt-injection-defense.md"><b>Prompt-injection defenses</b><span>Block attacks before they reach the model.</span><em>After lesson 9</em></a></li>
+  <li><a href="build-lab/p2-llm-build-lab.md"><b>LLM Build Lab: From One Server to a Safe Platform</b><span>vLLM sizing and streaming, prefix caching, quantization, semantic caching, RAG and evals, LoRA/QLoRA, gateways, KEDA, guardrails.</span><em>6 levels · ~65 min</em></a></li>
 </ol>
 
 ---
 
-## 3. Exercises
-
-Bigger builds with less hand-holding. Pick the ones that match your project.
-
-<ol class="step-list">
-  <li><a href="exercises/exercise-03-vllm-deep-dive/README.md"><b>vLLM deep dive</b><span>Tune the scheduler and measure throughput.</span><em>After lesson 2</em></a></li>
-  <li><a href="exercises/exercise-01-production-llm-serving/README.md"><b>Production LLM serving</b><span>vLLM on Kubernetes, ready for traffic.</span><em>After lesson 2</em></a></li>
-  <li><a href="exercises/exercise-02-production-rag-system/README.md"><b>Production RAG system</b><span>A RAG service with evaluation.</span><em>After lesson 3</em></a></li>
-  <li><a href="exercises/exercise-14-hybrid-retrieval-reranking/README.md"><b>Hybrid retrieval and reranking</b><span>Keyword + vector search with a reranker.</span><em>After lesson 3</em></a></li>
-  <li><a href="exercises/exercise-04-vector-db-benchmarking/README.md"><b>Vector database benchmarking</b><span>Recall vs latency across index settings.</span><em>After lesson 4</em></a></li>
-  <li><a href="exercises/exercise-05-finetuning-at-scale/README.md"><b>Fine-tuning at scale</b><span>LoRA, QLoRA and multi-GPU runs.</span><em>After lesson 5</em></a></li>
-  <li><a href="exercises/exercise-06-inference-optimization-llm/README.md"><b>Inference optimization</b><span>Quantize, batch and cache, then measure.</span><em>After lesson 6</em></a></li>
-  <li><a href="exercises/exercise-13-semantic-caching/README.md"><b>Semantic caching</b><span>Reuse answers for similar questions.</span><em>After lesson 6</em></a></li>
-  <li><a href="exercises/exercise-07-multi-tenant-llm-platform/README.md"><b>Multi-tenant platform</b><span>Keys, quotas and per-tenant billing.</span><em>After lesson 7</em></a></li>
-  <li><a href="exercises/exercise-08-llm-cost-routing/README.md"><b>Cost-aware routing</b><span>Send easy prompts to cheap models.</span><em>After lesson 7</em></a></li>
-  <li><a href="exercises/exercise-09-llm-observability/README.md"><b>LLM observability</b><span>TTFT, tokens and traces on a dashboard.</span><em>After lesson 9</em></a></li>
-  <li><a href="exercises/exercise-10-prompt-management/README.md"><b>Prompt management</b><span>Version and roll out prompts like code.</span><em>After lesson 9</em></a></li>
-  <li><a href="exercises/exercise-11-llm-guardrails/README.md"><b>Guardrails</b><span>Filter unsafe input and output.</span><em>After lesson 9</em></a></li>
-  <li><a href="exercises/exercise-12-llm-evaluation-harness/README.md"><b>Evaluation harness</b><span>Score a model automatically on every change.</span><em>After lesson 10</em></a></li>
-</ol>
-
----
-
-## 4. Check yourself
+## 3. Check yourself
 
 
 

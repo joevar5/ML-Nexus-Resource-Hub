@@ -1,6 +1,7 @@
 ---
 level: Intermediate
 read: 2
+scenes: infra/mod-03-containerization.scenes.json
 knows:
   - how to build and run a Docker image (Phase 1)
   - what a GPU and CUDA are, roughly

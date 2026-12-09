@@ -131,7 +131,7 @@ path:
     <strong>Run one platform for every task</strong>
     <span class="cp-desc"><em>One front door, many kitchens.</em> A router inside your multi-tenant gateway sends each request to the cheapest expert that can handle it: the SQL model, RAG, a small chat model, or an agent. Prove it with cost and quality against "always use the big model".</span>
     <span class="cp-mods">Learn: <a href="lessons/mod-10-llm-infrastructure/exercises/exercise-08-llm-cost-routing/README.md">Cost routing</a> · every module above</span>
-    <a class="cp-foot" href="projects/project-107-llm-routing-platform/README.md">Build: Project 107 Final Capstone <em>Open →</em></a>
+    <a class="cp-foot" href="projects/project-107-llm-routing-platform/arena.md">Build: Project 107 Arena <em>Play →</em></a>
   </div>
 </div>
 
@@ -151,13 +151,11 @@ Already know a topic? Take its quiz first. If you pass, skip the module.
 
 ---
 
-## Check yourself
-
-- **Coding challenge:** [Model API](assessments/coding-challenges/challenge-01-model-api.md)
-- **Practical exam:** [Midterm](assessments/practical-exams/midterm-practical-exam.md)
-- **Grade your projects:** [Project rubric](assessments/rubrics/project-assessment-rubric.md)
-
 ## Keep open while you work
 
 - **Module resources:** each module has a `resources.md`, e.g. [LLM infrastructure](lessons/mod-10-llm-infrastructure/resources.md) · [GPU computing](lessons/mod-07-gpu-computing/resources.md) · [Kubernetes](lessons/mod-04-kubernetes/resources.md)
+- **Phase 2 cheat sheets:**
+  - LLM: [vLLM](resources/cheat-sheets/vllm-cheat-sheet.md) · [Serving optimization](resources/cheat-sheets/llm-serving-optimization-cheat-sheet.md) · [RAG & vector DBs](resources/cheat-sheets/rag-vector-db-cheat-sheet.md) · [Fine-tuning & eval](resources/cheat-sheets/llm-fine-tuning-cheat-sheet.md) · [LLM platform](resources/cheat-sheets/llm-platform-cheat-sheet.md)
+  - GPU: [GPU ops & sizing](resources/cheat-sheets/gpu-ops-cheat-sheet.md) · [GPU computing](resources/cheat-sheets/gpu-computing-cheat-sheet.md) · [GPU Docker](resources/cheat-sheets/gpu-docker-cheat-sheet.md) · [Kubernetes for GPUs](resources/cheat-sheets/kubernetes-gpu-cheat-sheet.md)
+  - Platform: [Cloud for ML](resources/cheat-sheets/cloud-ml-cheat-sheet.md) · [Terraform](resources/cheat-sheets/terraform-cheat-sheet.md) · [Observability](resources/cheat-sheets/observability-cheat-sheet.md) · [MLOps](resources/cheat-sheets/mlops-cheat-sheet.md) · [Data quality](resources/cheat-sheets/data-quality-cheat-sheet.md)
 - **Phase 1 cheat sheets:** [Docker](../Phase%201%20-%20Core%20AI%20Infrastructure%20%26%20Foundations/resources/cheat-sheets/docker-cheat-sheet.md) · [Kubernetes](../Phase%201%20-%20Core%20AI%20Infrastructure%20%26%20Foundations/resources/cheat-sheets/kubernetes-cheat-sheet.md) · [Prometheus](../Phase%201%20-%20Core%20AI%20Infrastructure%20%26%20Foundations/resources/cheat-sheets/prometheus-cheat-sheet.md)

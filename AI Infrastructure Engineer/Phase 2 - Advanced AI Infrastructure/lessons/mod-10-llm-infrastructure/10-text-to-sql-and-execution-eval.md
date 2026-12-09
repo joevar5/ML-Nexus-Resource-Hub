@@ -6,6 +6,14 @@ It is the working guide for [Project 102](../../projects/project-102-text-to-sql
 
 **Prerequisites:** [Lesson 05](./05-llm-fine-tuning-infrastructure.md) (fine-tuning and held-out evaluation), basic SQL.
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Explain why text-to-SQL is scored by results, not text
+- Build an execution-based evaluation harness
+- Run generated SQL safely in a sandbox
+
 ### Contents
 
 1. [What Text-to-SQL Is All About](#what-text-to-sql-is-all-about)

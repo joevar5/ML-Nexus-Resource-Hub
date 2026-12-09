@@ -1,5 +1,15 @@
 # Lesson 08: Multi-Cloud & Cost Optimization
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Choose a multi-cloud strategy that's worth its cost
+- Track and attribute cloud costs
+- Cut costs with spot, right-sizing and commitments
+- Run FinOps for an ML team
+- Keep architecture portable and budget ahead
+
 ## Lesson Overview
 
 Lessons 02-07 built and compared ML infrastructure on a single cloud at a time. This closing lesson of the module asks two different questions: when does it make sense to spread that infrastructure across *multiple* clouds, and — regardless of how many clouds you use — how do you keep the bill under control as usage grows? The two are related: multi-cloud adds cost-tracking complexity (now you're reading three billing APIs instead of one), but a deliberate multi-cloud strategy can itself be a cost lever, not just a resilience one.

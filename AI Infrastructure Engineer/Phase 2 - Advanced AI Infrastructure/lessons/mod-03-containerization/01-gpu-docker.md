@@ -11,6 +11,16 @@ In this lesson you'll learn how to:
 
 **Prerequisites:** a machine with an NVIDIA GPU and driver installed; comfort building Dockerfiles (covered in Phase 1).
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Give containers access to GPUs with the NVIDIA Container Toolkit
+- Choose the right CUDA base image for your driver
+- Build small, cache-friendly GPU images
+- Allocate, share and monitor GPUs from containers
+- Run multi-GPU training in a container and fix common issues
+
 ### Contents
 
 1. [Why GPU Containers](#why-gpu-containers)

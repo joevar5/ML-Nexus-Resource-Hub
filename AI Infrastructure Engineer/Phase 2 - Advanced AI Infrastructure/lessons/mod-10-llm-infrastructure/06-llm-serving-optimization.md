@@ -6,6 +6,16 @@ The lesson has three parts. First, **what serving optimization is all about**: w
 
 **Prerequisites:** [Lesson 01](./01-introduction-llm-infrastructure.md), [Lesson 02: vLLM Deployment](./02-vllm-deployment.md) (PagedAttention and continuous batching are introduced there, and this lesson builds on them), [Lesson 05](./05-llm-fine-tuning-infrastructure.md#core-logic-of-fine-tuning) (the memory arithmetic and the 4-bit quantization of QLoRA).
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Explain the two phases of inference: prefill and decode
+- Use batching, KV-cache management and prefix caching
+- Apply quantization and speculative decoding safely
+- Measure TTFT, throughput and cost per token
+- Optimize a deployment step by step against an SLO
+
 ### Contents
 
 1. [Introduction: What Serving Optimization Is All About](#introduction-what-serving-optimization-is-all-about)

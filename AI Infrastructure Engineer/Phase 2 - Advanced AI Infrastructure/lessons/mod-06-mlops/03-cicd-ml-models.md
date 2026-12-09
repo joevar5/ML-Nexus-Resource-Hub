@@ -1,5 +1,15 @@
 # Lesson 03: CI/CD for ML Models
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Explain how CI/CD for ML differs from regular software
+- Set up a pipeline that tests code, data and models
+- Version models in a registry as part of the pipeline
+- Choose deployment and rollback strategies
+- Keep monitoring models after they ship
+
 ## Overview
 Continuous Integration and Continuous Deployment (CI/CD) for machine learning extends traditional software engineering practices to handle the unique challenges of ML systems. This lesson covers building automated pipelines for testing, validating, and deploying ML models.
 

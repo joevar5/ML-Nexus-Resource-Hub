@@ -1,0 +1,79 @@
+{
+  "title": "GPU Docker",
+  "tagline": "The host has the driver, the image has CUDA, and the NVIDIA Container Toolkit plugs one into the other.",
+  "zones": [
+    { "id": "setup", "name": "Host Setup", "icon": "settings", "color": "#bfdbfe", "hook": "Driver on the host, toolkit on the host, CUDA inside the image." },
+    { "id": "run", "name": "Run on GPUs", "icon": "play_circle", "color": "#bbf7d0", "hook": "--gpus decides which GPUs the container can see." },
+    { "id": "images", "name": "CUDA Images", "icon": "layers", "color": "#fde68a", "hook": "base < runtime < devel. Build in devel, ship in runtime." },
+    { "id": "monitor", "name": "Check & Monitor", "icon": "monitoring", "color": "#ddd6fe", "hook": "nvidia-smi inside the container is the first test." },
+    { "id": "multi", "name": "Multi-GPU", "icon": "hub", "color": "#a5f3fc", "hook": "Give NCCL shared memory and the host network." },
+    { "id": "fix", "name": "Fix It", "icon": "build", "color": "#fecaca", "hook": "Most GPU container bugs are a driver/CUDA mismatch or a missing --gpus." }
+  ],
+  "cards": [
+    { "zone": "setup", "cmd": "nvidia-smi", "task": "Check the host driver works and see its CUDA version", "meaning": "Driver version, max CUDA version, GPUs and memory", "hook": "The CUDA version shown is the highest the driver supports." },
+    { "zone": "setup", "cmd": "sudo apt-get install -y nvidia-container-toolkit", "task": "Install the piece that lets Docker use GPUs", "meaning": "Adds the NVIDIA runtime hook", "hook": "Toolkit = the adapter between Docker and the driver." },
+    { "zone": "setup", "cmd": "sudo nvidia-ctk runtime configure --runtime=docker", "task": "Register the NVIDIA runtime with Docker", "meaning": "Writes /etc/docker/daemon.json", "hook": "Then restart Docker or nothing changes." },
+    { "zone": "setup", "cmd": "sudo systemctl restart docker", "task": "Apply the new runtime config", "meaning": "Restarts the Docker daemon", "hook": "Config change → restart. Every time." },
+
+    { "zone": "run", "cmd": "docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi", "task": "Smoke-test GPU access from a container", "meaning": "Should print the same GPUs as the host", "hook": "If this fails, nothing else will work." },
+    { "zone": "run", "cmd": "--gpus '\"device=0,1\"'", "task": "Give a container only GPUs 0 and 1", "meaning": "The container sees two GPUs, numbered 0 and 1", "hook": "Mind the quotes: the inner ones are needed." },
+    { "zone": "run", "cmd": "--gpus 1", "task": "Give a container any one GPU", "meaning": "Docker picks the first free-looking GPU", "hook": "Fine for dev. Pin device= in production." },
+    { "zone": "run", "cmd": "-e NVIDIA_VISIBLE_DEVICES=2", "task": "Pick a GPU with an environment variable", "meaning": "Works with the NVIDIA runtime", "hook": "Inside, that GPU becomes cuda:0." },
+    { "zone": "run", "cmd": "-e CUDA_VISIBLE_DEVICES=1", "task": "Hide all GPUs but one from PyTorch inside the container", "meaning": "Filters what CUDA apps see", "hook": "Docker uses --gpus, apps use CUDA_VISIBLE_DEVICES." },
+    { "zone": "run", "cmd": "-v ~/.cache/huggingface:/root/.cache/huggingface", "task": "Stop re-downloading model weights every run", "meaning": "Mounts the HF cache from the host", "hook": "Weights belong in a volume, not the image." },
+
+    { "zone": "images", "cmd": "nvidia/cuda:12.4.1-base-ubuntu22.04", "task": "Smallest CUDA image", "meaning": "Only the CUDA runtime basics", "hook": "base: enough for nvidia-smi, not for PyTorch kernels." },
+    { "zone": "images", "cmd": "nvidia/cuda:12.4.1-runtime-ubuntu22.04", "task": "Image to ship a GPU app in", "meaning": "Adds the CUDA math libraries (cuBLAS, cuFFT…)", "hook": "runtime = run. Use it as the final stage." },
+    { "zone": "images", "cmd": "nvidia/cuda:12.4.1-devel-ubuntu22.04", "task": "Image to compile CUDA code in", "meaning": "Adds nvcc and headers, several GB", "hook": "devel = develop. Build stage only." },
+    { "zone": "images", "cmd": "pytorch/pytorch:2.4.0-cuda12.4-cudnn9-runtime", "task": "Start from PyTorch with CUDA already matched", "meaning": "Official image, versions already tested", "hook": "Easiest way to avoid version mismatches." },
+    { "zone": "images", "cmd": "COPY --from=builder /opt/venv /opt/venv", "task": "Ship built packages without the compiler", "meaning": "Multi-stage: devel builds, runtime runs", "hook": "Cuts GBs off the final image." },
+    { "zone": "images", "cmd": "pip install torch --index-url https://download.pytorch.org/whl/cu124", "task": "Install the PyTorch build for CUDA 12.4", "meaning": "The wheel must match the image's CUDA", "hook": "cu124 in the URL = CUDA 12.4." },
+
+    { "zone": "monitor", "cmd": "docker exec -it app nvidia-smi", "task": "See GPU use from inside a running container", "meaning": "Shows memory and util for its GPUs", "hook": "Processes may show as N/A: that's PID isolation, not a bug." },
+    { "zone": "monitor", "cmd": "nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv -l 1", "task": "Log GPU util and memory every second", "meaning": "CSV you can pipe or save", "hook": "-l 1 = loop every 1 s." },
+    { "zone": "monitor", "cmd": "watch -n 1 nvidia-smi", "task": "Watch the GPU live while a job runs", "meaning": "Refreshes the full table every second", "hook": "Low util = the GPU is waiting on data." },
+    { "zone": "monitor", "cmd": "python -c \"import torch; print(torch.cuda.is_available(), torch.version.cuda)\"", "task": "Check PyTorch can see the GPU", "meaning": "True and the CUDA version PyTorch was built with", "hook": "False here with nvidia-smi working = wrong torch wheel." },
+    { "zone": "monitor", "cmd": "dcgm-exporter", "task": "Export GPU metrics to Prometheus", "meaning": "Runs as a container, serves /metrics", "hook": "DCGM_FI_DEV_GPU_UTIL is the metric you'll graph most." },
+
+    { "zone": "multi", "cmd": "--shm-size=16g", "task": "Stop DataLoader and NCCL crashing from tiny shared memory", "meaning": "Docker's default /dev/shm is 64 MB", "hook": "Bus error in a container? Raise shm-size or use --ipc=host." },
+    { "zone": "multi", "cmd": "--ipc=host", "task": "Share the host's IPC namespace for multi-GPU", "meaning": "Uses host shared memory directly", "hook": "Common for training, avoid for untrusted code." },
+    { "zone": "multi", "cmd": "--network=host", "task": "Let multi-node NCCL reach other nodes directly", "meaning": "No Docker NAT in between", "hook": "Multi-node training hates port mapping." },
+    { "zone": "multi", "cmd": "torchrun --nproc_per_node=4 train.py", "task": "Start one training process per GPU in a container", "meaning": "Sets RANK, WORLD_SIZE, LOCAL_RANK", "hook": "One process per GPU." },
+    { "zone": "multi", "cmd": "NCCL_DEBUG=INFO", "task": "See why multi-GPU communication hangs", "meaning": "Prints NCCL setup and transport choices", "hook": "First flag to add when DDP hangs." },
+
+    { "zone": "fix", "cmd": "could not select device driver \"\" with capabilities: [[gpu]]", "task": "Decode this docker run error", "meaning": "NVIDIA Container Toolkit missing or not configured", "hook": "Install toolkit, nvidia-ctk configure, restart Docker." },
+    { "zone": "fix", "cmd": "CUDA driver version is insufficient", "task": "Decode this CUDA error", "meaning": "Image CUDA is newer than the host driver supports", "hook": "Upgrade the host driver or use an older CUDA image." },
+    { "zone": "fix", "cmd": "CUDA out of memory", "task": "Decode this error when a model loads", "meaning": "The GPU has less free memory than needed", "hook": "Smaller batch, fp16/bf16, or check another process holds it." },
+    { "zone": "fix", "cmd": "Bus error (core dumped)", "task": "Decode this DataLoader crash in a container", "meaning": "Shared memory /dev/shm ran out", "hook": "--shm-size=16g or --ipc=host." }
+  ],
+  "strips": [
+    {
+      "kind": "flow", "zone": "setup", "title": "How a container reaches the GPU",
+      "steps": [
+        { "state": "GPU" },
+        { "via": "kernel module", "state": "NVIDIA driver (host)" },
+        { "via": "nvidia-container-toolkit", "state": "Docker runtime hook" },
+        { "via": "--gpus all", "state": "container sees /dev/nvidia*" },
+        { "via": "CUDA libs in image", "state": "PyTorch on cuda:0" }
+      ],
+      "hook": "Driver lives on the host. CUDA lives in the image. The toolkit connects them."
+    },
+    {
+      "kind": "decode", "zone": "images", "title": "Which CUDA image tag?",
+      "rows": [
+        { "key": "base", "value": "CUDA runtime only, smallest. Smoke tests." },
+        { "key": "runtime", "value": "Plus math libraries. Ship apps in this." },
+        { "key": "devel", "value": "Plus nvcc and headers. Compile in this." },
+        { "key": "cudnn", "value": "Tag variant that adds cuDNN for deep learning." },
+        { "key": "12.4.1", "value": "CUDA version. Must be ≤ the host driver's CUDA." }
+      ],
+      "hook": "Build in devel, copy the result into runtime."
+    }
+  ],
+  "pairs": [
+    { "a": { "cmd": "NVIDIA driver", "says": "On the host, talks to the hardware" }, "b": { "cmd": "CUDA toolkit", "says": "In the image, what apps link against" }, "rule": "Driver on host, CUDA in image. Driver must be new enough." },
+    { "a": { "cmd": "--gpus", "says": "Docker flag: which GPUs enter the container" }, "b": { "cmd": "CUDA_VISIBLE_DEVICES", "says": "App env var: which of those CUDA uses" }, "rule": "Docker decides access, CUDA decides use." },
+    { "a": { "cmd": "devel image", "says": "Has nvcc, big" }, "b": { "cmd": "runtime image", "says": "No compiler, small" }, "rule": "Build in devel, ship in runtime." },
+    { "a": { "cmd": "--shm-size", "says": "Bigger private /dev/shm" }, "b": { "cmd": "--ipc=host", "says": "Use the host's shared memory" }, "rule": "shm-size is safer, ipc=host is simpler." }
+  ]
+}

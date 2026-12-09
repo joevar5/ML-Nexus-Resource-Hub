@@ -1,5 +1,14 @@
 # Lesson 05: Cloud Storage for ML
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Choose between object, block and file storage for ML data
+- Build a data lake for ML
+- Speed up training reads with caching and parallel file systems
+- Version data and control storage cost
+
 ## Lesson Overview
 
 Different stages of the ML lifecycle put very different demands on storage: raw datasets need cheap, durable, high-throughput object storage; active training needs low-latency block storage; shared notebooks and multi-node checkpoints need a POSIX file system; hot inference features need sub-millisecond in-memory access. Picking the wrong tier for the job either wastes money or bottlenecks training — this lesson builds the decision framework and the concrete provider patterns (mostly AWS, since the concepts transfer directly to GCS/Blob equivalents) for getting it right.

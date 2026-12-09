@@ -1,5 +1,14 @@
 # Lesson 07: Managed ML Services Comparison
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Compare SageMaker, Vertex AI and Azure ML
+- Weigh features and cost across managed platforms
+- Plan a migration between platforms
+- Decide build vs buy for each part of your stack
+
 ## Lesson Overview
 
 Lessons 02-04 built ML infrastructure by hand — VMs, storage, Kubernetes clusters — on AWS, GCP, and Azure. Managed ML platforms (SageMaker, Vertex AI, Azure ML) sit on top of that same infrastructure and take over the parts that are mostly undifferentiated toil: provisioning training compute, tracking experiments, versioning models, and standing up endpoints. None of them do anything a team couldn't build themselves on the underlying VMs/Kubernetes — the value is entirely in not having to build and maintain that plumbing. This lesson compares the three platforms directly, then works through when the tradeoff (less control, a service fee, some lock-in) is worth it versus building custom.

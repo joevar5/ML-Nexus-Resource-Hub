@@ -1,0 +1,81 @@
+{
+  "title": "LLM Serving Optimization",
+  "tagline": "Decode is memory-bound: every token re-reads the weights. Shrink what's read, share each read across more requests, and measure in tokens per dollar.",
+  "zones": [
+    { "id": "numbers", "name": "The Numbers", "icon": "timer", "color": "#bfdbfe", "hook": "TTFT, TPOT, throughput, goodput, cost per million tokens." },
+    { "id": "phases", "name": "Prefill vs Decode", "icon": "swap_horiz", "color": "#bbf7d0", "hook": "Prefill is compute-bound and parallel. Decode is memory-bound, one token at a time." },
+    { "id": "kv", "name": "KV Cache", "icon": "storage", "color": "#fde68a", "hook": "2 × layers × KV heads × head dim × bytes, per token. It's what limits concurrency." },
+    { "id": "quant", "name": "Quantization", "icon": "compress", "color": "#ddd6fe", "hook": "Fewer bits per weight = less to read per token = faster and more requests fit." },
+    { "id": "levers", "name": "Other Levers", "icon": "tune", "color": "#a5f3fc", "hook": "Batching, prefix caching, speculative decoding, FlashAttention: mostly lossless." },
+    { "id": "scale", "name": "Scaling Out", "icon": "dynamic_feed", "color": "#fecaca", "hook": "Replicas for throughput, tensor parallel for fit, disaggregation for big fleets." }
+  ],
+  "cards": [
+    { "zone": "numbers", "cmd": "TTFT", "task": "Name the wait before the first token appears", "meaning": "Time to first token: queue + prefill", "hook": "What chat users feel. Target < 1 s." },
+    { "zone": "numbers", "cmd": "TPOT / ITL", "task": "Name the time between output tokens", "meaning": "Time per output token (inter-token latency)", "hook": "< 50 ms ≈ faster than people read." },
+    { "zone": "numbers", "cmd": "E2E latency = TTFT + TPOT × (tokens − 1)", "task": "Estimate total response time", "meaning": "First token plus each next one", "hook": "Long answers are dominated by TPOT." },
+    { "zone": "numbers", "cmd": "Throughput (tokens/s)", "task": "Measure how much work the server does", "meaning": "Output tokens per second across all requests", "hook": "Throughput up, latency up: always a trade." },
+    { "zone": "numbers", "cmd": "Goodput", "task": "Count only the requests that met the SLO", "meaning": "Requests/s meeting TTFT and TPOT targets", "hook": "Throughput that breaks SLOs isn't useful." },
+    { "zone": "numbers", "cmd": "$/1M tokens = $/hour ÷ (tokens/s × 3600) × 1e6", "task": "Work out cost per million tokens", "meaning": "GPU price over sustained throughput", "hook": "The number to compare with API prices." },
+
+    { "zone": "phases", "cmd": "Prefill", "task": "Name the phase that reads the whole prompt", "meaning": "All prompt tokens in parallel, compute-bound", "hook": "Long prompts → high TTFT." },
+    { "zone": "phases", "cmd": "Decode", "task": "Name the phase that writes the answer token by token", "meaning": "One token per step, memory-bound", "hook": "Every step reads all the weights again." },
+    { "zone": "phases", "cmd": "tokens/s ≈ bandwidth ÷ model bytes", "task": "Estimate the single-request decode speed limit", "meaning": "e.g. 2 TB/s ÷ 16 GB ≈ 125 tokens/s", "hook": "Batching shares that one read across many requests." },
+    { "zone": "phases", "cmd": "Arithmetic intensity", "task": "Tell if an op is compute- or memory-bound", "meaning": "FLOPs per byte moved", "hook": "Batch size 1 decode ≈ 1 FLOP/byte: very memory-bound." },
+
+    { "zone": "kv", "cmd": "KV bytes/token = 2 × layers × kv_heads × head_dim × bytes", "task": "Work out KV cache size per token", "meaning": "K and V stored for every layer", "hook": "Llama-3.1-8B in fp16: 2×32×8×128×2 = 128 KB/token." },
+    { "zone": "kv", "cmd": "Concurrency ≈ free memory ÷ (KV/token × context)", "task": "Estimate how many requests fit at once", "meaning": "KV budget over per-request KV size", "hook": "Halve the context, double the requests." },
+    { "zone": "kv", "cmd": "GQA (grouped-query attention)", "task": "Name the trick that shrinks KV cache in modern models", "meaning": "Several query heads share one KV head", "hook": "Llama 3 8B: 32 query heads, 8 KV heads = 4× less KV." },
+    { "zone": "kv", "cmd": "FP8 KV cache", "task": "Fit twice the KV in the same memory", "meaning": "8-bit K and V", "hook": "Small quality risk; check on your eval." },
+    { "zone": "kv", "cmd": "Prefix caching", "task": "Stop recomputing a shared system prompt", "meaning": "Reuse KV blocks for identical prefixes", "hook": "Put the shared part first, the user part last." },
+
+    { "zone": "quant", "cmd": "BF16 → FP8", "task": "Halve weight memory with almost no quality loss", "meaning": "8-bit floats, needs Ada/Hopper", "hook": "Usually the first quantization to try." },
+    { "zone": "quant", "cmd": "INT4 (AWQ / GPTQ)", "task": "Fit a model in a quarter of the memory", "meaning": "4-bit weights, 16-bit activations (W4A16)", "hook": "Biggest win on small GPUs; check quality." },
+    { "zone": "quant", "cmd": "W8A8", "task": "Quantize weights and activations to 8 bits", "meaning": "Speeds up compute-bound prefill too", "hook": "W4A16 helps decode, W8A8 helps prefill." },
+    { "zone": "quant", "cmd": "LLM Compressor", "task": "Make an FP8/INT8/INT4 checkpoint for vLLM", "meaning": "vLLM project's quantization library", "hook": "AutoAWQ is deprecated; use this." },
+    { "zone": "quant", "cmd": "Re-run the eval after quantizing", "task": "Check quantization didn't break quality", "meaning": "Same task eval, compare to bf16", "hook": "Lossy change = needs a quality gate." },
+
+    { "zone": "levers", "cmd": "Continuous batching", "task": "Keep the GPU full as requests come and go", "meaning": "Requests join and leave every token step", "hook": "Biggest single throughput win. On by default." },
+    { "zone": "levers", "cmd": "Speculative decoding", "task": "Generate several tokens per weight read", "meaning": "Draft guesses, target verifies in one pass", "hook": "Lossless. Best at low batch sizes." },
+    { "zone": "levers", "cmd": "FlashAttention", "task": "Make attention fast and memory-light", "meaning": "Fused kernel, no N×N matrix in memory", "hook": "Lossless. vLLM picks it automatically." },
+    { "zone": "levers", "cmd": "Chunked prefill", "task": "Stop a long prompt stalling other users' tokens", "meaning": "Prefill split and mixed with decode steps", "hook": "Smooths TPOT under mixed load." },
+    { "zone": "levers", "cmd": "Semantic cache", "task": "Answer repeated questions without the model", "meaning": "Embedding lookup of past answers", "hook": "Lossy: a near match can be the wrong answer." },
+    { "zone": "levers", "cmd": "Shorter prompts", "task": "Cut TTFT and cost with no infra change", "meaning": "Fewer prefill tokens", "hook": "The cheapest optimization is fewer tokens." },
+
+    { "zone": "scale", "cmd": "Replicas (data parallel)", "task": "Serve more users when the model fits on one GPU", "meaning": "N copies behind a load balancer", "hook": "Scales throughput linearly." },
+    { "zone": "scale", "cmd": "Tensor parallel", "task": "Serve a model too big for one GPU, at low latency", "meaning": "Each layer split across GPUs in a node", "hook": "Needs NVLink." },
+    { "zone": "scale", "cmd": "Expert parallel", "task": "Spread a mixture-of-experts model across GPUs", "meaning": "Different experts on different GPUs", "hook": "For MoE models like Mixtral or DeepSeek." },
+    { "zone": "scale", "cmd": "Disaggregated prefill/decode", "task": "Run prefill and decode on separate GPU pools", "meaning": "KV cache moved from prefill to decode workers", "hook": "For large fleets with strict TTFT and TPOT." },
+    { "zone": "scale", "cmd": "Prefix-aware routing", "task": "Send requests to the replica that already has their prefix cached", "meaning": "Router hashes the prompt prefix", "hook": "Prefix caching only helps if the same replica gets the repeat." }
+  ],
+  "strips": [
+    {
+      "kind": "flow", "zone": "numbers", "title": "The optimization loop",
+      "steps": [
+        { "state": "set SLO: TTFT, TPOT" },
+        { "via": "vllm bench serve", "state": "baseline goodput, $/1M" },
+        { "via": "one change", "state": "quantize / cache / tune" },
+        { "via": "same benchmark", "state": "compare" },
+        { "via": "quality eval", "state": "keep or revert" }
+      ],
+      "hook": "One change at a time, same load, plus a quality check for anything lossy."
+    },
+    {
+      "kind": "decode", "zone": "levers", "title": "Bottleneck → lever",
+      "rows": [
+        { "key": "High TTFT", "value": "Prefix caching, shorter prompts, chunked prefill, more replicas" },
+        { "key": "High TPOT", "value": "Quantization, speculative decoding, smaller batch" },
+        { "key": "Low concurrency", "value": "FP8 KV cache, quantized weights, shorter max context" },
+        { "key": "Doesn't fit", "value": "INT4/FP8 weights, then tensor parallel" },
+        { "key": "Cost too high", "value": "Bigger batches, quantize, smaller model, route easy requests" }
+      ],
+      "hook": "Find which number is bad before picking a lever."
+    }
+  ],
+  "pairs": [
+    { "a": { "cmd": "Prefill", "says": "Compute-bound, parallel, sets TTFT" }, "b": { "cmd": "Decode", "says": "Memory-bound, sequential, sets TPOT" }, "rule": "Different bottlenecks need different fixes." },
+    { "a": { "cmd": "Throughput", "says": "All tokens per second" }, "b": { "cmd": "Goodput", "says": "Requests per second inside the SLO" }, "rule": "Optimize goodput, report both." },
+    { "a": { "cmd": "Lossless", "says": "Batching, FlashAttention, prefix cache, spec decoding" }, "b": { "cmd": "Lossy", "says": "Quantization, semantic cache" }, "rule": "Lossy changes need a quality eval." },
+    { "a": { "cmd": "Weight quantization", "says": "Model fits, decode faster" }, "b": { "cmd": "KV cache quantization", "says": "More requests at once" }, "rule": "Fit vs concurrency." },
+    { "a": { "cmd": "Bigger batch", "says": "More tokens/s, lower $/token" }, "b": { "cmd": "Smaller batch", "says": "Lower latency per user" }, "rule": "Pick the largest batch that still meets the SLO." }
+  ]
+}

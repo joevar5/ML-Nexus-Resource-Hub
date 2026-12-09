@@ -1176,7 +1176,7 @@ function prettyLesson(n) {
 
 // Mission outline: when a phase's *-learning-plan.md lists a course "path", the phase shows
 // Start here → Mission → module (Overview, Lessons, Exercises, Quiz) → Project, in learning order,
-// instead of the raw folder tree. Exams and cheat sheets stay reachable at the bottom.
+// instead of the raw folder tree. Cheat sheets stay reachable at the bottom.
 async function renderMissionOutline(phaseNode, container, phasePath) {
     const depth = phasePath.split('/').length + 1;
     const plan = flattenedFiles.find(f => f.path.startsWith(phasePath + '/') && f.path.split('/').length === depth && /learning-plan\.md$/.test(f.path));
@@ -1215,8 +1215,6 @@ async function renderMissionOutline(phaseNode, container, phasePath) {
                 label: isProject ? `Project · ${/arena/i.test(g.steps[0].name) ? folderName(g.module) : projectName(g.steps[0].name)}` : `${moduleNo[g.module] ||= Object.keys(moduleNo).length + 1} · ${prettyModule(g.module).replace(/^\d+ · /, '')}`, children: kids };
         })
     }));
-    const exams = child(phaseNode, ['assessments']);
-    if (exams) nodes.push({ ...exams, label: 'Exams & rubrics', icon: 'fact_check' });
     const sheets = child(phaseNode, ['resources', 'cheat-sheets']); // only cheat sheets; reading lists/tools/README stay out of the sidebar
     if (sheets) nodes.push({ ...sheets, label: 'Cheat sheets', icon: 'menu_book' });
     renderSidebar(nodes, container, phasePath);

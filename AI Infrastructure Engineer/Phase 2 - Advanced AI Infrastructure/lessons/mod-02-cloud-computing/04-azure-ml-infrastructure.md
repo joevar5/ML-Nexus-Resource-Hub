@@ -1,5 +1,15 @@
 # Lesson 04: Azure for ML Infrastructure
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Set up Azure identity and subscriptions for ML
+- Use Azure GPU VMs and Blob Storage
+- Run workloads on AKS and Azure Machine Learning
+- Use Azure OpenAI Service
+- Network and cost-optimize on Azure
+
 ## Lesson Overview
 
 Microsoft Azure is the cloud platform most tightly integrated with the Microsoft ecosystem, and it's the only major cloud with exclusive first-party access to OpenAI's models via Azure OpenAI. Like AWS and GCP, its ML offering is layered — data services underpin compute, compute underpins the managed ML and cognitive services teams build on day-to-day — but Azure's differentiators are enterprise governance (Azure AD, RBAC, compliance certifications) and hybrid-cloud reach through Azure Arc. The tradeoff is that Azure can run more expensive than AWS/GCP for equivalent raw compute, and it doesn't offer specialized ML hardware like TPUs.

@@ -1,0 +1,90 @@
+{
+  "title": "vLLM",
+  "tagline": "One command serves a model behind an OpenAI-style API. A handful of flags decide how much fits, how many run at once, and how fast.",
+  "zones": [
+    { "id": "serve", "name": "Start a Server", "icon": "rocket_launch", "color": "#bfdbfe", "hook": "vllm serve <model> and you have /v1/chat/completions on port 8000." },
+    { "id": "flags", "name": "Key Flags", "icon": "tune", "color": "#bbf7d0", "hook": "Memory share, context length, batch size, GPUs. Four flags cover most tuning." },
+    { "id": "api", "name": "OpenAI API", "icon": "api", "color": "#fde68a", "hook": "Point any OpenAI client at base_url=http://host:8000/v1." },
+    { "id": "offline", "name": "Offline (Python)", "icon": "code", "color": "#ddd6fe", "hook": "LLM(...).generate() for batch jobs: no server, max throughput." },
+    { "id": "metrics", "name": "Metrics & Health", "icon": "monitoring", "color": "#a5f3fc", "hook": "/metrics for Prometheus, /health for probes. Watch the waiting queue." },
+    { "id": "inside", "name": "How It Works", "icon": "lightbulb", "color": "#fecaca", "hook": "PagedAttention stores KV cache in pages; continuous batching swaps requests in every step." }
+  ],
+  "cards": [
+    { "zone": "serve", "cmd": "pip install vllm", "task": "Install vLLM", "meaning": "Wheel built for a recent CUDA", "hook": "Use a fresh venv: it pins its own torch." },
+    { "zone": "serve", "cmd": "vllm serve Qwen/Qwen2.5-1.5B-Instruct", "task": "Serve a Hugging Face model with an OpenAI-style API", "meaning": "Downloads weights, starts on :8000", "hook": "The model name is the HF repo id." },
+    { "zone": "serve", "cmd": "docker run --gpus all -p 8000:8000 --ipc=host vllm/vllm-openai:latest --model <id>", "task": "Run vLLM in Docker", "meaning": "Official image, args after the image name", "hook": "Mount ~/.cache/huggingface to skip re-downloads." },
+    { "zone": "serve", "cmd": "HF_TOKEN=hf_...", "task": "Serve a gated model like Llama", "meaning": "Token for Hugging Face downloads", "hook": "Accept the licence on the model page first." },
+    { "zone": "serve", "cmd": "--served-model-name sql-coder", "task": "Expose the model under a friendly name", "meaning": "Clients send model=\"sql-coder\"", "hook": "Swap the weights later without changing clients." },
+    { "zone": "serve", "cmd": "--api-key $VLLM_API_KEY", "task": "Require a key to call the server", "meaning": "Clients send Authorization: Bearer", "hook": "Minimum protection. Put a gateway in front for real auth." },
+
+    { "zone": "flags", "cmd": "--gpu-memory-utilization 0.90", "task": "Set how much GPU memory vLLM may use", "meaning": "Weights + KV cache share of total memory", "hook": "Higher = more KV cache = more concurrent requests." },
+    { "zone": "flags", "cmd": "--max-model-len 4096", "task": "Cap the context length", "meaning": "Prompt + output tokens per request", "hook": "Lower it when the KV cache won't fit the default." },
+    { "zone": "flags", "cmd": "--max-num-seqs 128", "task": "Cap how many requests run in one batch", "meaning": "Max sequences scheduled per step", "hook": "Lower it if you see preemptions." },
+    { "zone": "flags", "cmd": "--max-num-batched-tokens 8192", "task": "Cap tokens processed per scheduler step", "meaning": "Bounds prefill chunk size", "hook": "Smaller = smoother decode latency, slower prefill." },
+    { "zone": "flags", "cmd": "--tensor-parallel-size 4", "task": "Split one model across 4 GPUs in a node", "meaning": "Each GPU holds a slice of every layer", "hook": "Needs NVLink to be fast. Use for 70B-class models." },
+    { "zone": "flags", "cmd": "--pipeline-parallel-size 2", "task": "Split a model's layers across nodes", "meaning": "Stages of layers on different GPUs", "hook": "TP inside a node, PP across nodes." },
+    { "zone": "flags", "cmd": "--enable-prefix-caching", "task": "Reuse KV cache for prompts that share a start", "meaning": "Same system prompt computed once", "hook": "Big TTFT win for chat and RAG." },
+    { "zone": "flags", "cmd": "--quantization fp8", "task": "Serve weights in FP8 on Ada/Hopper GPUs", "meaning": "About half the memory of bf16", "hook": "Or serve a pre-quantized AWQ/GPTQ checkpoint." },
+    { "zone": "flags", "cmd": "--kv-cache-dtype fp8", "task": "Fit twice the KV cache in the same memory", "meaning": "Stores K and V in 8 bits", "hook": "More concurrent requests; check quality." },
+    { "zone": "flags", "cmd": "--enable-lora --lora-modules sql=./adapter", "task": "Serve a LoRA adapter on top of a base model", "meaning": "Request model=\"sql\" to use the adapter", "hook": "Many adapters, one base model in memory." },
+    { "zone": "flags", "cmd": "--speculative-config '{\"method\": \"ngram\", \"num_speculative_tokens\": 4}'", "task": "Turn on speculative decoding without a draft model", "meaning": "Guesses tokens from the prompt, verifies in one pass", "hook": "Lossless. Helps most when output copies input." },
+
+    { "zone": "api", "cmd": "curl localhost:8000/v1/models", "task": "List the models the server offers", "meaning": "Returns ids clients can use", "hook": "First check after start-up." },
+    { "zone": "api", "cmd": "POST /v1/chat/completions", "task": "Send a chat request", "meaning": "messages=[{role, content}], returns choices", "hook": "Same shape as OpenAI's API." },
+    { "zone": "api", "cmd": "\"stream\": true", "task": "Get tokens as they are generated", "meaning": "Server-sent events, one chunk per token(s)", "hook": "Users feel TTFT, not total time. Stream." },
+    { "zone": "api", "cmd": "OpenAI(base_url=\"http://localhost:8000/v1\", api_key=\"x\")", "task": "Use the OpenAI Python client with vLLM", "meaning": "Only the base URL changes", "hook": "Your app code stays the same." },
+    { "zone": "api", "cmd": "\"temperature\": 0", "task": "Make outputs as repeatable as possible", "meaning": "Greedy decoding", "hook": "Use 0 for SQL and evals, higher for creative text." },
+    { "zone": "api", "cmd": "\"max_tokens\": 256", "task": "Cap how long an answer can be", "meaning": "Stops generation after N tokens", "hook": "Always set it: runaway outputs cost money." },
+    { "zone": "api", "cmd": "\"response_format\": {\"type\": \"json_schema\", ...}", "task": "Force the output to match a JSON schema", "meaning": "Structured outputs via guided decoding", "hook": "No more 'please reply in JSON' parsing errors." },
+
+    { "zone": "offline", "cmd": "llm = LLM(model=\"Qwen/Qwen2.5-1.5B-Instruct\")", "task": "Load a model for batch inference in Python", "meaning": "Same engine, no HTTP server", "hook": "Fastest way to score a whole dataset." },
+    { "zone": "offline", "cmd": "SamplingParams(temperature=0, max_tokens=256)", "task": "Set decoding options for offline generation", "meaning": "Passed to generate()", "hook": "Same knobs as the API." },
+    { "zone": "offline", "cmd": "llm.generate(prompts, params)", "task": "Generate for a list of prompts at once", "meaning": "vLLM batches them for you", "hook": "Pass all prompts in one call, not a loop." },
+    { "zone": "offline", "cmd": "llm.chat(messages, params)", "task": "Run chat-formatted prompts offline", "meaning": "Applies the model's chat template", "hook": "Wrong template = weird answers." },
+
+    { "zone": "metrics", "cmd": "curl localhost:8000/metrics", "task": "See vLLM's Prometheus metrics", "meaning": "Queue, KV cache use, latencies, tokens", "hook": "Scrape it with a ServiceMonitor." },
+    { "zone": "metrics", "cmd": "vllm:num_requests_waiting", "task": "See how many requests are queued", "meaning": "Requests not yet scheduled", "hook": "The signal to autoscale on." },
+    { "zone": "metrics", "cmd": "vllm:num_requests_running", "task": "See how many requests are in the batch now", "meaning": "Active sequences", "hook": "Near max-num-seqs = batch is full." },
+    { "zone": "metrics", "cmd": "vllm:kv_cache_usage_perc", "task": "See how full the KV cache is", "meaning": "0–1 share of KV blocks in use", "hook": "Near 1 = preemptions are coming." },
+    { "zone": "metrics", "cmd": "vllm:time_to_first_token_seconds", "task": "Graph how long users wait for the first token", "meaning": "Histogram: use histogram_quantile", "hook": "TTFT = prefill + queue time." },
+    { "zone": "metrics", "cmd": "GET /health", "task": "Point a readiness probe at vLLM", "meaning": "200 once the engine is ready", "hook": "Give it a startupProbe: loading takes minutes." },
+    { "zone": "metrics", "cmd": "vllm bench serve --goodput ttft:1000 tpot:50", "task": "Benchmark a running server against latency targets", "meaning": "Throughput plus share of requests meeting SLOs", "hook": "Flags change between versions: --help first." },
+
+    { "zone": "inside", "cmd": "PagedAttention", "task": "Name how vLLM stores the KV cache without waste", "meaning": "Fixed-size blocks, like OS memory pages", "hook": "Near-zero fragmentation = more requests fit." },
+    { "zone": "inside", "cmd": "Continuous batching", "task": "Name how vLLM adds new requests mid-batch", "meaning": "Schedules per token step, not per batch", "hook": "No waiting for the slowest request to finish." },
+    { "zone": "inside", "cmd": "Preemption", "task": "Name what happens when the KV cache is full", "meaning": "A running request is evicted and recomputed later", "hook": "Shows as latency spikes. Lower max-num-seqs." },
+    { "zone": "inside", "cmd": "Chunked prefill", "task": "Stop long prompts from freezing everyone's decode", "meaning": "Prefill split into chunks mixed with decode", "hook": "On by default in recent vLLM." }
+  ],
+  "strips": [
+    {
+      "kind": "flow", "zone": "inside", "title": "A request inside vLLM",
+      "steps": [
+        { "state": "POST /v1/chat/completions" },
+        { "via": "chat template + tokenize", "state": "waiting queue" },
+        { "via": "scheduler", "state": "KV blocks allocated" },
+        { "via": "prefill", "state": "first token (TTFT)" },
+        { "via": "decode steps", "state": "streamed tokens" },
+        { "via": "EOS / max_tokens", "state": "blocks freed" }
+      ],
+      "hook": "Every step, the scheduler can add new requests and drop finished ones. That's continuous batching."
+    },
+    {
+      "kind": "decode", "zone": "flags", "title": "Symptom → flag",
+      "rows": [
+        { "key": "OOM at start-up", "value": "Lower --max-model-len or --gpu-memory-utilization" },
+        { "key": "Preemptions / spikes", "value": "Lower --max-num-seqs, --kv-cache-dtype fp8" },
+        { "key": "High TTFT, shared prompts", "value": "--enable-prefix-caching" },
+        { "key": "Model doesn't fit one GPU", "value": "--quantization or --tensor-parallel-size" },
+        { "key": "Slow decode, copy-heavy output", "value": "--speculative-config ngram" }
+      ],
+      "hook": "Change one flag, re-run the same benchmark, compare."
+    }
+  ],
+  "pairs": [
+    { "a": { "cmd": "vllm serve", "says": "HTTP server for live traffic" }, "b": { "cmd": "LLM().generate()", "says": "Python, batch, no server" }, "rule": "Users → serve. Datasets → offline." },
+    { "a": { "cmd": "--tensor-parallel-size", "says": "Split each layer, inside a node" }, "b": { "cmd": "--pipeline-parallel-size", "says": "Split by layers, across nodes" }, "rule": "TP for NVLink, PP for the network." },
+    { "a": { "cmd": "--quantization", "says": "Shrinks the weights" }, "b": { "cmd": "--kv-cache-dtype", "says": "Shrinks the KV cache" }, "rule": "Weights for fit, KV cache for concurrency." },
+    { "a": { "cmd": "num_requests_waiting", "says": "Queued, not started" }, "b": { "cmd": "num_requests_running", "says": "In the batch now" }, "rule": "Scale on waiting, not running." },
+    { "a": { "cmd": "Static batching", "says": "Wait for the whole batch to finish" }, "b": { "cmd": "Continuous batching", "says": "Swap requests in every step" }, "rule": "That's most of vLLM's throughput win." }
+  ]
+}

@@ -1,6 +1,7 @@
 ---
 level: Advanced
 read: 2
+scenes: infra/mod-04-kubernetes.scenes.json
 knows:
   - Pods, Deployments and Services (Phase 1)
   - a GPU Docker image (module 03)

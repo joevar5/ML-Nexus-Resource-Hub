@@ -1,5 +1,15 @@
 # Lesson 04: Model Deployment Strategies
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Compare model serving architectures
+- Choose between real-time and batch inference
+- Serve many models on shared infrastructure
+- Optimize models for serving
+- Pick a scaling strategy for your traffic
+
 ## Overview
 Deploying machine learning models to production requires careful consideration of performance, scalability, reliability, and cost. This lesson explores various deployment patterns and strategies for serving ML models at scale.
 

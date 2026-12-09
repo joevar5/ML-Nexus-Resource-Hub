@@ -1,0 +1,454 @@
+{
+ "title": "Infrastructure as code",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "plat",
+   "label": "ML platform",
+   "sub": "VPC · EKS · buckets",
+   "icon": "cloud",
+   "x": 500,
+   "y": 300,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "code",
+   "label": "main.tf",
+   "sub": "pinned providers",
+   "icon": "description",
+   "x": 140,
+   "y": 300,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "plan",
+   "label": "plan",
+   "sub": "+ create · ~ update · -/+ replace",
+   "icon": "fact_check",
+   "x": 500,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "aws",
+   "label": "AWS",
+   "sub": "what really exists",
+   "icon": "cloud",
+   "x": 860,
+   "y": 300,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "st",
+   "label": "S3 state",
+   "sub": "versioned · encrypted",
+   "icon": "database",
+   "x": 500,
+   "y": 420,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "lock",
+   "label": "DynamoDB lock",
+   "sub": "one apply at a time",
+   "icon": "lock",
+   "x": 860,
+   "y": 420,
+   "color": "slate",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "vpc",
+   "label": "VPC",
+   "sub": "private subnets · 3 AZs",
+   "icon": "lan",
+   "x": 140,
+   "y": 300,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "eks",
+   "label": "EKS",
+   "sub": "GPU pool 0 → 10",
+   "icon": "hub",
+   "x": 500,
+   "y": 200,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "irsa",
+   "label": "IRSA role",
+   "sub": "read datasets only",
+   "icon": "badge",
+   "x": 860,
+   "y": 300,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "pr",
+   "label": "Pull request",
+   "sub": "plan + cost on the PR",
+   "icon": "merge",
+   "x": 140,
+   "y": 300,
+   "color": "peach",
+   "hidden": true
+  },
+  {
+   "id": "ci",
+   "label": "CI",
+   "sub": "OIDC · apply on merge",
+   "icon": "checklist",
+   "x": 500,
+   "y": 200,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "argo",
+   "label": "Argo CD",
+   "sub": "cluster follows git",
+   "icon": "sync",
+   "x": 500,
+   "y": 420,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "sm",
+   "label": "Secrets Manager",
+   "sub": "never in state",
+   "icon": "key",
+   "x": 140,
+   "y": 300,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "opa",
+   "label": "OPA policy",
+   "sub": "deny p4d without approval",
+   "icon": "policy",
+   "x": 500,
+   "y": 300,
+   "color": "slate",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "scan",
+   "label": "tfsec / checkov",
+   "sub": "misconfig scan",
+   "icon": "shield",
+   "x": 860,
+   "y": 300,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  }
+ ],
+ "links": [
+  [
+   "code",
+   "plan"
+  ],
+  [
+   "plan",
+   "aws"
+  ],
+  [
+   "st",
+   "lock"
+  ],
+  [
+   "vpc",
+   "eks"
+  ],
+  [
+   "eks",
+   "irsa"
+  ],
+  [
+   "pr",
+   "ci"
+  ],
+  [
+   "pr",
+   "argo"
+  ],
+  [
+   "sm",
+   "opa"
+  ],
+  [
+   "opa",
+   "scan"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lesson",
+   "label": "Lesson"
+  },
+  {
+   "id": "code",
+   "label": "In code"
+  },
+  {
+   "id": "risk",
+   "label": "Change risk"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "Module 09 · Infrastructure as Code: five lessons",
+   "show": [
+    "plat"
+   ],
+   "active": [
+    "plat"
+   ],
+   "flows": [],
+   "caption": "A platform built by clicking, rebuilt as code.",
+   "explain": [
+    "Every scene follows one ML platform (network, GPU cluster, buckets) as it moves from the console into Terraform and git.",
+    "Watch how much of it is in code and how risky a change is."
+   ],
+   "counters": {
+    "lesson": "0/5",
+    "code": "0%",
+    "risk": "high"
+   }
+  },
+  {
+   "name": "Lesson 1",
+   "icon": "terraform",
+   "title": "Lesson 1 · Terraform Fundamentals",
+   "show": [
+    "code",
+    "plan",
+    "aws"
+   ],
+   "active": [
+    "code",
+    "plan",
+    "aws"
+   ],
+   "flows": [
+    {
+     "from": "code",
+     "to": "plan",
+     "label": "terraform plan -out",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "plan",
+     "to": "aws",
+     "label": "apply the saved plan",
+     "delay": 1.2,
+     "dur": 3
+    }
+   ],
+   "caption": "Write it, plan it, read the plan, apply exactly that.",
+   "explain": [
+    "Resources, **variables** with a `.tfvars` per environment, and pinned provider versions make dev and prod the same code.",
+    "Always read the plan: `-/+` means **destroy and recreate**. A bucket rename once deleted 4 TB of data."
+   ],
+   "counters": {
+    "lesson": "1/5",
+    "code": "40%",
+    "risk": "reviewed"
+   }
+  },
+  {
+   "name": "Lesson 2",
+   "icon": "database",
+   "title": "Lesson 2 · Terraform State Management",
+   "show": [
+    "st",
+    "lock",
+    "aws"
+   ],
+   "active": [
+    "st",
+    "lock",
+    "aws"
+   ],
+   "flows": [
+    {
+     "from": "st",
+     "to": "lock",
+     "label": "acquire lock",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "st",
+     "to": "aws",
+     "label": "state = map of reality",
+     "delay": 1,
+     "dur": 3
+    }
+   ],
+   "caption": "State is shared, locked and split.",
+   "explain": [
+    "Remote state in versioned, encrypted **S3** with a **DynamoDB lock**: two applies can no longer collide.",
+    "Split state per **environment × component** (network, eks, data, serving). Adopt hand-made resources with `import`, renames with `moved`."
+   ],
+   "counters": {
+    "lesson": "2/5",
+    "code": "60%",
+    "risk": "small blast radius"
+   }
+  },
+  {
+   "name": "Lesson 3",
+   "icon": "construction",
+   "title": "Lesson 3 · Building AI Infrastructure with Terraform",
+   "show": [
+    "vpc",
+    "eks",
+    "irsa"
+   ],
+   "active": [
+    "vpc",
+    "eks",
+    "irsa"
+   ],
+   "flows": [
+    {
+     "from": "vpc",
+     "to": "eks",
+     "label": "private nodes",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "eks",
+     "to": "irsa",
+     "label": "per-pod access",
+     "delay": 1,
+     "dur": 3
+    }
+   ],
+   "caption": "Network, GPU cluster and permissions, in code.",
+   "explain": [
+    "Private subnets across 3 AZs, NAT for egress, an S3 gateway endpoint. **EKS** with a spot GPU node group that **scales to zero** and is tainted.",
+    "**IRSA** gives one service account read access to one bucket. No node-wide S3 access, no static keys."
+   ],
+   "counters": {
+    "lesson": "3/5",
+    "code": "85%",
+    "risk": "least privilege"
+   }
+  },
+  {
+   "name": "Lesson 4",
+   "icon": "merge",
+   "title": "Lesson 4 · GitOps and IaC CI/CD",
+   "show": [
+    "pr",
+    "ci",
+    "argo"
+   ],
+   "active": [
+    "pr",
+    "ci",
+    "argo"
+   ],
+   "flows": [
+    {
+     "from": "pr",
+     "to": "ci",
+     "label": "plan · scan · cost",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "pr",
+     "to": "argo",
+     "label": "manifests",
+     "delay": 0.8,
+     "dur": 3
+    },
+    {
+     "from": "ci",
+     "to": "argo",
+     "label": "apply on merge",
+     "delay": 1.8,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Git is the only way in.",
+   "explain": [
+    "Each PR gets the plan, a security scan and the **monthly cost change** as a comment; apply runs on merge, with OIDC instead of stored keys.",
+    "**Argo CD** keeps the cluster in sync with git and reverts manual edits; a nightly plan detects drift."
+   ],
+   "counters": {
+    "lesson": "4/5",
+    "code": "100%",
+    "risk": "every change reviewed"
+   }
+  },
+  {
+   "name": "Lesson 5",
+   "icon": "shield",
+   "title": "Lesson 5 · Security Best Practices for IaC",
+   "show": [
+    "sm",
+    "opa",
+    "scan"
+   ],
+   "active": [
+    "sm",
+    "opa",
+    "scan"
+   ],
+   "flows": [
+    {
+     "from": "sm",
+     "to": "opa",
+     "label": "no secrets in state",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "opa",
+     "to": "scan",
+     "label": "deny risky plans",
+     "delay": 1,
+     "dur": 3
+    }
+   ],
+   "caption": "Secrets out of code; rules that never get tired.",
+   "explain": [
+    "Generate secrets in a **secret manager** and fetch them at runtime: `sensitive = true` hides a value from output but **not** from state.",
+    "**Policy as code** (OPA/conftest) on the JSON plan blocks public buckets and unapproved p4d nodes ($190k/month) before apply."
+   ],
+   "counters": {
+    "lesson": "5/5",
+    "code": "100%",
+    "risk": "guarded"
+   }
+  }
+ ]
+}

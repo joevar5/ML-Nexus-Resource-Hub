@@ -1,0 +1,2163 @@
+{
+ "title": "Cloud for ML: compute, data, network, and the bill",
+ "note": "Prices are typical on-demand/spot list prices, not quotes; your region and contract change them.",
+ "levels": [
+  {
+   "id": "compute",
+   "name": "Pick the compute",
+   "icon": "memory",
+   "color": "sky",
+   "goal": "choose where and on what your ML workloads run, priced honestly.",
+   "builds": "A price comparison across three clouds and a compute plan for training, serving and dev.",
+   "brief": "Your team needs to fine-tune a 7B model monthly (~180 GPU-hours) and serve it 24/7. Leadership asks: which cloud, which instances, what will it cost?",
+   "requirements": [
+    "Training cost compared across clouds",
+    "Training survives cheap interruptible GPUs",
+    "Serving is sized for traffic, not for training"
+   ],
+   "counters": [
+    {
+     "id": "train",
+     "label": "Training run cost"
+    },
+    {
+     "id": "serve",
+     "label": "Serving / month"
+    },
+    {
+     "id": "idle",
+     "label": "Idle spend"
+    }
+   ],
+   "parts": [
+    {
+     "id": "team",
+     "label": "ML team",
+     "x": 110,
+     "y": 300,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "aws",
+     "label": "AWS",
+     "x": 400,
+     "y": 150,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "cloud"
+    },
+    {
+     "id": "gcp",
+     "label": "GCP",
+     "x": 400,
+     "y": 300,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "cloud"
+    },
+    {
+     "id": "az",
+     "label": "Azure",
+     "x": 400,
+     "y": 450,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "cloud"
+    },
+    {
+     "id": "train",
+     "label": "training",
+     "x": 690,
+     "y": 170,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "model_training",
+     "sub": "8× A100"
+    },
+    {
+     "id": "serve",
+     "label": "serving",
+     "x": 690,
+     "y": 430,
+     "color": "teal",
+     "kind": "tool",
+     "icon": "api",
+     "sub": "24/7"
+    },
+    {
+     "id": "dev",
+     "label": "dev boxes",
+     "x": 900,
+     "y": 300,
+     "color": "slate",
+     "kind": "chip",
+     "icon": "laptop_mac"
+    }
+   ],
+   "links": [
+    [
+     "team",
+     "aws"
+    ],
+    [
+     "team",
+     "gcp"
+    ],
+    [
+     "team",
+     "az"
+    ],
+    [
+     "aws",
+     "train"
+    ],
+    [
+     "aws",
+     "serve"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "team"
+    ],
+    "counters": {
+     "train": "?",
+     "serve": "?",
+     "idle": "?"
+    },
+    "caption": "The same GPU costs very different amounts depending on how you buy it."
+   },
+   "missions": [
+    {
+     "name": "Compare fairly",
+     "ask": "How do you compare the three clouds for the training job?",
+     "scene": {
+      "active": [
+       "aws",
+       "gcp",
+       "az"
+      ]
+     },
+     "files": {
+      "cost-comparison.md": "# same job: fine-tune 7B, ~180 GPU-hours on A100 80GB (on-demand list prices, us regions)\n| cloud | instance                 | $/GPU-h | spot/preemptible | job cost (spot) |\n|-------|--------------------------|---------|------------------|-----------------|\n| AWS   | p4de.24xlarge (8×A100)   | 5.12    | ~1.90            | ~$340           |\n| GCP   | a2-ultragpu-8g           | 5.07    | ~1.60            | ~$290           |\n| Azure | ND96amsr_A100_v4         | 4.10    | ~1.50            | ~$270           |\n# plus: data egress, storage, and whether quota is actually available in your region"
+     },
+     "decision": "Compare total job cost (compute, spot, egress, storage, quota) across clouds.",
+     "choices": [
+      {
+       "label": "Price the same job (180 A100-hours) on comparable instances, on-demand and spot, and add egress, storage and real quota availability",
+       "why": "Right. Spot prices are close (~$270–340 per run); the bigger differences are quota in your region and moving data out. Price the job, not the instance list.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "gcp",
+          "text": "~$290 spot",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Compare the job, including the hidden costs.",
+        "counters": {
+         "train": "$270–340"
+        }
+       }
+      },
+      {
+       "label": "Pick the cheapest list price per GPU-hour",
+       "why": "List prices ignore spot discounts, egress and whether you can even get the quota.",
+       "scene": {
+        "warn": [
+         "az"
+        ],
+        "tags": [
+         {
+          "on": "az",
+          "text": "no quota in region",
+          "kind": "err"
+         }
+        ],
+        "caption": "Cheapest on paper.",
+        "counters": {
+         "train": "?"
+        },
+        "badCounters": [
+         "train"
+        ]
+       }
+      },
+      {
+       "label": "Use whatever cloud the company already has credits on",
+       "why": "Credits run out; it's an input to the decision, not the decision.",
+       "scene": {
+        "warn": [
+         "aws"
+        ],
+        "tags": [
+         {
+          "on": "aws",
+          "text": "credits gone in 4 months",
+          "kind": "err"
+         }
+        ],
+        "caption": "Short-term thinking.",
+        "counters": {
+         "train": "$920 on-demand"
+        },
+        "badCounters": [
+         "train"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Training compute",
+     "ask": "On-demand 8×A100 costs ~$920 per run. How do you cut it safely?",
+     "scene": {
+      "active": [
+       "train"
+      ],
+      "counters": {
+       "train": "$920"
+      },
+      "badCounters": [
+       "train"
+      ]
+     },
+     "decision": "Train on spot with frequent checkpoints and auto-resume.",
+     "choices": [
+      {
+       "label": "Spot/preemptible capacity with checkpoints to object storage every 20 min and automatic resume; allow two regions",
+       "why": "Right. ~60–65% cheaper; a preemption loses at most 20 minutes. Two regions make capacity easier to find.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "train",
+          "text": "spot · ckpt 20 min",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Interruptible capacity made safe.",
+        "counters": {
+         "train": "$340"
+        }
+       }
+      },
+      {
+       "label": "Spot without checkpoints",
+       "why": "A preemption at hour 20 of 22 restarts the run; sometimes it never finishes.",
+       "scene": {
+        "warn": [
+         "train"
+        ],
+        "tags": [
+         {
+          "on": "train",
+          "text": "restarted ×3",
+          "kind": "err"
+         }
+        ],
+        "caption": "Cheap, unreliable.",
+        "counters": {
+         "train": "$620 (restarts)"
+        },
+        "badCounters": [
+         "train"
+        ]
+       }
+      },
+      {
+       "label": "A 3-year reserved instance for training",
+       "why": "You'd pay for 8 A100s 24/7 to use them ~180 hours a month.",
+       "scene": {
+        "warn": [
+         "train"
+        ],
+        "tags": [
+         {
+          "on": "train",
+          "text": "$110k/yr",
+          "kind": "err"
+         }
+        ],
+        "caption": "Committing for occasional use.",
+        "counters": {
+         "train": "$9k/mo"
+        },
+        "badCounters": [
+         "train"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Serving compute",
+     "ask": "Serving needs ~1 A10G at night and 5 at peak. The team suggests reusing the A100 nodes. What do you choose?",
+     "scene": {
+      "active": [
+       "serve",
+       "dev"
+      ],
+      "counters": {
+       "serve": "?",
+       "idle": "?"
+      }
+     },
+     "files": {
+      "compute-plan.txt": "training:  8×A100 80GB, spot, checkpoint to S3 every 20 min, 2 regions allowed\nserving:   g5.xlarge (A10G 24 GB) × 2-6, on-demand + Savings Plan, autoscaled\ndev:       g5.xlarge, stops after 30 min idle"
+     },
+     "decision": "Right-size serving GPUs, autoscale, commit to the baseline only, stop idle dev boxes.",
+     "choices": [
+      {
+       "label": "A10G instances autoscaled 2–6, on-demand with a Savings Plan for the 2-node baseline; dev boxes auto-stop after 30 min idle",
+       "why": "Right. Inference fits the smaller GPU; committing only to the always-on baseline is safe; idle dev boxes were 20% of last month's bill.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "serve",
+          "text": "2–6 × A10G",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Size serving for traffic, commit to the baseline.",
+        "counters": {
+         "serve": "$2.6k",
+         "idle": "$0"
+        }
+       }
+      },
+      {
+       "label": "A100 nodes for serving, always on",
+       "why": "4× the hourly price for a model that fits on an A10G.",
+       "scene": {
+        "warn": [
+         "serve"
+        ],
+        "tags": [
+         {
+          "on": "serve",
+          "text": "$27k/mo",
+          "kind": "err"
+         }
+        ],
+        "caption": "Training hardware for serving.",
+        "counters": {
+         "serve": "$27k"
+        },
+        "badCounters": [
+         "serve"
+        ]
+       }
+      },
+      {
+       "label": "Spot instances for serving",
+       "why": "Interruptions drop live traffic with a 2-minute warning.",
+       "scene": {
+        "warn": [
+         "serve"
+        ],
+        "tags": [
+         {
+          "on": "serve",
+          "text": "outages on reclaim",
+          "kind": "err"
+         }
+        ],
+        "caption": "Fine for training, risky for users.",
+        "counters": {
+         "serve": "$1.1k + outages"
+        },
+        "badCounters": [
+         "serve"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: compute that fits each job.",
+    "active": [
+     "aws",
+     "train",
+     "serve",
+     "dev"
+    ],
+    "flows": [
+     {
+      "from": "aws",
+      "to": "train",
+      "label": "spot"
+     },
+     {
+      "from": "aws",
+      "to": "serve",
+      "label": "2–6 nodes",
+      "delay": 0.3
+     }
+    ],
+    "counters": {
+     "train": "$340",
+     "serve": "$2.6k",
+     "idle": "$0"
+    },
+    "caption": "Next: where the data lives."
+   }
+  },
+  {
+   "id": "storage",
+   "name": "Store the data",
+   "icon": "database",
+   "color": "teal",
+   "goal": "put each kind of ML data on the right storage, fast enough for GPUs and cheap at rest.",
+   "builds": "Object storage with lifecycle rules, a high-throughput file system for training, and replicated model artifacts.",
+   "brief": "You have 40 TB of training data, growing 2 TB a month. Training on 8 GPUs reads it every epoch. Old data is rarely touched.",
+   "requirements": [
+    "GPUs aren't waiting on storage",
+    "Old data costs less",
+    "Model artifacts survive a region outage"
+   ],
+   "counters": [
+    {
+     "id": "read",
+     "label": "Read throughput"
+    },
+    {
+     "id": "store",
+     "label": "Storage / month"
+    },
+    {
+     "id": "copies",
+     "label": "Model copies"
+    }
+   ],
+   "parts": [
+    {
+     "id": "s3",
+     "label": "object storage",
+     "x": 140,
+     "y": 300,
+     "color": "teal",
+     "icon": "inventory",
+     "sub": "40 TB"
+    },
+    {
+     "id": "fsx",
+     "label": "FSx for Lustre",
+     "x": 420,
+     "y": 170,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "speed",
+     "hidden": true
+    },
+    {
+     "id": "gpus",
+     "label": "8 GPUs",
+     "x": 700,
+     "y": 170,
+     "color": "lime",
+     "kind": "tool",
+     "icon": "developer_board"
+    },
+    {
+     "id": "models",
+     "label": "model bucket",
+     "x": 420,
+     "y": 450,
+     "color": "peach",
+     "kind": "db",
+     "icon": "deployed_code"
+    },
+    {
+     "id": "west",
+     "label": "us-west-2",
+     "x": 700,
+     "y": 450,
+     "color": "slate",
+     "kind": "db",
+     "icon": "public",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "s3",
+     "fsx"
+    ],
+    [
+     "fsx",
+     "gpus"
+    ],
+    [
+     "s3",
+     "gpus"
+    ],
+    [
+     "models",
+     "west"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "s3",
+     "gpus"
+    ],
+    "counters": {
+     "read": "?",
+     "store": "$920",
+     "copies": "1 region"
+    },
+    "caption": "Different data, different storage."
+   },
+   "missions": [
+    {
+     "name": "Feed the GPUs",
+     "ask": "Training streams 40 TB of small files straight from S3 and GPUs sit at 30%. What's the fix?",
+     "scene": {
+      "active": [
+       "s3",
+       "gpus"
+      ],
+      "warn": [
+       "gpus"
+      ],
+      "flows": [
+       {
+        "from": "s3",
+        "to": "gpus",
+        "label": "small files, slow",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "gpus",
+        "text": "30% util",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "read": "250 MB/s"
+      },
+      "badCounters": [
+       "read"
+      ],
+      "caption": "Millions of small object reads are slow."
+     },
+     "adds": [
+      "fsx"
+     ],
+     "decision": "Put a parallel file system (Lustre) or large shards between object storage and GPUs.",
+     "choices": [
+      {
+       "label": "A Lustre file system linked to the bucket (FSx for Lustre / Filestore / Azure Managed Lustre), or pack data into large shards",
+       "why": "Right. Parallel file reads at ~1 GB/s per GPU, loaded lazily from S3. GPU utilization goes to ~90%.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "fsx",
+          "text": "~8 GB/s",
+          "kind": "ok"
+         }
+        ],
+        "caption": "A parallel file system in front of object storage.",
+        "counters": {
+         "read": "~8 GB/s"
+        },
+        "flows": [
+         {
+          "from": "s3",
+          "to": "fsx",
+          "label": "lazy load"
+         },
+         {
+          "from": "fsx",
+          "to": "gpus",
+          "label": "parallel reads",
+          "delay": 0.4
+         }
+        ],
+        "show": [
+         "fsx"
+        ]
+       }
+      },
+      {
+       "label": "Copy the data onto each node's EBS volume",
+       "why": "40 TB per node, hours to copy, and stale as soon as new data lands.",
+       "scene": {
+        "warn": [
+         "gpus"
+        ],
+        "tags": [
+         {
+          "on": "gpus",
+          "text": "6 h copy per node",
+          "kind": "err"
+         }
+        ],
+        "caption": "Duplicating the dataset.",
+        "counters": {
+         "read": "fast after 6 h"
+        },
+        "badCounters": [
+         "read"
+        ]
+       }
+      },
+      {
+       "label": "Use a bigger S3 storage class",
+       "why": "Storage classes change price and retrieval, not small-file throughput.",
+       "scene": {
+        "warn": [
+         "s3"
+        ],
+        "tags": [
+         {
+          "on": "s3",
+          "text": "same 250 MB/s",
+          "kind": "err"
+         }
+        ],
+        "caption": "Not a speed setting.",
+        "counters": {
+         "read": "250 MB/s"
+        },
+        "badCounters": [
+         "read"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Pay less for old data",
+     "ask": "70% of the 40 TB hasn't been read in 6 months. How do you cut the storage bill?",
+     "scene": {
+      "active": [
+       "s3"
+      ],
+      "counters": {
+       "store": "$920"
+      },
+      "badCounters": [
+       "store"
+      ]
+     },
+     "decision": "Lifecycle policies move cold data to cheaper tiers automatically.",
+     "choices": [
+      {
+       "label": "Lifecycle rules: Infrequent Access after 30 days, an archive tier after 180, with versioning on",
+       "why": "Right. ~$920 → ~$380/month, automatically. Restores from archive take hours, which is fine for 6-month-old data.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "s3",
+          "text": "IA 30 d · archive 180 d",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Let rules move cold data.",
+        "counters": {
+         "store": "$380"
+        }
+       }
+      },
+      {
+       "label": "Delete anything older than 6 months",
+       "why": "That's your reproducibility gone: old models can't be retrained or audited.",
+       "scene": {
+        "warn": [
+         "s3"
+        ],
+        "tags": [
+         {
+          "on": "s3",
+          "text": "can't reproduce v3",
+          "kind": "err"
+         }
+        ],
+        "caption": "Saving by destroying.",
+        "counters": {
+         "store": "$280"
+        },
+        "badCounters": []
+       }
+      },
+      {
+       "label": "Move it by hand each quarter",
+       "why": "It won't happen consistently, and mistakes are easy.",
+       "scene": {
+        "warn": [
+         "s3"
+        ],
+        "tags": [
+         {
+          "on": "s3",
+          "text": "forgotten",
+          "kind": "err"
+         }
+        ],
+        "caption": "Manual tiering.",
+        "counters": {
+         "store": "$860"
+        },
+        "badCounters": [
+         "store"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Don't lose the models",
+     "ask": "Model artifacts live in one bucket in us-east-1. What happens in a regional outage?",
+     "scene": {
+      "active": [
+       "models"
+      ],
+      "counters": {
+       "copies": "1 region"
+      },
+      "badCounters": [
+       "copies"
+      ]
+     },
+     "adds": [
+      "west"
+     ],
+     "files": {
+      "storage-plan.txt": "s3://acme-ml-datasets/     raw + curated data, versioned, lifecycle:\n                            30 d → Infrequent Access, 180 d → Glacier\nFSx for Lustre (1.2 TB)    linked to the dataset bucket: 8 GPUs read at ~1 GB/s each\nEBS gp3 (per node)         OS, container images, local scratch\ns3://acme-ml-models/       model artifacts, versioned, replicated to us-west-2"
+     },
+     "decision": "Version and replicate model artifacts across regions.",
+     "choices": [
+      {
+       "label": "Versioning plus cross-region replication to us-west-2 (15-minute SLA)",
+       "why": "Right. The standby region can load the same model versions; versioning protects against accidental overwrites.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "west",
+          "text": "replicated",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Two regions, every version.",
+        "counters": {
+         "copies": "2 regions"
+        },
+        "flows": [
+         {
+          "from": "models",
+          "to": "west",
+          "label": "replicate"
+         }
+        ],
+        "show": [
+         "west"
+        ]
+       }
+      },
+      {
+       "label": "Nightly copy with a cron job",
+       "why": "Up to 24 h of models missing, and cron jobs fail quietly.",
+       "scene": {
+        "warn": [
+         "models"
+        ],
+        "tags": [
+         {
+          "on": "models",
+          "text": "24 h gap",
+          "kind": "err"
+         }
+        ],
+        "caption": "A fragile copy.",
+        "counters": {
+         "copies": "nightly"
+        },
+        "badCounters": [
+         "copies"
+        ]
+       }
+      },
+      {
+       "label": "It's S3: it's durable enough",
+       "why": "Durable, yes. Available during a regional outage, no.",
+       "scene": {
+        "warn": [
+         "models"
+        ],
+        "tags": [
+         {
+          "on": "models",
+          "text": "unreachable",
+          "kind": "err"
+         }
+        ],
+        "caption": "Durability ≠ availability.",
+        "counters": {
+         "copies": "1 region"
+        },
+        "badCounters": [
+         "copies"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: fast, cheap and safe storage.",
+    "active": [
+     "s3",
+     "fsx",
+     "gpus",
+     "models",
+     "west"
+    ],
+    "flows": [
+     {
+      "from": "s3",
+      "to": "fsx",
+      "label": "lazy load"
+     },
+     {
+      "from": "fsx",
+      "to": "gpus",
+      "label": "8 GB/s",
+      "delay": 0.3
+     },
+     {
+      "from": "models",
+      "to": "west",
+      "label": "replica",
+      "delay": 0.5
+     }
+    ],
+    "counters": {
+     "read": "~8 GB/s",
+     "store": "$380",
+     "copies": "2 regions"
+    },
+    "caption": "Next: connect it privately."
+   }
+  },
+  {
+   "id": "network",
+   "name": "Network it",
+   "icon": "lan",
+   "color": "violet",
+   "goal": "connect users, models and data privately, without surprise transfer bills.",
+   "builds": "A VPC with private subnets, a load balancer, endpoints for cloud services and same-region data paths.",
+   "brief": "Model servers currently have public IPs, and last month's bill had **$3,900** of data transfer nobody can explain.",
+   "requirements": [
+    "Only the load balancer is public",
+    "Cloud service traffic stays private and free",
+    "Training reads data in the same region"
+   ],
+   "counters": [
+    {
+     "id": "public",
+     "label": "Public endpoints"
+    },
+    {
+     "id": "egress",
+     "label": "Transfer / month"
+    },
+    {
+     "id": "lat",
+     "label": "API p95"
+    }
+   ],
+   "parts": [
+    {
+     "id": "users",
+     "label": "users",
+     "x": 110,
+     "y": 300,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "alb",
+     "label": "load balancer",
+     "x": 360,
+     "y": 300,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "alt_route",
+     "sub": "public subnet"
+    },
+    {
+     "id": "srv",
+     "label": "model servers",
+     "x": 620,
+     "y": 300,
+     "color": "lime",
+     "icon": "api",
+     "sub": "private subnet"
+    },
+    {
+     "id": "s3",
+     "label": "S3",
+     "x": 880,
+     "y": 160,
+     "color": "teal",
+     "kind": "db",
+     "icon": "inventory"
+    },
+    {
+     "id": "nat",
+     "label": "NAT gateway",
+     "x": 880,
+     "y": 450,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "router"
+    }
+   ],
+   "links": [
+    [
+     "users",
+     "alb"
+    ],
+    [
+     "alb",
+     "srv"
+    ],
+    [
+     "srv",
+     "s3"
+    ],
+    [
+     "srv",
+     "nat"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "srv"
+    ],
+    "warn": [
+     "srv"
+    ],
+    "tags": [
+     {
+      "on": "srv",
+      "text": "public IPs",
+      "kind": "err"
+     }
+    ],
+    "counters": {
+     "public": "6",
+     "egress": "$3,900",
+     "lat": "140 ms"
+    },
+    "badCounters": [
+     "public",
+     "egress"
+    ],
+    "caption": "Every public IP is an attack surface."
+   },
+   "missions": [
+    {
+     "name": "Who's public",
+     "ask": "What should be reachable from the internet?",
+     "scene": {
+      "active": [
+       "users",
+       "alb",
+       "srv"
+      ]
+     },
+     "decision": "Public load balancer, private model servers, tight security groups.",
+     "choices": [
+      {
+       "label": "Only the load balancer, in public subnets; model servers in private subnets accepting traffic from the load balancer's security group only",
+       "why": "Right. One hardened entry point with TLS and health checks; servers have no public IPs at all.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "alb",
+          "text": "1 public entry",
+          "kind": "ok"
+         }
+        ],
+        "caption": "One front door.",
+        "counters": {
+         "public": "1"
+        },
+        "flows": [
+         {
+          "from": "users",
+          "to": "alb",
+          "label": "HTTPS"
+         },
+         {
+          "from": "alb",
+          "to": "srv",
+          "label": ":8000",
+          "delay": 0.3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Keep public IPs, restrict ports with security groups",
+       "why": "Better, but each server is still directly addressable and one misconfigured rule exposes it.",
+       "scene": {
+        "warn": [
+         "srv"
+        ],
+        "tags": [
+         {
+          "on": "srv",
+          "text": "6 targets",
+          "kind": "err"
+         }
+        ],
+        "caption": "Six front doors.",
+        "counters": {
+         "public": "6"
+        },
+        "badCounters": [
+         "public"
+        ]
+       }
+      },
+      {
+       "label": "Put everything in private subnets, including the load balancer",
+       "why": "Then users can't reach the API at all.",
+       "scene": {
+        "warn": [
+         "alb"
+        ],
+        "tags": [
+         {
+          "on": "alb",
+          "text": "unreachable",
+          "kind": "err"
+         }
+        ],
+        "caption": "Too private.",
+        "counters": {
+         "public": "0 (broken)"
+        },
+        "badCounters": [
+         "public"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The mystery bill",
+     "ask": "Most of the $3,900 is NAT gateway processing: model servers download models and datasets from S3 through the NAT. What do you add?",
+     "scene": {
+      "active": [
+       "srv",
+       "nat",
+       "s3"
+      ],
+      "warn": [
+       "nat"
+      ],
+      "flows": [
+       {
+        "from": "srv",
+        "to": "nat",
+        "label": "60 TB/mo",
+        "kind": "err"
+       }
+      ],
+      "tags": [
+       {
+        "on": "nat",
+        "text": "$0.045/GB",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "egress": "$3,900"
+      },
+      "badCounters": [
+       "egress"
+      ],
+      "caption": "Traffic to cloud services can avoid the NAT."
+     },
+     "decision": "Use VPC endpoints for cloud services to avoid NAT charges.",
+     "choices": [
+      {
+       "label": "A gateway VPC endpoint for S3 (free) and interface endpoints for ECR and other services",
+       "why": "Right. S3 traffic goes straight to S3 over the cloud's network: no NAT charge, no internet path.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "s3",
+          "text": "endpoint · $0",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Private, free path to storage.",
+        "counters": {
+         "egress": "$310"
+        },
+        "flows": [
+         {
+          "from": "srv",
+          "to": "s3",
+          "label": "via endpoint"
+         }
+        ]
+       }
+      },
+      {
+       "label": "Bigger NAT gateway",
+       "why": "Same per-GB charge, plus a bigger hourly one.",
+       "scene": {
+        "warn": [
+         "nat"
+        ],
+        "tags": [
+         {
+          "on": "nat",
+          "text": "$4,100",
+          "kind": "err"
+         }
+        ],
+        "caption": "Paying more for the same path.",
+        "counters": {
+         "egress": "$4,100"
+        },
+        "badCounters": [
+         "egress"
+        ]
+       }
+      },
+      {
+       "label": "Make the servers public again to skip the NAT",
+       "why": "Saves money by undoing the security work.",
+       "scene": {
+        "warn": [
+         "srv"
+        ],
+        "tags": [
+         {
+          "on": "srv",
+          "text": "exposed again",
+          "kind": "err"
+         }
+        ],
+        "caption": "Trading security for cost.",
+        "counters": {
+         "egress": "$900",
+         "public": "6"
+        },
+        "badCounters": [
+         "egress",
+         "public"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Same region",
+     "ask": "Training runs in us-west-2 (more GPU quota) but the 40 TB dataset is in us-east-1. Each epoch costs ~$800 in cross-region transfer. Fix?",
+     "scene": {
+      "active": [
+       "s3"
+      ],
+      "counters": {
+       "egress": "$310 + $800/epoch"
+      },
+      "badCounters": [
+       "egress"
+      ],
+      "caption": "Moving data between regions costs per GB, every time."
+     },
+     "files": {
+      "network.txt": "VPC 10.0.0.0/16 across 3 AZs\n  public  subnets: ALB only\n  private subnets: GPU nodes, model servers (no public IPs)\n  gateway endpoint: S3  (no NAT charge for dataset reads)\n  interface endpoints: ECR, CloudWatch, Secrets Manager\nsecurity groups: ALB → model servers :8000 only\ntraining and storage in the same region and AZ group: no cross-region egress"
+     },
+     "decision": "Keep compute and its data in the same region.",
+     "choices": [
+      {
+       "label": "Replicate the dataset once to us-west-2 (or train where the data is) so every epoch reads locally",
+       "why": "Right. One-time copy (~$800) instead of $800 per epoch, and lower latency.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "s3",
+          "text": "local reads",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Compute next to data.",
+        "counters": {
+         "egress": "$310"
+        }
+       }
+      },
+      {
+       "label": "Compress the data in transit",
+       "why": "Images and tokens barely compress; you'd save ~5%.",
+       "scene": {
+        "warn": [
+         "s3"
+        ],
+        "tags": [
+         {
+          "on": "s3",
+          "text": "-5%",
+          "kind": "err"
+         }
+        ],
+        "caption": "A small saving.",
+        "counters": {
+         "egress": "$760/epoch"
+        },
+        "badCounters": [
+         "egress"
+        ]
+       }
+      },
+      {
+       "label": "Fewer epochs",
+       "why": "That changes the model to fix a network design problem.",
+       "scene": {
+        "warn": [
+         "s3"
+        ],
+        "tags": [
+         {
+          "on": "s3",
+          "text": "worse model",
+          "kind": "err"
+         }
+        ],
+        "caption": "The wrong lever.",
+        "counters": {
+         "egress": "$400/epoch"
+        },
+        "badCounters": [
+         "egress"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: private, and no surprise transfer bills.",
+    "active": [
+     "users",
+     "alb",
+     "srv",
+     "s3"
+    ],
+    "flows": [
+     {
+      "from": "users",
+      "to": "alb",
+      "label": "HTTPS"
+     },
+     {
+      "from": "alb",
+      "to": "srv",
+      "label": "private",
+      "delay": 0.3
+     },
+     {
+      "from": "srv",
+      "to": "s3",
+      "label": "endpoint",
+      "delay": 0.5
+     }
+    ],
+    "counters": {
+     "public": "1",
+     "egress": "$310",
+     "lat": "120 ms"
+    },
+    "caption": "Next: what to run yourself and what to buy."
+   }
+  },
+  {
+   "id": "managed",
+   "name": "Build or buy",
+   "icon": "storefront",
+   "color": "peach",
+   "goal": "decide which parts of the platform to run yourself and which managed services to use.",
+   "builds": "A build-vs-buy table for your workloads, with portability kept where you build.",
+   "brief": "You run 3 classic models and 1 LLM service. Two engineers maintain all of it, and they're spending 60% of their time on cluster upkeep.",
+   "requirements": [
+    "Commodity work is bought",
+    "Differentiating work stays in your control",
+    "You can move later if you need to"
+   ],
+   "counters": [
+    {
+     "id": "ops",
+     "label": "Upkeep time"
+    },
+    {
+     "id": "cost",
+     "label": "Platform / month"
+    },
+    {
+     "id": "lockin",
+     "label": "Portability"
+    }
+   ],
+   "parts": [
+    {
+     "id": "eng",
+     "label": "2 engineers",
+     "x": 110,
+     "y": 300,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "sm",
+     "label": "managed endpoints",
+     "x": 400,
+     "y": 160,
+     "color": "teal",
+     "kind": "tool",
+     "icon": "cloud_done",
+     "sub": "SageMaker / Vertex"
+    },
+    {
+     "id": "eks",
+     "label": "own EKS",
+     "x": 400,
+     "y": 450,
+     "color": "violet",
+     "kind": "tool",
+     "icon": "hub",
+     "sub": "vLLM"
+    },
+    {
+     "id": "classic",
+     "label": "3 classic models",
+     "x": 700,
+     "y": 160,
+     "color": "sky",
+     "kind": "chip",
+     "icon": "neurology"
+    },
+    {
+     "id": "llm",
+     "label": "LLM service",
+     "x": 700,
+     "y": 450,
+     "color": "lime",
+     "kind": "chip",
+     "icon": "rocket_launch"
+    }
+   ],
+   "links": [
+    [
+     "eng",
+     "sm"
+    ],
+    [
+     "eng",
+     "eks"
+    ],
+    [
+     "sm",
+     "classic"
+    ],
+    [
+     "eks",
+     "llm"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "eng"
+    ],
+    "counters": {
+     "ops": "60%",
+     "cost": "$9k",
+     "lockin": "?"
+    },
+    "badCounters": [
+     "ops"
+    ],
+    "caption": "Engineer time is the most expensive resource."
+   },
+   "missions": [
+    {
+     "name": "Classic models",
+     "ask": "The 3 XGBoost/sklearn models need standard REST endpoints and autoscaling. Where do they run?",
+     "scene": {
+      "active": [
+       "classic"
+      ]
+     },
+     "decision": "Use managed endpoints for standard models.",
+     "choices": [
+      {
+       "label": "Managed endpoints (SageMaker, Vertex AI or Azure ML): built-in autoscaling, monitoring and A/B variants",
+       "why": "Right. Nothing about serving these is special to your business; the extra cost (~20%) is far less than an engineer's time.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "sm",
+          "text": "managed",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Buy the commodity part.",
+        "counters": {
+         "ops": "35%",
+         "cost": "$9.6k"
+        },
+        "flows": [
+         {
+          "from": "sm",
+          "to": "classic",
+          "label": "endpoints"
+         }
+        ]
+       }
+      },
+      {
+       "label": "Keep them on your own cluster",
+       "why": "Every Kubernetes upgrade and node patch is your team's time, for no product gain.",
+       "scene": {
+        "warn": [
+         "eks"
+        ],
+        "tags": [
+         {
+          "on": "eks",
+          "text": "upkeep",
+          "kind": "err"
+         }
+        ],
+        "caption": "Building a commodity.",
+        "counters": {
+         "ops": "60%"
+        },
+        "badCounters": [
+         "ops"
+        ]
+       }
+      },
+      {
+       "label": "A serverless function per model",
+       "why": "Cold starts of 5–10 s for model loading break the latency target.",
+       "scene": {
+        "warn": [
+         "classic"
+        ],
+        "tags": [
+         {
+          "on": "classic",
+          "text": "cold start 8 s",
+          "kind": "err"
+         }
+        ],
+        "caption": "Wrong fit for model serving.",
+        "counters": {
+         "ops": "20%",
+         "cost": "$3k"
+        },
+        "badCounters": []
+       }
+      }
+     ]
+    },
+    {
+     "name": "The LLM service",
+     "ask": "The LLM service uses vLLM with custom batching, LoRA adapters and a gateway. Managed or own?",
+     "scene": {
+      "active": [
+       "llm"
+      ]
+     },
+     "decision": "Run the differentiating LLM stack yourself, portably.",
+     "choices": [
+      {
+       "label": "Keep it on your own EKS with containers and Terraform: it's where your know-how and cost savings are",
+       "why": "Right. Custom serving tricks cut cost per token ~4×, which managed endpoints wouldn't let you do. Containers and Terraform keep it portable.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "eks",
+          "text": "own · portable",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Build what's your edge.",
+        "counters": {
+         "lockin": "portable"
+        },
+        "flows": [
+         {
+          "from": "eks",
+          "to": "llm",
+          "label": "vLLM"
+         }
+        ]
+       }
+      },
+      {
+       "label": "Move it to a managed endpoint",
+       "why": "You'd lose multi-LoRA and custom batching, and pay per instance-hour for less throughput.",
+       "scene": {
+        "warn": [
+         "sm"
+        ],
+        "tags": [
+         {
+          "on": "sm",
+          "text": "4× cost per token",
+          "kind": "err"
+         }
+        ],
+        "caption": "Buying away your advantage.",
+        "counters": {
+         "cost": "$16k"
+        },
+        "badCounters": [
+         "cost"
+        ]
+       }
+      },
+      {
+       "label": "Switch to a hosted API for all LLM traffic",
+       "why": "Data-residency rules forbid sending this data out, and per-token prices at your volume are 3× higher.",
+       "scene": {
+        "warn": [
+         "llm"
+        ],
+        "tags": [
+         {
+          "on": "llm",
+          "text": "not allowed",
+          "kind": "err"
+         }
+        ],
+        "caption": "Ignoring constraints.",
+        "counters": {
+         "cost": "$22k"
+        },
+        "badCounters": [
+         "cost"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Staying portable",
+     "ask": "Leadership worries about lock-in. What keeps a future move realistic?",
+     "scene": {
+      "active": [
+       "eng"
+      ],
+      "counters": {
+       "lockin": "?"
+      },
+      "badCounters": [
+       "lockin"
+      ]
+     },
+     "files": {
+      "build-vs-buy.md": "| need                               | choice                         |\n|------------------------------------|--------------------------------|\n| 3 standard models, small team      | SageMaker endpoints (managed)  |\n| LLM serving with vLLM, custom      | EKS + our own stack            |\n| quick hosted foundation models     | Bedrock / Vertex / Azure OpenAI|\nrule: buy what isn't our edge; build what is, and keep it portable (containers, Terraform)"
+     },
+     "decision": "Use managed services where it pays; keep what you build portable.",
+     "choices": [
+      {
+       "label": "Containers for every model, infrastructure in Terraform, storage behind a thin interface, and a written build-vs-buy rule",
+       "why": "Right. Managed services are used where they save time; anything you build can move. A migration becomes weeks, not a rewrite.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "eng",
+          "text": "documented rule",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Portable where it matters.",
+        "counters": {
+         "lockin": "portable",
+         "ops": "30%"
+        }
+       }
+      },
+      {
+       "label": "Multi-cloud active-active for everything",
+       "why": "Twice the platforms for two engineers to run.",
+       "scene": {
+        "warn": [
+         "eng"
+        ],
+        "tags": [
+         {
+          "on": "eng",
+          "text": "ops 90%",
+          "kind": "err"
+         }
+        ],
+        "caption": "Paying for portability daily.",
+        "counters": {
+         "ops": "90%"
+        },
+        "badCounters": [
+         "ops"
+        ]
+       }
+      },
+      {
+       "label": "Avoid all managed services",
+       "why": "Back to running everything yourselves.",
+       "scene": {
+        "warn": [
+         "eng"
+        ],
+        "tags": [
+         {
+          "on": "eng",
+          "text": "ops 60%",
+          "kind": "err"
+         }
+        ],
+        "caption": "Lock-in fear as a strategy.",
+        "counters": {
+         "ops": "60%"
+        },
+        "badCounters": [
+         "ops"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 4 done: buy the commodity, build the edge.",
+    "active": [
+     "sm",
+     "eks",
+     "classic",
+     "llm"
+    ],
+    "flows": [
+     {
+      "from": "sm",
+      "to": "classic",
+      "label": "managed"
+     },
+     {
+      "from": "eks",
+      "to": "llm",
+      "label": "own",
+      "delay": 0.3
+     }
+    ],
+    "counters": {
+     "ops": "30%",
+     "cost": "$9.6k",
+     "lockin": "portable"
+    },
+    "caption": "Next: secure it, recover it, and watch the bill."
+   }
+  },
+  {
+   "id": "govern",
+   "name": "Secure, recover, govern",
+   "icon": "admin_panel_settings",
+   "color": "slate",
+   "goal": "separate environments, survive a region outage, and keep spending under control.",
+   "builds": "A multi-account layout, a tested DR plan with RTO/RPO, and FinOps rules that run themselves.",
+   "brief": "An intern's script deleted a prod bucket from a dev laptop. A region outage took the API down for 5 hours. The GPU bill grew 40% in a quarter.",
+   "requirements": [
+    "Dev mistakes can't touch prod",
+    "Recovery targets are met and tested",
+    "Every dollar has an owner"
+   ],
+   "counters": [
+    {
+     "id": "blast",
+     "label": "Dev → prod access"
+    },
+    {
+     "id": "rto",
+     "label": "Recovery time"
+    },
+    {
+     "id": "bill",
+     "label": "Monthly bill"
+    }
+   ],
+   "parts": [
+    {
+     "id": "dev",
+     "label": "ml-dev",
+     "x": 120,
+     "y": 160,
+     "color": "sky",
+     "kind": "tool",
+     "icon": "science"
+    },
+    {
+     "id": "prod",
+     "label": "ml-prod",
+     "x": 400,
+     "y": 300,
+     "color": "lime",
+     "icon": "verified",
+     "sub": "us-east-1"
+    },
+    {
+     "id": "stby",
+     "label": "standby",
+     "x": 680,
+     "y": 300,
+     "color": "slate",
+     "kind": "tool",
+     "icon": "public",
+     "sub": "us-west-2",
+     "hidden": true
+    },
+    {
+     "id": "sec",
+     "label": "security acct",
+     "x": 120,
+     "y": 450,
+     "color": "violet",
+     "kind": "db",
+     "icon": "shield"
+    },
+    {
+     "id": "fin",
+     "label": "budgets",
+     "x": 890,
+     "y": 300,
+     "color": "peach",
+     "kind": "tool",
+     "icon": "payments",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "dev",
+     "prod"
+    ],
+    [
+     "prod",
+     "stby"
+    ],
+    [
+     "sec",
+     "prod"
+    ],
+    [
+     "prod",
+     "fin"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "dev",
+     "prod"
+    ],
+    "flows": [
+     {
+      "from": "dev",
+      "to": "prod",
+      "label": "delete bucket",
+      "kind": "err"
+     }
+    ],
+    "counters": {
+     "blast": "full",
+     "rto": "5 h",
+     "bill": "+40%"
+    },
+    "badCounters": [
+     "blast",
+     "rto",
+     "bill"
+    ],
+    "caption": "Shared accounts share mistakes."
+   },
+   "missions": [
+    {
+     "name": "Separate",
+     "ask": "How do you make sure a dev script can't touch prod?",
+     "scene": {
+      "active": [
+       "dev",
+       "prod",
+       "sec"
+      ]
+     },
+     "files": {
+      "accounts.txt": "accounts (AWS Organizations):\n  ml-dev      experiments, broad permissions, budget $8k/mo\n  ml-staging  mirrors prod, CI deploys only\n  ml-prod     no human write access; changes via CI role\n  security    CloudTrail + Config from all accounts, read-only to others\nSCP: deny disabling CloudTrail, deny regions outside us-east-1/us-west-2\nhumans: SSO roles, no IAM users, MFA"
+     },
+     "decision": "Separate accounts per environment, SSO for humans, CI-only prod writes.",
+     "choices": [
+      {
+       "label": "Separate accounts (dev, staging, prod, security) under an organization; prod changes only through a CI role; humans use SSO; central audit logs",
+       "why": "Right. The account boundary is the strongest wall the cloud gives you; dev credentials simply don't exist in prod.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "prod",
+          "text": "CI-only writes",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Accounts as blast-radius walls.",
+        "counters": {
+         "blast": "none"
+        },
+        "flows": [
+         {
+          "from": "sec",
+          "to": "prod",
+          "label": "audit"
+         }
+        ]
+       }
+      },
+      {
+       "label": "Tag prod resources and use IAM conditions on tags",
+       "why": "One wrong policy or missing tag and the wall has a hole.",
+       "scene": {
+        "warn": [
+         "prod"
+        ],
+        "tags": [
+         {
+          "on": "prod",
+          "text": "tag missed",
+          "kind": "err"
+         }
+        ],
+        "caption": "A wall made of conventions.",
+        "counters": {
+         "blast": "partial"
+        },
+        "badCounters": [
+         "blast"
+        ]
+       }
+      },
+      {
+       "label": "Tell people to be careful with prod",
+       "why": "That's what happened before.",
+       "scene": {
+        "warn": [
+         "prod"
+        ],
+        "tags": [
+         {
+          "on": "prod",
+          "text": "deleted again",
+          "kind": "err"
+         }
+        ],
+        "caption": "Hope.",
+        "counters": {
+         "blast": "full"
+        },
+        "badCounters": [
+         "blast"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Region outage",
+     "ask": "The business wants the API back within **1 hour** of a regional outage, losing at most **15 minutes** of data. What do you build?",
+     "scene": {
+      "active": [
+       "prod"
+      ],
+      "warn": [
+       "prod"
+      ],
+      "tags": [
+       {
+        "on": "prod",
+        "text": "region down",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "rto": "5 h"
+      },
+      "badCounters": [
+       "rto"
+      ]
+     },
+     "adds": [
+      "stby"
+     ],
+     "files": {
+      "dr-plan.txt": "service: churn + LLM inference      RTO 1 h   RPO 15 min\nprimary:  us-east-1      standby: us-west-2 (pilot light: 1 node per pool)\nmodels:   S3 cross-region replication (15 min SLA)\ndata:     DB snapshots every 15 min, copied cross-region\nfailover: Route 53 health check → shift DNS; scale standby to 6 nodes\ntested:   game day every quarter, last one: 38 min to full service"
+     },
+     "decision": "Pick a DR pattern from RTO/RPO (here pilot light) and test it regularly.",
+     "choices": [
+      {
+       "label": "Pilot light in a second region: replicated models and 15-min snapshots, a small warm cluster, DNS failover on health checks, practised every quarter",
+       "why": "Right. RTO 1 h and RPO 15 min are met at ~10% extra cost; the last drill took 38 minutes.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "stby",
+          "text": "failover 38 min",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Matched to the targets, and tested.",
+        "counters": {
+         "rto": "38 min"
+        },
+        "flows": [
+         {
+          "from": "prod",
+          "to": "stby",
+          "label": "replicate"
+         }
+        ],
+        "show": [
+         "stby"
+        ]
+       }
+      },
+      {
+       "label": "Full active-active in two regions",
+       "why": "It meets the target at roughly double the cost: more than a 1-hour RTO needs.",
+       "scene": {
+        "warn": [
+         "stby"
+        ],
+        "tags": [
+         {
+          "on": "stby",
+          "text": "2× cost",
+          "kind": "err"
+         }
+        ],
+        "caption": "Over-built for the target.",
+        "counters": {
+         "rto": "0 min",
+         "bill": "+90%"
+        },
+        "badCounters": [
+         "rto",
+         "bill"
+        ],
+        "show": [
+         "stby"
+        ]
+       }
+      },
+      {
+       "label": "Backups, plus a runbook to rebuild the region",
+       "why": "Rebuilding a GPU cluster and loading models takes 4–6 hours.",
+       "scene": {
+        "warn": [
+         "prod"
+        ],
+        "tags": [
+         {
+          "on": "prod",
+          "text": "5 h",
+          "kind": "err"
+         }
+        ],
+        "caption": "Backups aren't a recovery plan.",
+        "counters": {
+         "rto": "5 h"
+        },
+        "badCounters": [
+         "rto"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The bill",
+     "ask": "The GPU bill grew 40% and nobody knows which team caused it. What do you put in place?",
+     "scene": {
+      "active": [
+       "prod"
+      ],
+      "counters": {
+       "bill": "+40%"
+      },
+      "badCounters": [
+       "bill"
+      ],
+      "caption": "Unowned cost grows."
+     },
+     "adds": [
+      "fin"
+     ],
+     "files": {
+      "finops.txt": "tags required on every resource: team, project, env  (SCP denies untagged)\nbudgets: per team per month, alerts at 50/80/100%\nidle GPU rule: dev instances stop after 30 min < 5% util (Lambda, every 10 min)\nweekly report: $ per team, $ per training run, $ per 1M predictions\ncommitments: Savings Plan for the always-on serving baseline only"
+     },
+     "decision": "FinOps: enforced tags, team budgets, idle shutdown, weekly cost reports.",
+     "choices": [
+      {
+       "label": "Required cost tags (enforced), per-team budgets with alerts, automatic shutdown of idle GPU instances, and a weekly cost report per team and per run",
+       "why": "Right. Idle dev GPUs were half the increase; the shutdown rule removed them. Teams now see their own spend every week.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "fin",
+          "text": "owned · alerted",
+          "kind": "ok"
+         }
+        ],
+        "caption": "Visibility, ownership, automation.",
+        "counters": {
+         "bill": "-28%"
+        },
+        "flows": [
+         {
+          "from": "prod",
+          "to": "fin",
+          "label": "tagged costs"
+         }
+        ],
+        "show": [
+         "fin"
+        ]
+       }
+      },
+      {
+       "label": "A monthly finance review",
+       "why": "Problems surface 30–60 days late, and nobody owns the fix.",
+       "scene": {
+        "warn": [
+         "fin"
+        ],
+        "tags": [
+         {
+          "on": "fin",
+          "text": "found next month",
+          "kind": "err"
+         }
+        ],
+        "caption": "Too slow.",
+        "counters": {
+         "bill": "+40%"
+        },
+        "badCounters": [
+         "bill"
+        ],
+        "show": [
+         "fin"
+        ]
+       }
+      },
+      {
+       "label": "Freeze all new GPU requests",
+       "why": "Teams can't work, and existing waste keeps running.",
+       "scene": {
+        "warn": [
+         "prod"
+        ],
+        "tags": [
+         {
+          "on": "prod",
+          "text": "work blocked",
+          "kind": "err"
+         }
+        ],
+        "caption": "Stopping the wrong thing.",
+        "counters": {
+         "bill": "+38%"
+        },
+        "badCounters": [
+         "bill"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 5 done: cloud ML infrastructure that's safe, recoverable and affordable.",
+    "active": [
+     "dev",
+     "prod",
+     "stby",
+     "sec",
+     "fin"
+    ],
+    "flows": [
+     {
+      "from": "sec",
+      "to": "prod",
+      "label": "audit"
+     },
+     {
+      "from": "prod",
+      "to": "stby",
+      "label": "replicate",
+      "delay": 0.3
+     },
+     {
+      "from": "prod",
+      "to": "fin",
+      "label": "costs",
+      "delay": 0.5
+     }
+    ],
+    "counters": {
+     "blast": "none",
+     "rto": "38 min",
+     "bill": "-28%"
+    },
+    "caption": "Module complete. Next: GPU containers."
+   }
+  }
+ ]
+}

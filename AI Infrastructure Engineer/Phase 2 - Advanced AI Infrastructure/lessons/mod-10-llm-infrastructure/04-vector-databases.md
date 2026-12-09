@@ -6,6 +6,16 @@ This lesson goes deep on what Lesson 03 only had room for a table on: how simila
 
 **Prerequisites:** [Lesson 01](./01-introduction-llm-infrastructure.md), [Lesson 03: RAG Systems](./03-rag-systems.md) (this lesson deep-dives the vector database piece that lesson only introduced).
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Explain how approximate nearest-neighbour search works
+- Choose a vector database for your scale and team
+- Tune HNSW and quantization for recall vs latency
+- Run Qdrant and decide self-hosted vs managed
+- Plan scaling, cost and monitoring for vector search
+
 ### Contents
 
 1. [Why Vector Search Needs Special Infrastructure](#why-vector-search-needs-special-infrastructure)

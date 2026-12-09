@@ -6,6 +6,14 @@ It is the improvement stage in [Project 102](../../projects/project-102-text-to-
 
 **Prerequisites:** [Lesson 05](./05-llm-fine-tuning-infrastructure.md), [Lesson 10](./10-text-to-sql-and-execution-eval.md).
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Explain what DPO adds after supervised fine-tuning
+- Build preference pairs of chosen and rejected answers
+- Run DPO after SFT and check the result
+
 ### Contents
 
 1. [What DPO Is All About](#what-dpo-is-all-about)

@@ -6,6 +6,14 @@ It is the working guide for [Project 105](../../projects/project-105-gpu-cluster
 
 **Prerequisites:** [Lesson 02](./02-vllm-deployment.md), [Lesson 06](./06-llm-serving-optimization.md), the Kubernetes GPU scheduling lesson in [mod-04](../mod-04-kubernetes/02-gpu-scheduling.md), and the Prometheus lesson in [mod-08](../mod-08-monitoring-observability/01-prometheus-metrics.md).
 
+## Learning Objectives
+
+By the end of this lesson you can:
+
+- Explain why CPU is the wrong scaling signal for LLM servers
+- Scale vLLM on queue depth with KEDA
+- Tune thresholds and cooldowns for slow-starting GPU pods
+
 ### Contents
 
 1. [What LLM Autoscaling Is All About](#what-llm-autoscaling-is-all-about)
