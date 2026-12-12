@@ -1,0 +1,192 @@
+{
+ "title": "Delta sync with blocks",
+ "note": "4 MB blocks; numbers as in the brief.",
+ "parts": [
+  {
+   "id": "laptop",
+   "label": "Laptop",
+   "sub": "edits report.docx",
+   "icon": "laptop",
+   "x": 110,
+   "y": 120,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "phone",
+   "label": "Phone",
+   "sub": "same account",
+   "icon": "smartphone",
+   "x": 110,
+   "y": 380,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "block",
+   "label": "Block servers",
+   "sub": "chunk · hash · compress",
+   "icon": "view_module",
+   "x": 380,
+   "y": 120,
+   "color": "sky"
+  },
+  {
+   "id": "store",
+   "label": "Object storage",
+   "sub": "blocks by hash",
+   "icon": "cloud",
+   "x": 650,
+   "y": 120,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "meta",
+   "label": "Metadata DB",
+   "sub": "versions",
+   "icon": "database",
+   "x": 650,
+   "y": 380,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "notify",
+   "label": "Notification",
+   "sub": "long poll",
+   "icon": "sync",
+   "x": 380,
+   "y": 380,
+   "color": "violet"
+  }
+ ],
+ "links": [
+  [
+   "laptop",
+   "block"
+  ],
+  [
+   "block",
+   "store"
+  ],
+  [
+   "block",
+   "meta"
+  ],
+  [
+   "meta",
+   "notify"
+  ],
+  [
+   "notify",
+   "phone"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "sent",
+   "label": "Uploaded"
+  },
+  {
+   "id": "ver",
+   "label": "Version"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Edit",
+   "icon": "edit",
+   "title": "Only the changed block is uploaded",
+   "active": [
+    "block",
+    "laptop",
+    "store"
+   ],
+   "flows": [
+    {
+     "from": "laptop",
+     "to": "block",
+     "label": "block 7 of 512",
+     "delay": 0
+    },
+    {
+     "from": "block",
+     "to": "store",
+     "label": "hash 9f2…",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The other 511 blocks are unchanged and already stored.",
+   "explain": [
+    "Blocks are compressed and encrypted."
+   ],
+   "counters": {
+    "sent": "4 MB of 2 GB",
+    "ver": "5 → 6"
+   }
+  },
+  {
+   "name": "Commit",
+   "icon": "database",
+   "title": "New version written atomically",
+   "active": [
+    "block",
+    "meta"
+   ],
+   "flows": [
+    {
+     "from": "block",
+     "to": "meta",
+     "label": "v6 = [h1 … h7′ …]",
+     "delay": 0
+    }
+   ],
+   "caption": "Metadata is strongly consistent: everyone sees v6.",
+   "explain": [
+    "Conflicts become a conflict copy."
+   ],
+   "counters": {
+    "sent": "4 MB",
+    "ver": "6"
+   }
+  },
+  {
+   "name": "Notify",
+   "icon": "sync",
+   "title": "Other devices hear about it and fetch block 7",
+   "active": [
+    "meta",
+    "notify",
+    "phone"
+   ],
+   "flows": [
+    {
+     "from": "meta",
+     "to": "notify",
+     "label": "changed",
+     "delay": 0
+    },
+    {
+     "from": "notify",
+     "to": "phone",
+     "label": "report.docx v6",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The waiting long poll returns at once.",
+   "explain": [
+    "The phone downloads only the new block."
+   ],
+   "counters": {
+    "sent": "4 MB",
+    "ver": "6 everywhere"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

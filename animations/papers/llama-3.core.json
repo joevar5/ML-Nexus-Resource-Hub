@@ -1,0 +1,165 @@
+{
+  "title": "The Llama 3 Herd of Models",
+  "team": "Meta · Llama Team",
+  "date": "Jul 2024",
+  "read": "~60 min (long)",
+  "link": "https://arxiv.org/abs/2407.21783",
+  "hook": "What does it take, in hardware and failures, to train a 405B dense model on 16,000 GPUs?",
+  "learn": [
+    "Training **405B parameters on 15.6T tokens** with a dense transformer",
+    "**4D parallelism**: tensor, context, pipeline and data",
+    "Keeping **16K H100s** productive through hundreds of failures",
+    "Data mix and **annealing** decisions"
+  ],
+  "about": [
+    "Llama 3 is a family of open models up to 405B parameters with a 128K context window, comparable to leading models like GPT-4 on many tasks. Meta chose a standard dense transformer instead of MoE to keep training stable, and put the effort into data, scale and infrastructure.",
+    "The paper documents the infrastructure in detail: a 16K-H100 cluster on RoCE, four kinds of parallelism combined, 38–43% model FLOPs utilization, and a 54-day snapshot with 466 job interruptions, mostly hardware, while keeping over 90% effective training time."
+  ],
+  "problem": {
+    "text": [
+      "**Scale:** 405B parameters on 15.6T tokens needs thousands of GPUs for months.",
+      "**Failures are constant at that size:** GPUs, memory and hosts fail every few hours.",
+      "**Memory and communication:** no single parallelism strategy fits the model, the 128K context and the batch.",
+      "**Data quality and mix** matter as much as size."
+    ],
+    "numbers": [
+      [
+        "16K",
+        "H100 GPUs"
+      ],
+      [
+        "15.6T",
+        "training tokens"
+      ],
+      [
+        "405B",
+        "parameters"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/llama-3.scenes.json",
+    "steps": [
+      "**Keep the architecture simple:** a dense transformer with grouped-query attention, chosen for stability over MoE.",
+      "**Curate the data mix:** about 50% general knowledge, 25% math and reasoning, 17% code and 8% multilingual.",
+      "**Combine 4D parallelism:** tensor, context (for long sequences), pipeline and data parallelism, tuned per training stage.",
+      "**Engineer for failures:** fast checkpointing, automated detection and restart, and diagnosis tools for slow or failing GPUs.",
+      "**Anneal at the end** on high-quality data, which improved the 8B model on GSM8K and MATH."
+    ]
+  },
+  "predict": [
+    {
+      "q": "During a 54-day snapshot, how many unexpected interruptions occurred?",
+      "options": [
+        "About 10",
+        "419",
+        "Over 5,000"
+      ],
+      "answer": 1,
+      "why": "419 unexpected of 466 total; about 78% from confirmed or suspected hardware issues."
+    },
+    {
+      "q": "What model FLOPs utilization did they reach on 16K GPUs?",
+      "options": [
+        "10%",
+        "About 38–43%",
+        "90%"
+      ],
+      "answer": 1,
+      "why": "38–43% across configurations; 41% on 16K GPUs vs 43% on 8K."
+    }
+  ],
+  "takeaways": [
+    "**Reliability is a training feature.** At 16K GPUs, failures every few hours are normal.",
+    "**Mix parallelism to fit the job.** Four dimensions balance memory, compute and network.",
+    "**Simple architecture, careful data.** Stability and data quality beat novelty here.",
+    "**Measure MFU.** Around 40% is realistic at this scale."
+  ],
+  "numbers": [
+    [
+      "405B",
+      "dense parameters"
+    ],
+    [
+      "38–43%",
+      "MFU"
+    ],
+    [
+      "466",
+      "interruptions in 54 days"
+    ],
+    [
+      "> 90%",
+      "effective training time"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "For large training jobs, plan for frequent failures: automated restarts, fast checkpoints and health checks.",
+      "Track MFU and effective training time as first-class metrics.",
+      "Choose parallelism per stage (short vs long context) rather than once."
+    ],
+    "tradeoffs": [
+      "Dense 405B is expensive to serve compared with MoE of similar quality.",
+      "Heavy infrastructure investment."
+    ],
+    "avoid": [
+      "Copying 16K-GPU practices for small jobs; the overhead isn't worth it."
+    ],
+    "today": {
+      "where": "Llama models are widely used open-weight models; its infrastructure lessons appear in TorchTitan and Megatron-LM",
+      "rows": [
+        {
+          "what": "Architecture",
+          "paper": "Dense 405B",
+          "now": "Later Llama 4 and many frontier models use MoE"
+        },
+        {
+          "what": "Parallelism",
+          "paper": "4D: TP, CP, PP, DP",
+          "now": "Plus expert parallelism for MoE; FSDP2-based stacks like TorchTitan"
+        },
+        {
+          "what": "Reliability",
+          "paper": "Automated restarts, >90% effective time",
+          "now": "Standard practice for large training clusters"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "What caused most unexpected interruptions?",
+      "options": [
+        "Software bugs",
+        "Hardware issues, mainly GPUs",
+        "Network attacks",
+        "Human error"
+      ],
+      "answer": 1,
+      "why": "About 78% hardware; GPU issues alone 58.7%."
+    },
+    {
+      "q": "What does context parallelism handle?",
+      "options": [
+        "More layers",
+        "Splitting long sequences across GPUs",
+        "Bigger vocabulary",
+        "Optimizer state"
+      ],
+      "answer": 1,
+      "why": "It lets 128K-token sequences fit by dividing the sequence dimension."
+    },
+    {
+      "q": "Why did Meta pick a dense model over MoE?",
+      "options": [
+        "MoE was unknown",
+        "To maximize training stability",
+        "Dense is cheaper to serve",
+        "Hardware couldn't run MoE"
+      ],
+      "answer": 1,
+      "why": "They favoured a simpler, stable architecture at this scale."
+    }
+  ]
+}

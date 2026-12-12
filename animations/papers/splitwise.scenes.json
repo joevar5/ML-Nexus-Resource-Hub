@@ -1,0 +1,248 @@
+{
+  "title": "Splitwise: prompt and token phases on different machines",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "req",
+      "label": "Requests",
+      "sub": "coding · conversation",
+      "icon": "group",
+      "x": 130,
+      "y": 250,
+      "color": "slate",
+      "kind": "person"
+    },
+    {
+      "id": "mix",
+      "label": "Mixed machine",
+      "sub": "both phases",
+      "icon": "dns",
+      "x": 460,
+      "y": 250,
+      "color": "rose"
+    },
+    {
+      "id": "pm",
+      "label": "Prompt pool",
+      "sub": "compute-bound prefill",
+      "icon": "bolt",
+      "x": 460,
+      "y": 130,
+      "color": "sky",
+      "hidden": true
+    },
+    {
+      "id": "tm",
+      "label": "Token pool",
+      "sub": "memory-bound decode",
+      "icon": "memory",
+      "x": 800,
+      "y": 370,
+      "color": "lime",
+      "hidden": true
+    },
+    {
+      "id": "ib",
+      "label": "KV cache",
+      "sub": "over InfiniBand",
+      "icon": "swap_horiz",
+      "x": 800,
+      "y": 130,
+      "color": "violet",
+      "kind": "tool",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "req",
+      "mix"
+    ],
+    [
+      "req",
+      "pm"
+    ],
+    [
+      "pm",
+      "ib"
+    ],
+    [
+      "ib",
+      "tm"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "tput",
+      "label": "Throughput"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Colocated",
+      "icon": "flag",
+      "title": "Both phases on the same GPUs",
+      "active": [
+        "req",
+        "mix"
+      ],
+      "warn": [
+        "mix"
+      ],
+      "flows": [
+        {
+          "from": "req",
+          "to": "mix",
+          "label": "prompt + tokens",
+          "kind": "err",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Prefill wants compute; decode wants memory bandwidth. One machine type serves both.",
+      "explain": [
+        "60–70% of conversation time ran batches of ≤ 20 tokens.",
+        "H100's extra compute is mostly idle during decode."
+      ],
+      "counters": {
+        "tput": "1×",
+        "cost": "1×"
+      }
+    },
+    {
+      "name": "Characterize",
+      "icon": "monitoring",
+      "title": "Step 1 · Measure each phase",
+      "active": [
+        "mix"
+      ],
+      "flows": [],
+      "caption": "Production traces show prefill is compute-bound and decode is memory-bound.",
+      "explain": [
+        "Token phase barely slowed with power capped over 50%.",
+        "H100 cut TTFT to about half of A100 but costs 2.16×."
+      ],
+      "counters": {
+        "tput": "1×",
+        "cost": "1×"
+      }
+    },
+    {
+      "name": "Split",
+      "icon": "call_split",
+      "title": "Step 2 · Separate prompt and token pools",
+      "show": [
+        "pm"
+      ],
+      "active": [
+        "req",
+        "pm"
+      ],
+      "dim": [
+        "mix"
+      ],
+      "flows": [
+        {
+          "from": "req",
+          "to": "pm",
+          "label": "new prompt",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Prefill runs on a prompt pool; a mixed pool absorbs bursts.",
+      "explain": [
+        "Each pool batches only its own phase.",
+        "A cluster scheduler pairs prompt and token machines."
+      ],
+      "counters": {
+        "tput": "rising",
+        "cost": "…"
+      }
+    },
+    {
+      "name": "Transfer",
+      "icon": "swap_horiz",
+      "title": "Step 3 · Ship the KV cache",
+      "show": [
+        "pm",
+        "ib",
+        "tm"
+      ],
+      "active": [
+        "pm",
+        "ib",
+        "tm"
+      ],
+      "dim": [
+        "mix"
+      ],
+      "flows": [
+        {
+          "from": "pm",
+          "to": "ib",
+          "label": "layer by layer",
+          "delay": 0.0
+        },
+        {
+          "from": "ib",
+          "to": "tm",
+          "label": "KV cache",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "The KV cache moves over InfiniBand, overlapped with prefill compute.",
+      "explain": [
+        "The token machine continues generation.",
+        "Overlap hides most of the transfer time."
+      ],
+      "counters": {
+        "tput": "rising",
+        "cost": "…"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "1.4× throughput at 20% lower cost",
+      "show": [
+        "pm",
+        "ib",
+        "tm"
+      ],
+      "active": [
+        "req",
+        "pm",
+        "ib",
+        "tm"
+      ],
+      "dim": [
+        "mix"
+      ],
+      "flows": [
+        {
+          "from": "ib",
+          "to": "tm",
+          "label": "right hardware",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Or 2.35× more throughput with the same cost and power budget.",
+      "explain": [
+        "Token pools can use cheaper or power-capped GPUs.",
+        "Each pool is sized to its own phase."
+      ],
+      "counters": {
+        "tput": "1.4–2.35×",
+        "cost": "−20%"
+      }
+    }
+  ]
+}

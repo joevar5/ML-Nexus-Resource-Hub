@@ -880,71 +880,71 @@ const paperDomains = [
         title: 'Distributed training',
         blurb: 'How one model gets split across thousands of GPUs: data, tensor, pipeline and sharded parallelism.',
         papers: [
-            ['1706.03762', 'Attention Is All You Need', 'Vaswani et al. · Google', 2017, 'The transformer: the workload every system on this page exists to train and serve.'],
-            ['1710.03740', 'Mixed Precision Training', 'Micikevicius et al. · NVIDIA', 2017, 'FP16 math with FP32 master weights and loss scaling, the recipe that put Tensor Cores to work.'],
-            ['1811.06965', 'GPipe: Efficient Training of Giant Neural Networks using Pipeline Parallelism', 'Huang et al. · Google', 2018, 'Split layers across devices and feed micro-batches through to keep the pipeline busy.'],
-            ['1909.08053', 'Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism', 'Shoeybi et al. · NVIDIA', 2019, 'Tensor parallelism: split each layer\'s matrix multiplies across GPUs inside a node.'],
+            ['1706.03762', 'Attention Is All You Need', 'Vaswani et al. · Google', 2017, 'The transformer: the workload every system on this page exists to train and serve.', 'papers/transformer'],
+            ['1710.03740', 'Mixed Precision Training', 'Micikevicius et al. · NVIDIA', 2017, 'FP16 math with FP32 master weights and loss scaling, the recipe that put Tensor Cores to work.', 'papers/mixed-precision'],
+            ['1811.06965', 'GPipe: Efficient Training of Giant Neural Networks using Pipeline Parallelism', 'Huang et al. · Google', 2018, 'Split layers across devices and feed micro-batches through to keep the pipeline busy.', 'papers/gpipe'],
+            ['1909.08053', 'Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism', 'Shoeybi et al. · NVIDIA', 2019, 'Tensor parallelism: split each layer\'s matrix multiplies across GPUs inside a node.', 'papers/megatron-lm'],
             ['1910.02054', 'ZeRO: Memory Optimizations Toward Training Trillion Parameter Models', 'Rajbhandari et al. · Microsoft', 2019, 'Shard optimizer state, gradients and weights across data-parallel ranks instead of copying them.', 'papers/zero'],
-            ['2104.04473', 'Efficient Large-Scale Language Model Training on GPU Clusters Using Megatron-LM', 'Narayanan et al. · NVIDIA', 2021, 'Combine tensor, pipeline and data parallelism to train on thousands of GPUs efficiently.'],
-            ['2205.05198', 'Reducing Activation Recomputation in Large Transformer Models', 'Korthikanti et al. · NVIDIA', 2022, 'Sequence parallelism and selective recomputation cut activation memory without the full recompute cost.'],
-            ['2304.11277', 'PyTorch FSDP: Experiences on Scaling Fully Sharded Data Parallel', 'Zhao et al. · Meta', 2023, 'ZeRO-style sharding as a native PyTorch API, with lessons from running it in production.']
+            ['2104.04473', 'Efficient Large-Scale Language Model Training on GPU Clusters Using Megatron-LM', 'Narayanan et al. · NVIDIA', 2021, 'Combine tensor, pipeline and data parallelism to train on thousands of GPUs efficiently.', 'papers/megatron-ptdp'],
+            ['2205.05198', 'Reducing Activation Recomputation in Large Transformer Models', 'Korthikanti et al. · NVIDIA', 2022, 'Sequence parallelism and selective recomputation cut activation memory without the full recompute cost.', 'papers/sequence-parallelism'],
+            ['2304.11277', 'PyTorch FSDP: Experiences on Scaling Fully Sharded Data Parallel', 'Zhao et al. · Meta', 2023, 'ZeRO-style sharding as a native PyTorch API, with lessons from running it in production.', 'papers/pytorch-fsdp']
         ]
     },
     {
         title: 'Attention and GPU kernels',
         blurb: 'Why memory movement, not FLOPs, sets the speed of attention, and the kernels that fixed it.',
         papers: [
-            ['1805.02867', 'Online normalizer calculation for softmax', 'Milakov & Gimelshein · NVIDIA', 2018, 'Softmax in one pass over the data, the trick FlashAttention is built on.'],
+            ['1805.02867', 'Online normalizer calculation for softmax', 'Milakov & Gimelshein · NVIDIA', 2018, 'Softmax in one pass over the data, the trick FlashAttention is built on.', 'papers/online-softmax'],
             ['2205.14135', 'FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness', 'Dao et al. · Stanford', 2022, 'Tile attention so it stays in on-chip SRAM: exact results, far less HBM traffic.', 'papers/flash-attention'],
-            ['2307.08691', 'FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning', 'Dao · Academia', 2023, 'Better work split across thread blocks and warps, about twice as fast as v1.'],
-            ['2407.08608', 'FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision', 'Shah et al. · Academia & industry', 2024, 'Uses Hopper\'s asynchronous hardware and FP8 to push H100 utilization further.']
+            ['2307.08691', 'FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning', 'Dao · Academia', 2023, 'Better work split across thread blocks and warps, about twice as fast as v1.', 'papers/flash-attention-2'],
+            ['2407.08608', 'FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision', 'Shah et al. · Academia & industry', 2024, 'Uses Hopper\'s asynchronous hardware and FP8 to push H100 utilization further.', 'papers/flash-attention-3']
         ]
     },
     {
         title: 'LLM serving',
         blurb: 'KV cache management, batching, disaggregation and speculative decoding.',
         papers: [
-            ['2211.17192', 'Fast Inference from Transformers via Speculative Decoding', 'Leviathan et al. · Google', 2022, 'A small model drafts tokens and the large one checks them in parallel, with identical outputs.'],
+            ['2211.17192', 'Fast Inference from Transformers via Speculative Decoding', 'Leviathan et al. · Google', 2022, 'A small model drafts tokens and the large one checks them in parallel, with identical outputs.', 'papers/speculative-decoding'],
             ['2309.06180', 'Efficient Memory Management for Large Language Model Serving with PagedAttention', 'Kwon et al. · UC Berkeley', 2023, 'Page the KV cache like virtual memory: no fragmentation, bigger batches, shared prefixes.', 'papers/paged-attention'],
-            ['2311.18677', 'Splitwise: Efficient generative LLM inference using phase splitting', 'Patel et al. · Microsoft', 2023, 'Run compute-bound prefill and memory-bound decode on separate machines suited to each.'],
-            ['2312.07104', 'SGLang: Efficient Execution of Structured Language Model Programs', 'Zheng et al. · Academia', 2023, 'RadixAttention reuses KV cache across calls that share a prefix.'],
-            ['2401.09670', 'DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving', 'Zhong et al. · Academia', 2024, 'Optimize for goodput: requests served within both TTFT and per-token latency targets.'],
-            ['2403.02310', 'Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve', 'Agrawal et al. · Microsoft', 2024, 'Chunked prefill lets long prompts share batches with decodes without stalling them.'],
-            ['2401.10774', 'Medusa: Simple LLM Inference Acceleration Framework with Multiple Decoding Heads', 'Cai et al. · Academia', 2024, 'Extra heads predict several future tokens: speculative decoding without a draft model.']
+            ['2311.18677', 'Splitwise: Efficient generative LLM inference using phase splitting', 'Patel et al. · Microsoft', 2023, 'Run compute-bound prefill and memory-bound decode on separate machines suited to each.', 'papers/splitwise'],
+            ['2312.07104', 'SGLang: Efficient Execution of Structured Language Model Programs', 'Zheng et al. · Academia', 2023, 'RadixAttention reuses KV cache across calls that share a prefix.', 'papers/sglang'],
+            ['2401.09670', 'DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving', 'Zhong et al. · Academia', 2024, 'Optimize for goodput: requests served within both TTFT and per-token latency targets.', 'papers/distserve'],
+            ['2403.02310', 'Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve', 'Agrawal et al. · Microsoft', 2024, 'Chunked prefill lets long prompts share batches with decodes without stalling them.', 'papers/sarathi-serve'],
+            ['2401.10774', 'Medusa: Simple LLM Inference Acceleration Framework with Multiple Decoding Heads', 'Cai et al. · Academia', 2024, 'Extra heads predict several future tokens: speculative decoding without a draft model.', 'papers/medusa']
         ]
     },
     {
         title: 'Quantization and low precision',
         blurb: 'Fewer bits per weight and activation, so models fit on fewer GPUs and decode faster.',
         papers: [
-            ['2208.07339', 'LLM.int8(): 8-bit Matrix Multiplication for Transformers at Scale', 'Dettmers et al. · Academia & Meta', 2022, 'Outlier features break naive int8; keep them in FP16 and quantize the rest.'],
-            ['2209.05433', 'FP8 Formats for Deep Learning', 'Micikevicius et al. · NVIDIA, Arm, Intel', 2022, 'E4M3 and E5M2, the two FP8 formats Hopper GPUs run natively.'],
-            ['2210.17323', 'GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers', 'Frantar et al. · Academia', 2022, 'One-shot 3 to 4-bit weight quantization using second-order error correction.'],
-            ['2211.10438', 'SmoothQuant: Accurate and Efficient Post-Training Quantization for Large Language Models', 'Xiao et al. · MIT & NVIDIA', 2022, 'Shift activation outliers into the weights so both can run in int8.'],
-            ['2306.00978', 'AWQ: Activation-aware Weight Quantization for LLM Compression and Acceleration', 'Lin et al. · MIT', 2023, 'Protect the few weights that matter most, chosen by activation size, for low-loss 4-bit.'],
-            ['2305.14314', 'QLoRA: Efficient Finetuning of Quantized LLMs', 'Dettmers et al. · Academia', 2023, 'Fine-tune a 65B model on one 48 GB GPU: a 4-bit frozen base plus LoRA adapters.']
+            ['2208.07339', 'LLM.int8(): 8-bit Matrix Multiplication for Transformers at Scale', 'Dettmers et al. · Academia & Meta', 2022, 'Outlier features break naive int8; keep them in FP16 and quantize the rest.', 'papers/llm-int8'],
+            ['2209.05433', 'FP8 Formats for Deep Learning', 'Micikevicius et al. · NVIDIA, Arm, Intel', 2022, 'E4M3 and E5M2, the two FP8 formats Hopper GPUs run natively.', 'papers/fp8-formats'],
+            ['2210.17323', 'GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers', 'Frantar et al. · Academia', 2022, 'One-shot 3 to 4-bit weight quantization using second-order error correction.', 'papers/gptq'],
+            ['2211.10438', 'SmoothQuant: Accurate and Efficient Post-Training Quantization for Large Language Models', 'Xiao et al. · MIT & NVIDIA', 2022, 'Shift activation outliers into the weights so both can run in int8.', 'papers/smoothquant'],
+            ['2306.00978', 'AWQ: Activation-aware Weight Quantization for LLM Compression and Acceleration', 'Lin et al. · MIT', 2023, 'Protect the few weights that matter most, chosen by activation size, for low-loss 4-bit.', 'papers/awq'],
+            ['2305.14314', 'QLoRA: Efficient Finetuning of Quantized LLMs', 'Dettmers et al. · Academia', 2023, 'Fine-tune a 65B model on one 48 GB GPU: a 4-bit frozen base plus LoRA adapters.', 'papers/qlora']
         ]
     },
     {
         title: 'Scaling and mixture of experts',
         blurb: 'How much compute, data and hardware a model needs, and how sparse experts change the math.',
         papers: [
-            ['2001.08361', 'Scaling Laws for Neural Language Models', 'Kaplan et al. · OpenAI', 2020, 'Loss falls as a power law in parameters, data and compute.'],
-            ['2203.15556', 'Training Compute-Optimal Large Language Models', 'Hoffmann et al. · DeepMind', 2022, 'Chinchilla: grow training tokens with parameters; most earlier models were undertrained.'],
-            ['2006.16668', 'GShard: Scaling Giant Models with Conditional Computation and Automatic Sharding', 'Lepikhin et al. · Google', 2020, 'Mixture-of-experts plus automatic sharding to train a 600B-parameter model.'],
-            ['2101.03961', 'Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity', 'Fedus et al. · Google', 2021, 'Route each token to one expert: simpler, cheaper and more stable MoE.'],
-            ['2407.21783', 'The Llama 3 Herd of Models', 'Grattafiori et al. · Meta', 2024, 'Read the infrastructure sections: 16K H100s, 4D parallelism and how often the job was interrupted.'],
-            ['2412.19437', 'DeepSeek-V3 Technical Report', 'DeepSeek-AI · DeepSeek', 2024, 'FP8 training, DualPipe and a 671B MoE trained for about 2.8M H800 GPU hours.']
+            ['2001.08361', 'Scaling Laws for Neural Language Models', 'Kaplan et al. · OpenAI', 2020, 'Loss falls as a power law in parameters, data and compute.', 'papers/scaling-laws'],
+            ['2203.15556', 'Training Compute-Optimal Large Language Models', 'Hoffmann et al. · DeepMind', 2022, 'Chinchilla: grow training tokens with parameters; most earlier models were undertrained.', 'papers/chinchilla'],
+            ['2006.16668', 'GShard: Scaling Giant Models with Conditional Computation and Automatic Sharding', 'Lepikhin et al. · Google', 2020, 'Mixture-of-experts plus automatic sharding to train a 600B-parameter model.', 'papers/gshard'],
+            ['2101.03961', 'Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity', 'Fedus et al. · Google', 2021, 'Route each token to one expert: simpler, cheaper and more stable MoE.', 'papers/switch-transformer'],
+            ['2407.21783', 'The Llama 3 Herd of Models', 'Grattafiori et al. · Meta', 2024, 'Read the infrastructure sections: 16K H100s, 4D parallelism and how often the job was interrupted.', 'papers/llama-3'],
+            ['2412.19437', 'DeepSeek-V3 Technical Report', 'DeepSeek-AI · DeepSeek', 2024, 'FP8 training, DualPipe and a 671B MoE trained for about 2.8M H800 GPU hours.', 'papers/deepseek-v3']
         ]
     },
     {
         title: 'ML systems and frameworks',
         blurb: 'The frameworks and runtimes the rest of the stack sits on.',
         papers: [
-            ['1605.08695', 'TensorFlow: A system for large-scale machine learning', 'Abadi et al. · Google', 2016, 'Dataflow graphs mapped onto heterogeneous devices and clusters.'],
-            ['1612.03079', 'Clipper: A Low-Latency Online Prediction Serving System', 'Crankshaw et al. · UC Berkeley', 2016, 'An early model-serving layer: adaptive batching, caching and model selection behind one API.'],
-            ['1712.05889', 'Ray: A Distributed Framework for Emerging AI Applications', 'Moritz et al. · UC Berkeley', 2017, 'Tasks and actors on one runtime, the base for Ray Train and Ray Serve.'],
-            ['1912.01703', 'PyTorch: An Imperative Style, High-Performance Deep Learning Library', 'Paszke et al. · Meta', 2019, 'Eager execution that stays fast: the design choices behind PyTorch.']
+            ['1605.08695', 'TensorFlow: A system for large-scale machine learning', 'Abadi et al. · Google', 2016, 'Dataflow graphs mapped onto heterogeneous devices and clusters.', 'papers/tensorflow'],
+            ['1612.03079', 'Clipper: A Low-Latency Online Prediction Serving System', 'Crankshaw et al. · UC Berkeley', 2016, 'An early model-serving layer: adaptive batching, caching and model selection behind one API.', 'papers/clipper'],
+            ['1712.05889', 'Ray: A Distributed Framework for Emerging AI Applications', 'Moritz et al. · UC Berkeley', 2017, 'Tasks and actors on one runtime, the base for Ray Train and Ray Serve.', 'papers/ray'],
+            ['1912.01703', 'PyTorch: An Imperative Style, High-Performance Deep Learning Library', 'Paszke et al. · Meta', 2019, 'Eager execution that stays fast: the design choices behind PyTorch.', 'papers/pytorch']
         ]
     }
 ];

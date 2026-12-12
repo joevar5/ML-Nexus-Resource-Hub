@@ -1,0 +1,308 @@
+{
+ "title": "Build it: notifications that never get lost",
+ "intro": "Services call one server that talks to every provider directly. Each stage brings more volume or a new failure. Pick the fix.",
+ "outro": "An API in front, per-channel queues and workers, a persisted log with retries and dedup, a settings and rate-limit check, and a second provider for failover.",
+ "start": [
+  "svc",
+  "server"
+ ],
+ "metrics": [
+  {
+   "id": "sent",
+   "label": "Sent / day"
+  },
+  {
+   "id": "lost",
+   "label": "Lost"
+  },
+  {
+   "id": "dupes",
+   "label": "Duplicates"
+  },
+  {
+   "id": "optout",
+   "label": "Opt-out violations"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "svc",
+   "label": "Services",
+   "icon": "apps",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "server",
+   "label": "Notification servers",
+   "icon": "notifications",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "queues",
+   "label": "Queue per channel",
+   "icon": "queue",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "providers",
+   "label": "APNs · FCM · SMS · Email",
+   "icon": "send",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "settings",
+   "label": "Settings + rate limits",
+   "icon": "tune",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "log",
+   "label": "Notification log",
+   "icon": "database",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "backup",
+   "label": "Backup provider",
+   "icon": "swap_horiz",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "svc",
+   "server"
+  ],
+  [
+   "server",
+   "queues"
+  ],
+  [
+   "queues",
+   "providers"
+  ],
+  [
+   "settings",
+   "server"
+  ],
+  [
+   "queues",
+   "log"
+  ],
+  [
+   "providers",
+   "backup"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "One slow provider blocks everything",
+   "fails": "queues",
+   "alert": {
+    "name": "SMS provider slow: push delayed 9 minutes"
+   },
+   "metrics": {
+    "sent": "3 M",
+    "lost": "0.4%",
+    "dupes": "0",
+    "optout": "—"
+   },
+   "bad": [
+    "lost"
+   ],
+   "after": {
+    "lost": "0.1%"
+   },
+   "question": "One server calls every provider inline. When SMS slows down, push and email wait too, and a crash loses whatever was in memory. What do you add?",
+   "choices": [
+    {
+     "label": "Bigger notification servers",
+     "sub": "More threads",
+     "why": "More threads all end up waiting on the same slow provider."
+    },
+    {
+     "label": "A queue per channel with its own workers",
+     "sub": "Decouple and isolate",
+     "why": "Each channel drains at its own pace and scales its own workers. A slow SMS provider only slows SMS.",
+     "correct": true
+    },
+    {
+     "label": "Send all channels in parallel threads",
+     "sub": "Fan out inline",
+     "why": "It's faster, but it still loses messages on a crash and still couples the channels' failures."
+    }
+   ],
+   "adds": [
+    "queues"
+   ]
+  },
+  {
+   "title": "Messages vanish on failure",
+   "fails": "log",
+   "alert": {
+    "name": "Provider 500s: 0.1% of order updates never delivered"
+   },
+   "metrics": {
+    "sent": "8 M",
+    "lost": "0.1%",
+    "dupes": "0",
+    "optout": "—"
+   },
+   "bad": [
+    "lost"
+   ],
+   "after": {
+    "lost": "0",
+    "dupes": "0.3%"
+   },
+   "question": "When a provider call fails, the message is dropped. Order updates must never be lost. What do you add?",
+   "choices": [
+    {
+     "label": "Persist each notification and retry with backoff",
+     "sub": "Log + retry",
+     "why": "With a durable record, failed sends are retried (and audited). At-least-once replaces at-most-once.",
+     "correct": true
+    },
+    {
+     "label": "Log the error",
+     "sub": "Investigate later",
+     "why": "You'd know what was lost, but it's still lost."
+    },
+    {
+     "label": "Send everything twice",
+     "sub": "Belt and braces",
+     "why": "That doubles cost and annoys every user, and both copies can still fail."
+    }
+   ],
+   "adds": [
+    "log"
+   ]
+  },
+  {
+   "title": "Three identical promos",
+   "fails": "settings",
+   "alert": {
+    "name": "Reviews: \"I turned promos off and still get 3 a day\""
+   },
+   "metrics": {
+    "sent": "12 M",
+    "lost": "0",
+    "dupes": "0.3%",
+    "optout": "41 K / day"
+   },
+   "bad": [
+    "dupes",
+    "optout"
+   ],
+   "after": {
+    "dupes": "0.01%",
+    "optout": "0"
+   },
+   "question": "Retries cause duplicates, opt-outs are ignored and marketing sends too many. Uninstalls are rising. What do you add before queueing?",
+   "choices": [
+    {
+     "label": "A settings check, a per-user rate limit and dedup on the event ID",
+     "sub": "Respect + idempotency",
+     "why": "Opted-out users are skipped, nobody gets more than the cap, and a retried event ID is recognised and dropped.",
+     "correct": true
+    },
+    {
+     "label": "Let the app hide promos on the device",
+     "sub": "Filter client-side",
+     "why": "The message is still sent and paid for, and email and SMS can't be filtered by the app."
+    },
+    {
+     "label": "Turn off retries",
+     "sub": "No retries, no duplicates",
+     "why": "That brings back lost order updates."
+    }
+   ],
+   "adds": [
+    "settings"
+   ]
+  },
+  {
+   "title": "The email provider goes down",
+   "fails": "backup",
+   "alert": {
+    "name": "Email provider outage: 20 min, queue at 600 K"
+   },
+   "metrics": {
+    "sent": "15 M",
+    "lost": "0",
+    "dupes": "0.01%",
+    "optout": "0"
+   },
+   "bad": [
+    "sent"
+   ],
+   "after": {
+    "sent": "15 M ✓"
+   },
+   "question": "Your only email provider is down, password-reset emails are piling up, and users can't log in. What helps?",
+   "choices": [
+    {
+     "label": "Wait it out",
+     "sub": "Retries will catch up",
+     "why": "Retries alone mean 20+ minutes of locked-out users."
+    },
+    {
+     "label": "A second provider, with failover when the first keeps failing",
+     "sub": "Multi-provider",
+     "why": "Workers switch after repeated failures, and urgent emails keep flowing. Switch back once the main provider recovers.",
+     "correct": true
+    },
+    {
+     "label": "Send password resets by SMS instead",
+     "sub": "Change channel",
+     "why": "Many users have no phone number on file, and SMS costs more."
+    }
+   ],
+   "adds": [
+    "backup"
+   ]
+  },
+  {
+   "title": "Who is allowed to send?",
+   "fails": "server",
+   "alert": {
+    "name": "A test script sent 200 K pushes to real users"
+   },
+   "metrics": {
+    "sent": "15 M",
+    "lost": "0",
+    "dupes": "0.01%",
+    "optout": "0"
+   },
+   "bad": [],
+   "after": {},
+   "question": "Anyone on the internal network can call the notification servers. A misconfigured test sent real pushes. What's missing?",
+   "choices": [
+    {
+     "label": "Authentication with app keys plus per-service rate limits on the API",
+     "sub": "Verify callers",
+     "why": "Only registered services with keys can send, each within its quota, and test keys only reach test devices.",
+     "correct": true
+    },
+    {
+     "label": "A firewall rule",
+     "sub": "Block the test subnet",
+     "why": "The next misconfigured service, on another subnet, does the same."
+    },
+    {
+     "label": "Code review for scripts",
+     "sub": "Be careful",
+     "why": "Process helps, but the system should refuse unauthenticated sends."
+    }
+   ],
+   "adds": []
+  }
+ ]
+}

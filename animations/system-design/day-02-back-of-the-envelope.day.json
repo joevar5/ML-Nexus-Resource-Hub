@@ -1,0 +1,262 @@
+{
+ "minutes": 20,
+ "brief": {
+  "scenario": "Your manager asks in a meeting: *could we store every photo our users upload for the next five years on our current cluster?* You have two minutes and no spreadsheet. Today is about the handful of numbers that make that kind of question easy.",
+  "scope": [
+   [
+    "How exact must it be?",
+    "Within a factor of 2–3. Round aggressively: 86,400 seconds is \"about 100,000\"."
+   ],
+   [
+    "What should I write down?",
+    "Your assumptions, with units, so others can check and change them."
+   ],
+   [
+    "What numbers come up most?",
+    "Queries per second, peak load, storage over time, and bandwidth."
+   ],
+   [
+    "What should I memorise?",
+    "Powers of two, a few latency numbers and what each \"nine\" of availability allows."
+   ]
+  ],
+  "requirements": [
+   "Convert between bytes, KB, MB, GB, TB and PB",
+   "Estimate QPS and peak QPS from daily volume",
+   "Estimate storage growth over years",
+   "Know which operations are fast and which are slow"
+  ],
+  "given": [
+   [
+    "Seconds / day",
+    "86,400 ≈ 10⁵"
+   ],
+   [
+    "2¹⁰",
+    "≈ 1 thousand (KB)"
+   ],
+   [
+    "2³⁰",
+    "≈ 1 billion (GB)"
+   ],
+   [
+    "Peak / average",
+    "2–3×"
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "Powers of two",
+    "body": [
+     "Data sizes go up in steps of 2¹⁰ = 1,024 ≈ 1,000. Remember the table and the units follow."
+    ],
+    "table": [
+     [
+      "Power",
+      "≈ Value",
+      "Unit"
+     ],
+     [
+      "2¹⁰",
+      "1 thousand",
+      "1 KB"
+     ],
+     [
+      "2²⁰",
+      "1 million",
+      "1 MB"
+     ],
+     [
+      "2³⁰",
+      "1 billion",
+      "1 GB"
+     ],
+     [
+      "2⁴⁰",
+      "1 trillion",
+      "1 TB"
+     ],
+     [
+      "2⁵⁰",
+      "1 quadrillion",
+      "1 PB"
+     ]
+    ],
+    "after": "An ASCII character is 1 byte. A 64-bit integer or timestamp is 8 bytes. A UUID is 16 bytes."
+   },
+   {
+    "title": "Latency numbers",
+    "body": [
+     "Exact figures change with hardware, but the gaps between them don't. Memory is fast, the disk is slow, and crossing a continent is slower still."
+    ],
+    "table": [
+     [
+      "Operation",
+      "Rough time"
+     ],
+     [
+      "L1 cache reference",
+      "~1 ns"
+     ],
+     [
+      "Main memory reference",
+      "~100 ns"
+     ],
+     [
+      "Compress 1 KB (fast codec)",
+      "~2–10 µs"
+     ],
+     [
+      "Read 1 MB sequentially from memory",
+      "~10 µs"
+     ],
+     [
+      "Round trip in one data centre",
+      "~0.5 ms"
+     ],
+     [
+      "Read 1 MB from SSD",
+      "~1 ms"
+     ],
+     [
+      "Disk seek (spinning)",
+      "~10 ms"
+     ],
+     [
+      "Read 1 MB from spinning disk",
+      "~20 ms"
+     ],
+     [
+      "Packet California → Europe → California",
+      "~150 ms"
+     ]
+    ],
+    "after": "Takeaways: avoid disk seeks, compress before sending over the network, and remember that crossing regions costs far more than anything inside one data centre."
+   },
+   {
+    "title": "Availability in nines",
+    "body": [
+     "An SLA promises a share of uptime. Each extra nine cuts the allowed downtime by 10×."
+    ],
+    "table": [
+     [
+      "Availability",
+      "Downtime / year",
+      "Downtime / day"
+     ],
+     [
+      "99%",
+      "3.65 days",
+      "14.4 min"
+     ],
+     [
+      "99.9%",
+      "8.8 hours",
+      "1.4 min"
+     ],
+     [
+      "99.99%",
+      "53 min",
+      "8.6 s"
+     ],
+     [
+      "99.999%",
+      "5.3 min",
+      "0.86 s"
+     ]
+    ]
+   },
+   {
+    "title": "A worked estimate",
+    "body": [
+     "Example: a photo app with **50 million** daily users, of whom 10% post 2 photos a day at 500 KB each, kept for 5 years."
+    ],
+    "steps": [
+     "Uploads a day: `50M × 10% × 2 = 10M` photos.",
+     "Write QPS: `10M ÷ 10⁵ ≈ 100` a second on average, so plan for ~300 at peak.",
+     "Storage a day: `10M × 500 KB = 5 TB`.",
+     "Storage over 5 years: `5 TB × 365 × 5 ≈ 9 PB`, before replication. With 3 copies, ~27 PB."
+    ],
+    "after": "Every line states its assumption, so anyone can change one number and redo the sum."
+   },
+   {
+    "title": "Tips",
+    "steps": [
+     "Round: 86,400 → 10⁵, 365 → 400 when it makes the arithmetic easier. Precision isn't the point.",
+     "Always write units next to numbers. `5` means nothing; `5 TB/day` does.",
+     "State assumptions out loud, such as daily users, reads per write and object size.",
+     "Estimate peak, not just average: usually 2–3× for consumer traffic."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "A service gets 100 million requests a day. Roughly what is the average QPS?",
+   "ctx": "Use 1 day ≈ 10⁵ seconds.",
+   "choices": [
+    "About 120",
+    "About 1,200",
+    "About 12,000",
+    "About 120,000"
+   ],
+   "answer": 1,
+   "why": "`100M ÷ 86,400 ≈ 1,160`, or `10⁸ ÷ 10⁵ = 1,000` if you round. Either way it's about a thousand a second."
+  },
+  {
+   "kind": "Estimate",
+   "q": "Each of 10 million users stores 200 KB of profile data. How much storage is that?",
+   "ctx": "",
+   "choices": [
+    "About 2 GB",
+    "About 200 GB",
+    "About 2 TB",
+    "About 20 TB"
+   ],
+   "answer": 2,
+   "why": "`10⁷ × 2×10⁵ B = 2×10¹² B`, which is 2 TB. Count the zeros: KB is 10³, GB is 10⁹, TB is 10¹²."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Which is slowest?",
+   "ctx": "",
+   "choices": [
+    "Reading 1 MB sequentially from memory",
+    "A round trip inside one data centre",
+    "Reading 1 MB from an SSD",
+    "Sending a packet from California to Europe and back"
+   ],
+   "answer": 3,
+   "why": "A cross-continent round trip is ~150 ms, limited by the speed of light in fibre. Memory is ~10 µs per MB, a round trip within a data centre ~0.5 ms, and an SSD ~1 ms per MB."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Your SLA promises 99.99% availability. About how much downtime does that allow in a year?",
+   "ctx": "",
+   "choices": [
+    "About 5 minutes",
+    "About 53 minutes",
+    "About 8.8 hours",
+    "About 3.6 days"
+   ],
+   "answer": 1,
+   "why": "0.01% of 525,600 minutes is ~53 minutes. 99.9% allows ~8.8 hours, and 99.999% only ~5 minutes."
+  },
+  {
+   "kind": "Estimate",
+   "q": "Average traffic is 4,000 QPS and consumer traffic peaks at about 3× the average. What should you size for?",
+   "ctx": "",
+   "choices": [
+    "4,000 QPS",
+    "6,000 QPS",
+    "12,000 QPS",
+    "40,000 QPS"
+   ],
+   "answer": 2,
+   "why": "Size for peak with some headroom: `4,000 × 3 = 12,000`. Sizing for the average means falling over every evening."
+  }
+ ]
+}

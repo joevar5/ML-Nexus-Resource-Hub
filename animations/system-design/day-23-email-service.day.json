@@ -1,0 +1,205 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "You're building a webmail service for **1 billion** users: send and receive mail, search it, filter spam, and handle attachments. Each user receives ~**40** emails a day and sends ~**10**, the average email is **50 KB**, and 20% have attachments averaging **500 KB**. Today you design how mail flows and where it lives.",
+  "scope": [
+   [
+    "Users?",
+    "**1 billion**."
+   ],
+   [
+    "Features?",
+    "Send, receive, fetch, folders, search, spam and virus filtering."
+   ],
+   [
+    "Clients?",
+    "Web and mobile apps (not desktop IMAP clients)."
+   ],
+   [
+    "Volume?",
+    "40 received and 10 sent a day per user."
+   ],
+   [
+    "Retention?",
+    "Keep mail until the user deletes it."
+   ]
+  ],
+  "requirements": [
+   "Send and receive mail reliably",
+   "Fetch folders and threads fast",
+   "Full-text search",
+   "Spam and virus filtering",
+   "Push new mail to open clients",
+   "Never lose an email"
+  ],
+  "given": [
+   [
+    "Users",
+    "1 B"
+   ],
+   [
+    "Sent / user / day",
+    "10"
+   ],
+   [
+    "Send QPS",
+    "~115 K",
+    0
+   ],
+   [
+    "Metadata / year",
+    "~730 PB",
+    1
+   ],
+   [
+    "Attachments / year",
+    "~1,460 PB",
+    2
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-23-email-service.scenes.json",
+  "sections": [
+   {
+    "title": "Estimates",
+    "steps": [
+     "Sending: `1B × 10 ÷ 86,400 ≈ 115K` emails a second.",
+     "Metadata: `1B × 40 × 365 × 50 KB ≈ 730 PB` a year.",
+     "Attachments: `1B × 40 × 365 × 20% × 500 KB ≈ 1,460 PB` a year. Storage is the dominant cost."
+    ]
+   },
+   {
+    "title": "Protocols",
+    "table": [
+     [
+      "Protocol",
+      "Used for"
+     ],
+     [
+      "SMTP",
+      "Sending mail between servers"
+     ],
+     [
+      "IMAP / POP",
+      "Desktop clients fetching mail"
+     ],
+     [
+      "HTTPS + WebSocket",
+      "Our web and mobile apps"
+     ],
+     [
+      "DNS MX records",
+      "Finding the mail server for a domain"
+     ]
+    ],
+    "after": "Inside the system you control the APIs. Only the edges speak SMTP to the rest of the internet."
+   },
+   {
+    "title": "Sending flow",
+    "steps": [
+     "The client calls the web API to send.",
+     "Basic checks (size, rate limits); if the recipient is internal, skip SMTP.",
+     "Put the message on an **outgoing queue** (Kafka). SMTP workers pick it up, run spam/virus checks, look up the recipient's MX record, and send.",
+     "Failed sends are retried with backoff. Messages that keep failing go to an error queue, and the user is told.",
+     "The sent copy is stored in the user's **Sent** folder."
+    ]
+   },
+   {
+    "title": "Receiving flow",
+    "steps": [
+     "Incoming SMTP connections hit **SMTP servers** behind a load balancer, which apply acceptance policy and reject obvious junk early.",
+     "Large attachments go to **object storage**. The message goes on an **incoming queue**.",
+     "Mail processing workers filter spam and viruses, then store the message.",
+     "If the recipient is online, push it over **WebSocket**. Otherwise it waits for their next fetch."
+    ]
+   },
+   {
+    "title": "Storage",
+    "body": [
+     "Mail is personal: queries are always \"this user's folder, newest first\". A relational DB doesn't scale to petabytes of semi-structured blobs, so use a **wide-column store** (Bigtable/Cassandra-like) partitioned by `user_id`, with tables for folders, emails by folder (clustered by time), and read/unread. Attachments go in **object storage** (S3), referenced by ID. Threads are built from `Message-Id`, `In-Reply-To` and `References` headers."
+    ]
+   },
+   {
+    "title": "Search",
+    "body": [
+     "Mail search is per-user and write-heavy (every message is indexed, but searches are rarer). Options: Elasticsearch, kept in sync from the mail stream through Kafka, or a **native per-user index** built into the storage layer (LSM-tree based), which scales better at this size but takes more engineering."
+    ]
+   },
+   {
+    "title": "Deliverability",
+    "body": [
+     "Your outbound mail must not land in spam. Use **dedicated IPs** warmed up slowly, separate marketing mail from user mail, ban spammers fast, and publish **SPF, DKIM and DMARC**. Handle bounces and complaint feedback loops quickly."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "1 billion users each send 10 emails a day. Send QPS?",
+   "ctx": "",
+   "choices": [
+    "About 11.5 K",
+    "About 115 K",
+    "About 1.15 M",
+    "About 11.5 M"
+   ],
+   "answer": 1,
+   "why": "`10¹⁰ ÷ 86,400 ≈ 115,000` sends a second."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why queue outgoing mail instead of sending it in the request?",
+   "ctx": "",
+   "choices": [
+    "Queues are faster than SMTP",
+    "Remote servers are slow or down; a queue lets workers retry with backoff while the user's request returns at once",
+    "SMTP needs a queue",
+    "For encryption"
+   ],
+   "answer": 1,
+   "why": "Remote mail servers may take seconds, refuse temporarily or be unreachable. A queue decouples the user from all that."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why store attachments in object storage, separate from message metadata?",
+   "ctx": "",
+   "choices": [
+    "Attachments are secret",
+    "They're large immutable blobs; object storage is cheap and durable, and the mail DB stays small and fast",
+    "Attachments can't be indexed",
+    "SMTP requires it"
+   ],
+   "answer": 1,
+   "why": "Keeping big blobs out of the database shrinks rows and makes folder queries much faster."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why partition the mail store by user_id?",
+   "ctx": "",
+   "choices": [
+    "Users are equal size",
+    "Nearly every query is \"this user's mail\", so it stays on one partition",
+    "For global search",
+    "To speed up sending"
+   ],
+   "answer": 1,
+   "why": "Mail is private and per-user. Partitioning by user keeps reads local and scales linearly with users."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Your outgoing mail starts landing in Gmail's spam folder. Most likely fix?",
+   "ctx": "",
+   "choices": [
+    "Send faster",
+    "Warm up dedicated IPs, separate marketing from user mail, and publish SPF/DKIM/DMARC",
+    "Change the subject lines",
+    "Use more servers"
+   ],
+   "answer": 1,
+   "why": "Receivers judge sender reputation and authentication. Reputation is earned slowly and lost fast."
+  }
+ ],
+ "build": "system-design/day-23-email-service.game.json"
+}

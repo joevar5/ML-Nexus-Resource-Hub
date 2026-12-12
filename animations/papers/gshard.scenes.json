@@ -1,0 +1,251 @@
+{
+  "title": "GShard: top-2 experts, sharded by the compiler",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "tok",
+      "label": "Tokens",
+      "sub": "100 languages",
+      "icon": "translate",
+      "x": 130,
+      "y": 250,
+      "color": "slate",
+      "kind": "person"
+    },
+    {
+      "id": "gate",
+      "label": "Top-2 gate",
+      "sub": "capacity + aux loss",
+      "icon": "call_split",
+      "x": 460,
+      "y": 250,
+      "color": "sky",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "e1",
+      "label": "Experts on device 1",
+      "sub": "E / D experts",
+      "icon": "memory",
+      "x": 800,
+      "y": 130,
+      "color": "lime",
+      "hidden": true
+    },
+    {
+      "id": "e2",
+      "label": "Experts on device D",
+      "sub": "E / D experts",
+      "icon": "memory",
+      "x": 800,
+      "y": 370,
+      "color": "lime",
+      "hidden": true
+    },
+    {
+      "id": "xla",
+      "label": "XLA SPMD",
+      "sub": "split · replicate",
+      "icon": "code",
+      "x": 460,
+      "y": 70,
+      "color": "violet",
+      "kind": "tool",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "tok",
+      "gate"
+    ],
+    [
+      "gate",
+      "e1"
+    ],
+    [
+      "gate",
+      "e2"
+    ],
+    [
+      "xla",
+      "gate"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "params",
+      "label": "Parameters"
+    },
+    {
+      "id": "cost",
+      "label": "Training cost"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Dense",
+      "icon": "flag",
+      "title": "Dense models pay for every parameter",
+      "active": [
+        "tok"
+      ],
+      "warn": [
+        "tok"
+      ],
+      "flows": [],
+      "caption": "Bigger dense models cost proportionally more compute per token.",
+      "explain": [
+        "Hand-written model parallelism is hard.",
+        "Hard to scale past tens of billions."
+      ],
+      "counters": {
+        "params": "37.5B",
+        "cost": "1×"
+      }
+    },
+    {
+      "name": "Gate",
+      "icon": "call_split",
+      "title": "Step 1 · A gate picks 2 experts per token",
+      "show": [
+        "gate"
+      ],
+      "active": [
+        "tok",
+        "gate"
+      ],
+      "flows": [
+        {
+          "from": "tok",
+          "to": "gate",
+          "label": "route",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Every other feed-forward layer becomes a Mixture-of-Experts.",
+      "explain": [
+        "Capacity limits each expert's load.",
+        "Auxiliary loss and random 2nd-expert routing balance it."
+      ],
+      "counters": {
+        "params": "growing",
+        "cost": "~flat"
+      }
+    },
+    {
+      "name": "Shard",
+      "icon": "code",
+      "title": "Step 2 · Annotate and let XLA shard",
+      "show": [
+        "gate",
+        "e1",
+        "e2",
+        "xla"
+      ],
+      "active": [
+        "xla",
+        "gate",
+        "e1",
+        "e2"
+      ],
+      "flows": [
+        {
+          "from": "xla",
+          "to": "gate",
+          "label": "partition",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Split or replicate annotations; the compiler generates per-device code.",
+      "explain": [
+        "Model code stays almost unchanged.",
+        "Memory per device stays roughly flat."
+      ],
+      "counters": {
+        "params": "growing",
+        "cost": "~flat"
+      }
+    },
+    {
+      "name": "All-to-all",
+      "icon": "swap_horiz",
+      "title": "Step 3 · Send tokens to their experts",
+      "show": [
+        "gate",
+        "e1",
+        "e2",
+        "xla"
+      ],
+      "active": [
+        "gate",
+        "e1",
+        "e2"
+      ],
+      "flows": [
+        {
+          "from": "gate",
+          "to": "e1",
+          "label": "all-to-all",
+          "delay": 0.0
+        },
+        {
+          "from": "gate",
+          "to": "e2",
+          "label": "all-to-all",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Tokens travel to whichever device holds their experts, then come back.",
+      "explain": [
+        "Step time grew only 1.7× for 16× scale.",
+        "Over 70% of roofline at 128 experts."
+      ],
+      "counters": {
+        "params": "600B",
+        "cost": "sublinear"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "600B parameters in 4 days",
+      "show": [
+        "gate",
+        "e1",
+        "e2",
+        "xla"
+      ],
+      "active": [
+        "tok",
+        "gate",
+        "e1",
+        "e2",
+        "xla"
+      ],
+      "flows": [
+        {
+          "from": "e1",
+          "to": "tok",
+          "label": "translations",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Trained on 2048 TPU v3 cores; 16× parameters for 3.6× cost.",
+      "explain": [
+        "Far better quality from 100 languages to English.",
+        "Blueprint for later MoE models."
+      ],
+      "counters": {
+        "params": "600B",
+        "cost": "3.6×"
+      }
+    }
+  ]
+}

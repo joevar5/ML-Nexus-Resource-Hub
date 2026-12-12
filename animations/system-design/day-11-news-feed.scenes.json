@@ -1,0 +1,256 @@
+{
+ "title": "Publishing and reading a post",
+ "note": "Hybrid fan-out; numbers as in the brief.",
+ "parts": [
+  {
+   "id": "alice",
+   "label": "Alice",
+   "sub": "posts a photo",
+   "icon": "person",
+   "x": 110,
+   "y": 120,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "bob",
+   "label": "Bob",
+   "sub": "opens the app",
+   "icon": "person",
+   "x": 110,
+   "y": 360,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "post",
+   "label": "Post service",
+   "sub": "store post",
+   "icon": "edit_note",
+   "x": 350,
+   "y": 120,
+   "color": "sky"
+  },
+  {
+   "id": "fanout",
+   "label": "Fan-out",
+   "sub": "queue + workers",
+   "icon": "call_split",
+   "x": 600,
+   "y": 120,
+   "color": "violet"
+  },
+  {
+   "id": "feed",
+   "label": "Feed cache",
+   "sub": "post IDs per user",
+   "icon": "memory",
+   "x": 600,
+   "y": 360,
+   "color": "lime",
+   "kind": "db"
+  },
+  {
+   "id": "feedsvc",
+   "label": "Feed service",
+   "sub": "hydrate",
+   "icon": "dynamic_feed",
+   "x": 350,
+   "y": 360,
+   "color": "sky"
+  },
+  {
+   "id": "celeb",
+   "label": "Celebrity posts",
+   "sub": "pulled at read",
+   "icon": "star",
+   "x": 860,
+   "y": 360,
+   "color": "peach",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "alice",
+   "post"
+  ],
+  [
+   "post",
+   "fanout"
+  ],
+  [
+   "fanout",
+   "feed"
+  ],
+  [
+   "bob",
+   "feedsvc"
+  ],
+  [
+   "feedsvc",
+   "feed"
+  ],
+  [
+   "feedsvc",
+   "celeb"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lag",
+   "label": "Post → feed"
+  },
+  {
+   "id": "p99",
+   "label": "Feed p99"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Publish",
+   "icon": "edit_note",
+   "title": "Store the post and reply at once",
+   "active": [
+    "alice",
+    "post"
+   ],
+   "flows": [
+    {
+     "from": "alice",
+     "to": "post",
+     "label": "POST /feed",
+     "delay": 0
+    },
+    {
+     "from": "post",
+     "to": "alice",
+     "label": "201 Created",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Fan-out happens after the reply.",
+   "explain": [
+    "Rate limits stop spam bursts."
+   ],
+   "counters": {
+    "lag": "—",
+    "p99": "—"
+   }
+  },
+  {
+   "name": "Fan out",
+   "icon": "call_split",
+   "title": "Workers push the post ID to friends' feeds",
+   "active": [
+    "fanout",
+    "feed",
+    "post"
+   ],
+   "flows": [
+    {
+     "from": "post",
+     "to": "fanout",
+     "label": "job",
+     "delay": 0
+    },
+    {
+     "from": "fanout",
+     "to": "feed",
+     "label": "post 991 → 340 feeds",
+     "delay": 0.6,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Only IDs, so each post is stored once.",
+   "explain": [
+    "Inactive friends are skipped."
+   ],
+   "counters": {
+    "lag": "~2 s",
+    "p99": "—"
+   }
+  },
+  {
+   "name": "Read",
+   "icon": "dynamic_feed",
+   "title": "Bob reads a precomputed feed",
+   "active": [
+    "bob",
+    "feed",
+    "feedsvc"
+   ],
+   "flows": [
+    {
+     "from": "bob",
+     "to": "feedsvc",
+     "label": "GET /feed",
+     "delay": 0
+    },
+    {
+     "from": "feedsvc",
+     "to": "feed",
+     "label": "IDs",
+     "delay": 0.5
+    },
+    {
+     "from": "feedsvc",
+     "to": "bob",
+     "label": "hydrated posts",
+     "delay": 1.2,
+     "kind": "ok"
+    }
+   ],
+   "caption": "One cache read, then hydrate from post and user caches.",
+   "explain": [
+    "Media comes from the CDN."
+   ],
+   "counters": {
+    "lag": "~2 s",
+    "p99": "180 ms"
+   }
+  },
+  {
+   "name": "Celebrities",
+   "icon": "star",
+   "title": "Celebrity posts are pulled, not pushed",
+   "active": [
+    "bob",
+    "celeb",
+    "feedsvc"
+   ],
+   "flows": [
+    {
+     "from": "feedsvc",
+     "to": "celeb",
+     "label": "recent posts",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "feedsvc",
+     "to": "bob",
+     "label": "merged feed",
+     "delay": 0.8,
+     "kind": "ok"
+    }
+   ],
+   "caption": "No 20-million-write fan-out per post.",
+   "explain": [
+    "Push for most users, pull for a few."
+   ],
+   "counters": {
+    "lag": "0 (pulled)",
+    "p99": "190 ms"
+   },
+   "show": [
+    "celeb"
+   ]
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

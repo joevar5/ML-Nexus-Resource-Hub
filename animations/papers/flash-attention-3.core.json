@@ -1,0 +1,169 @@
+{
+  "title": "FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision",
+  "team": "Colfax, Meta, NVIDIA, Princeton & Together AI · Shah et al.",
+  "date": "Jul 2024",
+  "read": "~30 min",
+  "link": "https://arxiv.org/abs/2407.08608",
+  "hook": "On an H100, why does the exponential in softmax become a bottleneck, and how do you hide it?",
+  "learn": [
+    "Hopper's **asynchronous** Tensor Cores (WGMMA) and data movement (TMA)",
+    "**Warp specialization**: producer warps load, consumer warps compute",
+    "**Ping-pong** scheduling to overlap softmax with matmuls",
+    "**FP8** attention with block quantization and incoherent processing"
+  ],
+  "about": [
+    "FlashAttention-2 reached only about 35% utilization on H100, because it was written for Ampere and didn't use Hopper's asynchronous hardware. On H100 the gap between matmul and special-function throughput is so large that softmax's exponentials can take half the time of the matmuls.",
+    "FlashAttention-3 restructures the kernel around asynchrony: separate warps move data and compute, matmuls of one block overlap with softmax of another, and an FP8 path doubles Tensor Core throughput while keeping error low."
+  ],
+  "problem": {
+    "text": [
+      "**Underused H100:** FlashAttention-2 reached about 35% utilization, against much higher for optimized GEMMs.",
+      "**Exponentials are slow:** H100 SXM5 has 989 TFLOPS of FP16 matmul but only 3.9 TFLOPS of special functions like exp.",
+      "**Softmax can take half the time:** with head dimension 128, matmul FLOPs outnumber exps 512×, but exp throughput is 256× lower.",
+      "**FP8 loses accuracy:** outlier values make naive FP8 attention noisy."
+    ],
+    "numbers": [
+      [
+        "~35%",
+        "FlashAttention-2 utilization on H100"
+      ],
+      [
+        "989 vs 3.9",
+        "TFLOPS: matmul vs exp"
+      ],
+      [
+        "~50%",
+        "exp time vs matmul time"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/flash-attention-3.scenes.json",
+    "steps": [
+      "**Warp specialization.** Producer warps issue TMA loads of K and V blocks into shared memory; consumer warps run WGMMA matmuls and softmax. Loads and compute overlap.",
+      "**Ping-pong between warpgroups.** While one warpgroup does softmax, another does its matmuls, so the slow exponentials hide behind Tensor Core work.",
+      "**Overlap within a warpgroup.** Pipeline the softmax of one block with the matmuls of the next.",
+      "**FP8 with block quantization.** Scale each block separately instead of the whole tensor, using FP8 Tensor Cores at twice the FP16 rate.",
+      "**Incoherent processing.** Multiply Q and K by a random orthogonal (Hadamard) transform to spread outliers before quantizing, cutting FP8 error."
+    ]
+  },
+  "predict": [
+    {
+      "q": "FP16 forward throughput of FlashAttention-3 on H100 reached…",
+      "options": [
+        "350 TFLOPs/s",
+        "740 TFLOPs/s",
+        "1.5 PFLOPs/s"
+      ],
+      "answer": 1,
+      "why": "Up to 740 TFLOPs/s, 75% utilization, 1.5–2.0× faster than FlashAttention-2."
+    },
+    {
+      "q": "How much lower was FP8 FlashAttention-3's numerical error than a baseline FP8 attention?",
+      "options": [
+        "Same",
+        "2.6× lower",
+        "100× lower"
+      ],
+      "answer": 1,
+      "why": "2.6× lower, thanks to block quantization and incoherent processing."
+    }
+  ],
+  "takeaways": [
+    "**New hardware needs new kernels.** Ampere-era code left Hopper's async units idle.",
+    "**Hide slow ops behind fast ones.** Ping-pong scheduling overlaps exponentials with matmuls.",
+    "**Specialize warps.** Separate producers and consumers to keep loads and math running together.",
+    "**Low precision needs outlier handling.** Per-block scales and orthogonal transforms make FP8 attention accurate."
+  ],
+  "numbers": [
+    [
+      "740 TFLOPs/s",
+      "FP16 forward, 75% utilization"
+    ],
+    [
+      "~1.2 PFLOPs/s",
+      "with FP8"
+    ],
+    [
+      "1.5–2.0×",
+      "faster than FlashAttention-2"
+    ],
+    [
+      "2.6×",
+      "lower FP8 error"
+    ],
+    [
+      "570 → 620–640",
+      "TFLOPS from ping-pong alone"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "On H100/H200, make sure your stack uses a Hopper-specific attention kernel (FlashAttention-3, cuDNN, or the engine's own); FlashAttention-2 leaves speed on the table.",
+      "Try FP8 attention only with an accuracy check on your own evals; block scaling helps but isn't free.",
+      "Apply the pattern elsewhere: overlap the slow non-matmul part of a kernel with Tensor Core work."
+    ],
+    "tradeoffs": [
+      "Tied to Hopper features (TMA, WGMMA).",
+      "FP8 still adds some numerical error."
+    ],
+    "avoid": [
+      "Ampere or older GPUs, which lack the asynchronous units: use FlashAttention-2."
+    ],
+    "today": {
+      "where": "`flash-attn` 3 (Hopper), cuDNN attention, and Hopper backends in vLLM, SGLang and TensorRT-LLM",
+      "rows": [
+        {
+          "what": "Hardware",
+          "paper": "H100 (Hopper)",
+          "now": "Blackwell needs its own kernels again"
+        },
+        {
+          "what": "Precision",
+          "paper": "FP16 and FP8",
+          "now": "FP8 attention used in serving; lower formats being explored"
+        },
+        {
+          "what": "Pattern",
+          "paper": "Warp specialization, ping-pong",
+          "now": "Standard in Hopper and Blackwell kernels (CUTLASS, ThunderKittens)"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "Why can softmax take half the time of the matmuls on H100?",
+      "options": [
+        "Softmax has more FLOPs",
+        "Exponential throughput is about 256× lower than matmul throughput",
+        "Softmax runs on CPU",
+        "Matmuls are memory-bound"
+      ],
+      "answer": 1,
+      "why": "989 TFLOPS of FP16 matmul vs 3.9 TFLOPS of special functions: even few exps are slow."
+    },
+    {
+      "q": "What does ping-pong scheduling do?",
+      "options": [
+        "Alternates FP8 and FP16",
+        "Lets one warpgroup do softmax while another does matmuls",
+        "Swaps Q and K",
+        "Retries failed kernels"
+      ],
+      "answer": 1,
+      "why": "Overlapping them hides the slow exponentials behind Tensor Core work."
+    },
+    {
+      "q": "Why apply a Hadamard transform before FP8 quantization?",
+      "options": [
+        "To compress data",
+        "To spread outliers so per-block scales fit values better",
+        "It speeds up matmuls",
+        "To add noise"
+      ],
+      "answer": 1,
+      "why": "Outliers force a large scale and crush other values; spreading them out reduces quantization error."
+    }
+  ]
+}

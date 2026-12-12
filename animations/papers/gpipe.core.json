@@ -1,0 +1,212 @@
+{
+  "title": "GPipe: Efficient Training of Giant Neural Networks using Pipeline Parallelism",
+  "team": "Google · Huang et al.",
+  "date": "Nov 2018",
+  "read": "~25 min",
+  "link": "https://arxiv.org/abs/1811.06965",
+  "hook": "How do you split a model across GPUs by layers without leaving most of them idle?",
+  "learn": [
+    "**Pipeline parallelism**: give each accelerator a contiguous group of layers",
+    "**Micro-batches** to keep every stage busy",
+    "The **bubble**: idle time at the start and end of each batch",
+    "**Re-materialization** to cut activation memory"
+  ],
+  "about": [
+    "When a model is too big for one accelerator, you can split it by layers: stage 1 holds the first layers, stage 2 the next, and so on. Done naively, only one stage works at a time while the rest wait.",
+    "GPipe splits each mini-batch into micro-batches and pipelines them through the stages, then applies all gradients at the end of the batch (synchronous, so results match single-device training). It also recomputes activations in the backward pass instead of storing them."
+  ],
+  "problem": {
+    "text": [
+      "**Models outgrew one accelerator:** the paper's TPUv2 cores had 8 GB each.",
+      "**Naive model parallelism idles:** with layers split across K devices and one batch, only one device computes at a time.",
+      "**Activations fill memory:** storing every layer's activations for backward limits model size.",
+      "**Earlier solutions were architecture-specific** and didn't transfer between tasks."
+    ],
+    "numbers": [
+      [
+        "8 GB",
+        "memory per TPUv2 core"
+      ],
+      [
+        "1 of K",
+        "devices busy without pipelining"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/gpipe.scenes.json",
+    "steps": [
+      "**Partition the layers into K stages,** one per accelerator, balancing compute between them.",
+      "**Split each mini-batch into M micro-batches.** Stage 1 starts micro-batch 2 as soon as it hands micro-batch 1 to stage 2.",
+      "**Run all forwards, then all backwards.** Gradients from every micro-batch are accumulated and applied once per mini-batch, so training stays synchronous.",
+      "**Recompute activations in backward.** Each stage stores only its boundary activations and recomputes the rest, cutting peak memory.",
+      "**Keep the bubble small.** Idle time is O((K−1)/(M+K−1)) and was negligible when M ≥ 4K."
+    ]
+  },
+  "predict": [
+    {
+      "q": "With re-materialization and micro-batching, activation memory for one AmoebaNet setup dropped from 6.26 GB to…",
+      "options": [
+        "5.9 GB",
+        "3.46 GB",
+        "0.5 GB"
+      ],
+      "answer": 1,
+      "why": "3.46 GB, enough to fit a 318M-parameter model on one accelerator."
+    },
+    {
+      "q": "How much larger an AmoebaNet could GPipe train on 8 accelerators than without it?",
+      "options": [
+        "2×",
+        "8×",
+        "25×"
+      ],
+      "answer": 2,
+      "why": "1.8 billion parameters, 25× more than possible without GPipe."
+    }
+  ],
+  "math": {
+    "intro": "The pipeline bubble: the fraction of time stages sit idle while the pipeline fills and drains.",
+    "formula": "bubble ≈ (K − 1) / (M + K − 1)",
+    "legend": "K = pipeline stages (devices), M = micro-batches per mini-batch. The paper found the bubble negligible when M ≥ 4K.",
+    "inputs": [
+      {
+        "id": "K",
+        "label": "Stages K",
+        "unit": "",
+        "min": 2,
+        "max": 32,
+        "step": 1,
+        "value": 4
+      },
+      {
+        "id": "M",
+        "label": "Micro-batches M",
+        "unit": "",
+        "min": 1,
+        "max": 128,
+        "step": 1,
+        "value": 8
+      }
+    ],
+    "values": {
+      "b": "(K - 1) / (M + K - 1)"
+    },
+    "bars": [
+      {
+        "label": "Idle (bubble)",
+        "expr": "100 * b",
+        "unit": "%"
+      },
+      {
+        "label": "Busy",
+        "expr": "100 * (1 - b)",
+        "unit": "%"
+      }
+    ],
+    "verdict": [
+      {
+        "when": "M >= 4 * K",
+        "text": "**{b0}%** idle. With M ≥ 4K the bubble is small, as the paper found."
+      },
+      {
+        "when": "true",
+        "text": "**{b0}%** of the time is bubble. Add micro-batches (the paper suggests M ≥ 4K) to amortize it."
+      }
+    ],
+    "note": "Each extra micro-batch also needs its activations (or recomputation), so M can't grow without limit."
+  },
+  "takeaways": [
+    "**Pipelines need many micro-batches.** The bubble shrinks only when M is large relative to K.",
+    "**Synchronous updates keep results identical.** Gradient accumulation across micro-batches gives the same update as one big batch.",
+    "**Recompute to save memory.** Storing only stage boundaries trades extra compute for much less activation memory.",
+    "**Balance the stages.** The slowest stage sets the pace for the whole pipeline."
+  ],
+  "numbers": [
+    [
+      "84.4%",
+      "ImageNet top-1, 557M AmoebaNet"
+    ],
+    [
+      "6B",
+      "params, 128-layer multilingual Transformer"
+    ],
+    [
+      "25×",
+      "larger AmoebaNet on 8 accelerators"
+    ],
+    [
+      "6.26 → 3.46 GB",
+      "activation memory"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Use pipeline parallelism **across nodes** and tensor parallelism inside them, as Megatron's PTD-P does.",
+      "Set the number of micro-batches to at least **4× the number of stages** to keep the bubble small.",
+      "Profile per-stage time: one slow stage throttles all of them, so rebalance layers before adding hardware."
+    ],
+    "tradeoffs": [
+      "The bubble never fully disappears.",
+      "All-forward-then-all-backward holds activations for every micro-batch; later schedules (1F1B) cut this."
+    ],
+    "avoid": [
+      "Models that fit on one device with data parallelism or sharding: pipelines add bubbles and complexity."
+    ],
+    "today": {
+      "where": "Megatron-LM, DeepSpeed pipeline engine, PyTorch `torch.distributed.pipelining`",
+      "rows": [
+        {
+          "what": "Schedule",
+          "paper": "All forwards, then all backwards",
+          "now": "1F1B and interleaved schedules that hold fewer activations (see PTD-P)"
+        },
+        {
+          "what": "Combination",
+          "paper": "Pipeline alone",
+          "now": "Combined with tensor and data parallelism (3D parallelism)"
+        },
+        {
+          "what": "Bubble",
+          "paper": "Amortized with M ≥ 4K",
+          "now": "Further cut by interleaving and zero-bubble schedules"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "Why split a mini-batch into micro-batches?",
+      "options": [
+        "To use less data",
+        "So multiple stages can work at the same time on different micro-batches",
+        "To avoid gradient accumulation",
+        "To reduce model size"
+      ],
+      "answer": 1,
+      "why": "Without micro-batches only one stage works at a time. Micro-batches let stage 1 start the next one while stage 2 processes the last."
+    },
+    {
+      "q": "Your pipeline has 8 stages and 4 micro-batches. What happens?",
+      "options": [
+        "Nothing, it is ideal",
+        "A large bubble: most time is fill and drain",
+        "Memory overflows immediately",
+        "Training becomes asynchronous"
+      ],
+      "answer": 1,
+      "why": "(K−1)/(M+K−1) = 7/11 ≈ 64% idle. Add micro-batches."
+    },
+    {
+      "q": "Why does GPipe recompute activations in the backward pass?",
+      "options": [
+        "To improve accuracy",
+        "To store only stage boundaries and cut activation memory",
+        "Because TPUs can't store activations",
+        "To reduce communication"
+      ],
+      "answer": 1,
+      "why": "Re-materialization trades extra forward compute for much lower peak memory."
+    }
+  ]
+}

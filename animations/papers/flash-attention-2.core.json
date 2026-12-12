@@ -1,0 +1,169 @@
+{
+  "title": "FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning",
+  "team": "Princeton & Stanford · Tri Dao",
+  "date": "Jul 2023",
+  "read": "~20 min",
+  "link": "https://arxiv.org/abs/2307.08691",
+  "hook": "FlashAttention fixed memory traffic. Why was it still using only 25–40% of an A100?",
+  "learn": [
+    "Why fewer **non-matmul FLOPs** matter on Tensor Core GPUs",
+    "Parallelizing over the **sequence length**, not just batch and heads",
+    "Splitting work across **warps** to avoid shared-memory traffic",
+    "What 2× faster attention meant for training throughput"
+  ],
+  "about": [
+    "FlashAttention removed the N×N matrix from HBM, but its forward pass reached only 30–50% of the A100's theoretical FLOPs/s and its backward 25–35%, while optimized matrix multiplies reach 80–90%.",
+    "FlashAttention-2 keeps the same algorithm but repartitions the work: fewer non-matmul operations, parallelism along the sequence so more SMs stay busy, and a warp split that avoids passing partial results through shared memory. The result is about 2× faster."
+  ],
+  "problem": {
+    "text": [
+      "**Low utilization:** FlashAttention's forward reached 30–50% of peak FLOPs/s, its backward 25–35%.",
+      "**Non-matmul work is expensive:** Tensor Cores make matmuls far faster than the exponentials and rescaling around them.",
+      "**Too few thread blocks:** with long sequences and small batches, parallelizing only over batch × heads leaves SMs idle.",
+      "**Warps talked through shared memory:** the \"split-K\" layout forced extra shared-memory reads and writes."
+    ],
+    "numbers": [
+      [
+        "30–50%",
+        "forward utilization, FlashAttention"
+      ],
+      [
+        "25–35%",
+        "backward utilization"
+      ],
+      [
+        "80–90%",
+        "what GEMMs reach"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/flash-attention-2.scenes.json",
+    "steps": [
+      "**Cut non-matmul FLOPs.** Rescale the output only once at the end of the loop instead of every iteration, and store just the log-sum-exp for backward.",
+      "**Parallelize over the sequence.** Give different blocks of rows to different thread blocks, so even one head with a long sequence fills the GPU.",
+      "**Swap the loops.** Iterate K, V blocks inside each Q block in the forward pass, so each thread block owns its output rows.",
+      "**Split Q across warps, not K.** Each warp computes its own rows, so warps don't exchange partial sums through shared memory.",
+      "**Support more shapes:** head dimension up to 256, multi-query and grouped-query attention."
+    ]
+  },
+  "predict": [
+    {
+      "q": "End-to-end GPT-style training reached how many TFLOPs/s per A100?",
+      "options": [
+        "125",
+        "225",
+        "312"
+      ],
+      "answer": 1,
+      "why": "Up to 225 TFLOPs/s per A100, 72% model FLOPs utilization."
+    },
+    {
+      "q": "How much faster than FlashAttention (v1) was it?",
+      "options": [
+        "About 1.2×",
+        "About 2×",
+        "About 5×"
+      ],
+      "answer": 1,
+      "why": "Around 2×, reaching up to 73% of peak in forward and 63% in backward."
+    }
+  ],
+  "takeaways": [
+    "**Bytes first, then utilization.** After fixing memory traffic, work partitioning set the speed.",
+    "**On Tensor Core GPUs, non-matmul FLOPs are expensive.** Removing a rescale per iteration mattered.",
+    "**Fill every SM.** Parallelizing over sequence length keeps long-context, small-batch runs fast.",
+    "**Avoid shared-memory round trips** between warps."
+  ],
+  "numbers": [
+    [
+      "~2×",
+      "faster than FlashAttention"
+    ],
+    [
+      "73%",
+      "of peak, forward"
+    ],
+    [
+      "63%",
+      "of peak, backward"
+    ],
+    [
+      "225 TFLOPs/s",
+      "per A100 in GPT training"
+    ],
+    [
+      "72%",
+      "model FLOPs utilization"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Use `flash-attn` 2.x or PyTorch SDPA's flash backend on Ampere and Ada GPUs.",
+      "For long-context, small-batch jobs, sequence-dimension parallelism is what keeps the GPU busy; check that your kernel has it.",
+      "Measure attention as a share of step time with a profiler before tuning anything else."
+    ],
+    "tradeoffs": [
+      "Hand-tuned CUDA per architecture.",
+      "It didn't use Hopper's new asynchronous features."
+    ],
+    "avoid": [
+      "On H100 and newer, use FlashAttention-3 or vendor kernels built for that hardware."
+    ],
+    "today": {
+      "where": "`flash-attn` 2.x, PyTorch SDPA, Hugging Face Transformers (`attn_implementation=\"flash_attention_2\"`), vLLM",
+      "rows": [
+        {
+          "what": "GPUs",
+          "paper": "A100 (Ampere)",
+          "now": "Still the common choice on Ampere and Ada; Hopper uses FlashAttention-3"
+        },
+        {
+          "what": "Attention types",
+          "paper": "MHA, MQA, GQA",
+          "now": "Plus sliding window, paged KV cache and variable-length batches"
+        },
+        {
+          "what": "Integration",
+          "paper": "Separate library",
+          "now": "Built into PyTorch SDPA and most serving engines"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "Why do non-matmul FLOPs matter so much on an A100?",
+      "options": [
+        "They use more memory",
+        "Tensor Cores make matmul FLOPs far cheaper than other FLOPs",
+        "They are less accurate",
+        "They need CPU"
+      ],
+      "answer": 1,
+      "why": "Matmul throughput on Tensor Cores is many times higher than general FP32 throughput, so a few non-matmul ops can dominate time."
+    },
+    {
+      "q": "A long sequence with batch 1 and few heads runs slowly. Which change helps?",
+      "options": [
+        "Bigger head dimension",
+        "Parallelizing over the sequence length",
+        "FP32",
+        "More warps per block"
+      ],
+      "answer": 1,
+      "why": "Otherwise only batch × heads thread blocks exist and most SMs sit idle."
+    },
+    {
+      "q": "Why split Q across warps instead of K?",
+      "options": [
+        "Q is smaller",
+        "Each warp then owns its output rows and needs no shared-memory reduction",
+        "K can't be split",
+        "For numerical stability"
+      ],
+      "answer": 1,
+      "why": "Splitting K means warps must combine partial results through shared memory, which costs reads, writes and syncs."
+    }
+  ]
+}

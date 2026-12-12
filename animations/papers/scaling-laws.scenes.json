@@ -1,0 +1,234 @@
+{
+  "title": "Scaling laws: loss vs size, data and compute",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "n",
+      "label": "Parameters N",
+      "sub": "model size",
+      "icon": "neurology",
+      "x": 130,
+      "y": 130,
+      "color": "violet"
+    },
+    {
+      "id": "d",
+      "label": "Data D",
+      "sub": "tokens",
+      "icon": "dataset",
+      "x": 130,
+      "y": 370,
+      "color": "sky",
+      "kind": "db"
+    },
+    {
+      "id": "c",
+      "label": "Compute C",
+      "sub": "≈ 6ND",
+      "icon": "bolt",
+      "x": 460,
+      "y": 250,
+      "color": "peach",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "l",
+      "label": "Test loss",
+      "sub": "power law",
+      "icon": "trending_down",
+      "x": 800,
+      "y": 250,
+      "color": "lime",
+      "kind": "db",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "n",
+      "c"
+    ],
+    [
+      "d",
+      "c"
+    ],
+    [
+      "c",
+      "l"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "fit",
+      "label": "Trend span"
+    },
+    {
+      "id": "plan",
+      "label": "Allocation"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Guessing",
+      "icon": "flag",
+      "title": "Big runs were expensive guesses",
+      "active": [
+        "n",
+        "d"
+      ],
+      "warn": [
+        "n"
+      ],
+      "flows": [],
+      "caption": "Without a model of loss, size and data were chosen by trial and error.",
+      "explain": [
+        "Many architectural knobs to tune.",
+        "No way to know where to spend compute."
+      ],
+      "counters": {
+        "fit": "—",
+        "plan": "guess"
+      }
+    },
+    {
+      "name": "Size",
+      "icon": "neurology",
+      "title": "Step 1 · Loss vs model size",
+      "show": [
+        "l"
+      ],
+      "active": [
+        "n",
+        "l"
+      ],
+      "flows": [
+        {
+          "from": "n",
+          "to": "l",
+          "label": "power law",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Loss falls as a power law in non-embedding parameters.",
+      "explain": [
+        "Shape barely matters: aspect ratio can vary 40×.",
+        "Exponent about 0.076."
+      ],
+      "counters": {
+        "fit": "smooth",
+        "plan": "…"
+      }
+    },
+    {
+      "name": "Data",
+      "icon": "dataset",
+      "title": "Step 2 · Loss vs data, and overfitting",
+      "show": [
+        "l"
+      ],
+      "active": [
+        "d",
+        "l"
+      ],
+      "flows": [
+        {
+          "from": "d",
+          "to": "l",
+          "label": "power law",
+          "delay": 0.0
+        }
+      ],
+      "caption": "More data lowers loss too; overfitting depends on N and D together.",
+      "explain": [
+        "8× bigger model needs only ~5× more data.",
+        "Bigger models are more sample-efficient."
+      ],
+      "counters": {
+        "fit": "smooth",
+        "plan": "…"
+      }
+    },
+    {
+      "name": "Compute",
+      "icon": "bolt",
+      "title": "Step 3 · Split a compute budget",
+      "show": [
+        "c",
+        "l"
+      ],
+      "active": [
+        "n",
+        "d",
+        "c",
+        "l"
+      ],
+      "flows": [
+        {
+          "from": "n",
+          "to": "c",
+          "label": "",
+          "delay": 0.0
+        },
+        {
+          "from": "d",
+          "to": "c",
+          "label": "",
+          "delay": 0.6
+        },
+        {
+          "from": "c",
+          "to": "l",
+          "label": "optimal split",
+          "kind": "obs",
+          "delay": 1.2
+        }
+      ],
+      "caption": "Training FLOPs ≈ 6 × N × tokens. Per 10× compute: model ~5×, data ~2×.",
+      "explain": [
+        "Stop training before convergence.",
+        "Chinchilla later revised this split."
+      ],
+      "counters": {
+        "fit": "> 7 orders",
+        "plan": "big model, less data"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "Loss you can predict in advance",
+      "show": [
+        "c",
+        "l"
+      ],
+      "active": [
+        "n",
+        "d",
+        "c",
+        "l"
+      ],
+      "flows": [
+        {
+          "from": "c",
+          "to": "l",
+          "label": "forecast",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Trends span more than seven orders of magnitude.",
+      "explain": [
+        "Became the basis for planning large runs.",
+        "The idea outlived the specific numbers."
+      ],
+      "counters": {
+        "fit": "> 7 orders",
+        "plan": "predictable"
+      }
+    }
+  ]
+}

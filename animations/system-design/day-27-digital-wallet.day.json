@@ -1,0 +1,189 @@
+{
+ "minutes": 35,
+ "brief": {
+  "scenario": "Your payment app lets users hold a balance and send money to each other instantly. The goal is **1 million** wallet-to-wallet transfers a second at peak, with **strict correctness**: no money created or lost, balances always reproducible, and every change auditable. Today you design the wallet backend.",
+  "scope": [
+   [
+    "Operation?",
+    "Balance transfer between two wallets in our system."
+   ],
+   [
+    "Throughput?",
+    "**1M TPS**."
+   ],
+   [
+    "Correctness?",
+    "Transactional guarantees; no money lost or created."
+   ],
+   [
+    "Reproducibility?",
+    "We must be able to replay history to rebuild any balance."
+   ],
+   [
+    "Currency?",
+    "One currency for now."
+   ]
+  ],
+  "requirements": [
+   "Transfer between wallets atomically",
+   "1M TPS",
+   "Reproduce any historical balance",
+   "Auditable: every change recorded",
+   "Survive node failures"
+  ],
+  "given": [
+   [
+    "Target TPS",
+    "1 M"
+   ],
+   [
+    "DB ops / transfer",
+    "2",
+    0
+   ],
+   [
+    "Ops / s needed",
+    "2 M",
+    0
+   ],
+   [
+    "Nodes at 1,000 TPS each",
+    "~2,000",
+    1
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-27-digital-wallet.scenes.json",
+  "sections": [
+   {
+    "title": "Sizing",
+    "body": [
+     "Each transfer updates two balances (debit A, credit B), so 1M transfers mean **2M** operations a second. A relational node might do ~1,000 TPS for these transactions, which means ~2,000 nodes. Data partitioning is unavoidable, and with it, **distributed transactions**."
+    ]
+   },
+   {
+    "title": "Option 1: in-memory sharding",
+    "body": [
+     "Shard balances across Redis nodes by account (ZooKeeper holds the mapping). It's fast, but a transfer touching two shards isn't atomic, and Redis isn't durable enough for money."
+    ]
+   },
+   {
+    "title": "Option 2: distributed transactions",
+    "table": [
+     [
+      "Approach",
+      "How",
+      "Trade-off"
+     ],
+     [
+      "2PC (two-phase commit)",
+      "Coordinator: prepare all, then commit all",
+      "Locks held during both phases; coordinator is a SPOF"
+     ],
+     [
+      "TC/C (try-confirm/cancel)",
+      "Business-level: reserve, then confirm or compensate",
+      "No long locks; more app code; must handle out-of-order"
+     ],
+     [
+      "Saga",
+      "Ordered local transactions with compensations",
+      "Simple linear flow; best for microservices"
+     ]
+    ]
+   },
+   {
+    "title": "Option 3: event sourcing",
+    "steps": [
+     "Keep **commands** (\"transfer $1 A→B\") in an append-only queue, in order.",
+     "A deterministic **state machine** validates each command and emits **events** (\"A −$1\", \"B +$1\").",
+     "Events are applied to the **state** (balances).",
+     "Because events are immutable and ordered, replaying them from the start **reproduces any balance at any time**. Auditors love this."
+    ]
+   },
+   {
+    "title": "Making event sourcing fast",
+    "steps": [
+     "Store commands and events in a **local append-only file** (memory-mapped) instead of a remote DB: sequential disk writes are very fast.",
+     "Keep state in local RocksDB (LSM-tree), with **snapshots** so replay starts from the latest one, not from day one.",
+     "Partition accounts across many state machines, so each handles a slice."
+    ]
+   },
+   {
+    "title": "Reliability and cross-partition transfers",
+    "body": [
+     "One node's local file is a single point of failure, so replicate the event log with **Raft** across 3+ nodes: a majority must persist each event, and a follower takes over if the leader dies. Transfers between partitions use **TC/C or a saga** over the event-sourced partitions. Reads use **CQRS**: separate read models built from the event stream serve queries."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "1M transfers a second, 2 balance updates each, ~1,000 TPS per DB node. How many nodes?",
+   "ctx": "",
+   "choices": [
+    "About 200",
+    "About 2,000",
+    "About 20,000",
+    "About 20"
+   ],
+   "answer": 1,
+   "why": "`2M ÷ 1,000 = 2,000` nodes, so the data must be partitioned and transfers will cross partitions."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "What's the main drawback of two-phase commit?",
+   "ctx": "",
+   "choices": [
+    "It's not atomic",
+    "Locks are held across both phases and the coordinator can block everyone if it fails",
+    "It needs a queue",
+    "It only works in Redis"
+   ],
+   "answer": 1,
+   "why": "2PC is correct but slow under load and fragile when the coordinator fails mid-protocol."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "What does event sourcing give a wallet?",
+   "ctx": "",
+   "choices": [
+    "Faster reads by default",
+    "An immutable, ordered history from which any past balance can be reproduced exactly",
+    "No need for storage",
+    "Free cross-shard atomicity"
+   ],
+   "answer": 1,
+   "why": "State is derived from events. Replaying events rebuilds state at any point, which auditors need."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why snapshots in an event-sourced wallet?",
+   "ctx": "",
+   "choices": [
+    "Snapshots replace events",
+    "So recovery replays from the last snapshot instead of from the beginning of time",
+    "To compress money",
+    "For encryption"
+   ],
+   "answer": 1,
+   "why": "Events stay the source of truth. Snapshots just make restarts fast."
+  },
+  {
+   "kind": "What breaks",
+   "q": "The node holding a partition's local event file dies. How do you avoid losing events?",
+   "ctx": "",
+   "choices": [
+    "Restart and hope",
+    "Replicate the event log with Raft; a majority stores each event and a follower takes over",
+    "Back up nightly",
+    "Write to Redis too"
+   ],
+   "answer": 1,
+   "why": "Raft gives a replicated, ordered log. An event is committed once a majority has it, so one node's loss loses nothing."
+  }
+ ],
+ "build": "system-design/day-27-digital-wallet.game.json"
+}

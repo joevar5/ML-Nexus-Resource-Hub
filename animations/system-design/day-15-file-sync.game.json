@@ -1,0 +1,321 @@
+{
+ "title": "Build it: a cloud drive that syncs everywhere",
+ "intro": "Files upload whole to one storage server. Each stage brings bigger files, more devices or conflicts. Pick the fix.",
+ "outro": "Block servers doing chunking, delta sync and dedup into object storage; a strongly consistent metadata DB; long-polling notifications; and conflict copies.",
+ "start": [
+  "client",
+  "api",
+  "storage"
+ ],
+ "metrics": [
+  {
+   "id": "bw",
+   "label": "Upload traffic / day"
+  },
+  {
+   "id": "sync",
+   "label": "Time to sync"
+  },
+  {
+   "id": "stale",
+   "label": "Stale reads"
+  },
+  {
+   "id": "space",
+   "label": "Storage used"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "client",
+   "label": "Desktop + mobile",
+   "icon": "devices",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "api",
+   "label": "API servers",
+   "icon": "dns",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "blocks",
+   "label": "Block servers",
+   "icon": "view_module",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "storage",
+   "label": "Object storage",
+   "icon": "cloud",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "notify",
+   "label": "Notification (long poll)",
+   "icon": "sync",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "meta",
+   "label": "Metadata DB (ACID)",
+   "icon": "database",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "dedupe",
+   "label": "Dedupe by hash",
+   "icon": "fingerprint",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "cold",
+   "label": "Cold storage",
+   "icon": "ac_unit",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "client",
+   "api"
+  ],
+  [
+   "client",
+   "blocks"
+  ],
+  [
+   "blocks",
+   "storage"
+  ],
+  [
+   "notify",
+   "client"
+  ],
+  [
+   "api",
+   "meta"
+  ],
+  [
+   "dedupe",
+   "blocks"
+  ],
+  [
+   "storage",
+   "cold"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Re-uploading everything",
+   "fails": "blocks",
+   "alert": {
+    "name": "A 2 GB file re-uploaded for a one-word change"
+   },
+   "metrics": {
+    "bw": "900 TB",
+    "sync": "14 min",
+    "stale": "—",
+    "space": "40 PB"
+   },
+   "bad": [
+    "bw",
+    "sync"
+   ],
+   "after": {
+    "bw": "120 TB",
+    "sync": "6 s"
+   },
+   "question": "Every save uploads the whole file, and big uploads fail and restart. What changes on the upload path?",
+   "choices": [
+    {
+     "label": "Block servers: split into 4 MB blocks, hash, compress, upload only changed blocks",
+     "sub": "Delta sync",
+     "why": "Only modified blocks travel, they're compressed, and a failed upload resumes block by block.",
+     "correct": true
+    },
+    {
+     "label": "Zip the whole file before upload",
+     "sub": "Compress",
+     "why": "It still uploads the whole file every time."
+    },
+    {
+     "label": "Sync only once an hour",
+     "sub": "Batch saves",
+     "why": "It's still the whole file, and devices are an hour out of date."
+    }
+   ],
+   "adds": [
+    "blocks"
+   ]
+  },
+  {
+   "title": "Devices disagree",
+   "fails": "meta",
+   "alert": {
+    "name": "Phone shows version 3, laptop shows version 5"
+   },
+   "metrics": {
+    "bw": "120 TB",
+    "sync": "6 s",
+    "stale": "4%",
+    "space": "40 PB"
+   },
+   "bad": [
+    "stale"
+   ],
+   "after": {
+    "stale": "0"
+   },
+   "question": "File metadata lives in an eventually consistent store, so devices sometimes read an old version list. Every device must see the same latest version. What do you use?",
+   "choices": [
+    {
+     "label": "A relational DB with ACID transactions for metadata",
+     "sub": "Strong consistency",
+     "why": "A file's version list is updated atomically and read consistently. Caches are invalidated on every write.",
+     "correct": true
+    },
+    {
+     "label": "Shorter cache TTLs",
+     "sub": "Refresh more often",
+     "why": "That makes staleness rarer, but doesn't remove it."
+    },
+    {
+     "label": "Put metadata in object storage",
+     "sub": "Next to the blocks",
+     "why": "Object stores don't give transactions across many related rows."
+    }
+   ],
+   "adds": [
+    "meta"
+   ]
+  },
+  {
+   "title": "Changes arrive late",
+   "fails": "notify",
+   "alert": {
+    "name": "Other devices see changes after up to 5 min"
+   },
+   "metrics": {
+    "bw": "120 TB",
+    "sync": "5 min (others)",
+    "stale": "0",
+    "space": "40 PB"
+   },
+   "bad": [
+    "sync"
+   ],
+   "after": {
+    "sync": "4 s (others)"
+   },
+   "question": "Devices poll for changes every 5 minutes, which is slow and wasteful. How do they learn about changes quickly?",
+   "choices": [
+    {
+     "label": "Long polling to a notification service",
+     "sub": "Held open until something changes",
+     "why": "When a file changes, waiting connections return at once and devices fetch the new version.",
+     "correct": true
+    },
+    {
+     "label": "Poll every 5 seconds",
+     "sub": "Faster polling",
+     "why": "That's 60× more requests, nearly all empty."
+    },
+    {
+     "label": "Email users",
+     "sub": "Out of band",
+     "why": "Devices can't act on email."
+    }
+   ],
+   "adds": [
+    "notify"
+   ]
+  },
+  {
+   "title": "Same file, stored a million times",
+   "fails": "dedupe",
+   "alert": {
+    "name": "Storage growing 30% faster than uploads"
+   },
+   "metrics": {
+    "bw": "120 TB",
+    "sync": "4 s",
+    "stale": "0",
+    "space": "40 PB"
+   },
+   "bad": [
+    "space"
+   ],
+   "after": {
+    "space": "26 PB"
+   },
+   "question": "Many users store the same installers and PDFs, and every version stores every block again. How do you shrink storage?",
+   "choices": [
+    {
+     "label": "Content-addressed blocks: identical hashes stored once",
+     "sub": "Dedupe across users and versions",
+     "why": "A block is stored once and referenced by every file and version that contains it.",
+     "correct": true
+    },
+    {
+     "label": "Delete versions older than 7 days",
+     "sub": "Shorter history",
+     "why": "Users lose history, and duplicate files across users remain."
+    },
+    {
+     "label": "Lower the free quota",
+     "sub": "Less space per user",
+     "why": "It hurts the product and doesn't fix the waste."
+    }
+   ],
+   "adds": [
+    "dedupe"
+   ]
+  },
+  {
+   "title": "Old files cost too much",
+   "fails": "cold",
+   "alert": {
+    "name": "70% of blocks untouched for a year"
+   },
+   "metrics": {
+    "bw": "120 TB",
+    "sync": "4 s",
+    "stale": "0",
+    "space": "26 PB"
+   },
+   "bad": [],
+   "after": {},
+   "question": "Most stored blocks are never read again but sit in hot, expensive storage. What do you do?",
+   "choices": [
+    {
+     "label": "Move blocks not read in months to cold storage",
+     "sub": "Lifecycle tiers",
+     "why": "Cold tiers cost a fraction as much, and the rare read takes a little longer.",
+     "correct": true
+    },
+    {
+     "label": "Delete them",
+     "sub": "Nobody reads them",
+     "why": "Users expect their files to be there forever."
+    },
+    {
+     "label": "Compress them harder",
+     "sub": "Better ratio",
+     "why": "That helps a little, but most files (photos, video) are already compressed."
+    }
+   ],
+   "adds": [
+    "cold"
+   ]
+  }
+ ]
+}

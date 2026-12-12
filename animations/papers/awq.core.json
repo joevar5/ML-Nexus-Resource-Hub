@@ -1,0 +1,161 @@
+{
+  "title": "AWQ: Activation-aware Weight Quantization for On-Device LLM Compression and Acceleration",
+  "team": "MIT, SJTU, NVIDIA & others · Lin et al.",
+  "date": "Jun 2023",
+  "read": "~30 min",
+  "link": "https://arxiv.org/abs/2306.00978",
+  "hook": "If only 1% of weights really matter, how do you find them, and how do you protect them without mixed precision?",
+  "learn": [
+    "**Salient weights**: the 0.1–1% that matter most",
+    "Why you find them from **activations**, not weight sizes",
+    "**Per-channel scaling** to protect them while keeping every weight in 4-bit",
+    "**TinyChat**: running 4-bit LLMs fast on laptops and edge devices"
+  ],
+  "about": [
+    "4-bit weights make LLMs small enough for edge devices, but rounding them all equally hurts quality. AWQ found that keeping just 1% of weight channels in FP16 recovers most of the loss, provided those channels are chosen by activation magnitude.",
+    "Mixed precision is awkward for hardware, so AWQ instead scales up the salient channels before quantizing (and scales the matching activations down), which lowers their relative rounding error. The scales are searched offline with no backpropagation, so it generalizes beyond the calibration set."
+  ],
+  "problem": {
+    "text": [
+      "**Models are too big for devices:** GPT-3 is 350 GB in FP16; even a B200 has 192 GB.",
+      "**Round-to-nearest 4-bit hurts quality,** especially at 3 bits.",
+      "**Keeping some weights in FP16 helps** but mixed-precision formats are hard to implement efficiently.",
+      "**Reconstruction methods can overfit** the calibration set."
+    ],
+    "numbers": [
+      [
+        "1%",
+        "salient weights"
+      ],
+      [
+        "350 GB",
+        "GPT-3 in FP16"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/awq.scenes.json",
+    "steps": [
+      "**Find salient channels from activations.** Channels with large input activations matter most, not those with large weights.",
+      "**Scale them up before quantizing.** Multiplying a channel by s > 1 reduces its relative rounding error; divide the activation by s so the output is unchanged.",
+      "**Search the scales** per layer on a small calibration set to minimize output error, with no backpropagation or reconstruction.",
+      "**Quantize all weights to 4-bit** in groups (e.g. 128) with one data type, keeping hardware simple.",
+      "**Deploy with TinyChat**: on-the-fly dequantization, SIMD-aware packing and kernel fusion."
+    ]
+  },
+  "predict": [
+    {
+      "q": "Keeping just 1% of weights in FP16, chosen by activation size, did what to OPT-6.7B's 3-bit perplexity?",
+      "options": [
+        "Little change",
+        "Brought it from 23.54 to 11.39",
+        "Made it worse"
+      ],
+      "answer": 1,
+      "why": "From 23.54 (round-to-nearest) to 11.39, near the FP16 10.86. Choosing by weight size helped much less."
+    },
+    {
+      "q": "What speedup did TinyChat give over Hugging Face FP16?",
+      "options": [
+        "1.2×",
+        "More than 3×",
+        "20×"
+      ],
+      "answer": 1,
+      "why": "More than 3× on desktop and mobile GPUs."
+    }
+  ],
+  "takeaways": [
+    "**Not all weights are equal.** About 1% carry most of the quality.",
+    "**Activations reveal importance.** Large inputs amplify a weight's error.",
+    "**Scaling beats mixed precision.** Protect salient channels while keeping one data type.",
+    "**No backprop, less overfitting.** Generalizes across domains and modalities."
+  ],
+  "numbers": [
+    [
+      "> 3×",
+      "TinyChat speedup vs FP16"
+    ],
+    [
+      "1%",
+      "salient channels"
+    ],
+    [
+      "70B",
+      "Llama-2 on a 64 GB Jetson Orin"
+    ],
+    [
+      "30 tok/s",
+      "13B on an 8 GB laptop GPU"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Use AWQ 4-bit checkpoints for serving on smaller GPUs or edge devices; vLLM, SGLang and TensorRT-LLM load them.",
+      "Prefer AWQ when you worry about overfitting calibration data to one domain.",
+      "Check group size: 128 is a common default; smaller groups cost memory but help quality."
+    ],
+    "tradeoffs": [
+      "Some quality loss at 4-bit, more at 3-bit.",
+      "Gains shrink at large batch sizes where decoding becomes compute-bound."
+    ],
+    "avoid": [
+      "High-batch serving on FP8-capable GPUs, where FP8 W8A8 may be faster."
+    ],
+    "today": {
+      "where": "AWQ checkpoints are common on Hugging Face; supported by vLLM, SGLang, TensorRT-LLM and llm-compressor",
+      "rows": [
+        {
+          "what": "Target",
+          "paper": "Edge and desktop GPUs",
+          "now": "Also cloud serving of 4-bit models"
+        },
+        {
+          "what": "Kernels",
+          "paper": "TinyChat",
+          "now": "Marlin-style kernels in serving engines"
+        },
+        {
+          "what": "Next step",
+          "paper": "INT4 weights",
+          "now": "FP4 formats (NVFP4, MXFP4) on newer GPUs"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "How does AWQ choose which weights to protect?",
+      "options": [
+        "Largest weight magnitudes",
+        "Channels with the largest activation magnitudes",
+        "Random selection",
+        "The first layer"
+      ],
+      "answer": 1,
+      "why": "Large inputs amplify a weight's rounding error, so activations reveal importance."
+    },
+    {
+      "q": "Why scale salient channels instead of keeping them in FP16?",
+      "options": [
+        "FP16 is less accurate",
+        "One data type is far easier to run efficiently on hardware",
+        "Scaling uses less memory than INT4",
+        "FP16 is not allowed"
+      ],
+      "answer": 1,
+      "why": "Mixed precision complicates kernels; scaling keeps all weights in 4-bit."
+    },
+    {
+      "q": "Your model must handle code, math and chat but you calibrate on chat only. Why might AWQ hold up?",
+      "options": [
+        "It retrains on code",
+        "It uses no backpropagation or reconstruction, so it overfits the calibration set less",
+        "It ignores calibration",
+        "It uses FP32"
+      ],
+      "answer": 1,
+      "why": "The paper shows it generalizes across domains and modalities."
+    }
+  ]
+}

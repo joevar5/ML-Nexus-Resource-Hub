@@ -1,0 +1,214 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "You built a recipe-sharing app on one cloud VM: web server and database on the same box. A food influencer just shared it, and the plan says **10 million daily users** within a year. Your job is to grow the setup one step at a time, adding each part only when something actually breaks.",
+  "scope": [
+   [
+    "How many users?",
+    "From about **1,000** today to **10 million** daily active users."
+   ],
+   [
+    "How busy is each user?",
+    "About **20 requests** a day each, mostly browsing. Reads outnumber writes **9 to 1**."
+   ],
+   [
+    "What is heavy?",
+    "Recipe photos. Pages are small; images are most of the bytes."
+   ],
+   [
+    "How available?",
+    "Aim for **99.9%** or better: under 9 hours of downtime a year."
+   ],
+   [
+    "Where are users?",
+    "Mostly one country today, worldwide later."
+   ]
+  ],
+  "requirements": [
+   "Survive the loss of any single server",
+   "Keep page loads fast as traffic grows",
+   "Serve photos quickly worldwide",
+   "Scale by adding machines, not by buying a bigger one"
+  ],
+  "given": [
+   [
+    "Daily users",
+    "10 M"
+   ],
+   [
+    "Requests / user / day",
+    "20"
+   ],
+   [
+    "Reads : writes",
+    "9 : 1"
+   ],
+   [
+    "Average req / s",
+    "~2,300",
+    0
+   ],
+   [
+    "DB reads after a 90% cache",
+    "~210 / s",
+    3
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-01-zero-to-millions.scenes.json",
+  "sections": [
+   {
+    "title": "Start with one box",
+    "body": [
+     "Everything on one machine is the right first design: the browser resolves your domain through **DNS**, then talks to one server that runs the app and the database. It's cheap and simple. It also has a single point of failure, and it can only grow by buying a bigger machine."
+    ]
+   },
+   {
+    "title": "Split the database out",
+    "body": [
+     "Moving the database to its own machine lets the web tier and the data tier scale separately. Pick **SQL** (PostgreSQL, MySQL) by default: joins, transactions and decades of tooling. Pick **NoSQL** when you need very low latency at huge scale, have unstructured data, or only ever read by key."
+    ]
+   },
+   {
+    "title": "Vertical vs horizontal",
+    "body": [
+     "**Vertical scaling** (a bigger box) is easy but has a hard ceiling and still fails as one unit. **Horizontal scaling** (more boxes) has no ceiling but needs a way to spread traffic."
+    ],
+    "table": [
+     [
+      "",
+      "Vertical",
+      "Horizontal"
+     ],
+     [
+      "How",
+      "Bigger CPU, more RAM",
+      "More machines"
+     ],
+     [
+      "Limit",
+      "Largest machine you can buy",
+      "Practically none"
+     ],
+     [
+      "Failure",
+      "Whole service goes down",
+      "Lose one of many"
+     ],
+     [
+      "Complexity",
+      "Low",
+      "Needs a load balancer and stateless servers"
+     ]
+    ]
+   },
+   {
+    "title": "Load balancer + stateless web tier",
+    "steps": [
+     "Clients hit the **load balancer**'s public IP. Web servers sit on private IPs behind it.",
+     "If one server dies, the balancer stops sending it traffic. If traffic grows, add servers to the pool.",
+     "To let *any* server answer *any* request, move session data out of server memory into a shared store (Redis or a database). That makes the web tier **stateless**.",
+     "Stateless servers can be added and removed automatically (autoscaling) without logging anyone out."
+    ]
+   },
+   {
+    "title": "Replicate the database",
+    "body": [
+     "Use one **primary** for writes and several **replicas** for reads. Most apps read far more than they write, so replicas take most of the load.",
+     "If a replica dies, reads go to the others. If the primary dies, a replica is **promoted**. Writes that hadn't reached it yet can be lost, which is why replication lag is monitored."
+    ]
+   },
+   {
+    "title": "Cache the hot data",
+    "body": [
+     "A cache keeps hot query results in memory, around 1 ms to read instead of ~10 ms or more from disk. The usual pattern is **cache-aside**: read the cache, and on a miss read the database and fill the cache.",
+     "Set an expiry (TTL) on everything. Decide what happens when data changes (update or delete the cached copy). Plan for the cache restarting empty, and spread keys across several cache nodes so one failure doesn't send every read to the database."
+    ]
+   },
+   {
+    "title": "CDN for static files",
+    "body": [
+     "A **content delivery network** caches images, CSS and JavaScript on servers close to users. The first request in a region fetches from your origin, and later requests are served nearby. It cuts latency for distant users and takes most of the bandwidth off your servers. Use versioned file names (`app.3f9a.js`) so updates aren't stuck behind old cached copies."
+    ]
+   },
+   {
+    "title": "And beyond",
+    "steps": [
+     "**Multiple data centres**: GeoDNS sends users to the nearest one, and data is replicated between them.",
+     "**Message queues**: slow jobs (resizing photos, sending email) go to a queue, and workers process them asynchronously.",
+     "**Logging, metrics and automation**: you can't run what you can't see.",
+     "**Sharding**: when one primary can't hold all the writes or data, split rows across databases by a shard key (Day 4 shows how to place them)."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "10 million daily users each make about 20 requests a day. Roughly how many requests a second is that on average?",
+   "ctx": "A day has about 86,400 seconds.",
+   "choices": [
+    "About 230",
+    "About 2,300",
+    "About 23,000",
+    "About 230,000"
+   ],
+   "answer": 1,
+   "why": "`10M × 20 = 200M` requests a day, and `200M ÷ 86,400 ≈ 2,300` a second. Peaks are often 2–5× that, so plan capacity for ~10,000."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Users get logged out whenever the load balancer sends them to a different web server. What is the cleanest fix?",
+   "ctx": "",
+   "choices": [
+    "Sticky sessions: pin each user to one server",
+    "Move session data to a shared store like Redis",
+    "Give every server more memory",
+    "Use DNS round-robin instead of a load balancer"
+   ],
+   "answer": 1,
+   "why": "A shared session store makes the servers stateless, so any server can answer any request and servers can come and go freely. Sticky sessions hide the problem: load becomes uneven and users still lose their session when their server dies."
+  },
+  {
+   "kind": "What breaks",
+   "q": "You run one primary database and two read replicas. The primary's disk fails. What happens?",
+   "ctx": "",
+   "choices": [
+    "The site goes read-only forever",
+    "A replica is promoted to primary; writes not yet copied to it may be lost",
+    "Nothing, because replicas also accept writes",
+    "Every replica stops serving reads"
+   ],
+   "answer": 1,
+   "why": "Failover promotes a replica, and a new replica is created to replace it. Replication is usually asynchronous, so the last few writes the old primary accepted may never have reached the new one. That's the price of async replication."
+  },
+  {
+   "kind": "Estimate",
+   "q": "Reads hit the database 2,100 times a second. You add a cache with a 90% hit rate. Roughly how many reads still reach the database?",
+   "ctx": "",
+   "choices": [
+    "About 21 a second",
+    "About 210 a second",
+    "About 1,050 a second",
+    "About 1,890 a second"
+   ],
+   "answer": 1,
+   "why": "Only misses reach the database: `2,100 × 10% ≈ 210` a second, a 10× drop. That's why even a modest cache is often the cheapest scaling step."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Users abroad complain that recipe pages load slowly, and most of the bytes are photos. What helps most?",
+   "ctx": "",
+   "choices": [
+    "A bigger database server",
+    "More read replicas",
+    "Serve photos from a CDN",
+    "A longer cache TTL on the web servers"
+   ],
+   "answer": 2,
+   "why": "Photos are static and heavy. A CDN serves them from a location near each user, cutting latency and taking the bandwidth off your servers. Replicas and database changes don't touch image delivery."
+  }
+ ],
+ "build": "system-design/day-01-zero-to-millions.game.json"
+}

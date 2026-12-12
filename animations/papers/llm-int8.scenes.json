@@ -1,0 +1,260 @@
+{
+  "title": "LLM.int8(): split the outliers out",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "x",
+      "label": "Hidden states",
+      "sub": "with outlier dims",
+      "icon": "input",
+      "x": 130,
+      "y": 250,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "det",
+      "label": "Find outliers",
+      "sub": "|x| ≥ 6",
+      "icon": "search",
+      "x": 460,
+      "y": 250,
+      "color": "sky",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "i8",
+      "label": "Int8 matmul",
+      "sub": "99.9% of values",
+      "icon": "memory",
+      "x": 800,
+      "y": 130,
+      "color": "lime",
+      "hidden": true
+    },
+    {
+      "id": "f16",
+      "label": "FP16 matmul",
+      "sub": "outlier columns",
+      "icon": "bolt",
+      "x": 800,
+      "y": 370,
+      "color": "peach",
+      "hidden": true
+    },
+    {
+      "id": "sum",
+      "label": "Add results",
+      "sub": "dequantize + sum",
+      "icon": "add",
+      "x": 460,
+      "y": 370,
+      "color": "violet",
+      "kind": "tool",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "x",
+      "det"
+    ],
+    [
+      "det",
+      "i8"
+    ],
+    [
+      "det",
+      "f16"
+    ],
+    [
+      "i8",
+      "sum"
+    ],
+    [
+      "f16",
+      "sum"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "mem",
+      "label": "Memory vs FP16"
+    },
+    {
+      "id": "acc",
+      "label": "Accuracy"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Outliers",
+      "icon": "flag",
+      "title": "A few huge dimensions break 8-bit",
+      "active": [
+        "x"
+      ],
+      "warn": [
+        "x"
+      ],
+      "flows": [],
+      "caption": "Past about 6.7B parameters, some feature dimensions hold values up to 20× larger.",
+      "explain": [
+        "Zeroing them, only 0.1% of features, ruins perplexity.",
+        "One scale per tensor can't cover them."
+      ],
+      "counters": {
+        "mem": "1×",
+        "acc": "lost with naive int8"
+      }
+    },
+    {
+      "name": "Detect",
+      "icon": "search",
+      "title": "Step 1 · Flag outlier dimensions",
+      "show": [
+        "det"
+      ],
+      "active": [
+        "x",
+        "det"
+      ],
+      "flows": [
+        {
+          "from": "x",
+          "to": "det",
+          "label": "scan columns",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Any feature dimension with a value of magnitude 6 or more goes to the 16-bit path.",
+      "explain": [
+        "About 0.1% of dimensions.",
+        "Checked at runtime, no calibration."
+      ],
+      "counters": {
+        "mem": "…",
+        "acc": "…"
+      }
+    },
+    {
+      "name": "Split",
+      "icon": "call_split",
+      "title": "Step 2 · Two matmuls",
+      "show": [
+        "det",
+        "i8",
+        "f16"
+      ],
+      "active": [
+        "det",
+        "i8",
+        "f16"
+      ],
+      "flows": [
+        {
+          "from": "det",
+          "to": "i8",
+          "label": "regular dims",
+          "delay": 0.0
+        },
+        {
+          "from": "det",
+          "to": "f16",
+          "label": "outlier dims",
+          "kind": "err",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Regular dimensions use int8 with per-row and per-column scales; outliers stay in FP16.",
+      "explain": [
+        "Over 99.9% of values multiply in 8-bit.",
+        "Vector-wise scales keep normal values precise."
+      ],
+      "counters": {
+        "mem": "~0.5×",
+        "acc": "kept"
+      }
+    },
+    {
+      "name": "Merge",
+      "icon": "add",
+      "title": "Step 3 · Add the results",
+      "show": [
+        "det",
+        "i8",
+        "f16",
+        "sum"
+      ],
+      "active": [
+        "i8",
+        "f16",
+        "sum"
+      ],
+      "flows": [
+        {
+          "from": "i8",
+          "to": "sum",
+          "label": "dequantized",
+          "delay": 0.0
+        },
+        {
+          "from": "f16",
+          "to": "sum",
+          "label": "fp16",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Dequantize the int8 product and add the FP16 product.",
+      "explain": [
+        "The output matches 16-bit quality.",
+        "The 16-bit part adds about 0.1% memory."
+      ],
+      "counters": {
+        "mem": "~0.5×",
+        "acc": "kept"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "Half the memory, no degradation to 175B",
+      "show": [
+        "det",
+        "i8",
+        "f16",
+        "sum"
+      ],
+      "active": [
+        "x",
+        "det",
+        "i8",
+        "f16",
+        "sum"
+      ],
+      "flows": [
+        {
+          "from": "sum",
+          "to": "x",
+          "label": "next layer",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "BLOOM-176B used 1.96× less memory with no accuracy loss.",
+      "explain": [
+        "Load a 16-bit checkpoint and convert on the fly.",
+        "Can be slower than FP16 for smaller models."
+      ],
+      "counters": {
+        "mem": "1/1.96",
+        "acc": "no loss"
+      }
+    }
+  ]
+}

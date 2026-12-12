@@ -1,0 +1,313 @@
+{
+ "title": "Build it: 64-bit IDs for three data centres",
+ "intro": "Orders get IDs from one auto-increment database. Each stage adds scale or a failure. Pick what keeps IDs unique, ordered and always available.",
+ "outro": "A Snowflake-style generator: timestamp bits first, data-centre and machine bits, a per-millisecond sequence, and a guard against clocks moving backwards.",
+ "start": [
+  "app",
+  "db"
+ ],
+ "metrics": [
+  {
+   "id": "rate",
+   "label": "IDs / s"
+  },
+  {
+   "id": "dupes",
+   "label": "Duplicate IDs"
+  },
+  {
+   "id": "order",
+   "label": "Time-ordered"
+  },
+  {
+   "id": "spof",
+   "label": "Single point of failure"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "app",
+   "label": "Order service",
+   "icon": "receipt_long",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "gen",
+   "label": "ID generators",
+   "icon": "pin",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "db",
+   "label": "Orders DB",
+   "icon": "database",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "ts",
+   "label": "Timestamp · 41 bits",
+   "icon": "schedule",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "machine",
+   "label": "DC + machine · 10 bits",
+   "icon": "dns",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "seq",
+   "label": "Sequence · 12 bits",
+   "icon": "format_list_numbered",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "guard",
+   "label": "Clock guard",
+   "icon": "shield",
+   "x": 0,
+   "y": 2
+  }
+ ],
+ "edges": [
+  [
+   "app",
+   "gen"
+  ],
+  [
+   "gen",
+   "db"
+  ],
+  [
+   "ts",
+   "gen"
+  ],
+  [
+   "machine",
+   "gen"
+  ],
+  [
+   "seq",
+   "gen"
+  ],
+  [
+   "guard",
+   "ts"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "One database hands out every ID",
+   "fails": "gen",
+   "alert": {
+    "name": "Orders DB at 100% on ID inserts; one region outage stops all orders"
+   },
+   "metrics": {
+    "rate": "8,000",
+    "dupes": "0",
+    "order": "yes",
+    "spof": "yes"
+   },
+   "bad": [
+    "spof"
+   ],
+   "after": {
+    "spof": "no"
+   },
+   "question": "Every order calls one database's auto-increment. It's a bottleneck and a single point of failure, and IDs must be 64-bit and numeric. What do you use?",
+   "choices": [
+    {
+     "label": "UUIDs",
+     "sub": "Random 128-bit IDs",
+     "why": "No coordination, but 128 bits breaks the 64-bit requirement and random values aren't time-ordered."
+    },
+    {
+     "label": "A ticket server",
+     "sub": "One DB just for IDs",
+     "why": "It's faster, but it's still one server that everyone depends on."
+    },
+    {
+     "label": "Snowflake-style generators in every DC",
+     "sub": "Build IDs from bit fields locally",
+     "why": "Each generator makes unique 64-bit IDs from its clock, its machine ID and a counter, with no call to anyone else.",
+     "correct": true
+    }
+   ],
+   "adds": [
+    "gen"
+   ]
+  },
+  {
+   "title": "Newest first is slow",
+   "fails": "ts",
+   "alert": {
+    "name": "Order history query p99 at 2 s"
+   },
+   "metrics": {
+    "rate": "30,000",
+    "dupes": "0",
+    "order": "no",
+    "spof": "no"
+   },
+   "bad": [
+    "order"
+   ],
+   "after": {
+    "order": "to the ms"
+   },
+   "question": "IDs are unique but arrive in random order, so inserts scatter across the index and \"latest orders\" needs a separate sort. What goes in the top bits?",
+   "choices": [
+    {
+     "label": "The machine ID",
+     "sub": "Group by generator",
+     "why": "That orders IDs by machine, not by time."
+    },
+    {
+     "label": "A millisecond timestamp",
+     "sub": "Since a custom epoch",
+     "why": "With time in the top bits, IDs sort by creation time and inserts append to the end of the index.",
+     "correct": true
+    },
+    {
+     "label": "A random salt",
+     "sub": "Spread the load",
+     "why": "Random top bits are exactly what makes inserts scatter."
+    }
+   ],
+   "adds": [
+    "ts"
+   ]
+  },
+  {
+   "title": "Two machines, one ID",
+   "fails": "machine",
+   "alert": {
+    "name": "Duplicate key errors: 12 a day"
+   },
+   "metrics": {
+    "rate": "60,000",
+    "dupes": "12 / day",
+    "order": "to the ms",
+    "spof": "no"
+   },
+   "bad": [
+    "dupes"
+   ],
+   "after": {
+    "dupes": "0"
+   },
+   "question": "Two generators sometimes create an ID in the same millisecond with the same counter value. How do you make them different?",
+   "choices": [
+    {
+     "label": "Add data-centre and machine bits",
+     "sub": "5 + 5 bits",
+     "why": "Every generator has a unique (DC, machine) pair, so IDs from different generators can't collide even in the same millisecond.",
+     "correct": true
+    },
+    {
+     "label": "Retry on duplicate key",
+     "sub": "Let the DB catch it",
+     "why": "Retries mask the bug, and duplicates in other systems (logs, events) slip through."
+    },
+    {
+     "label": "Use microseconds",
+     "sub": "Finer timestamps",
+     "why": "That makes collisions rarer, not impossible, and burns bits you need elsewhere."
+    }
+   ],
+   "adds": [
+    "machine"
+   ]
+  },
+  {
+   "title": "A flash sale burst",
+   "fails": "seq",
+   "alert": {
+    "name": "One generator asked for 3,000 IDs in 1 ms"
+   },
+   "metrics": {
+    "rate": "100,000",
+    "dupes": "0",
+    "order": "to the ms",
+    "spof": "no"
+   },
+   "bad": [
+    "rate"
+   ],
+   "after": {
+    "rate": "100,000 ✓"
+   },
+   "question": "During a flash sale one machine needs thousands of IDs within a single millisecond. With only time and machine bits, it can make one per ms. What do you add?",
+   "choices": [
+    {
+     "label": "A 12-bit sequence per millisecond",
+     "sub": "0–4,095, reset each ms",
+     "why": "Up to 4,096 IDs per ms per machine. If it overflows, wait for the next millisecond.",
+     "correct": true
+    },
+    {
+     "label": "More machines",
+     "sub": "Spread the burst",
+     "why": "That helps a little, but one hot shard can still need many IDs in a millisecond."
+    },
+    {
+     "label": "A random 12-bit suffix",
+     "sub": "Instead of a counter",
+     "why": "Random values collide (the birthday problem), while a counter never repeats within a millisecond."
+    }
+   ],
+   "adds": [
+    "seq"
+   ]
+  },
+  {
+   "title": "Time goes backwards",
+   "fails": "guard",
+   "alert": {
+    "name": "NTP stepped a clock back 4 ms"
+   },
+   "metrics": {
+    "rate": "100,000",
+    "dupes": "risk",
+    "order": "broken",
+    "spof": "no"
+   },
+   "bad": [
+    "dupes",
+    "order"
+   ],
+   "after": {
+    "dupes": "0",
+    "order": "to the ms"
+   },
+   "question": "A generator's clock jumped back 4 ms. If it keeps issuing IDs, it can repeat ones it already handed out. What should it do?",
+   "choices": [
+    {
+     "label": "Ignore it",
+     "sub": "4 ms is nothing",
+     "why": "4 ms is about 16,000 possible IDs that may repeat."
+    },
+    {
+     "label": "Track the last timestamp; refuse or wait until the clock passes it",
+     "sub": "Clock guard",
+     "why": "Waiting a few milliseconds costs almost nothing and guarantees no repeats. Alert if the jump is large.",
+     "correct": true
+    },
+    {
+     "label": "Reset the sequence to a random number",
+     "sub": "Hope for the best",
+     "why": "That trades a guaranteed bug for a probabilistic one."
+    }
+   ],
+   "adds": [
+    "guard"
+   ]
+  }
+ ]
+}

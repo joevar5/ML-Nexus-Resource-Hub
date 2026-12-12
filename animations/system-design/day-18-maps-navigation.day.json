@@ -1,0 +1,195 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "You're building a maps app for **1 billion** daily users on phones: show the map, search addresses, and give turn-by-turn directions with accurate ETAs that change with traffic. Users also send **location updates** while navigating so traffic can be estimated. Today you design the map, routing and location services.",
+  "scope": [
+   [
+    "Platform?",
+    "Mobile."
+   ],
+   [
+    "Features?",
+    "Location updates, navigation with ETA, map rendering."
+   ],
+   [
+    "Scale?",
+    "**1B** daily users; navigation ~35 minutes a week each."
+   ],
+   [
+    "Data size?",
+    "The road network and map imagery: petabytes."
+   ],
+   [
+    "Traffic?",
+    "Yes. ETA should reflect current traffic."
+   ]
+  ],
+  "requirements": [
+   "Render map tiles quickly at any zoom",
+   "Geocode addresses ↔ coordinates",
+   "Fast route planning with accurate ETA",
+   "Ingest location updates at huge scale",
+   "Reroute when traffic changes"
+  ],
+  "given": [
+   [
+    "Daily users",
+    "1 B"
+   ],
+   [
+    "Nav minutes / user / week",
+    "35"
+   ],
+   [
+    "Location updates / s (batched)",
+    "~200 K",
+    0
+   ],
+   [
+    "Map tiles, all zooms",
+    "~100 PB raw",
+    1
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-18-maps-navigation.scenes.json",
+  "sections": [
+   {
+    "title": "Map basics",
+    "steps": [
+     "**Projection**: the Earth is projected to 2-D (Web Mercator), which distorts areas near the poles.",
+     "**Geocoding** turns an address into lat/lng; reverse geocoding does the opposite.",
+     "**Geohashing / tiles**: the world is cut into square tiles at each zoom level. Zoom 0 is 1 tile, and each level has 4× as many: zoom 21 has ~4 trillion.",
+     "**Routing tiles**: the road graph is split into tiles too, so route-finding loads only the parts it needs."
+    ]
+   },
+   {
+    "title": "Estimates",
+    "steps": [
+     "Navigation: `1B × 35 min/week ÷ 7` ≈ 5B minutes a day. With GPS sampled every second but sent in **batches every 15 s**, updates are about `5B × 60 ÷ 15 ÷ 86,400 ≈ 230K` requests a second.",
+     "Tiles: a 256-px tile is ~100 KB. All zoom levels for the world are ~100 PB raw, but most is ocean or empty, so compress or skip it to ~a few PB."
+    ]
+   },
+   {
+    "title": "Location service",
+    "body": [
+     "Clients batch GPS points and send them every 15 s. Writes are huge and append-only, so put them on **Kafka** and store them in a write-optimised DB (Cassandra) by `(user_id, timestamp)`. Downstream consumers use the stream for live traffic, road-change detection and personalisation."
+    ]
+   },
+   {
+    "title": "Map rendering",
+    "body": [
+     "Tiles are **precomputed** for every zoom and served as static files from a **CDN**: the client computes the tile URL from location and zoom, which caches perfectly. **Vector tiles** (paths and polygons, drawn on the device) are much smaller than images and zoom smoothly, so they save bandwidth."
+    ]
+   },
+   {
+    "title": "Navigation service",
+    "table": [
+     [
+      "Service",
+      "Job"
+     ],
+     [
+      "Geocoding",
+      "Address → lat/lng (Redis-backed, read-heavy)"
+     ],
+     [
+      "Route planner",
+      "Orchestrates the steps below"
+     ],
+     [
+      "Shortest path",
+      "A* or Dijkstra over routing tiles, hierarchical: local roads, arterials, highways"
+     ],
+     [
+      "ETA service",
+      "Predicts travel time from live + historical traffic (ML)"
+     ],
+     [
+      "Ranker",
+      "Applies filters (avoid tolls) and ranks routes"
+     ],
+     [
+      "Updaters",
+      "Rebuild routing tiles and traffic from the Kafka stream"
+     ]
+    ]
+   },
+   {
+    "title": "Adaptive ETA and rerouting",
+    "body": [
+     "Track which users are on which routing tiles. When traffic changes on a tile, recompute ETAs (and possibly routes) for the users whose routes pass through it. Push updates to the phone over **WebSocket** or mobile push. Search a little ahead rather than across all active routes."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Trade-off",
+   "q": "Why precompute map tiles and serve them from a CDN?",
+   "ctx": "",
+   "choices": [
+    "Tiles are secret",
+    "Tile URLs depend only on location and zoom, so they're identical for everyone and cache perfectly at the edge",
+    "The CDN draws the roads",
+    "It enables offline mode only"
+   ],
+   "answer": 1,
+   "why": "The same tile serves millions of users. Precomputed, static and URL-addressable is the best case for a CDN."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why do clients batch GPS points and send every ~15 s instead of every second?",
+   "ctx": "",
+   "choices": [
+    "GPS is only accurate every 15 s",
+    "It cuts request volume ~15× and saves battery, at the cost of slight delay",
+    "Servers can't parse single points",
+    "To encrypt them"
+   ],
+   "answer": 1,
+   "why": "At a billion users, the per-request overhead dominates. Batching trades a few seconds of delay for far fewer requests."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "What do hierarchical routing tiles give the shortest-path service?",
+   "ctx": "",
+   "choices": [
+    "Prettier maps",
+    "Long routes can use a coarse highway graph and only load detailed local roads near the start and end",
+    "Free traffic data",
+    "Exact ETAs"
+   ],
+   "answer": 1,
+   "why": "Searching every street across a continent is too slow. Hierarchies limit the detailed search to the ends of the trip."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Vector tiles vs raster image tiles: main advantage?",
+   "ctx": "",
+   "choices": [
+    "They render on the server",
+    "Much smaller downloads and smooth zooming, since the device draws the shapes",
+    "They don't need a CDN",
+    "Better satellite imagery"
+   ],
+   "answer": 1,
+   "why": "Vectors compress well and scale smoothly between zoom levels. The device does the drawing."
+  },
+  {
+   "kind": "What breaks",
+   "q": "An accident blocks a highway tile. How should drivers on routes through it be updated?",
+   "ctx": "",
+   "choices": [
+    "Wait until they reach it",
+    "Find users whose active routes cross that tile, recompute ETA/route, and push the update",
+    "Recompute every route in the world",
+    "Email them"
+   ],
+   "answer": 1,
+   "why": "Indexing active routes by tile limits the recomputation to affected drivers, who then get a push."
+  }
+ ],
+ "build": "system-design/day-18-maps-navigation.game.json"
+}

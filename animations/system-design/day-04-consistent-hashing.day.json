@@ -1,0 +1,186 @@
+{
+ "minutes": 25,
+ "brief": {
+  "scenario": "Your cache tier is 4 Memcached servers holding **200 million** session keys. Each key goes to server `hash(key) % 4`. You add a fifth server for the holiday rush, and within seconds nearly every lookup misses and the database falls over. Today is about placing keys so that adding or removing a server moves only a small share of them.",
+  "scope": [
+   [
+    "How many keys?",
+    "About **200 million**, spread over 4 servers today."
+   ],
+   [
+    "How often do servers change?",
+    "Several times a week: autoscaling, failures and replacements."
+   ],
+   [
+    "What happens on a miss?",
+    "The request falls through to the database, which can take about 10% of the traffic at most."
+   ],
+   [
+    "Must load be even?",
+    "Yes. No server should carry much more than its share."
+   ]
+  ],
+  "requirements": [
+   "Adding or removing a server moves as few keys as possible",
+   "Keys spread evenly across servers",
+   "Any client can work out where a key lives",
+   "Hot keys don't overload one server"
+  ],
+  "given": [
+   [
+    "Keys",
+    "200 M"
+   ],
+   [
+    "Servers",
+    "4 → 5"
+   ],
+   [
+    "Keys moved with % N",
+    "~80%",
+    0
+   ],
+   [
+    "Keys moved with a ring",
+    "~20%",
+    1
+   ],
+   [
+    "Virtual nodes / server",
+    "100–200"
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-04-consistent-hashing.scenes.json",
+  "sections": [
+   {
+    "title": "The rehashing problem",
+    "body": [
+     "With `server = hash(key) % N`, the answer depends on N. Change N from 4 to 5 and a key stays put only if `hash % 4 == hash % 5`, which is true for about 1 in 5 keys. So **~80% of keys move** at once. For a cache that means a storm of misses, all landing on the database."
+    ]
+   },
+   {
+    "title": "The hash ring",
+    "body": [
+     "Map the hash output space (say 0 to 2³²−1) onto a circle. Hash each **server** onto the ring by its name or IP, and hash each **key** onto the same ring. A key belongs to the first server found going **clockwise** from it."
+    ],
+    "steps": [
+     "Adding a server only takes the keys between it and the server before it (counter-clockwise). Everything else stays put.",
+     "Removing a server hands its keys to the next server clockwise.",
+     "On average only `K / N` keys move, about 20% for 5 servers, instead of ~80%."
+    ]
+   },
+   {
+    "title": "Two problems with the basic ring",
+    "body": [
+     "With few servers placed at random, the arcs between them are uneven, so one server may own 40% of the ring and another 10%. When a server leaves, all its keys land on one neighbour."
+    ]
+   },
+   {
+    "title": "Virtual nodes",
+    "body": [
+     "Give each physical server many points on the ring (`serverA#1`, `serverA#2` …, often 100–200). Each server now owns many small arcs, so the load evens out, and when it leaves its keys spread over many servers instead of one. More virtual nodes mean a more even spread, but a bigger lookup table."
+    ],
+    "table": [
+     [
+      "Virtual nodes per server",
+      "Typical load spread"
+     ],
+     [
+      "1",
+      "Very uneven (±50% or worse)"
+     ],
+     [
+      "100",
+      "≈ ±10%"
+     ],
+     [
+      "200",
+      "≈ ±5%"
+     ]
+    ]
+   },
+   {
+    "title": "Finding the affected keys",
+    "body": [
+     "When server S is added, the keys that move are those between S and the previous server going counter-clockwise. Only S's clockwise successor has to give them up. When S is removed, its keys go to that same successor. That's why rebalancing touches only neighbours."
+    ]
+   },
+   {
+    "title": "Where it's used",
+    "body": [
+     "Partitioning in Amazon Dynamo and Apache Cassandra, Discord's chat servers, CDNs such as Akamai, and Maglev load balancers. Day 5's key-value store is built on it."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "With `hash(key) % N`, you go from 4 servers to 5. Roughly what share of keys move to a different server?",
+   "ctx": "",
+   "choices": [
+    "About 20%",
+    "About 50%",
+    "About 80%",
+    "None"
+   ],
+   "answer": 2,
+   "why": "A key stays only if `hash % 4 == hash % 5`, which is true for about 1 in 5 keys. So ~80% move, and a cache loses most of its hits at once."
+  },
+  {
+   "kind": "Estimate",
+   "q": "On a hash ring with virtual nodes, you add a fifth server to four. Roughly what share of keys move?",
+   "ctx": "",
+   "choices": [
+    "About 5%",
+    "About 20%",
+    "About 50%",
+    "About 80%"
+   ],
+   "answer": 1,
+   "why": "On average `1/N` of keys move to the new server, about 20% here, and none move between the old servers."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why give each server many virtual nodes?",
+   "ctx": "",
+   "choices": [
+    "It encrypts the keys",
+    "It spreads each server's share over many small arcs, so load is even and a failed server's keys go to many servers",
+    "It makes lookups O(1)",
+    "It removes the need for replication"
+   ],
+   "answer": 1,
+   "why": "A few random points make very uneven arcs. Many points average out, and when a server leaves, its many small arcs go to many different neighbours."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Server B is removed from the ring. Where do its keys go?",
+   "ctx": "",
+   "choices": [
+    "To a random server",
+    "Spread evenly over all servers",
+    "To the next server clockwise from each of B's points",
+    "They are lost and must be rebuilt"
+   ],
+   "answer": 2,
+   "why": "Each key belongs to the first server clockwise. With virtual nodes, B's many points have different successors, so its keys spread across several servers."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "One key (a celebrity's profile) gets 30% of all reads. Does consistent hashing fix that?",
+   "ctx": "",
+   "choices": [
+    "Yes, virtual nodes spread a hot key",
+    "No: one key always maps to one place, so you need replicas of hot keys or a local cache",
+    "Yes, if you use more servers",
+    "No, you must switch back to modulo hashing"
+   ],
+   "answer": 1,
+   "why": "Consistent hashing balances many keys, not a single hot one. Hot keys need extra handling, such as copying them to several nodes, a client-side cache, or splitting the key."
+  }
+ ],
+ "build": "system-design/day-04-consistent-hashing.game.json"
+}

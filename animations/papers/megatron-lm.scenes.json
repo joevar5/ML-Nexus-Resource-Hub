@@ -1,0 +1,264 @@
+{
+  "title": "Megatron-LM: split each layer across GPUs",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "x",
+      "label": "Input X",
+      "sub": "replicated",
+      "icon": "input",
+      "x": 130,
+      "y": 130,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "g1",
+      "label": "GPU 1",
+      "sub": "columns 1–½ of A",
+      "icon": "memory",
+      "x": 430,
+      "y": 130,
+      "color": "sky"
+    },
+    {
+      "id": "g2",
+      "label": "GPU 2",
+      "sub": "columns ½–1 of A",
+      "icon": "memory",
+      "x": 430,
+      "y": 370,
+      "color": "sky"
+    },
+    {
+      "id": "ar",
+      "label": "All-reduce",
+      "sub": "sum partials",
+      "icon": "hub",
+      "x": 720,
+      "y": 250,
+      "color": "lime",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "y",
+      "label": "Output",
+      "sub": "next layer",
+      "icon": "output",
+      "x": 900,
+      "y": 130,
+      "color": "violet",
+      "kind": "db",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "x",
+      "g1"
+    ],
+    [
+      "x",
+      "g2"
+    ],
+    [
+      "g1",
+      "ar"
+    ],
+    [
+      "g2",
+      "ar"
+    ],
+    [
+      "ar",
+      "y"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "comm",
+      "label": "All-reduces / layer"
+    },
+    {
+      "id": "scale",
+      "label": "Scaling eff."
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Too big",
+      "icon": "flag",
+      "title": "One GPU holds about 1.2B parameters",
+      "active": [
+        "x",
+        "g1"
+      ],
+      "warn": [
+        "g1"
+      ],
+      "flows": [
+        {
+          "from": "x",
+          "to": "g1",
+          "label": "whole layer",
+          "kind": "err",
+          "delay": 0.0
+        }
+      ],
+      "caption": "A 32 GB V100 ran out at about 1.2B parameters.",
+      "explain": [
+        "Pipelines idle and needed new frameworks.",
+        "Goal: split inside each layer instead."
+      ],
+      "counters": {
+        "comm": "—",
+        "scale": "—"
+      }
+    },
+    {
+      "name": "Columns",
+      "icon": "view_column",
+      "title": "Step 1 · Column-split the first matrix",
+      "active": [
+        "x",
+        "g1",
+        "g2"
+      ],
+      "flows": [
+        {
+          "from": "x",
+          "to": "g1",
+          "label": "X·A₁",
+          "delay": 0.0
+        },
+        {
+          "from": "x",
+          "to": "g2",
+          "label": "X·A₂",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Each GPU computes its slice of the hidden layer and applies GeLU locally.",
+      "explain": [
+        "No communication needed yet.",
+        "X is the same on both GPUs."
+      ],
+      "counters": {
+        "comm": "0 so far",
+        "scale": "—"
+      }
+    },
+    {
+      "name": "Rows",
+      "icon": "table_rows",
+      "title": "Step 2 · Row-split the second matrix",
+      "show": [
+        "ar"
+      ],
+      "active": [
+        "g1",
+        "g2",
+        "ar"
+      ],
+      "flows": [
+        {
+          "from": "g1",
+          "to": "ar",
+          "label": "partial Y",
+          "delay": 0.0
+        },
+        {
+          "from": "g2",
+          "to": "ar",
+          "label": "partial Y",
+          "delay": 0.6
+        },
+        {
+          "from": "ar",
+          "to": "g1",
+          "label": "sum",
+          "kind": "obs",
+          "delay": 1.2
+        }
+      ],
+      "caption": "Each GPU multiplies its slice; one all-reduce sums the partial outputs.",
+      "explain": [
+        "Attention splits the same way, by heads.",
+        "Two all-reduces forward, two backward per layer."
+      ],
+      "counters": {
+        "comm": "2 fwd + 2 bwd",
+        "scale": "—"
+      }
+    },
+    {
+      "name": "Scale out",
+      "icon": "hub",
+      "title": "Step 3 · Add data parallelism",
+      "show": [
+        "ar",
+        "y"
+      ],
+      "active": [
+        "ar",
+        "y"
+      ],
+      "flows": [
+        {
+          "from": "ar",
+          "to": "y",
+          "label": "next layer",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "8-way tensor parallelism inside each server, data parallelism across 64 servers.",
+      "explain": [
+        "512 V100 GPUs in total.",
+        "Tensor parallel traffic stays on NVSwitch."
+      ],
+      "counters": {
+        "comm": "2 fwd + 2 bwd",
+        "scale": "76%"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "8.3B parameters at 15.1 PFLOPS",
+      "show": [
+        "ar",
+        "y"
+      ],
+      "active": [
+        "x",
+        "g1",
+        "g2",
+        "ar",
+        "y"
+      ],
+      "flows": [
+        {
+          "from": "ar",
+          "to": "y",
+          "label": "15.1 PFLOPS",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "State of the art on WikiText103 (10.8 ppl), LAMBADA (66.5%) and RACE (90.9%).",
+      "explain": [
+        "76% scaling efficiency from a 39 TFLOPS single-GPU baseline.",
+        "A 3.9B BERT trained after fixing layer norm placement."
+      ],
+      "counters": {
+        "comm": "2 fwd + 2 bwd",
+        "scale": "76%"
+      }
+    }
+  ]
+}

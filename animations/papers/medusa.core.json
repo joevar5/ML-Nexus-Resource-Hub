@@ -1,0 +1,160 @@
+{
+  "title": "Medusa: Simple LLM Inference Acceleration Framework with Multiple Decoding Heads",
+  "team": "Princeton, Together AI & others · Cai et al.",
+  "date": "Jan 2024",
+  "read": "~30 min",
+  "link": "https://arxiv.org/abs/2401.10774",
+  "hook": "Can you get speculative decoding's speedup without running a separate draft model?",
+  "learn": [
+    "**Medusa heads**: extra prediction heads for tokens t+2, t+3, …",
+    "**Tree attention**: verify many candidate continuations in one pass",
+    "**Medusa-1** (frozen backbone) vs **Medusa-2** (joint fine-tuning)",
+    "**Typical acceptance** and **self-distillation** when there's no training data"
+  ],
+  "about": [
+    "Speculative decoding needs a separate draft model that matches the target's tokenizer and behaviour, which is hard to find, train and serve. Medusa instead adds a few lightweight heads to the model itself, each predicting a token further ahead.",
+    "Candidates from the heads form a tree, and one forward pass with a tree-shaped attention mask checks all of them. The longest accepted path is kept, so several tokens can be produced per step."
+  ],
+  "problem": {
+    "text": [
+      "**Decoding is sequential and memory-bound:** each step moves all weights from HBM for one token.",
+      "**Draft models are a burden:** they must be found or trained, kept aligned with the target, and served alongside it.",
+      "**Exact verification can reject too much** at higher sampling temperatures."
+    ],
+    "numbers": [
+      [
+        "1",
+        "token per step without speculation"
+      ],
+      [
+        "2",
+        "models to serve with classic speculative decoding"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/medusa.scenes.json",
+    "steps": [
+      "**Add K heads** on the last hidden state, each a single feed-forward layer with a residual, predicting tokens t+2 … t+K+1. Five heads were usually enough.",
+      "**Train them.** Medusa-1 trains only the heads on a frozen model (lossless); Medusa-2 fine-tunes heads and backbone together for higher accuracy.",
+      "**Build a candidate tree** from each head's top predictions.",
+      "**Verify with tree attention.** A mask lets each candidate attend only to its own ancestors, so the whole tree is checked in one forward pass.",
+      "**Accept the longest valid path,** by exact matching or by \"typical acceptance\", which allows plausible tokens to raise acceptance while keeping quality."
+    ]
+  },
+  "predict": [
+    {
+      "q": "What speedup did Medusa-1 (frozen backbone) reach without hurting generation quality?",
+      "options": [
+        "1.2×",
+        "Over 2.2×",
+        "5×"
+      ],
+      "answer": 1,
+      "why": "Over 2.2×. Medusa-2, with joint fine-tuning, reached 2.3–3.6×."
+    },
+    {
+      "q": "How many Medusa heads did they find sufficient?",
+      "options": [
+        "1",
+        "At most 5",
+        "At least 20"
+      ],
+      "answer": 1,
+      "why": "Five heads at most; more added little."
+    }
+  ],
+  "takeaways": [
+    "**Let the model draft for itself.** Extra heads avoid a second model entirely.",
+    "**Trees beat single guesses.** Verifying many candidates at once raises the expected accepted length.",
+    "**Freeze for safety, fine-tune for speed.** Medusa-1 is lossless; Medusa-2 is faster but needs careful training.",
+    "**Self-distillation** creates training data from the model's own outputs when none exists."
+  ],
+  "numbers": [
+    [
+      "> 2.2×",
+      "Medusa-1 speedup"
+    ],
+    [
+      "2.3–3.6×",
+      "Medusa-2 speedup"
+    ],
+    [
+      "≤ 5",
+      "heads needed"
+    ],
+    [
+      "1 layer",
+      "per head"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "If your engine supports draft heads (Medusa or EAGLE), try them for latency-bound, low-batch traffic.",
+      "Use Medusa-1 style training (frozen backbone) when you can't risk changing the model's outputs.",
+      "Tune the candidate tree size: bigger trees accept more but cost more compute per step."
+    ],
+    "tradeoffs": [
+      "Heads must be trained for each model.",
+      "Tree verification adds compute, which matters at high batch sizes."
+    ],
+    "avoid": [
+      "Throughput-bound serving at large batch, where there is no spare compute."
+    ],
+    "today": {
+      "where": "Medusa and EAGLE-style draft heads in vLLM, SGLang and TensorRT-LLM",
+      "rows": [
+        {
+          "what": "Drafting",
+          "paper": "Independent heads per offset",
+          "now": "EAGLE-style heads that condition on features and earlier drafts"
+        },
+        {
+          "what": "Verification",
+          "paper": "Static candidate trees",
+          "now": "Dynamic trees sized to confidence"
+        },
+        {
+          "what": "Related",
+          "paper": "Added after pre-training",
+          "now": "Some models train multi-token prediction natively (e.g. DeepSeek-V3)"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "What replaces the draft model in Medusa?",
+      "options": [
+        "A cache of past outputs",
+        "Extra decoding heads on the same model",
+        "A smaller tokenizer",
+        "Beam search"
+      ],
+      "answer": 1,
+      "why": "Each head predicts a token further ahead from the model's own last hidden state."
+    },
+    {
+      "q": "How does tree attention verify many candidates in one pass?",
+      "options": [
+        "It runs one pass per candidate",
+        "A mask lets each candidate token attend only to its own ancestors",
+        "It averages candidates",
+        "It skips attention"
+      ],
+      "answer": 1,
+      "why": "All branches share the prefix and are checked in one forward pass without interfering."
+    },
+    {
+      "q": "You can't change the base model's behaviour at all. Which variant?",
+      "options": [
+        "Medusa-2",
+        "Medusa-1: train heads on a frozen backbone",
+        "Neither",
+        "Retrain from scratch"
+      ],
+      "answer": 1,
+      "why": "Medusa-1 leaves the backbone untouched, so verification keeps outputs lossless."
+    }
+  ]
+}

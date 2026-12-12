@@ -1,0 +1,242 @@
+{
+  "title": "Llama 3: 405B on 16K GPUs",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "data",
+      "label": "Data mix",
+      "sub": "15.6T tokens",
+      "icon": "dataset",
+      "x": 130,
+      "y": 130,
+      "color": "sky",
+      "kind": "db"
+    },
+    {
+      "id": "model",
+      "label": "405B dense",
+      "sub": "GQA · 128K context",
+      "icon": "neurology",
+      "x": 130,
+      "y": 370,
+      "color": "violet"
+    },
+    {
+      "id": "par",
+      "label": "4D parallelism",
+      "sub": "TP · CP · PP · DP",
+      "icon": "hub",
+      "x": 460,
+      "y": 250,
+      "color": "peach",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "gpus",
+      "label": "16K H100s",
+      "sub": "RoCE cluster",
+      "icon": "dns",
+      "x": 800,
+      "y": 250,
+      "color": "slate",
+      "hidden": true
+    },
+    {
+      "id": "rel",
+      "label": "Failure handling",
+      "sub": "checkpoint · restart",
+      "icon": "build",
+      "x": 800,
+      "y": 70,
+      "color": "rose",
+      "kind": "tool",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "data",
+      "par"
+    ],
+    [
+      "model",
+      "par"
+    ],
+    [
+      "par",
+      "gpus"
+    ],
+    [
+      "rel",
+      "gpus"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "mfu",
+      "label": "MFU"
+    },
+    {
+      "id": "eff",
+      "label": "Effective time"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Scale",
+      "icon": "flag",
+      "title": "A 405B model on 15.6T tokens",
+      "active": [
+        "data",
+        "model"
+      ],
+      "warn": [
+        "model"
+      ],
+      "flows": [],
+      "caption": "Too big for any single parallelism strategy or a small cluster.",
+      "explain": [
+        "Dense transformer chosen for stability.",
+        "128K context adds memory pressure."
+      ],
+      "counters": {
+        "mfu": "…",
+        "eff": "…"
+      }
+    },
+    {
+      "name": "Data",
+      "icon": "dataset",
+      "title": "Step 1 · Curate the mix",
+      "active": [
+        "data"
+      ],
+      "flows": [],
+      "caption": "About 50% general, 25% math and reasoning, 17% code, 8% multilingual.",
+      "explain": [
+        "Annealing on high-quality data at the end.",
+        "Improved the 8B on GSM8K by 24%."
+      ],
+      "counters": {
+        "mfu": "…",
+        "eff": "…"
+      }
+    },
+    {
+      "name": "Parallel",
+      "icon": "hub",
+      "title": "Step 2 · Combine four parallelism dimensions",
+      "show": [
+        "par",
+        "gpus"
+      ],
+      "active": [
+        "data",
+        "model",
+        "par",
+        "gpus"
+      ],
+      "flows": [
+        {
+          "from": "model",
+          "to": "par",
+          "label": "split",
+          "delay": 0.0
+        },
+        {
+          "from": "par",
+          "to": "gpus",
+          "label": "map",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Tensor, context, pipeline and data parallelism, tuned per stage.",
+      "explain": [
+        "38–43% MFU.",
+        "41% on 16K GPUs vs 43% on 8K."
+      ],
+      "counters": {
+        "mfu": "38–43%",
+        "eff": "…"
+      }
+    },
+    {
+      "name": "Failures",
+      "icon": "build",
+      "title": "Step 3 · Survive constant failures",
+      "show": [
+        "par",
+        "gpus",
+        "rel"
+      ],
+      "active": [
+        "rel",
+        "gpus"
+      ],
+      "flows": [
+        {
+          "from": "gpus",
+          "to": "rel",
+          "label": "419 unexpected",
+          "kind": "err",
+          "delay": 0.0
+        },
+        {
+          "from": "rel",
+          "to": "gpus",
+          "label": "restart",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "466 interruptions in 54 days; 78% hardware, 58.7% GPU issues.",
+      "explain": [
+        "Automated restarts and diagnosis tools.",
+        "1–2% throughput swing with time of day."
+      ],
+      "counters": {
+        "mfu": "38–43%",
+        "eff": "> 90%"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "GPT-4-class open model",
+      "show": [
+        "par",
+        "gpus",
+        "rel"
+      ],
+      "active": [
+        "data",
+        "model",
+        "par",
+        "gpus",
+        "rel"
+      ],
+      "flows": [
+        {
+          "from": "par",
+          "to": "gpus",
+          "label": "trained",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Comparable to leading models on many tasks, released openly.",
+      "explain": [
+        "Over 90% effective training time.",
+        "A detailed public record of large-scale training."
+      ],
+      "counters": {
+        "mfu": "38–43%",
+        "eff": "> 90%"
+      }
+    }
+  ]
+}

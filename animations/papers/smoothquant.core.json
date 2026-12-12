@@ -1,0 +1,161 @@
+{
+  "title": "SmoothQuant: Accurate and Efficient Post-Training Quantization for Large Language Models",
+  "team": "MIT & NVIDIA · Xiao et al.",
+  "date": "Nov 2022",
+  "read": "~25 min",
+  "link": "https://arxiv.org/abs/2211.10438",
+  "hook": "Weights are easy to quantize and activations aren't. What if you moved the difficulty from one to the other?",
+  "learn": [
+    "Why **activation outliers** block 8-bit activations (W8A8)",
+    "**Smoothing**: divide activations and multiply weights by the same per-channel factor",
+    "The **migration strength α** that balances the two",
+    "Why W8A8 gives real **speedups**, unlike 16-bit outlier paths"
+  ],
+  "about": [
+    "8-bit weights and 8-bit activations (W8A8) let GPUs use fast int8 matrix multiplies. But LLM activations have outlier channels that are hard to quantize, while weights are smooth. LLM.int8() handled outliers with a 16-bit side path, which costs speed.",
+    "SmoothQuant scales each input channel of the activations down and the matching weight row up by the same factor, so the product is unchanged. The scales are computed offline from calibration data, leaving both activations and weights easy to quantize to int8."
+  ],
+  "problem": {
+    "text": [
+      "**Activation outliers:** a few channels have values far larger than the rest, so per-tensor int8 destroys accuracy.",
+      "**Per-channel activation scales aren't hardware-friendly:** int8 GEMM kernels can't scale along the inner dimension.",
+      "**Mixed-precision fixes cost speed:** LLM.int8() slowed inference in most of their tests.",
+      "**Big models need many GPUs:** GPT-3 175B in FP16 needs 8 A6000s or 5 A100s."
+    ],
+    "numbers": [
+      [
+        "32.3%",
+        "OPT-175B accuracy with naive W8A8"
+      ],
+      [
+        "71.6%",
+        "OPT-175B accuracy in FP16"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/smoothquant.scenes.json",
+    "steps": [
+      "**Collect activation statistics** offline: the maximum magnitude per input channel on calibration samples.",
+      "**Compute a smoothing factor per channel** s = max|X|^α / max|W|^(1−α), with migration strength α (0.5 for OPT and BLOOM).",
+      "**Divide activations and multiply weights** by s. The product X·W stays mathematically identical.",
+      "**Fold the scale** into the preceding LayerNorm or linear layer, so it costs nothing at runtime.",
+      "**Quantize both to int8** and run int8 GEMMs for all linear layers."
+    ]
+  },
+  "predict": [
+    {
+      "q": "Naive W8A8 drops OPT-175B from 71.6% to 32.3% accuracy. What does SmoothQuant-O1 get?",
+      "options": [
+        "50%",
+        "71.2%",
+        "75%"
+      ],
+      "answer": 1,
+      "why": "71.2%, essentially FP16 quality."
+    },
+    {
+      "q": "What speedup over FP16 did SmoothQuant reach in FasterTransformer?",
+      "options": [
+        "1.1×",
+        "Up to 1.56×",
+        "4×"
+      ],
+      "answer": 1,
+      "why": "Up to 1.56× with about half the memory, and OPT-175B on half the GPUs."
+    }
+  ],
+  "takeaways": [
+    "**Move difficulty, don't avoid it.** A per-channel scale shifts outliers from activations into weights.",
+    "**Equivalence makes it free.** The math is unchanged and the scale folds into earlier layers.",
+    "**α balances the two sides.** Too low leaves activations hard; too high makes weights hard.",
+    "**Hardware-friendly beats clever.** Plain int8 GEMMs deliver speed that mixed precision couldn't."
+  ],
+  "numbers": [
+    [
+      "1.56×",
+      "speedup vs FP16"
+    ],
+    [
+      "2×",
+      "memory reduction"
+    ],
+    [
+      "530B",
+      "served within one node"
+    ],
+    [
+      "α = 0.5",
+      "default migration strength"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Use SmoothQuant-style W8A8 when you need int8 speed on GPUs without FP8 (e.g. A100).",
+      "Calibrate α per model: start at 0.5 and raise it for models with heavy activation outliers.",
+      "Validate on your own evals; static (per-tensor) scales are fastest but lose a bit more."
+    ],
+    "tradeoffs": [
+      "Needs calibration data.",
+      "Static scales may not match unusual inputs."
+    ],
+    "avoid": [
+      "GPUs with FP8 support, where FP8 often gives similar gains with less tuning."
+    ],
+    "today": {
+      "where": "llm-compressor, TensorRT-LLM and other quantization toolkits include SmoothQuant",
+      "rows": [
+        {
+          "what": "Format",
+          "paper": "INT8 weights and activations",
+          "now": "FP8 W8A8 on Hopper/Blackwell, INT8 on older GPUs"
+        },
+        {
+          "what": "Outlier handling",
+          "paper": "Per-channel smoothing",
+          "now": "Also rotations (QuaRot, SpinQuant) that spread outliers"
+        },
+        {
+          "what": "Use",
+          "paper": "Research PTQ method",
+          "now": "A standard preprocessing step before W8A8 quantization"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "Why does smoothing not change the model's output?",
+      "options": [
+        "It retrains the model",
+        "Activations are divided and weights multiplied by the same factor, so X·W is identical",
+        "It only changes the bias",
+        "It rounds both"
+      ],
+      "answer": 1,
+      "why": "It's a mathematically equivalent transformation."
+    },
+    {
+      "q": "What does raising α do?",
+      "options": [
+        "Moves more quantization difficulty onto the weights",
+        "Removes outliers",
+        "Speeds up calibration",
+        "Lowers precision"
+      ],
+      "answer": 0,
+      "why": "Higher α shrinks activations more and scales weights more."
+    },
+    {
+      "q": "Why is SmoothQuant faster than LLM.int8()?",
+      "options": [
+        "Smaller model",
+        "All matmuls run as plain int8 GEMMs with no 16-bit side path",
+        "It uses FP32",
+        "Fewer layers"
+      ],
+      "answer": 1,
+      "why": "No runtime decomposition, so hardware int8 kernels run at full speed."
+    }
+  ]
+}

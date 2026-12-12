@@ -1,0 +1,250 @@
+{
+  "title": "Medusa: draft heads and tree attention",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "llm",
+      "label": "Base LLM",
+      "sub": "last hidden state",
+      "icon": "neurology",
+      "x": 140,
+      "y": 250,
+      "color": "violet"
+    },
+    {
+      "id": "heads",
+      "label": "Medusa heads",
+      "sub": "t+2 … t+6",
+      "icon": "view_week",
+      "x": 460,
+      "y": 130,
+      "color": "sky",
+      "hidden": true
+    },
+    {
+      "id": "tree",
+      "label": "Candidate tree",
+      "sub": "top-k per head",
+      "icon": "account_tree",
+      "x": 800,
+      "y": 130,
+      "color": "lime",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "verify",
+      "label": "Tree attention",
+      "sub": "one pass",
+      "icon": "rule",
+      "x": 800,
+      "y": 370,
+      "color": "peach",
+      "hidden": true
+    },
+    {
+      "id": "out",
+      "label": "Accepted tokens",
+      "sub": "longest path",
+      "icon": "output",
+      "x": 460,
+      "y": 370,
+      "color": "slate",
+      "kind": "db",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "llm",
+      "heads"
+    ],
+    [
+      "heads",
+      "tree"
+    ],
+    [
+      "tree",
+      "verify"
+    ],
+    [
+      "verify",
+      "out"
+    ],
+    [
+      "out",
+      "llm"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "tok",
+      "label": "Tokens per step"
+    },
+    {
+      "id": "models",
+      "label": "Models served"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Baseline",
+      "icon": "flag",
+      "title": "One token per step, or two models",
+      "active": [
+        "llm"
+      ],
+      "warn": [
+        "llm"
+      ],
+      "flows": [],
+      "caption": "Decoding moves all weights per token; speculative decoding needs a second model.",
+      "explain": [
+        "Draft models must match the target's tokenizer and behaviour.",
+        "They add serving complexity."
+      ],
+      "counters": {
+        "tok": "1",
+        "models": "1–2"
+      }
+    },
+    {
+      "name": "Heads",
+      "icon": "view_week",
+      "title": "Step 1 · Add heads that predict further ahead",
+      "show": [
+        "heads"
+      ],
+      "active": [
+        "llm",
+        "heads"
+      ],
+      "flows": [
+        {
+          "from": "llm",
+          "to": "heads",
+          "label": "hidden state",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Each head is one feed-forward layer predicting a later token.",
+      "explain": [
+        "Five heads were usually enough.",
+        "Medusa-1 trains them on a frozen model."
+      ],
+      "counters": {
+        "tok": "…",
+        "models": "1"
+      }
+    },
+    {
+      "name": "Tree",
+      "icon": "account_tree",
+      "title": "Step 2 · Build a candidate tree",
+      "show": [
+        "heads",
+        "tree"
+      ],
+      "active": [
+        "heads",
+        "tree"
+      ],
+      "flows": [
+        {
+          "from": "heads",
+          "to": "tree",
+          "label": "top-k each",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Combining each head's top choices gives many possible continuations.",
+      "explain": [
+        "Tree size trades acceptance against compute.",
+        "Larger trees accept more tokens."
+      ],
+      "counters": {
+        "tok": "…",
+        "models": "1"
+      }
+    },
+    {
+      "name": "Verify",
+      "icon": "rule",
+      "title": "Step 3 · Verify all branches in one pass",
+      "show": [
+        "heads",
+        "tree",
+        "verify",
+        "out"
+      ],
+      "active": [
+        "tree",
+        "verify",
+        "out"
+      ],
+      "flows": [
+        {
+          "from": "tree",
+          "to": "verify",
+          "label": "tree mask",
+          "delay": 0.0
+        },
+        {
+          "from": "verify",
+          "to": "out",
+          "label": "longest valid path",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Each candidate attends only to its ancestors, so one forward pass checks the whole tree.",
+      "explain": [
+        "Typical acceptance admits plausible tokens.",
+        "The accepted tokens feed the next step."
+      ],
+      "counters": {
+        "tok": "2–3+",
+        "models": "1"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "2.2–3.6× faster decoding",
+      "show": [
+        "heads",
+        "tree",
+        "verify",
+        "out"
+      ],
+      "active": [
+        "llm",
+        "heads",
+        "tree",
+        "verify",
+        "out"
+      ],
+      "flows": [
+        {
+          "from": "out",
+          "to": "llm",
+          "label": "next step",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Medusa-1: over 2.2× with no quality loss. Medusa-2: 2.3–3.6×.",
+      "explain": [
+        "No separate draft model to serve.",
+        "Self-distillation works without training data."
+      ],
+      "counters": {
+        "tok": "2–3+",
+        "models": "1"
+      }
+    }
+  ]
+}

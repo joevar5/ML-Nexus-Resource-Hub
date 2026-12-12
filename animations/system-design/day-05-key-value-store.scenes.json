@@ -1,0 +1,276 @@
+{
+ "title": "A Dynamo-style write",
+ "note": "N=3, W=2, R=2 with a coordinator.",
+ "parts": [
+  {
+   "id": "client",
+   "label": "Client",
+   "sub": "put(cart:42)",
+   "icon": "shopping_cart",
+   "x": 110,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "coord",
+   "label": "Coordinator",
+   "sub": "any node",
+   "icon": "hub",
+   "x": 360,
+   "y": 230,
+   "color": "violet"
+  },
+  {
+   "id": "n1",
+   "label": "Replica 1",
+   "sub": "owner",
+   "icon": "storage",
+   "x": 650,
+   "y": 70,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "n2",
+   "label": "Replica 2",
+   "sub": "next clockwise",
+   "icon": "storage",
+   "x": 650,
+   "y": 240,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "n3",
+   "label": "Replica 3",
+   "sub": "next again",
+   "icon": "storage",
+   "x": 650,
+   "y": 410,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "hint",
+   "label": "Stand-in node",
+   "sub": "holds a hint",
+   "icon": "healing",
+   "x": 890,
+   "y": 410,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "client",
+   "coord"
+  ],
+  [
+   "coord",
+   "n1"
+  ],
+  [
+   "coord",
+   "n2"
+  ],
+  [
+   "coord",
+   "n3"
+  ],
+  [
+   "n3",
+   "hint"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "acks",
+   "label": "Acks"
+  },
+  {
+   "id": "state",
+   "label": "State"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Write",
+   "icon": "edit",
+   "title": "The coordinator writes to N = 3 replicas",
+   "active": [
+    "client",
+    "coord",
+    "n1",
+    "n2",
+    "n3"
+   ],
+   "flows": [
+    {
+     "from": "client",
+     "to": "coord",
+     "label": "put",
+     "delay": 0
+    },
+    {
+     "from": "coord",
+     "to": "n1",
+     "label": "write",
+     "delay": 0.6
+    },
+    {
+     "from": "coord",
+     "to": "n2",
+     "label": "write",
+     "delay": 0.6
+    },
+    {
+     "from": "coord",
+     "to": "n3",
+     "label": "write",
+     "delay": 0.6
+    }
+   ],
+   "caption": "Each key lives on the next 3 nodes clockwise.",
+   "explain": [
+    "Replicas sit in different racks."
+   ],
+   "counters": {
+    "acks": "0 / 3",
+    "state": "writing"
+   }
+  },
+  {
+   "name": "Quorum",
+   "icon": "how_to_vote",
+   "title": "Return after W = 2 acks",
+   "active": [
+    "client",
+    "coord",
+    "n1",
+    "n2"
+   ],
+   "flows": [
+    {
+     "from": "n1",
+     "to": "coord",
+     "label": "ack",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "n2",
+     "to": "coord",
+     "label": "ack",
+     "delay": 0.4,
+     "kind": "ok"
+    },
+    {
+     "from": "coord",
+     "to": "client",
+     "label": "OK",
+     "delay": 1.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "A slow third replica doesn't block the write.",
+   "explain": [
+    "R + W > N: reads overlap writes."
+   ],
+   "counters": {
+    "acks": "2 / 3",
+    "state": "acknowledged"
+   }
+  },
+  {
+   "name": "Down",
+   "icon": "healing",
+   "title": "Replica 3 is down: a stand-in keeps a hint",
+   "active": [
+    "coord",
+    "hint",
+    "n3"
+   ],
+   "warn": [
+    "n3"
+   ],
+   "flows": [
+    {
+     "from": "coord",
+     "to": "n3",
+     "label": "write",
+     "delay": 0,
+     "kind": "err"
+    },
+    {
+     "from": "coord",
+     "to": "hint",
+     "label": "write + hint",
+     "delay": 0.7,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Sloppy quorum: the write still succeeds.",
+   "explain": [
+    "When replica 3 returns, the hint is handed back."
+   ],
+   "counters": {
+    "acks": "2 / 3",
+    "state": "hinted"
+   },
+   "show": [
+    "hint"
+   ]
+  },
+  {
+   "name": "Conflict",
+   "icon": "account_tree",
+   "title": "Concurrent versions come back as siblings",
+   "show": [
+    "hint"
+   ],
+   "active": [
+    "client",
+    "coord",
+    "n1",
+    "n2"
+   ],
+   "flows": [
+    {
+     "from": "n1",
+     "to": "coord",
+     "label": "[A:2]",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "n2",
+     "to": "coord",
+     "label": "[A:1, B:1]",
+     "delay": 0.4,
+     "kind": "obs"
+    },
+    {
+     "from": "coord",
+     "to": "client",
+     "label": "two siblings",
+     "delay": 1.0,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Vector clocks show neither version descends from the other.",
+   "explain": [
+    "The client merges and writes back."
+   ],
+   "counters": {
+    "acks": "R = 2",
+    "state": "merge needed"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

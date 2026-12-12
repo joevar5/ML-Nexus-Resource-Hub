@@ -1,0 +1,161 @@
+{
+  "title": "FP8 Formats for Deep Learning",
+  "team": "NVIDIA, Arm & Intel · Micikevicius et al.",
+  "date": "Sep 2022",
+  "read": "~15 min",
+  "link": "https://arxiv.org/abs/2209.05433",
+  "hook": "Can an 8-bit float train a 175B model as well as 16-bit, without changing any hyperparameters?",
+  "learn": [
+    "The two FP8 encodings: **E4M3** (more precision) and **E5M2** (more range)",
+    "Why E4M3 drops infinities to reach a maximum of **448**",
+    "**Per-tensor scaling factors** to fit values into FP8's range",
+    "FP8 **post-training quantization** where int8 failed"
+  ],
+  "about": [
+    "After FP16 and BF16, the next step for faster training and inference is 8 bits. Integers lose too much dynamic range for gradients and some activations, so NVIDIA, Arm and Intel jointly proposed two 8-bit floating-point encodings as an interchange format.",
+    "E4M3 has 4 exponent bits and 3 mantissa bits for weights and activations; E5M2 has 5 and 2, for the wider range of gradients. With a scale per tensor, FP8 training matched 16-bit results across CNNs, RNNs and transformers up to 175B parameters with hyperparameters unchanged."
+  ],
+  "problem": {
+    "text": [
+      "**16-bit is the floor today:** further speed and memory gains need 8-bit formats.",
+      "**Int8 lacks range:** some models trained in 16-bit resisted int8 quantization.",
+      "**One 8-bit format can't do everything:** activations want precision, gradients want range.",
+      "**No common standard:** different vendors' 8-bit floats would not interoperate."
+    ],
+    "numbers": [
+      [
+        "8",
+        "bits per value"
+      ],
+      [
+        "2",
+        "encodings needed"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/fp8-formats.scenes.json",
+    "steps": [
+      "**E4M3 for the forward pass.** 4 exponent bits, 3 mantissa bits; no infinities and a single NaN pattern extend the maximum to 448 (instead of 240), 18 binades of range.",
+      "**E5M2 for gradients.** 5 exponent bits, 2 mantissa bits, following IEEE 754 special values, for wider range.",
+      "**Scale each tensor.** Multiply higher-precision values by a per-tensor scaling factor before casting, so they land in FP8's representable range (like loss scaling).",
+      "**Keep some things wider.** Accumulate in higher precision and keep master weights in 16/32-bit.",
+      "**Train unchanged.** Same hyperparameters as the 16-bit baseline."
+    ]
+  },
+  "predict": [
+    {
+      "q": "E4M3 gives up infinities. What maximum value does it reach?",
+      "options": [
+        "240",
+        "448",
+        "65504"
+      ],
+      "answer": 1,
+      "why": "448. Without dropping infinities it would be 240."
+    },
+    {
+      "q": "Did FP8 training need new hyperparameters to match 16-bit?",
+      "options": [
+        "Yes, a new learning rate schedule",
+        "No, they were left unchanged",
+        "Only for CNNs"
+      ],
+      "answer": 1,
+      "why": "All hyperparameters stayed as in the 16-bit baseline, including for language models up to 175B."
+    }
+  ],
+  "takeaways": [
+    "**Two formats, two jobs.** E4M3 for weights and activations, E5M2 for gradients.",
+    "**Scaling makes 8 bits work.** Per-tensor factors move values into range, as loss scaling did for FP16.",
+    "**Floats beat ints for some models.** FP8 post-training quantization worked where int8 did not.",
+    "**A shared standard** lets hardware and software interoperate."
+  ],
+  "numbers": [
+    [
+      "448",
+      "E4M3 max value"
+    ],
+    [
+      "18",
+      "binades of E4M3 range"
+    ],
+    [
+      "175B",
+      "largest model trained"
+    ],
+    [
+      "0",
+      "hyperparameter changes"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "On Hopper or Blackwell GPUs, try FP8 serving (vLLM/TensorRT-LLM `fp8`) before int8: often similar quality with less setup.",
+      "For FP8 training, use Transformer Engine or similar to manage per-tensor scales automatically.",
+      "Keep accumulation and master weights in higher precision."
+    ],
+    "tradeoffs": [
+      "Needs hardware with FP8 tensor cores.",
+      "Scale management adds bookkeeping; bad scales overflow or underflow."
+    ],
+    "avoid": [
+      "Older GPUs without FP8 support: there is no speedup."
+    ],
+    "today": {
+      "where": "NVIDIA Hopper and Blackwell FP8 tensor cores, Transformer Engine, FP8 serving in vLLM and TensorRT-LLM, OCP 8-bit float spec",
+      "rows": [
+        {
+          "what": "Scaling",
+          "paper": "One factor per tensor",
+          "now": "Finer block scales (MX formats, per-tile scaling as in DeepSeek-V3)"
+        },
+        {
+          "what": "Training",
+          "paper": "Matched 16-bit on models to 175B",
+          "now": "Used in frontier pre-training runs"
+        },
+        {
+          "what": "Smaller",
+          "paper": "FP8 as the next step",
+          "now": "FP4 / MXFP4 / NVFP4 on Blackwell"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "Why two FP8 encodings instead of one?",
+      "options": [
+        "For backward compatibility",
+        "Activations need more precision; gradients need more range",
+        "One is for CPUs",
+        "Marketing"
+      ],
+      "answer": 1,
+      "why": "E4M3 trades range for precision; E5M2 trades precision for range."
+    },
+    {
+      "q": "What does a per-tensor scaling factor do?",
+      "options": [
+        "Changes the learning rate",
+        "Moves a tensor's values into FP8's representable range before casting",
+        "Compresses the model",
+        "Adds noise"
+      ],
+      "answer": 1,
+      "why": "It works like loss scaling: multiply, cast, and divide back later."
+    },
+    {
+      "q": "A model loses accuracy with int8 post-training quantization. What might the paper suggest?",
+      "options": [
+        "Give up",
+        "Try FP8 post-training quantization, which handled such models",
+        "Use FP64",
+        "Retrain from scratch"
+      ],
+      "answer": 1,
+      "why": "They showed FP8 PTQ on language models that resisted int8."
+    }
+  ]
+}

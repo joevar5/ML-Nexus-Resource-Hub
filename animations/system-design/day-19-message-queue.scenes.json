@@ -1,0 +1,213 @@
+{
+ "title": "Partitions, groups and replicas",
+ "note": "3 partitions, replication factor 3.",
+ "parts": [
+  {
+   "id": "prod",
+   "label": "Producer",
+   "sub": "key = order_id",
+   "icon": "upload",
+   "x": 110,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "p0",
+   "label": "Partition 0",
+   "sub": "leader: broker 1",
+   "icon": "view_column",
+   "x": 400,
+   "y": 70,
+   "color": "violet"
+  },
+  {
+   "id": "p1",
+   "label": "Partition 1",
+   "sub": "leader: broker 2",
+   "icon": "view_column",
+   "x": 400,
+   "y": 240,
+   "color": "violet"
+  },
+  {
+   "id": "p2",
+   "label": "Partition 2",
+   "sub": "leader: broker 3",
+   "icon": "view_column",
+   "x": 400,
+   "y": 410,
+   "color": "violet"
+  },
+  {
+   "id": "f1",
+   "label": "Follower",
+   "sub": "broker 3 (ISR)",
+   "icon": "content_copy",
+   "x": 650,
+   "y": 240,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "c1",
+   "label": "Consumer A",
+   "sub": "group: billing",
+   "icon": "download",
+   "x": 880,
+   "y": 120,
+   "color": "sky"
+  },
+  {
+   "id": "c2",
+   "label": "Consumer B",
+   "sub": "group: billing",
+   "icon": "download",
+   "x": 880,
+   "y": 360,
+   "color": "sky"
+  }
+ ],
+ "links": [
+  [
+   "prod",
+   "p0"
+  ],
+  [
+   "prod",
+   "p1"
+  ],
+  [
+   "prod",
+   "p2"
+  ],
+  [
+   "p1",
+   "f1"
+  ],
+  [
+   "p0",
+   "c1"
+  ],
+  [
+   "p1",
+   "c1"
+  ],
+  [
+   "p2",
+   "c2"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "acks",
+   "label": "Acks"
+  },
+  {
+   "id": "offsets",
+   "label": "Committed offsets"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Produce",
+   "icon": "upload",
+   "title": "hash(key) picks the partition",
+   "active": [
+    "p1",
+    "prod"
+   ],
+   "flows": [
+    {
+     "from": "prod",
+     "to": "p1",
+     "label": "order 81 (batch)",
+     "delay": 0
+    }
+   ],
+   "caption": "Same key → same partition → ordered.",
+   "explain": [
+    "Producers batch per partition."
+   ],
+   "counters": {
+    "acks": "—",
+    "offsets": "—"
+   }
+  },
+  {
+   "name": "Replicate",
+   "icon": "content_copy",
+   "title": "ack=all waits for in-sync replicas",
+   "active": [
+    "f1",
+    "p1"
+   ],
+   "flows": [
+    {
+     "from": "p1",
+     "to": "f1",
+     "label": "replicate",
+     "delay": 0
+    },
+    {
+     "from": "f1",
+     "to": "p1",
+     "label": "in sync",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "A follower can take over with every acked message.",
+   "explain": [
+    "ack=1 is faster but can lose data."
+   ],
+   "counters": {
+    "acks": "all (2/2)",
+    "offsets": "—"
+   }
+  },
+  {
+   "name": "Consume",
+   "icon": "download",
+   "title": "Each partition goes to one group member",
+   "active": [
+    "c1",
+    "c2",
+    "p0",
+    "p1",
+    "p2"
+   ],
+   "flows": [
+    {
+     "from": "p0",
+     "to": "c1",
+     "label": "pull",
+     "delay": 0
+    },
+    {
+     "from": "p1",
+     "to": "c1",
+     "label": "pull",
+     "delay": 0.3
+    },
+    {
+     "from": "p2",
+     "to": "c2",
+     "label": "pull",
+     "delay": 0.6
+    }
+   ],
+   "caption": "Consumers pull at their own pace and commit offsets.",
+   "explain": [
+    "Restart resumes from the last commit."
+   ],
+   "counters": {
+    "acks": "all",
+    "offsets": "P0:812 P1:77 P2:403"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

@@ -1,0 +1,220 @@
+{
+ "title": "Sending one notification",
+ "note": "Volumes as in the brief.",
+ "parts": [
+  {
+   "id": "svc",
+   "label": "Order service",
+   "sub": "order shipped",
+   "icon": "apps",
+   "x": 110,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "ns",
+   "label": "Notification server",
+   "sub": "validate + render",
+   "icon": "notifications",
+   "x": 340,
+   "y": 230,
+   "color": "violet"
+  },
+  {
+   "id": "settings",
+   "label": "Settings",
+   "sub": "opt-ins, limits",
+   "icon": "tune",
+   "x": 340,
+   "y": 60,
+   "color": "teal",
+   "kind": "tool"
+  },
+  {
+   "id": "q",
+   "label": "Push queue",
+   "sub": "per channel",
+   "icon": "queue",
+   "x": 580,
+   "y": 230,
+   "color": "sky"
+  },
+  {
+   "id": "w",
+   "label": "Push workers",
+   "sub": "retry + dedupe",
+   "icon": "engineering",
+   "x": 790,
+   "y": 230,
+   "color": "sky"
+  },
+  {
+   "id": "apns",
+   "label": "APNs / FCM",
+   "sub": "provider",
+   "icon": "send",
+   "x": 790,
+   "y": 410,
+   "color": "peach",
+   "kind": "tool"
+  },
+  {
+   "id": "log",
+   "label": "Notification log",
+   "sub": "durable",
+   "icon": "database",
+   "x": 580,
+   "y": 410,
+   "color": "peach",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "svc",
+   "ns"
+  ],
+  [
+   "settings",
+   "ns"
+  ],
+  [
+   "ns",
+   "q"
+  ],
+  [
+   "q",
+   "w"
+  ],
+  [
+   "w",
+   "apns"
+  ],
+  [
+   "q",
+   "log"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "state",
+   "label": "State"
+  },
+  {
+   "id": "lag",
+   "label": "Queue lag"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Request",
+   "icon": "notifications",
+   "title": "Validate, check settings, render",
+   "active": [
+    "ns",
+    "settings",
+    "svc"
+   ],
+   "flows": [
+    {
+     "from": "svc",
+     "to": "ns",
+     "label": "notify(user, event)",
+     "delay": 0
+    },
+    {
+     "from": "settings",
+     "to": "ns",
+     "label": "push: on",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Opted-out users are skipped before anything is queued.",
+   "explain": [
+    "Templates fill in name, order and ETA."
+   ],
+   "counters": {
+    "state": "accepted",
+    "lag": "0 s"
+   }
+  },
+  {
+   "name": "Queue",
+   "icon": "queue",
+   "title": "Persist, then queue per channel",
+   "active": [
+    "log",
+    "ns",
+    "q"
+   ],
+   "flows": [
+    {
+     "from": "ns",
+     "to": "q",
+     "label": "push msg",
+     "delay": 0
+    },
+    {
+     "from": "q",
+     "to": "log",
+     "label": "pending",
+     "delay": 0.6,
+     "kind": "obs"
+    }
+   ],
+   "caption": "A slow SMS provider never delays push.",
+   "explain": [
+    "The log makes retries and audits possible."
+   ],
+   "counters": {
+    "state": "pending",
+    "lag": "0.4 s"
+   }
+  },
+  {
+   "name": "Send",
+   "icon": "send",
+   "title": "Workers call the provider; retry on failure",
+   "active": [
+    "apns",
+    "q",
+    "w"
+   ],
+   "flows": [
+    {
+     "from": "q",
+     "to": "w",
+     "label": "take",
+     "delay": 0
+    },
+    {
+     "from": "w",
+     "to": "apns",
+     "label": "send",
+     "delay": 0.6,
+     "kind": "err"
+    },
+    {
+     "from": "w",
+     "to": "apns",
+     "label": "retry (backoff)",
+     "delay": 1.4,
+     "kind": "ok"
+    }
+   ],
+   "caption": "At-least-once: the event ID dedupes retries.",
+   "explain": [
+    "After N failures: alert or fail over."
+   ],
+   "counters": {
+    "state": "sent",
+    "lag": "1.8 s"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

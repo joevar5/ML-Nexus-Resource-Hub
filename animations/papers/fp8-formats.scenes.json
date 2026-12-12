@@ -1,0 +1,246 @@
+{
+  "title": "FP8: two encodings and a scale",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "w",
+      "label": "FP16/32 tensor",
+      "sub": "weights · activations",
+      "icon": "input",
+      "x": 130,
+      "y": 130,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "g",
+      "label": "Gradients",
+      "sub": "wide range",
+      "icon": "trending_down",
+      "x": 130,
+      "y": 370,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "sc",
+      "label": "Per-tensor scale",
+      "sub": "fit the range",
+      "icon": "tune",
+      "x": 460,
+      "y": 250,
+      "color": "sky",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "e4",
+      "label": "E4M3",
+      "sub": "max 448",
+      "icon": "filter_4",
+      "x": 800,
+      "y": 130,
+      "color": "lime",
+      "hidden": true
+    },
+    {
+      "id": "e5",
+      "label": "E5M2",
+      "sub": "IEEE specials",
+      "icon": "filter_5",
+      "x": 800,
+      "y": 370,
+      "color": "violet",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "w",
+      "sc"
+    ],
+    [
+      "g",
+      "sc"
+    ],
+    [
+      "sc",
+      "e4"
+    ],
+    [
+      "sc",
+      "e5"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "bits",
+      "label": "Bits per value"
+    },
+    {
+      "id": "q",
+      "label": "Quality vs 16-bit"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "16-bit",
+      "icon": "flag",
+      "title": "Training is stuck at 16 bits",
+      "active": [
+        "w",
+        "g"
+      ],
+      "warn": [
+        "g"
+      ],
+      "flows": [],
+      "caption": "Int8 lacks the range for gradients, and some models resist int8 even for inference.",
+      "explain": [
+        "One 8-bit format can't serve every tensor.",
+        "Vendors had no common 8-bit float."
+      ],
+      "counters": {
+        "bits": "16",
+        "q": "baseline"
+      }
+    },
+    {
+      "name": "Scale",
+      "icon": "tune",
+      "title": "Step 1 · Scale each tensor into range",
+      "show": [
+        "sc"
+      ],
+      "active": [
+        "w",
+        "g",
+        "sc"
+      ],
+      "flows": [
+        {
+          "from": "w",
+          "to": "sc",
+          "label": "multiply",
+          "delay": 0.0
+        },
+        {
+          "from": "g",
+          "to": "sc",
+          "label": "multiply",
+          "delay": 0.6
+        }
+      ],
+      "caption": "A per-tensor factor shifts values to where FP8 can represent them.",
+      "explain": [
+        "Like loss scaling for FP16.",
+        "Handled in software, not with exponent bias."
+      ],
+      "counters": {
+        "bits": "…",
+        "q": "…"
+      }
+    },
+    {
+      "name": "E4M3",
+      "icon": "filter_4",
+      "title": "Step 2 · E4M3 for weights and activations",
+      "show": [
+        "sc",
+        "e4"
+      ],
+      "active": [
+        "sc",
+        "e4"
+      ],
+      "flows": [
+        {
+          "from": "sc",
+          "to": "e4",
+          "label": "cast",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "3 mantissa bits for precision; no infinities stretch the max to 448.",
+      "explain": [
+        "18 binades of range.",
+        "Used in the forward pass."
+      ],
+      "counters": {
+        "bits": "8",
+        "q": "…"
+      }
+    },
+    {
+      "name": "E5M2",
+      "icon": "filter_5",
+      "title": "Step 3 · E5M2 for gradients",
+      "show": [
+        "sc",
+        "e4",
+        "e5"
+      ],
+      "active": [
+        "sc",
+        "e5"
+      ],
+      "flows": [
+        {
+          "from": "sc",
+          "to": "e5",
+          "label": "cast",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "5 exponent bits give gradients the range they need.",
+      "explain": [
+        "Follows IEEE 754 for infinities and NaNs.",
+        "Accumulation stays in higher precision."
+      ],
+      "counters": {
+        "bits": "8",
+        "q": "…"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "Matches 16-bit, hyperparameters unchanged",
+      "show": [
+        "sc",
+        "e4",
+        "e5"
+      ],
+      "active": [
+        "w",
+        "g",
+        "sc",
+        "e4",
+        "e5"
+      ],
+      "flows": [
+        {
+          "from": "e4",
+          "to": "w",
+          "label": "train",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "CNNs, RNNs and transformers up to 175B parameters trained to 16-bit quality.",
+      "explain": [
+        "FP8 PTQ worked on models that resisted int8.",
+        "Now built into Hopper and Blackwell GPUs."
+      ],
+      "counters": {
+        "bits": "8",
+        "q": "matched"
+      }
+    }
+  ]
+}

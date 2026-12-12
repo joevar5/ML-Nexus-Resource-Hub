@@ -1,0 +1,161 @@
+{
+  "title": "GShard: Scaling Giant Models with Conditional Computation and Automatic Sharding",
+  "team": "Google · Lepikhin et al.",
+  "date": "Jun 2020",
+  "read": "~35 min",
+  "link": "https://arxiv.org/abs/2006.16668",
+  "hook": "How do you train a 600B-parameter model by adding a few annotations to your code?",
+  "learn": [
+    "**Mixture-of-Experts** layers: each token uses only 2 of many experts",
+    "**Expert capacity**, an **auxiliary load-balancing loss** and random routing",
+    "**Sharding annotations** that let the XLA compiler partition the model",
+    "Why cost grows **sublinearly** with parameters"
+  ],
+  "about": [
+    "Dense models cost compute in proportion to their size. GShard replaced every other feed-forward layer of a translation transformer with a Mixture-of-Experts layer, where a gate sends each token to its top 2 experts, so parameters can grow without the same growth in compute.",
+    "Writing the parallel code for thousands of experts by hand would be hard, so GShard adds lightweight annotations (split, replicate) and lets the XLA compiler shard the computation across devices automatically. They trained a 600B model for translation from 100 languages to English on 2048 TPU v3 cores in 4 days."
+  ],
+  "problem": {
+    "text": [
+      "**Dense scaling is costly:** compute grows with every parameter.",
+      "**Model-parallel code is hard to write** and tied to one model and cluster.",
+      "**MoE needs balance:** if most tokens pick the same expert, it overflows and others sit idle.",
+      "**Memory per device must stay flat** as experts and devices grow."
+    ],
+    "numbers": [
+      [
+        "100",
+        "languages to English"
+      ],
+      [
+        "2048",
+        "TPU v3 cores"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/gshard.scenes.json",
+    "steps": [
+      "**Add MoE layers.** Replace every other feed-forward layer with E experts; a gate picks the top 2 per token.",
+      "**Cap each expert's load** with a capacity; overflow tokens skip the layer via the residual connection.",
+      "**Balance the load** with an auxiliary loss and by routing to the second expert only with probability proportional to its weight.",
+      "**Annotate, don't rewrite.** Mark tensors to split or replicate; the XLA compiler partitions the program (SPMD) across devices.",
+      "**Shard experts across devices,** with all-to-all communication to send tokens to their experts."
+    ]
+  },
+  "predict": [
+    {
+      "q": "Scaling from 37.5B to 600B parameters (16×) raised training cost by how much?",
+      "options": [
+        "16×",
+        "About 3.6×",
+        "No change"
+      ],
+      "answer": 1,
+      "why": "About 3.6× (6 to 22 years of TPU compute), because each token still uses only 2 experts."
+    },
+    {
+      "q": "How long did the 600B model take to train on 2048 TPU v3 cores?",
+      "options": [
+        "4 days",
+        "4 months",
+        "1 year"
+      ],
+      "answer": 0,
+      "why": "4 days, with far better translation quality than prior art."
+    }
+  ],
+  "takeaways": [
+    "**Sparse layers decouple size from cost.** Top-2 routing means each token touches a small part of the model.",
+    "**Capacity and balancing are essential.** Without them, a few experts overflow.",
+    "**Let the compiler shard.** Annotations kept model code nearly unchanged.",
+    "**Flat memory, sublinear time.** Step time grew 1.7× for a 16× bigger model."
+  ],
+  "numbers": [
+    [
+      "600B",
+      "parameters"
+    ],
+    [
+      "4 days",
+      "on 2048 TPU v3 cores"
+    ],
+    [
+      "3.6×",
+      "cost for 16× parameters"
+    ],
+    [
+      "1.7×",
+      "step time for 16× scale"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "When training MoE models, monitor expert load and dropped tokens; tune the capacity factor and balancing loss.",
+      "Use compiler or framework sharding (JAX/XLA GSPMD, PyTorch DTensor) instead of hand-written model-parallel code.",
+      "Plan network bandwidth for all-to-all expert communication."
+    ],
+    "tradeoffs": [
+      "All-to-all communication becomes a bottleneck at scale.",
+      "MoE models are larger to store and serve than dense models of equal compute."
+    ],
+    "avoid": [
+      "Small clusters where expert communication costs more than it saves."
+    ],
+    "today": {
+      "where": "GSPMD sharding in JAX/XLA; MoE in frontier models (DeepSeek-V3, Mixtral, Qwen MoE and others)",
+      "rows": [
+        {
+          "what": "Routing",
+          "paper": "Top-2 with capacity and auxiliary loss",
+          "now": "Top-k among many fine-grained experts, often with shared experts and bias-based balancing"
+        },
+        {
+          "what": "Sharding",
+          "paper": "XLA annotations",
+          "now": "GSPMD in JAX, DTensor in PyTorch"
+        },
+        {
+          "what": "Scale",
+          "paper": "600B translation model",
+          "now": "Trillion-parameter-class MoE language models"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "Why does MoE let parameters grow faster than compute?",
+      "options": [
+        "Experts are smaller",
+        "Each token is processed by only its top-2 experts",
+        "Experts share weights",
+        "It skips attention"
+      ],
+      "answer": 1,
+      "why": "Total parameters grow with experts; per-token compute stays nearly constant."
+    },
+    {
+      "q": "What happens to tokens beyond an expert's capacity?",
+      "options": [
+        "They crash training",
+        "They overflow and skip that layer through the residual connection",
+        "They are duplicated",
+        "They wait for the next step"
+      ],
+      "answer": 1,
+      "why": "Capacity bounds work per expert; balancing keeps overflow rare."
+    },
+    {
+      "q": "What did the sharding annotations replace?",
+      "options": [
+        "The optimizer",
+        "Hand-written model-parallel code",
+        "The dataset",
+        "The tokenizer"
+      ],
+      "answer": 1,
+      "why": "The XLA compiler partitions the program based on a few annotations."
+    }
+  ]
+}

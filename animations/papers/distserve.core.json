@@ -1,0 +1,157 @@
+{
+  "title": "DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving",
+  "team": "Peking University, StepFun & UC San Diego · Zhong et al.",
+  "date": "Jan 2024",
+  "read": "~35 min",
+  "link": "https://arxiv.org/abs/2401.09670",
+  "hook": "Why measure serving by throughput when users care about first-token time and per-token speed?",
+  "learn": [
+    "**Goodput**: requests served per second while meeting both TTFT and TPOT targets",
+    "How colocated prefill and decode **interfere** with each other",
+    "Choosing **separate parallelism** for prefill and decode instances",
+    "**Bandwidth-aware placement** of the two phases"
+  ],
+  "about": [
+    "LLM apps set two latency targets: time to first token (TTFT, set by prefill) and time per output token (TPOT, set by decoding). When both phases share GPUs, a long prefill stalls everyone's decoding, and the system must over-provision to meet both targets.",
+    "DistServe puts prefill and decoding on different GPUs, then searches for the resource split and parallelism plan for each phase that maximizes goodput per GPU, placing them so the KV-cache transfer uses fast links."
+  ],
+  "problem": {
+    "text": [
+      "**Prefill and decode interfere:** batching them together slows decoding when prefills arrive, and prefill when decodes pile up.",
+      "**One parallelism plan for both:** colocation forces the same tensor and pipeline settings on two very different phases.",
+      "**Throughput hides latency failures:** a system can post high throughput while many requests miss their targets."
+    ],
+    "numbers": [
+      [
+        "TTFT",
+        "set by prefill"
+      ],
+      [
+        "TPOT",
+        "set by decoding"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/distserve.scenes.json",
+    "steps": [
+      "**Define goodput:** the maximum request rate where enough requests (e.g. 90%) meet both TTFT and TPOT targets.",
+      "**Disaggregate.** Prefill instances and decoding instances run on different GPUs, so neither phase stalls the other.",
+      "**Pick parallelism per phase.** Search tensor and pipeline settings and instance counts for each phase separately, using a latency model and simulation.",
+      "**Place by bandwidth.** On clusters with slower cross-node links, put corresponding prefill and decode stages in the same node so KV caches move over NVLink.",
+      "**Route online,** sending each request to a prefill instance and then to a decoding instance."
+    ]
+  },
+  "predict": [
+    {
+      "q": "How many more requests could DistServe serve within latency targets than prior systems?",
+      "options": [
+        "1.5×",
+        "7.4×",
+        "40×"
+      ],
+      "answer": 1,
+      "why": "Up to 7.4× more requests, or 12.6× tighter latency targets, with over 90% of requests on target."
+    },
+    {
+      "q": "Disaggregation adds a KV-cache transfer. What did DistServe do to keep it cheap?",
+      "options": [
+        "Compress it 10×",
+        "Place prefill and decode stages to use fast intra-node links",
+        "Skip it",
+        "Recompute the prompt"
+      ],
+      "answer": 1,
+      "why": "Bandwidth-aware placement keeps the transfer on NVLink when cross-node bandwidth is limited."
+    }
+  ],
+  "takeaways": [
+    "**Optimize goodput, not throughput.** Count only requests that meet the latency targets users feel.",
+    "**Separate phases remove interference.** Each phase can be batched and scheduled for its own target.",
+    "**Different phases want different parallelism.** Search them independently.",
+    "**Place for bandwidth.** The KV-cache transfer is only cheap if placement uses fast links."
+  ],
+  "numbers": [
+    [
+      "7.4×",
+      "more requests within SLO"
+    ],
+    [
+      "12.6×",
+      "tighter SLO at the same rate"
+    ],
+    [
+      "> 90%",
+      "of requests within targets"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Define TTFT and TPOT targets and report **goodput** (requests per second meeting both), not only tokens per second.",
+      "If long prompts cause decode stalls, try disaggregated prefill/decode or chunked prefill (Sarathi-Serve).",
+      "Size prefill and decode pools separately from your traffic's prompt and output lengths."
+    ],
+    "tradeoffs": [
+      "Needs fast links for KV-cache transfer.",
+      "Two pools can be unevenly loaded when traffic shifts."
+    ],
+    "avoid": [
+      "Small deployments where splitting GPUs leaves each phase too little capacity."
+    ],
+    "today": {
+      "where": "NVIDIA Dynamo, llm-d, vLLM and SGLang disaggregated serving, and large hosted LLM providers",
+      "rows": [
+        {
+          "what": "Metric",
+          "paper": "Goodput under TTFT and TPOT targets",
+          "now": "Standard in serving benchmarks and capacity planning"
+        },
+        {
+          "what": "Planner",
+          "paper": "Offline search per phase",
+          "now": "Planners that rebalance prefill and decode workers as traffic changes"
+        },
+        {
+          "what": "Transfer",
+          "paper": "NVLink-aware placement",
+          "now": "RDMA KV transfer libraries between nodes"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "What is goodput?",
+      "options": [
+        "Total tokens per second",
+        "The request rate a system sustains while meeting both latency targets",
+        "GPU utilization",
+        "Cache hit rate"
+      ],
+      "answer": 1,
+      "why": "It counts only requests within the TTFT and TPOT targets, so it reflects user experience."
+    },
+    {
+      "q": "Why can disaggregation improve both TTFT and TPOT?",
+      "options": [
+        "It uses more GPUs per request",
+        "Prefill no longer stalls decoding, and each phase is tuned separately",
+        "It removes the KV cache",
+        "It uses smaller models"
+      ],
+      "answer": 1,
+      "why": "Each phase gets its own batching and parallelism without interference from the other."
+    },
+    {
+      "q": "Your cluster has slow links between nodes. Where should a prefill stage and its decode stage go?",
+      "options": [
+        "Different nodes",
+        "The same node, so the KV cache moves over NVLink",
+        "On CPUs",
+        "It doesn't matter"
+      ],
+      "answer": 1,
+      "why": "DistServe's low-affinity placement does exactly this."
+    }
+  ]
+}

@@ -1,0 +1,336 @@
+{
+ "title": "Build it: a cache tier that grows without a miss storm",
+ "intro": "Four cache servers use `hash(key) % 4`. Each stage changes the fleet or the traffic. Pick what keeps keys in place and load even.",
+ "outro": "A hash ring, virtual nodes for even load, replicas on the next servers clockwise, smooth growth, and copies of hot keys. That's consistent hashing in production.",
+ "start": [
+  "app",
+  "c1",
+  "c2",
+  "c3"
+ ],
+ "metrics": [
+  {
+   "id": "keys",
+   "label": "Keys"
+  },
+  {
+   "id": "moved",
+   "label": "Keys moved"
+  },
+  {
+   "id": "skew",
+   "label": "Busiest server"
+  },
+  {
+   "id": "hit",
+   "label": "Cache hit rate"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "app",
+   "label": "App servers",
+   "icon": "dns",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "ring",
+   "label": "Hash ring",
+   "icon": "donut_large",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "c1",
+   "label": "Cache A",
+   "icon": "memory",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "hot",
+   "label": "Hot-key copies",
+   "icon": "local_fire_department",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "vnodes",
+   "label": "Virtual nodes",
+   "icon": "scatter_plot",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "c2",
+   "label": "Cache B",
+   "icon": "memory",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "repl",
+   "label": "Next-2 replicas",
+   "icon": "content_copy",
+   "x": 3,
+   "y": 1
+  },
+  {
+   "id": "c3",
+   "label": "Cache C",
+   "icon": "memory",
+   "x": 2,
+   "y": 2
+  },
+  {
+   "id": "c4",
+   "label": "Cache D (new)",
+   "icon": "add_circle",
+   "x": 3,
+   "y": 2
+  }
+ ],
+ "edges": [
+  [
+   "app",
+   "ring"
+  ],
+  [
+   "ring",
+   "c1"
+  ],
+  [
+   "ring",
+   "c2"
+  ],
+  [
+   "ring",
+   "c3"
+  ],
+  [
+   "vnodes",
+   "ring"
+  ],
+  [
+   "c1",
+   "hot"
+  ],
+  [
+   "c2",
+   "repl"
+  ],
+  [
+   "c3",
+   "c4"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Adding a server empties the cache",
+   "fails": "ring",
+   "alert": {
+    "name": "Hit rate fell from 95% to 18% after scaling out"
+   },
+   "metrics": {
+    "keys": "200 M",
+    "moved": "~80%",
+    "skew": "25%",
+    "hit": "18%"
+   },
+   "bad": [
+    "moved",
+    "hit"
+   ],
+   "after": {
+    "moved": "~20%",
+    "hit": "91%"
+   },
+   "question": "Going from 4 to 5 servers with `hash % N` moved most keys, and the database melted. How should keys be placed?",
+   "choices": [
+    {
+     "label": "Hash onto a ring; each key goes to the next server clockwise",
+     "sub": "Consistent hashing",
+     "why": "Only the keys between the new server and its predecessor move, about 1/N, so the cache stays mostly warm.",
+     "correct": true
+    },
+    {
+     "label": "Keep `% N`, but add servers only at night",
+     "sub": "Schedule the pain",
+     "why": "~80% still move, just at night. Failures don't wait for the night either."
+    },
+    {
+     "label": "Store a key → server table in a database",
+     "sub": "Look it up every time",
+     "why": "That adds a lookup per request and a new database to scale. The ring is computed locally from a short server list."
+    }
+   ],
+   "adds": [
+    "ring"
+   ]
+  },
+  {
+   "title": "One server carries double",
+   "fails": "vnodes",
+   "alert": {
+    "name": "Cache A at 41% of traffic, others at 15–25%"
+   },
+   "metrics": {
+    "keys": "200 M",
+    "moved": "~20%",
+    "skew": "41%",
+    "hit": "91%"
+   },
+   "bad": [
+    "skew"
+   ],
+   "after": {
+    "skew": "27%"
+   },
+   "question": "With one point per server, the arcs between servers are uneven, so Cache A owns a huge slice of the ring. What fixes the imbalance?",
+   "choices": [
+    {
+     "label": "Give Cache A more RAM",
+     "sub": "Scale the hot server up",
+     "why": "It treats the symptom, and the next random placement makes some other server the giant."
+    },
+    {
+     "label": "Many virtual nodes per server",
+     "sub": "e.g. 150 points each",
+     "why": "Many small arcs average out, so each server's share lands within a few percent of even, and a leaving server's keys spread to many neighbours.",
+     "correct": true
+    },
+    {
+     "label": "Move Cache A's point by hand",
+     "sub": "Tune the ring manually",
+     "why": "It's fragile: every server change brings back the imbalance."
+    }
+   ],
+   "adds": [
+    "vnodes"
+   ]
+  },
+  {
+   "title": "A server dies",
+   "fails": "repl",
+   "alert": {
+    "name": "Cache B lost: 1 in 3 lookups miss"
+   },
+   "metrics": {
+    "keys": "200 M",
+    "moved": "~33%",
+    "skew": "27%",
+    "hit": "64%"
+   },
+   "bad": [
+    "hit"
+   ],
+   "after": {
+    "hit": "93%"
+   },
+   "question": "When a cache server dies, its keys are gone and those reads all hit the database. For this tier, losing a server must not drop the hit rate much. What do you add?",
+   "choices": [
+    {
+     "label": "Store each key on the next 2 servers clockwise too",
+     "sub": "Replicas along the ring",
+     "why": "If B dies, the next server already holds copies of B's keys, so reads keep hitting. Dynamo and Cassandra use this exact placement.",
+     "correct": true
+    },
+    {
+     "label": "Restart Cache B faster",
+     "sub": "Shorter recovery",
+     "why": "It comes back empty. The misses still happen, they just stop sooner."
+    },
+    {
+     "label": "Snapshot every server hourly",
+     "sub": "Restore from disk",
+     "why": "Restoring takes minutes, and the data is up to an hour old. Replicas take over immediately."
+    }
+   ],
+   "adds": [
+    "repl"
+   ]
+  },
+  {
+   "title": "Holiday rush",
+   "fails": "c4",
+   "alert": {
+    "name": "Peak traffic forecast: +30%"
+   },
+   "metrics": {
+    "keys": "260 M",
+    "moved": "—",
+    "skew": "27%",
+    "hit": "93%"
+   },
+   "bad": [],
+   "after": {
+    "moved": "~25%",
+    "hit": "90%"
+   },
+   "question": "You need more cache capacity for the holiday peak without losing hits. What do you do?",
+   "choices": [
+    {
+     "label": "Add Cache D to the ring with its own virtual nodes",
+     "sub": "Scale out",
+     "why": "D takes small arcs from every server, so only about a quarter of keys move and the cache stays warm.",
+     "correct": true
+    },
+    {
+     "label": "Double every server's memory",
+     "sub": "Scale up",
+     "why": "That means restarting each server (losing its keys) and is limited by machine size. Scaling out is the point of the ring."
+    },
+    {
+     "label": "Turn the TTL down",
+     "sub": "Fit more keys",
+     "why": "Shorter TTLs mean more misses, the opposite of what a rush needs."
+    }
+   ],
+   "adds": [
+    "c4"
+   ]
+  },
+  {
+   "title": "One key is on fire",
+   "fails": "hot",
+   "alert": {
+    "name": "Key `profile:taylor` at 30% of reads"
+   },
+   "metrics": {
+    "keys": "260 M",
+    "moved": "~25%",
+    "skew": "52%",
+    "hit": "90%"
+   },
+   "bad": [
+    "skew"
+   ],
+   "after": {
+    "skew": "26%"
+   },
+   "question": "A celebrity's profile is read so often that the one server holding it is at 100% CPU. Virtual nodes don't help, because it's one key. What now?",
+   "choices": [
+    {
+     "label": "Add more virtual nodes",
+     "sub": "1,000 per server",
+     "why": "One key still hashes to one point. More points don't split a single key."
+    },
+    {
+     "label": "Copy hot keys to several servers and read from any",
+     "sub": "Plus a short client-side cache",
+     "why": "Spreading reads of the hot key over several copies (or caching it in each app for a second) removes the single hot spot.",
+     "correct": true
+    },
+    {
+     "label": "Shorten the key name",
+     "sub": "Smaller key, faster lookup",
+     "why": "The cost is the number of reads, not the key's size."
+    }
+   ],
+   "adds": [
+    "hot"
+   ]
+  }
+ ]
+}

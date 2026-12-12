@@ -1,0 +1,263 @@
+{
+  "title": "Sarathi-Serve: chunked prefills, stall-free batches",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "new",
+      "label": "New prompt",
+      "sub": "long input",
+      "icon": "input",
+      "x": 130,
+      "y": 130,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "chunk",
+      "label": "Chunker",
+      "sub": "near-equal chunks",
+      "icon": "content_cut",
+      "x": 460,
+      "y": 130,
+      "color": "sky",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "dec",
+      "label": "Running decodes",
+      "sub": "one token each",
+      "icon": "stream",
+      "x": 130,
+      "y": 370,
+      "color": "lime",
+      "kind": "person"
+    },
+    {
+      "id": "batch",
+      "label": "Iteration batch",
+      "sub": "token budget",
+      "icon": "view_agenda",
+      "x": 800,
+      "y": 250,
+      "color": "violet"
+    }
+  ],
+  "grids": [
+    {
+      "id": "b",
+      "label": "Tokens in an iteration",
+      "sub": "budget",
+      "x": 460,
+      "y": 370,
+      "rows": 2,
+      "cols": 8,
+      "cell": 18,
+      "color": "lime",
+      "palette": [
+        "lime",
+        "sky",
+        "rose"
+      ]
+    }
+  ],
+  "links": [
+    [
+      "new",
+      "chunk"
+    ],
+    [
+      "chunk",
+      "batch"
+    ],
+    [
+      "dec",
+      "batch"
+    ],
+    [
+      "new",
+      "batch"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "tbt",
+      "label": "Time between tokens"
+    },
+    {
+      "id": "cap",
+      "label": "Capacity vs vLLM"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Stall",
+      "icon": "flag",
+      "title": "A long prefill freezes every stream",
+      "active": [
+        "new",
+        "dec",
+        "batch"
+      ],
+      "warn": [
+        "dec"
+      ],
+      "grids": {
+        "b": "cccccccc cccccccc"
+      },
+      "flows": [
+        {
+          "from": "new",
+          "to": "batch",
+          "label": "whole prompt",
+          "kind": "err",
+          "delay": 0.0
+        },
+        {
+          "from": "dec",
+          "to": "batch",
+          "label": "paused",
+          "kind": "err",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Prefill-first scheduling runs the prompt before resuming decodes.",
+      "explain": [
+        "Every running user sees a pause.",
+        "Decode-first scheduling avoids it but keeps batches small."
+      ],
+      "counters": {
+        "tbt": "spikes",
+        "cap": "1×"
+      }
+    },
+    {
+      "name": "Budget",
+      "icon": "tune",
+      "title": "Step 1 · Fix a token budget per iteration",
+      "active": [
+        "batch"
+      ],
+      "grids": {
+        "b": "........ ........"
+      },
+      "flows": [],
+      "caption": "The budget comes from the latency target: smaller means steadier tokens.",
+      "explain": [
+        "Every iteration takes about the same time.",
+        "Uniform iterations also help pipeline parallelism."
+      ],
+      "counters": {
+        "tbt": "bounded",
+        "cap": "…"
+      }
+    },
+    {
+      "name": "Decodes",
+      "icon": "stream",
+      "title": "Step 2 · Decodes go in first",
+      "active": [
+        "dec",
+        "batch"
+      ],
+      "grids": {
+        "b": "aaaa.... ........"
+      },
+      "flows": [
+        {
+          "from": "dec",
+          "to": "batch",
+          "label": "all running decodes",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Every running request gets its next token in every iteration.",
+      "explain": [
+        "No stream ever pauses.",
+        "Decodes use only a few slots."
+      ],
+      "counters": {
+        "tbt": "steady",
+        "cap": "…"
+      }
+    },
+    {
+      "name": "Chunks",
+      "icon": "content_cut",
+      "title": "Step 3 · Fill the rest with prefill chunks",
+      "show": [
+        "chunk"
+      ],
+      "active": [
+        "new",
+        "chunk",
+        "batch"
+      ],
+      "grids": {
+        "b": "aaaabbbb bbbbbbbb"
+      },
+      "flows": [
+        {
+          "from": "new",
+          "to": "chunk",
+          "label": "split",
+          "delay": 0.0
+        },
+        {
+          "from": "chunk",
+          "to": "batch",
+          "label": "one chunk",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "New prompts join chunk by chunk without blocking anyone.",
+      "explain": [
+        "The prompt finishes over several iterations.",
+        "Then it becomes a decode itself."
+      ],
+      "counters": {
+        "tbt": "steady",
+        "cap": "rising"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "Higher capacity at the same latency",
+      "show": [
+        "chunk"
+      ],
+      "active": [
+        "new",
+        "chunk",
+        "dec",
+        "batch"
+      ],
+      "grids": {
+        "b": "aaaabbbb bbbbbbbb"
+      },
+      "flows": [
+        {
+          "from": "chunk",
+          "to": "batch",
+          "label": "stall-free",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "2.6× capacity for Mistral-7B, 3.7× for Yi-34B, up to 5.6× for Falcon-180B with pipelines.",
+      "explain": [
+        "Measured under tail-latency targets against vLLM.",
+        "Chunked prefill is now default in major engines."
+      ],
+      "counters": {
+        "tbt": "steady",
+        "cap": "2.6–5.6×"
+      }
+    }
+  ]
+}

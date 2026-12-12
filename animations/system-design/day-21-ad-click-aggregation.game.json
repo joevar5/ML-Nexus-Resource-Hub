@@ -1,0 +1,324 @@
+{
+ "title": "Build it: counting a billion ad clicks exactly",
+ "intro": "A nightly SQL job counts clicks from log files. Each stage adds speed or correctness requirements. Pick the fix.",
+ "outro": "Kafka partitioned by ad, a streaming aggregation DAG with event-time windows and watermarks, exactly-once commits, raw storage for replays, and nightly reconciliation.",
+ "start": [
+  "logs",
+  "batch"
+ ],
+ "metrics": [
+  {
+   "id": "fresh",
+   "label": "Counts age"
+  },
+  {
+   "id": "peak",
+   "label": "Peak handled"
+  },
+  {
+   "id": "dupes",
+   "label": "Double counts"
+  },
+  {
+   "id": "late",
+   "label": "Late clicks lost"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "logs",
+   "label": "Ad servers' logs",
+   "icon": "description",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "kafka",
+   "label": "Kafka (by ad_id)",
+   "icon": "stream",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "agg",
+   "label": "Streaming aggregation",
+   "icon": "account_tree",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "aggdb",
+   "label": "Aggregates DB",
+   "icon": "database",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "batch",
+   "label": "Nightly SQL job",
+   "icon": "schedule",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "raw",
+   "label": "Raw events store",
+   "icon": "inventory_2",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "window",
+   "label": "Event-time windows + watermark",
+   "icon": "timer",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "recon",
+   "label": "Reconciliation",
+   "icon": "fact_check",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "logs",
+   "kafka"
+  ],
+  [
+   "kafka",
+   "agg"
+  ],
+  [
+   "agg",
+   "aggdb"
+  ],
+  [
+   "logs",
+   "batch"
+  ],
+  [
+   "kafka",
+   "raw"
+  ],
+  [
+   "window",
+   "agg"
+  ],
+  [
+   "raw",
+   "recon"
+  ],
+  [
+   "recon",
+   "aggdb"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Counts are a day old",
+   "fails": "kafka",
+   "alert": {
+    "name": "Bidding uses yesterday's click rates"
+   },
+   "metrics": {
+    "fresh": "24 h",
+    "peak": "—",
+    "dupes": "0",
+    "late": "0"
+   },
+   "bad": [
+    "fresh"
+   ],
+   "after": {
+    "fresh": "—"
+   },
+   "question": "Click logs sit on ad servers until a nightly job loads them. Bidding needs last-minute counts. First, how do events leave the servers?",
+   "choices": [
+    {
+     "label": "Stream every click into Kafka, partitioned by ad_id",
+     "sub": "Durable event stream",
+     "why": "Events arrive within seconds, are buffered durably, and each ad's clicks go to one partition.",
+     "correct": true
+    },
+    {
+     "label": "Run the batch job hourly",
+     "sub": "More often",
+     "why": "Hours are still too stale for bidding, and the job gets heavier and heavier."
+    },
+    {
+     "label": "Write clicks straight into the aggregates DB",
+     "sub": "Increment per click",
+     "why": "50K counter updates a second on hot rows, with no replay if something goes wrong."
+    }
+   ],
+   "adds": [
+    "kafka"
+   ]
+  },
+  {
+   "title": "Counting in real time",
+   "fails": "agg",
+   "alert": {
+    "name": "Need per-minute counts and top-100 within 1 minute"
+   },
+   "metrics": {
+    "fresh": "—",
+    "peak": "—",
+    "dupes": "0",
+    "late": "0"
+   },
+   "bad": [
+    "fresh"
+   ],
+   "after": {
+    "fresh": "~1 min",
+    "peak": "50 K/s"
+   },
+   "question": "Events stream in at up to 50K a second. You need counts per ad per minute plus a live top-100. What processes them?",
+   "choices": [
+    {
+     "label": "A streaming job: map by ad, aggregate per minute, reduce for top-N",
+     "sub": "A DAG of stream operators",
+     "why": "Each node counts its ads' minute windows, and reducers merge top-N. It scales by partition.",
+     "correct": true
+    },
+    {
+     "label": "A SQL GROUP BY every minute over raw events",
+     "sub": "Mini-batches",
+     "why": "Rescanning a growing table every minute falls behind fast."
+    },
+    {
+     "label": "Count in the ad servers",
+     "sub": "Local counters",
+     "why": "Counts are split across thousands of servers and lost on restart."
+    }
+   ],
+   "adds": [
+    "agg"
+   ]
+  },
+  {
+   "title": "Late clicks land in the wrong minute",
+   "fails": "window",
+   "alert": {
+    "name": "Advertisers: \"our 9:00 spike was counted at 9:03\""
+   },
+   "metrics": {
+    "fresh": "1 min",
+    "peak": "50 K/s",
+    "dupes": "0",
+    "late": "3.1%"
+   },
+   "bad": [
+    "late"
+   ],
+   "after": {
+    "late": "0.02%"
+   },
+   "question": "Mobile clicks arrive up to a minute late, and the job counts them in the minute they arrived. What changes?",
+   "choices": [
+    {
+     "label": "Window by event time, with a watermark that waits a few seconds for stragglers",
+     "sub": "Tumbling windows on click time",
+     "why": "Clicks are counted in the minute they happened, and only extremely late ones fall outside, to be fixed by recalculation.",
+     "correct": true
+    },
+    {
+     "label": "Wait 10 minutes before closing every window",
+     "sub": "Be patient",
+     "why": "Bidding then sees 10-minute-old data."
+    },
+    {
+     "label": "Drop events older than 5 s",
+     "sub": "Keep it simple",
+     "why": "That loses billable clicks."
+    }
+   ],
+   "adds": [
+    "window"
+   ]
+  },
+  {
+   "title": "A crash double counts",
+   "fails": "aggdb",
+   "alert": {
+    "name": "Invoice dispute: 0.4% over-billing after a node restart"
+   },
+   "metrics": {
+    "fresh": "1 min",
+    "peak": "50 K/s",
+    "dupes": "0.4%",
+    "late": "0.02%"
+   },
+   "bad": [
+    "dupes"
+   ],
+   "after": {
+    "dupes": "0"
+   },
+   "question": "An aggregator wrote counts, then crashed before committing its Kafka offset, so it replayed and counted again. How do you make it exactly once?",
+   "choices": [
+    {
+     "label": "Commit offsets and results atomically (transactional sink), keyed by window",
+     "sub": "Exactly-once end to end",
+     "why": "Either both the counts and the offset are saved or neither is, so a replay overwrites instead of adding.",
+     "correct": true
+    },
+    {
+     "label": "Commit offsets before processing",
+     "sub": "At-most-once",
+     "why": "No double counts, but a crash now loses clicks. That's under-billing instead."
+    },
+    {
+     "label": "Subtract an estimate of duplicates",
+     "sub": "Correction factor",
+     "why": "Guessing isn't acceptable for billing."
+    }
+   ],
+   "adds": [
+    "aggdb"
+   ]
+  },
+  {
+   "title": "Is the stream right?",
+   "fails": "recon",
+   "alert": {
+    "name": "A bug in a filter undercounted mobile clicks for 6 days"
+   },
+   "metrics": {
+    "fresh": "1 min",
+    "peak": "50 K/s",
+    "dupes": "0",
+    "late": "0.02%"
+   },
+   "bad": [],
+   "after": {},
+   "question": "Streaming code has bugs too. You need to prove the numbers and fix history. What do you add?",
+   "choices": [
+    {
+     "label": "Keep raw events; reconcile nightly and replay to recalculate",
+     "sub": "Source of truth + checks",
+     "why": "Nightly batch recounts flag differences, and a separate replay job rebuilds the affected windows without touching live traffic.",
+     "correct": true
+    },
+    {
+     "label": "More unit tests",
+     "sub": "Prevent bugs",
+     "why": "That's good practice, but some bugs ship anyway and you'd have no way to fix past data."
+    },
+    {
+     "label": "Keep only aggregates",
+     "sub": "Cheaper",
+     "why": "Then the 6 bad days can never be corrected."
+    }
+   ],
+   "adds": [
+    "raw",
+    "recon"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,221 @@
+{
+ "title": "A payment, exactly once",
+ "note": "~12 payments a second; correctness first.",
+ "parts": [
+  {
+   "id": "buyer",
+   "label": "Buyer",
+   "sub": "checkout $25",
+   "icon": "shopping_cart",
+   "x": 100,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "pay",
+   "label": "Payment service",
+   "sub": "order po-77",
+   "icon": "payments",
+   "x": 330,
+   "y": 230,
+   "color": "violet"
+  },
+  {
+   "id": "psp",
+   "label": "PSP",
+   "sub": "card processor",
+   "icon": "credit_card",
+   "x": 600,
+   "y": 120,
+   "color": "sky"
+  },
+  {
+   "id": "ledger",
+   "label": "Ledger",
+   "sub": "double entry",
+   "icon": "menu_book",
+   "x": 600,
+   "y": 380,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "recon",
+   "label": "Reconciliation",
+   "sub": "nightly",
+   "icon": "fact_check",
+   "x": 860,
+   "y": 230,
+   "color": "teal",
+   "kind": "tool"
+  }
+ ],
+ "links": [
+  [
+   "buyer",
+   "pay"
+  ],
+  [
+   "pay",
+   "psp"
+  ],
+  [
+   "pay",
+   "ledger"
+  ],
+  [
+   "psp",
+   "recon"
+  ],
+  [
+   "ledger",
+   "recon"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "status",
+   "label": "Order status"
+  },
+  {
+   "id": "ledger",
+   "label": "Ledger sum"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Charge",
+   "icon": "credit_card",
+   "title": "Charge with an idempotency key",
+   "active": [
+    "buyer",
+    "pay",
+    "psp"
+   ],
+   "flows": [
+    {
+     "from": "buyer",
+     "to": "pay",
+     "label": "pay $25",
+     "delay": 0
+    },
+    {
+     "from": "pay",
+     "to": "psp",
+     "label": "key=po-77",
+     "delay": 0.5
+    },
+    {
+     "from": "psp",
+     "to": "pay",
+     "label": "timeout",
+     "delay": 1.1,
+     "kind": "err"
+    }
+   ],
+   "caption": "A timeout means unknown, not failed.",
+   "explain": [
+    "Status saved: EXECUTING."
+   ],
+   "counters": {
+    "status": "EXECUTING",
+    "ledger": "—"
+   }
+  },
+  {
+   "name": "Retry",
+   "icon": "replay",
+   "title": "Retry with the same key: no second charge",
+   "active": [
+    "pay",
+    "psp"
+   ],
+   "flows": [
+    {
+     "from": "pay",
+     "to": "psp",
+     "label": "key=po-77 (retry)",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "psp",
+     "to": "pay",
+     "label": "already charged ✓",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The PSP returns the original result.",
+   "explain": [
+    "At least once + at most once."
+   ],
+   "counters": {
+    "status": "SUCCESS",
+    "ledger": "—"
+   }
+  },
+  {
+   "name": "Record",
+   "icon": "menu_book",
+   "title": "Debit buyer, credit seller",
+   "active": [
+    "ledger",
+    "pay"
+   ],
+   "flows": [
+    {
+     "from": "pay",
+     "to": "ledger",
+     "label": "−25 buyer · +25 seller",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Entries sum to zero and are never edited.",
+   "explain": [
+    "Nightly reconciliation checks the PSP file."
+   ],
+   "counters": {
+    "status": "SUCCESS",
+    "ledger": "0 ✓"
+   }
+  },
+  {
+   "name": "Reconcile",
+   "icon": "fact_check",
+   "title": "Settlement file vs ledger, every night",
+   "active": [
+    "ledger",
+    "psp",
+    "recon"
+   ],
+   "flows": [
+    {
+     "from": "psp",
+     "to": "recon",
+     "label": "settlement file",
+     "delay": 0
+    },
+    {
+     "from": "ledger",
+     "to": "recon",
+     "label": "entries",
+     "delay": 0.3
+    }
+   ],
+   "caption": "The final safety net.",
+   "explain": [
+    "Mismatches: auto-fix or finance review."
+   ],
+   "counters": {
+    "status": "SUCCESS",
+    "ledger": "matched"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

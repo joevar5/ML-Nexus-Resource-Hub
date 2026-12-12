@@ -1,0 +1,199 @@
+{
+ "minutes": 35,
+ "brief": {
+  "scenario": "An online marketplace processes **1 million** payments a day: buyers pay with cards, the money goes through an external payment processor (PSP), and sellers are paid out later. Every cent must be accounted for, nobody can be charged twice, and finance must be able to prove the books match the bank. Today you design the pay-in side.",
+  "scope": [
+   [
+    "Scope?",
+    "**Pay-in** (buyer pays) in depth; pay-out briefly."
+   ],
+   [
+    "Cards stored?",
+    "No. A PSP (Stripe/Adyen-like) handles card data."
+   ],
+   [
+    "Volume?",
+    "**1M** transactions a day."
+   ],
+   [
+    "Currencies?",
+    "Several; amounts as strings, never floats."
+   ],
+   [
+    "Reconciliation?",
+    "Yes, daily against PSP and bank settlement files."
+   ]
+  ],
+  "requirements": [
+   "Charge buyers through a PSP",
+   "Never double-charge",
+   "Keep a correct double-entry ledger",
+   "Handle PSP failures and timeouts",
+   "Reconcile daily with the PSP",
+   "Never store raw card data"
+  ],
+  "given": [
+   [
+    "Payments / day",
+    "1 M"
+   ],
+   [
+    "Average TPS",
+    "~10",
+    0
+   ],
+   [
+    "Ledger entries / payment",
+    "2+",
+    1
+   ],
+   [
+    "Card data stored",
+    "none (PSP)"
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-26-payment-system.scenes.json",
+  "sections": [
+   {
+    "title": "It's about correctness",
+    "body": [
+     "`1M ÷ 86,400 ≈ 12` TPS, which is tiny. Throughput isn't the challenge. **Correctness, reliability and auditability** are: no lost payments, no double charges, and numbers that always add up."
+    ]
+   },
+   {
+    "title": "The components",
+    "table": [
+     [
+      "Component",
+      "Job"
+     ],
+     [
+      "Payment service",
+      "Accepts payment events, risk checks, orchestrates"
+     ],
+     [
+      "Payment executor",
+      "Executes each order through the PSP"
+     ],
+     [
+      "PSP",
+      "Moves money between cards and accounts"
+     ],
+     [
+      "Ledger",
+      "Double-entry record of every movement"
+     ],
+     [
+      "Wallet",
+      "Seller balances"
+     ]
+    ]
+   },
+   {
+    "title": "Hosted payment page",
+    "body": [
+     "Don't let card numbers touch your servers. The PSP serves a **hosted payment page** (or iframe/SDK). The client gets a token for your payment ID and submits card details directly to the PSP. You avoid most PCI DSS scope and store only tokens."
+    ]
+   },
+   {
+    "title": "Double-entry ledger",
+    "body": [
+     "Every movement is recorded as entries that **sum to zero**: debit the buyer's account $25, credit the seller's $25. Entries are **append-only**; mistakes are fixed with new reversing entries, never edits. If the sums don't balance, something is wrong, and you can see exactly where."
+    ]
+   },
+   {
+    "title": "Exactly once",
+    "steps": [
+     "**Retries** (at least once): network timeouts are common, so retry with exponential backoff.",
+     "**Idempotency** (at most once): every request carries an **idempotency key** (e.g. the payment order ID). The PSP and your own DB reject duplicates, so a retry returns the original result instead of charging again.",
+     "Together: at least once + at most once = exactly once."
+    ]
+   },
+   {
+    "title": "Failures and consistency",
+    "steps": [
+     "Keep a **status** per payment order (`NOT_STARTED → EXECUTING → SUCCESS/FAILED`) in the DB, so a crashed worker can resume.",
+     "PSPs confirm via **webhooks**; poll as a fallback for missing ones.",
+     "Failed payments go to a **retry queue**; poison messages go to a **dead-letter queue** for investigation.",
+     "Between services, use the **outbox pattern** or sagas so the DB write and the event are never out of sync."
+    ]
+   },
+   {
+    "title": "Reconciliation",
+    "body": [
+     "Messages get lost and systems disagree. Every night, compare the PSP's **settlement file** with your ledger and wallet. Most mismatches are fixed automatically, and the rest go to finance for manual review. This is the final safety net."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "1 million payments a day. Average TPS?",
+   "ctx": "",
+   "choices": [
+    "About 1.2",
+    "About 12",
+    "About 120",
+    "About 1,200"
+   ],
+   "answer": 1,
+   "why": "`10⁶ ÷ 86,400 ≈ 12` TPS. Low volume means you design for correctness, not throughput."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Your call to the PSP times out. Did the charge happen? What's the safe move?",
+   "ctx": "",
+   "choices": [
+    "Assume it failed and charge again",
+    "Retry with the same idempotency key, so the PSP returns the original result if it already charged",
+    "Refund to be safe",
+    "Ask the buyer"
+   ],
+   "answer": 1,
+   "why": "A timeout means unknown, not failed. The same idempotency key makes the retry safe."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why a double-entry ledger?",
+   "ctx": "",
+   "choices": [
+    "Accountants like it",
+    "Every movement debits one account and credits another, so totals always sum to zero and errors are visible and traceable",
+    "It's faster",
+    "It hides card data"
+   ],
+   "answer": 1,
+   "why": "If the books don't balance, you know something is wrong. Append-only entries make every change auditable."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why use the PSP's hosted payment page?",
+   "ctx": "",
+   "choices": [
+    "It's prettier",
+    "Card numbers never touch your servers, which shrinks your PCI DSS scope and breach risk",
+    "It's free",
+    "It speeds up payouts"
+   ],
+   "answer": 1,
+   "why": "Holding raw card data brings heavy compliance and liability. Tokens from the PSP avoid both."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why reconcile nightly even with idempotency and retries?",
+   "ctx": "",
+   "choices": [
+    "It's legally optional",
+    "Messages still get lost and systems still disagree; comparing PSP settlement files with your ledger catches what slipped through",
+    "To compute taxes",
+    "To speed up refunds"
+   ],
+   "answer": 1,
+   "why": "Distributed systems fail in surprising ways. Reconciliation is the last line of defence, with automatic and manual fixes."
+  }
+ ],
+ "build": "system-design/day-26-payment-system.game.json"
+}

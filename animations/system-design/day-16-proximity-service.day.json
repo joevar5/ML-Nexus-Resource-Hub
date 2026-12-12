@@ -1,0 +1,214 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "A local-discovery app helps **100 million** daily users find restaurants, gyms and shops within a radius (0.5 to 20 km). There are **200 million** businesses, business owners edit their info occasionally (changes can appear the next day), and search must feel instant. Today you design \"nearby\" search.",
+  "scope": [
+   [
+    "Search radius?",
+    "From **0.5** to **20 km**; widen if too few results."
+   ],
+   [
+    "How many businesses?",
+    "**200 million** worldwide."
+   ],
+   [
+    "How fresh must edits be?",
+    "**Next day** is fine."
+   ],
+   [
+    "Scale?",
+    "**100M DAU**, ~5 searches a day each."
+   ],
+   [
+    "Ranking?",
+    "By distance (plus rating later)."
+   ]
+  ],
+  "requirements": [
+   "Return businesses within a radius, fast",
+   "Business info pages and owner edits",
+   "Handle 5,000+ searches a second",
+   "Data privacy for user location",
+   "High availability across regions"
+  ],
+  "given": [
+   [
+    "Daily users",
+    "100 M"
+   ],
+   [
+    "Searches / user / day",
+    "5"
+   ],
+   [
+    "Search QPS",
+    "~5,800",
+    0
+   ],
+   [
+    "Businesses",
+    "200 M"
+   ],
+   [
+    "Geohash grid memory",
+    "~2 GB",
+    3
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-16-proximity-service.scenes.json",
+  "sections": [
+   {
+    "title": "APIs and data",
+    "table": [
+     [
+      "API",
+      "Notes"
+     ],
+     [
+      "GET /v1/search/nearby?lat&lng&radius",
+      "Returns businesses (paged)"
+     ],
+     [
+      "GET /v1/businesses/{id}",
+      "Business detail"
+     ],
+     [
+      "POST/PUT/DELETE /v1/businesses",
+      "Owner edits, rarely"
+     ]
+    ],
+    "after": "The workload is very **read-heavy**. Business data goes in a relational DB with read replicas; a separate **geo index** answers \"what is near here?\"."
+   },
+   {
+    "title": "Why not just lat/lng ranges?",
+    "body": [
+     "`WHERE lat BETWEEN … AND lng BETWEEN …` intersects two huge 1-D index ranges, which is slow. Geospatial indexes map 2-D space so nearby points are found from one key or a few."
+    ]
+   },
+   {
+    "title": "The options",
+    "table": [
+     [
+      "Approach",
+      "Idea",
+      "Notes"
+     ],
+     [
+      "Even grid",
+      "Fixed-size cells",
+      "Dense cities vs empty oceans are very uneven"
+     ],
+     [
+      "Geohash",
+      "Recursive 2-bit split → base32 string",
+      "Shared prefix ≈ nearby; precision 4–6 for 0.5–20 km"
+     ],
+     [
+      "Quadtree",
+      "Split a cell into 4 when it has > N businesses",
+      "Adapts to density; in-memory tree"
+     ],
+     [
+      "Google S2",
+      "Hilbert curve on a sphere",
+      "Precise regions, geofencing; more complex"
+     ]
+    ]
+   },
+   {
+    "title": "Geohash in practice",
+    "steps": [
+     "Pick a precision from the radius (length 6 ≈ 1.2 × 0.6 km cells, length 4 ≈ 39 × 20 km).",
+     "**Boundary problem**: nearby points can have different prefixes across a cell edge, so always search the cell **plus its 8 neighbours**.",
+     "Too few results? Remove a character (a bigger cell) and search again.",
+     "Store `(geohash, business_id)` rows. Each search is a few prefix lookups."
+    ]
+   },
+   {
+    "title": "Quadtree in practice",
+    "body": [
+     "Build the tree in memory at startup: split until each leaf has ≤ ~100 businesses. 200M businesses → ~2M leaves, a few GB of RAM, built in a few minutes per server. Find k-nearest by walking up from the user's leaf. Updates are trickier (rebuild nightly, or update with locking). Rolling out new trees must be staggered so servers don't all rebuild at once."
+    ]
+   },
+   {
+    "title": "Scale it",
+    "steps": [
+     "The **geo index table** is small (~a few GB), so replicate it rather than shard it.",
+     "**Cache** `geohash → [business IDs]` for each precision (~5 GB in Redis), plus business objects by ID.",
+     "Deploy the location service in multiple regions, close to users and compliant with local data laws.",
+     "Filter by open hours and type in the service after the geo lookup."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "100M daily users × 5 searches a day. Average search QPS?",
+   "ctx": "",
+   "choices": [
+    "About 580",
+    "About 5,800",
+    "About 58,000",
+    "About 580,000"
+   ],
+   "answer": 1,
+   "why": "`5×10⁸ ÷ 86,400 ≈ 5,800` searches a second on average, more at lunch and dinner."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A user stands right at the edge of a geohash cell. Searching only their cell misses the café 50 m away. Fix?",
+   "ctx": "",
+   "choices": [
+    "Use a longer geohash",
+    "Also search the 8 neighbouring cells",
+    "Switch to an even grid",
+    "Increase the radius to 20 km"
+   ],
+   "answer": 1,
+   "why": "Points near a boundary can have different prefixes. Searching the cell plus its neighbours covers the edge."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why might a quadtree beat a fixed grid for this data?",
+   "ctx": "",
+   "choices": [
+    "It uses less code",
+    "It adapts cell size to density: small cells in Manhattan, huge cells over the ocean",
+    "It doesn't need memory",
+    "It's a standard SQL feature"
+   ],
+   "answer": 1,
+   "why": "A fixed grid has either huge lists in cities or millions of empty cells. A quadtree splits only where there are many businesses."
+  },
+  {
+   "kind": "Estimate",
+   "q": "200M businesses, each indexed by geohash in a cache as an 8-byte ID, at 3 precisions. Roughly how much memory?",
+   "ctx": "",
+   "choices": [
+    "About 50 MB",
+    "About 5 GB",
+    "About 500 GB",
+    "About 5 TB"
+   ],
+   "answer": 1,
+   "why": "`200M × 8 B × 3 ≈ 4.8 GB`, small enough to replicate everywhere instead of sharding."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Owners' edits can appear the next day. How does that simplify the design?",
+   "ctx": "",
+   "choices": [
+    "It doesn't",
+    "Rebuild or refresh geo indexes and caches in a nightly batch instead of updating them in real time",
+    "You can skip the database",
+    "You can skip replication"
+   ],
+   "answer": 1,
+   "why": "Relaxed freshness lets the read path stay simple and fast: rebuild off-peak and swap in the new index."
+  }
+ ],
+ "build": "system-design/day-16-proximity-service.game.json"
+}

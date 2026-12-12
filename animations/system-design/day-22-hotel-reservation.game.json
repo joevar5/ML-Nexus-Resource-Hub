@@ -1,0 +1,325 @@
+{
+ "title": "Build it: booking the last room correctly",
+ "intro": "A booking page reads availability, then writes a reservation. Each stage brings a correctness bug or more traffic. Pick the fix.",
+ "outro": "Per-date room-type inventory, idempotency keys, optimistic locking, a read cache for search, and sharding by hotel.",
+ "start": [
+  "guest",
+  "api",
+  "db"
+ ],
+ "metrics": [
+  {
+   "id": "dupes",
+   "label": "Duplicate bookings"
+  },
+  {
+   "id": "over",
+   "label": "Overbooked nights"
+  },
+  {
+   "id": "p99",
+   "label": "Search p99"
+  },
+  {
+   "id": "dbload",
+   "label": "DB load"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "guest",
+   "label": "Guests",
+   "icon": "person",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "api",
+   "label": "Reservation service",
+   "icon": "hotel",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "db",
+   "label": "Reservations DB",
+   "icon": "database",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "shards",
+   "label": "Sharded by hotel_id",
+   "icon": "grid_view",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "idem",
+   "label": "Idempotency key",
+   "icon": "key",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "inv",
+   "label": "Room-type inventory",
+   "icon": "table",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "lock",
+   "label": "Optimistic lock",
+   "icon": "lock",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "cache",
+   "label": "Inventory cache (reads)",
+   "icon": "memory",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "guest",
+   "api"
+  ],
+  [
+   "api",
+   "db"
+  ],
+  [
+   "db",
+   "shards"
+  ],
+  [
+   "idem",
+   "api"
+  ],
+  [
+   "api",
+   "inv"
+  ],
+  [
+   "inv",
+   "lock"
+  ],
+  [
+   "cache",
+   "shards"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Rooms, not room types",
+   "fails": "inv",
+   "alert": {
+    "name": "Guests can't book: the UI asks them to pick room 714"
+   },
+   "metrics": {
+    "dupes": "—",
+    "over": "—",
+    "p99": "900 ms",
+    "dbload": "40%"
+   },
+   "bad": [
+    "p99"
+   ],
+   "after": {
+    "p99": "200 ms"
+   },
+   "question": "Availability is computed by scanning every room's bookings for every date. Guests book a type, not a room. What do you store?",
+   "choices": [
+    {
+     "label": "An inventory row per (hotel, room type, date): total and reserved",
+     "sub": "Count, don't scan",
+     "why": "A booking checks and increments a few rows, one per night. Rooms are assigned at check-in.",
+     "correct": true
+    },
+    {
+     "label": "Index the bookings table by date",
+     "sub": "Faster scans",
+     "why": "You'd still be counting bookings on every request."
+    },
+    {
+     "label": "Cache the room list",
+     "sub": "In memory",
+     "why": "Availability changes with each booking, so the cache is the problem, not the fix."
+    }
+   ],
+   "adds": [
+    "inv"
+   ]
+  },
+  {
+   "title": "Booked twice",
+   "fails": "idem",
+   "alert": {
+    "name": "Support: 0.8% of guests charged twice"
+   },
+   "metrics": {
+    "dupes": "0.8%",
+    "over": "—",
+    "p99": "200 ms",
+    "dbload": "40%"
+   },
+   "bad": [
+    "dupes"
+   ],
+   "after": {
+    "dupes": "0"
+   },
+   "question": "Double clicks and app retries after timeouts each create a new reservation. How do you stop duplicates?",
+   "choices": [
+    {
+     "label": "An idempotency key created on the order page and used as the primary key",
+     "sub": "reservation_id",
+     "why": "A retry carries the same ID, and the unique key rejects the second insert.",
+     "correct": true
+    },
+    {
+     "label": "Disable the button after a click",
+     "sub": "Front-end only",
+     "why": "That helps clicks, but not network retries or a second tab."
+    },
+    {
+     "label": "Dedupe bookings nightly",
+     "sub": "Clean up later",
+     "why": "The guest has already been charged twice."
+    }
+   ],
+   "adds": [
+    "idem"
+   ]
+  },
+  {
+   "title": "Two guests, one last room",
+   "fails": "lock",
+   "alert": {
+    "name": "Night of 12 Aug: 112 king bookings against a limit of 110"
+   },
+   "metrics": {
+    "dupes": "0",
+    "over": "23 nights",
+    "p99": "200 ms",
+    "dbload": "40%"
+   },
+   "bad": [
+    "over"
+   ],
+   "after": {
+    "over": "0"
+   },
+   "question": "Two requests read reserved = 109 of a 110 limit and both write 110. What makes the check and the write safe together?",
+   "choices": [
+    {
+     "label": "Optimistic locking: a version column; the update fails if the row changed",
+     "sub": "Retry on conflict",
+     "why": "Only one of the two writes succeeds. The other re-reads and sees the room is gone. Conflicts are rare, so retries are cheap.",
+     "correct": true
+    },
+    {
+     "label": "Serialize all bookings through one queue",
+     "sub": "One at a time",
+     "why": "It's correct, but every hotel waits on every other hotel."
+    },
+    {
+     "label": "Check again after writing",
+     "sub": "Verify later",
+     "why": "By then both are booked."
+    }
+   ],
+   "adds": [
+    "lock"
+   ]
+  },
+  {
+   "title": "Search traffic swamps the DB",
+   "fails": "cache",
+   "alert": {
+    "name": "Summer sale: 4,000 availability reads/s"
+   },
+   "metrics": {
+    "dupes": "0",
+    "over": "0",
+    "p99": "1.6 s",
+    "dbload": "95%"
+   },
+   "bad": [
+    "p99",
+    "dbload"
+   ],
+   "after": {
+    "p99": "90 ms",
+    "dbload": "35%"
+   },
+   "question": "Browsing guests read availability 1,000× more often than anyone books. What absorbs the reads?",
+   "choices": [
+    {
+     "label": "Cache inventory for reads; the DB still makes the final check",
+     "sub": "Cache is a hint, DB is the truth",
+     "why": "Search pages read the cache, and a booking still runs its locked check in the DB, so a stale cache can't overbook.",
+     "correct": true
+    },
+    {
+     "label": "Book from the cache too",
+     "sub": "All in Redis",
+     "why": "Without the DB check, cache staleness becomes overbooking."
+    },
+    {
+     "label": "More replicas, read after booking",
+     "sub": "Replicas everywhere",
+     "why": "Replica lag shows rooms that are gone, and replicas don't fix writes."
+    }
+   ],
+   "adds": [
+    "cache"
+   ]
+  },
+  {
+   "title": "Growing to 50,000 hotels",
+   "fails": "shards",
+   "alert": {
+    "name": "Primary DB at 85% storage and CPU"
+   },
+   "metrics": {
+    "dupes": "0",
+    "over": "0",
+    "p99": "90 ms",
+    "dbload": "85%"
+   },
+   "bad": [
+    "dbload"
+   ],
+   "after": {
+    "dbload": "30%"
+   },
+   "question": "The chain is acquiring more hotels. One database won't hold. How do you split it?",
+   "choices": [
+    {
+     "label": "Shard by hotel_id",
+     "sub": "One booking, one shard",
+     "why": "Every booking touches one hotel's inventory, so transactions never cross shards.",
+     "correct": true
+    },
+    {
+     "label": "Shard by date",
+     "sub": "Split the calendar",
+     "why": "A 3-night stay can cross shards, making transactions distributed."
+    },
+    {
+     "label": "Shard by guest",
+     "sub": "Spread users",
+     "why": "Inventory for one hotel would then be updated from every shard."
+    }
+   ],
+   "adds": [
+    "shards"
+   ]
+  }
+ ]
+}

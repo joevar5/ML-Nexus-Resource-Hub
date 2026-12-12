@@ -1,0 +1,174 @@
+{
+ "title": "Booking the last room",
+ "note": "Limit: 110 bookings for 100 rooms.",
+ "parts": [
+  {
+   "id": "a",
+   "label": "Guest A",
+   "sub": "clicks Book",
+   "icon": "person",
+   "x": 110,
+   "y": 120,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "b",
+   "label": "Guest B",
+   "sub": "clicks Book",
+   "icon": "person",
+   "x": 110,
+   "y": 380,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "svc",
+   "label": "Reservation service",
+   "sub": "check + write",
+   "icon": "hotel",
+   "x": 400,
+   "y": 230,
+   "color": "violet"
+  },
+  {
+   "id": "inv",
+   "label": "Inventory row",
+   "sub": "12 Aug · king",
+   "icon": "table",
+   "x": 700,
+   "y": 230,
+   "color": "peach",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "a",
+   "svc"
+  ],
+  [
+   "b",
+   "svc"
+  ],
+  [
+   "svc",
+   "inv"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "res",
+   "label": "Reserved"
+  },
+  {
+   "id": "ver",
+   "label": "Version"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Read",
+   "icon": "visibility",
+   "title": "Both read reserved = 109, version 7",
+   "active": [
+    "a",
+    "b",
+    "inv",
+    "svc"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "svc",
+     "label": "res id r-81",
+     "delay": 0
+    },
+    {
+     "from": "b",
+     "to": "svc",
+     "label": "res id r-82",
+     "delay": 0.2
+    },
+    {
+     "from": "svc",
+     "to": "inv",
+     "label": "read ×2",
+     "delay": 0.6,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Each request carries its own idempotency key.",
+   "explain": [
+    "A double click reuses the same key."
+   ],
+   "counters": {
+    "res": "109 / 110",
+    "ver": "7"
+   }
+  },
+  {
+   "name": "Write",
+   "icon": "lock",
+   "title": "A writes first: version 7 → 8",
+   "active": [
+    "inv",
+    "svc"
+   ],
+   "flows": [
+    {
+     "from": "svc",
+     "to": "inv",
+     "label": "UPDATE … WHERE version=7",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The update succeeds and bumps the version.",
+   "explain": [
+    "B's update still says version=7."
+   ],
+   "counters": {
+    "res": "110 / 110",
+    "ver": "8"
+   }
+  },
+  {
+   "name": "Conflict",
+   "icon": "block",
+   "title": "B's update matches 0 rows: retry and see it's full",
+   "active": [
+    "b",
+    "inv",
+    "svc"
+   ],
+   "flows": [
+    {
+     "from": "svc",
+     "to": "inv",
+     "label": "version=7 → 0 rows",
+     "delay": 0,
+     "kind": "err"
+    },
+    {
+     "from": "svc",
+     "to": "b",
+     "label": "sold out",
+     "delay": 0.7,
+     "kind": "err"
+    }
+   ],
+   "caption": "No overbooking, and no lock was held.",
+   "explain": [
+    "Conflicts are rare, so retries are cheap."
+   ],
+   "counters": {
+    "res": "110 / 110",
+    "ver": "8"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

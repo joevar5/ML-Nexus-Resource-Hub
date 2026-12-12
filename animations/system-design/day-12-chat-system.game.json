@@ -1,0 +1,332 @@
+{
+ "title": "Build it: real-time chat for 50 million users",
+ "intro": "Clients poll an HTTP API for new messages. Each stage brings more users or a new feature. Pick what keeps chat instant and history safe.",
+ "outro": "WebSocket chat servers with service discovery, a message sync queue, a key-value store for history, presence with heartbeats, and push for offline users.",
+ "start": [
+  "client",
+  "api",
+  "db"
+ ],
+ "metrics": [
+  {
+   "id": "latency",
+   "label": "Delivery latency"
+  },
+  {
+   "id": "load",
+   "label": "Requests / s"
+  },
+  {
+   "id": "store",
+   "label": "History store"
+  },
+  {
+   "id": "missed",
+   "label": "Missed messages"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "client",
+   "label": "Clients",
+   "icon": "smartphone",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "ws",
+   "label": "Chat servers (WebSocket)",
+   "icon": "forum",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "mq",
+   "label": "Message sync queue",
+   "icon": "queue",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "kv",
+   "label": "KV store",
+   "icon": "database",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "api",
+   "label": "API servers",
+   "icon": "dns",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "discovery",
+   "label": "Service discovery",
+   "icon": "explore",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "presence",
+   "label": "Presence",
+   "icon": "radio_button_checked",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "push",
+   "label": "Push service",
+   "icon": "notifications",
+   "x": 3,
+   "y": 1
+  },
+  {
+   "id": "db",
+   "label": "MySQL",
+   "icon": "table",
+   "x": 0,
+   "y": 2
+  }
+ ],
+ "edges": [
+  [
+   "client",
+   "ws"
+  ],
+  [
+   "ws",
+   "mq"
+  ],
+  [
+   "mq",
+   "kv"
+  ],
+  [
+   "client",
+   "api"
+  ],
+  [
+   "discovery",
+   "ws"
+  ],
+  [
+   "presence",
+   "mq"
+  ],
+  [
+   "mq",
+   "push"
+  ],
+  [
+   "api",
+   "db"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Polling melts the API",
+   "fails": "ws",
+   "alert": {
+    "name": "API at 1.6 M requests/s, 97% return nothing"
+   },
+   "metrics": {
+    "latency": "2–3 s",
+    "load": "1.6 M",
+    "store": "MySQL",
+    "missed": "0"
+   },
+   "bad": [
+    "latency",
+    "load"
+   ],
+   "after": {
+    "latency": "~100 ms",
+    "load": "40 K"
+   },
+   "question": "Every client asks \"anything new?\" every 3 seconds. Most answers are empty, and messages still take seconds to arrive. What do you add?",
+   "choices": [
+    {
+     "label": "Long polling",
+     "sub": "Hold each request open",
+     "why": "That's better, but connections still churn, and the request may land on a server that doesn't have the message."
+    },
+    {
+     "label": "WebSocket chat servers",
+     "sub": "Persistent two-way connections",
+     "why": "The server pushes a message the moment it arrives. No empty requests, about 100 ms delivery.",
+     "correct": true
+    },
+    {
+     "label": "Poll every 10 seconds",
+     "sub": "Fewer requests",
+     "why": "Fewer requests, but 10-second delays. That's not chat."
+    }
+   ],
+   "adds": [
+    "ws"
+   ]
+  },
+  {
+   "title": "Which server do I connect to?",
+   "fails": "discovery",
+   "alert": {
+    "name": "One chat server at 1.1 M connections, others at 200 K"
+   },
+   "metrics": {
+    "latency": "100 ms",
+    "load": "40 K",
+    "store": "MySQL",
+    "missed": "0"
+   },
+   "bad": [
+    "latency"
+   ],
+   "after": {
+    "latency": "90 ms"
+   },
+   "question": "Clients connect to a hard-coded server list, so some servers are overloaded while new ones sit idle. How do clients pick a server?",
+   "choices": [
+    {
+     "label": "Round-robin DNS",
+     "sub": "Rotate IPs",
+     "why": "DNS can't see server load or health, and clients cache it for a long time."
+    },
+    {
+     "label": "Service discovery (e.g. ZooKeeper) picks a server by load and region",
+     "sub": "Assigned at login",
+     "why": "After login, the API asks service discovery for the best chat server for this user and hands it to the client.",
+     "correct": true
+    },
+    {
+     "label": "Let clients pick randomly",
+     "sub": "Spread by chance",
+     "why": "That's random, not balanced, and it can't avoid servers that are draining."
+    }
+   ],
+   "adds": [
+    "discovery"
+   ]
+  },
+  {
+   "title": "History is outgrowing MySQL",
+   "fails": "kv",
+   "alert": {
+    "name": "Messages table: 600 B rows, writes at 25 K/s"
+   },
+   "metrics": {
+    "latency": "90 ms",
+    "load": "40 K",
+    "store": "600 B rows",
+    "missed": "0"
+   },
+   "bad": [
+    "store"
+   ],
+   "after": {
+    "store": "KV, partitioned"
+   },
+   "question": "Billions of messages a day, kept forever, read mostly by chat and recency. One MySQL primary can't keep up. Where do messages go?",
+   "choices": [
+    {
+     "label": "A partitioned key-value store",
+     "sub": "Keyed by channel + message ID",
+     "why": "It scales out by adding nodes, writes fast, and keeps a chat's messages together for quick \"latest 50\" reads.",
+     "correct": true
+    },
+    {
+     "label": "A bigger MySQL server",
+     "sub": "Scale up",
+     "why": "It's still one primary for 25,000 writes a second, growing forever."
+    },
+    {
+     "label": "Store history only on devices",
+     "sub": "Client-side",
+     "why": "New devices and reinstalls would lose everything, and sync becomes impossible."
+    }
+   ],
+   "adds": [
+    "kv"
+   ]
+  },
+  {
+   "title": "Messages while offline",
+   "fails": "push",
+   "alert": {
+    "name": "Users miss messages when the app is closed"
+   },
+   "metrics": {
+    "latency": "90 ms",
+    "load": "40 K",
+    "store": "KV",
+    "missed": "18%"
+   },
+   "bad": [
+    "missed"
+   ],
+   "after": {
+    "missed": "0"
+   },
+   "question": "If the recipient has no WebSocket open, the message is stored but nobody is told. What do you add?",
+   "choices": [
+    {
+     "label": "A sync queue that routes to push notifications when the user is offline",
+     "sub": "Queue + APNs/FCM",
+     "why": "The queue decides where each message goes: to the live chat server, or to push. Devices fetch anything newer than their last ID when they reconnect.",
+     "correct": true
+    },
+    {
+     "label": "Keep the WebSocket open in the background",
+     "sub": "Never disconnect",
+     "why": "Mobile operating systems kill background sockets."
+    },
+    {
+     "label": "Email them",
+     "sub": "Fallback channel",
+     "why": "That's too slow and noisy for chat."
+    }
+   ],
+   "adds": [
+    "push"
+   ]
+  },
+  {
+   "title": "Who's online?",
+   "fails": "presence",
+   "alert": {
+    "name": "Online dots wrong for 30% of contacts"
+   },
+   "metrics": {
+    "latency": "90 ms",
+    "load": "40 K",
+    "store": "KV",
+    "missed": "0"
+   },
+   "bad": [],
+   "after": {},
+   "question": "Online status is set at login and cleared at logout. Phones that lose signal stay \"online\" forever. What do you build?",
+   "choices": [
+    {
+     "label": "Presence servers with heartbeats and a timeout",
+     "sub": "Every 5 s; offline after 30 s",
+     "why": "Heartbeats keep status accurate, and the timeout hides brief drops. Changes are published to friends' channels.",
+     "correct": true
+    },
+    {
+     "label": "Ping every friend every second",
+     "sub": "Direct checks",
+     "why": "That's N² traffic for no reason."
+    },
+    {
+     "label": "Show last-seen time only",
+     "sub": "No live status",
+     "why": "It drops the feature instead of building it."
+    }
+   ],
+   "adds": [
+    "presence"
+   ]
+  }
+ ]
+}

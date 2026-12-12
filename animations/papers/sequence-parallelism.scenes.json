@@ -1,0 +1,261 @@
+{
+  "title": "Sequence parallelism and selective recomputation",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "layer",
+      "label": "Transformer layer",
+      "sub": "per GPU",
+      "icon": "layers",
+      "x": 140,
+      "y": 130,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "tp",
+      "label": "Tensor parallel",
+      "sub": "attention + MLP split",
+      "icon": "view_column",
+      "x": 460,
+      "y": 130,
+      "color": "sky"
+    },
+    {
+      "id": "sp",
+      "label": "Sequence parallel",
+      "sub": "LN + dropout split",
+      "icon": "view_agenda",
+      "x": 780,
+      "y": 130,
+      "color": "lime",
+      "hidden": true
+    },
+    {
+      "id": "rc",
+      "label": "Selective recompute",
+      "sub": "attention scores",
+      "icon": "replay",
+      "x": 460,
+      "y": 370,
+      "color": "violet",
+      "kind": "tool",
+      "hidden": true
+    }
+  ],
+  "meters": [
+    {
+      "id": "mem",
+      "label": "activations",
+      "on": "layer",
+      "max": 100,
+      "unit": "%",
+      "warnAt": 80
+    }
+  ],
+  "links": [
+    [
+      "layer",
+      "tp"
+    ],
+    [
+      "tp",
+      "sp"
+    ],
+    [
+      "tp",
+      "rc"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "mem",
+      "label": "Activation memory"
+    },
+    {
+      "id": "cost",
+      "label": "Recompute cost"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Baseline",
+      "icon": "flag",
+      "title": "Activations overflow 80 GB",
+      "active": [
+        "layer"
+      ],
+      "warn": [
+        "layer"
+      ],
+      "meters": {
+        "mem": 100
+      },
+      "flows": [
+        {
+          "from": "layer",
+          "to": "tp",
+          "label": "too big",
+          "kind": "err",
+          "delay": 0.0
+        }
+      ],
+      "caption": "sbh(34 + 5as/h) bytes per layer; full recomputation costs 39% more time.",
+      "explain": [
+        "The 5as/h term (attention scores) grows with sequence length.",
+        "Baselines for 22B–1T models exceeded an A100's 80 GB."
+      ],
+      "counters": {
+        "mem": "100%",
+        "cost": "+39%"
+      }
+    },
+    {
+      "name": "Tensor",
+      "icon": "view_column",
+      "title": "Step 1 · Tensor parallelism splits most of it",
+      "active": [
+        "layer",
+        "tp"
+      ],
+      "meters": {
+        "mem": 60
+      },
+      "flows": [
+        {
+          "from": "layer",
+          "to": "tp",
+          "label": "÷ t",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Attention and MLP activations divide by t; layer norm and dropout stay replicated.",
+      "explain": [
+        "sbh(10 + 24/t + 5as/ht).",
+        "The 10 is the part every GPU still copies."
+      ],
+      "counters": {
+        "mem": "lower",
+        "cost": "+39%"
+      }
+    },
+    {
+      "name": "Sequence",
+      "icon": "view_agenda",
+      "title": "Step 2 · Sequence parallelism shards the rest",
+      "show": [
+        "sp"
+      ],
+      "active": [
+        "tp",
+        "sp"
+      ],
+      "meters": {
+        "mem": 35
+      },
+      "flows": [
+        {
+          "from": "tp",
+          "to": "sp",
+          "label": "reduce-scatter",
+          "delay": 0.0
+        },
+        {
+          "from": "sp",
+          "to": "tp",
+          "label": "all-gather",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Split layer norm and dropout along the sequence: memory becomes (sbh/t)(34 + 5as/h).",
+      "explain": [
+        "Same communication volume as the all-reduce it replaces.",
+        "Also slightly faster: 7.7 ms → 7.2 ms per layer forward."
+      ],
+      "counters": {
+        "mem": "÷ t",
+        "cost": "+39%"
+      }
+    },
+    {
+      "name": "Selective",
+      "icon": "replay",
+      "title": "Step 3 · Recompute only attention scores",
+      "show": [
+        "sp",
+        "rc"
+      ],
+      "active": [
+        "tp",
+        "rc"
+      ],
+      "meters": {
+        "mem": 20
+      },
+      "flows": [
+        {
+          "from": "tp",
+          "to": "rc",
+          "label": "drop QKᵀ, softmax",
+          "delay": 0.0
+        },
+        {
+          "from": "rc",
+          "to": "tp",
+          "label": "redo in backward",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "The big, cheap-to-compute ops are recomputed; everything else is kept.",
+      "explain": [
+        "Memory: 34·sbh/t per layer.",
+        "Overhead 7% instead of 39%."
+      ],
+      "counters": {
+        "mem": "÷ 5",
+        "cost": "+7%"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "~30% faster training at scale",
+      "show": [
+        "sp",
+        "rc"
+      ],
+      "active": [
+        "layer",
+        "tp",
+        "sp",
+        "rc"
+      ],
+      "meters": {
+        "mem": 20
+      },
+      "flows": [
+        {
+          "from": "rc",
+          "to": "layer",
+          "label": "fits",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "5× less activation memory; 175B iterations went from 18.13 s to 13.75 s.",
+      "explain": [
+        "Model FLOPs utilization reached 56% for 530B and 1T models.",
+        "Full recomputation became mostly unnecessary."
+      ],
+      "counters": {
+        "mem": "÷ 5",
+        "cost": "+7%"
+      }
+    }
+  ]
+}

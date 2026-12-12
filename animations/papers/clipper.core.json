@@ -1,0 +1,161 @@
+{
+  "title": "Clipper: A Low-Latency Online Prediction Serving System",
+  "team": "UC Berkeley RISELab · Crankshaw et al.",
+  "date": "Dec 2016",
+  "read": "~30 min",
+  "link": "https://arxiv.org/abs/1612.03079",
+  "hook": "How do you serve models from any framework with low, bounded latency and keep improving accuracy online?",
+  "learn": [
+    "A **model abstraction layer** that serves any framework through containers",
+    "**Adaptive batching** (AIMD) that maximizes throughput within a latency target",
+    "**Prediction caching** for repeated queries",
+    "**Model selection** with bandits, ensembles and **straggler mitigation**"
+  ],
+  "about": [
+    "Most ML systems focused on training, leaving deployment to custom code for each model and framework. Real applications need predictions in tens of milliseconds, under bursty load, with models that keep getting better.",
+    "Clipper sits between applications and models. Its abstraction layer wraps each framework in a container behind a common interface and adds caching and adaptive batching. On top, a model selection layer picks or combines models per request using feedback, and skips slow models to stay within the latency target."
+  ],
+  "problem": {
+    "text": [
+      "**Serving is an afterthought:** frameworks train well but leave deployment to each team.",
+      "**Latency targets are tight:** interactive apps need predictions in under about 100 ms.",
+      "**Accurate models are slow:** SVMs, random forests and deep nets can take 50–100 ms.",
+      "**Many frameworks:** each model may need its own serving path."
+    ],
+    "numbers": [
+      [
+        "< 100 ms",
+        "interactive latency"
+      ],
+      [
+        "50–100 ms",
+        "latency of complex models"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/clipper.scenes.json",
+    "steps": [
+      "**Wrap every model in a container** with a common RPC interface, whatever the framework.",
+      "**Cache predictions** so repeated queries and feedback don't recompute.",
+      "**Batch adaptively.** Grow the batch size additively until latency exceeds the target, then back off by 10% (AIMD), per model.",
+      "**Delay batches briefly** when load is light to collect bigger batches.",
+      "**Select and combine models** per user or session with bandit algorithms, and return an answer without waiting for stragglers."
+    ]
+  },
+  "predict": [
+    {
+      "q": "How much did adaptive batching raise throughput for a Scikit-Learn SVM within a 20 ms target?",
+      "options": [
+        "1.2×",
+        "Up to 26×",
+        "1000×"
+      ],
+      "answer": 1,
+      "why": "Up to 26×. The largest batch within 20 ms varied 241× between models."
+    },
+    {
+      "q": "Against TensorFlow Serving, how did Clipper compare?",
+      "options": [
+        "Much slower",
+        "Comparable throughput and latency",
+        "10× faster"
+      ],
+      "answer": 1,
+      "why": "Comparable, while adding model composition and online learning."
+    }
+  ],
+  "takeaways": [
+    "**Separate serving from frameworks.** A common container interface lets one system serve every model.",
+    "**Batch to the latency target.** Each model's best batch size differs, so tune it automatically.",
+    "**Cache what repeats.** Caching raised feedback throughput 1.6× in their ensemble test.",
+    "**Bound latency with stragglers in mind.** Answer with the models that are ready."
+  ],
+  "numbers": [
+    [
+      "26×",
+      "throughput from batching"
+    ],
+    [
+      "< 20 ms",
+      "bounded prediction latency"
+    ],
+    [
+      "3.3×",
+      "throughput from a 2 ms batch delay"
+    ],
+    [
+      "1.6×",
+      "from prediction caching"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Use dynamic batching with a maximum queue delay in your serving system (Triton, TF Serving, Ray Serve, KServe).",
+      "Tune batch size per model against a latency target rather than a fixed number.",
+      "Cache frequent predictions or embeddings at the serving layer."
+    ],
+    "tradeoffs": [
+      "Batching adds queueing delay.",
+      "Ensembles and bandits add complexity and cost."
+    ],
+    "avoid": [
+      "Ensembles when one model already meets accuracy targets; they multiply serving cost."
+    ],
+    "today": {
+      "where": "Dynamic batching in NVIDIA Triton, TensorFlow Serving, Ray Serve and KServe; continuous batching in LLM engines",
+      "rows": [
+        {
+          "what": "Batching",
+          "paper": "AIMD per model under a latency target",
+          "now": "Dynamic batching with max queue delay; continuous batching for LLMs"
+        },
+        {
+          "what": "Abstraction",
+          "paper": "Containers per framework",
+          "now": "Standard model servers (Triton, KServe) and ONNX"
+        },
+        {
+          "what": "Model selection",
+          "paper": "Bandits and ensembles online",
+          "now": "A/B tests, canaries and model routers"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "What does AIMD batching do?",
+      "options": [
+        "Fixes batch size at 32",
+        "Grows batch size step by step until latency exceeds the target, then cuts it by 10%",
+        "Uses random sizes",
+        "Disables batching"
+      ],
+      "answer": 1,
+      "why": "It finds each model's largest batch that still meets the target."
+    },
+    {
+      "q": "Why can a short batch delay increase throughput?",
+      "options": [
+        "It reduces model size",
+        "Waiting a few ms collects larger batches under light load",
+        "It caches results",
+        "It skips stragglers"
+      ],
+      "answer": 1,
+      "why": "A 2 ms delay gave 3.3× throughput while staying under 10–20 ms."
+    },
+    {
+      "q": "One model in an ensemble is slow today. What does straggler mitigation do?",
+      "options": [
+        "Waits for it",
+        "Returns a prediction from the models that answered in time",
+        "Restarts the cluster",
+        "Drops the request"
+      ],
+      "answer": 1,
+      "why": "Latency stays bounded at a small accuracy cost."
+    }
+  ]
+}

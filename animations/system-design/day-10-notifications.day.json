@@ -1,0 +1,194 @@
+{
+ "minutes": 25,
+ "brief": {
+  "scenario": "A food-delivery app sends order updates, promotions and security codes by **iOS push, Android push, SMS and email**: about **15 million** a day. Today a failed email provider loses messages, users get the same promo three times, and some can't turn promos off. You design a notification system that's reliable, respectful and easy to extend.",
+  "scope": [
+   [
+    "Which channels?",
+    "iOS push (APNs), Android push (FCM), SMS and email."
+   ],
+   [
+    "How many a day?",
+    "About **10M push**, **1M SMS** and **4M email**."
+   ],
+   [
+    "Real time?",
+    "Soft real time: seconds are fine, and a slight delay under load is OK."
+   ],
+   [
+    "Who triggers them?",
+    "Many internal services (orders, marketing, auth) and scheduled jobs."
+   ],
+   [
+    "Can users opt out?",
+    "Yes, per channel and per category."
+   ]
+  ],
+  "requirements": [
+   "Send push, SMS and email through third-party providers",
+   "Never lose a notification; tolerate duplicates rarely",
+   "Respect user settings and rate limits",
+   "Scale each channel independently",
+   "Track delivery, opens and clicks"
+  ],
+  "given": [
+   [
+    "Notifications / day",
+    "~15 M"
+   ],
+   [
+    "Push / s (avg)",
+    "~115",
+    0
+   ],
+   [
+    "SMS cost (at $0.01)",
+    "~$10 K / day",
+    1
+   ],
+   [
+    "Retry attempts",
+    "e.g. 5, backoff"
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-10-notifications.scenes.json",
+  "sections": [
+   {
+    "title": "Channels and providers",
+    "table": [
+     [
+      "Channel",
+      "Provider",
+      "Needs"
+     ],
+     [
+      "iOS push",
+      "APNs",
+      "Device token + payload"
+     ],
+     [
+      "Android push",
+      "FCM",
+      "Device token + payload"
+     ],
+     [
+      "SMS",
+      "Twilio, Nexmo …",
+      "Phone number"
+     ],
+     [
+      "Email",
+      "SendGrid, Mailchimp …",
+      "Address; good sender reputation"
+     ]
+    ],
+    "after": "Collect device tokens, phone numbers and emails when users install or sign up, and store them per user (one user can have many devices)."
+   },
+   {
+    "title": "From one server to a pipeline",
+    "body": [
+     "A single notification server calling providers directly is a single point of failure, hard to scale, and slow work blocks everything else. Split it up:"
+    ],
+    "steps": [
+     "Services call the **notification API** (authenticated and rate-limited).",
+     "The notification servers validate requests, fetch user info and settings, render the template, and put a message on **one queue per channel**.",
+     "**Workers** per channel take messages and call the provider. A slow SMS provider no longer delays push.",
+     "Providers deliver to the device, and delivery events come back for tracking."
+    ]
+   },
+   {
+    "title": "Reliability",
+    "steps": [
+     "**Don't lose data**: write each notification to a log or DB before queueing, so it can be retried or audited.",
+     "**Retry** failures with exponential backoff, alert after N attempts, and failover to a second provider.",
+     "**Exactly once is impossible** over these networks, so aim for at-least-once and **dedupe** with an event ID: skip if seen recently."
+    ]
+   },
+   {
+    "title": "Respect the user",
+    "steps": [
+     "**Settings table**: `(user_id, channel, category, opt_in)`, checked before sending.",
+     "**Rate limit** per user, for example at most 2 promos a day, so people don't uninstall.",
+     "**Templates** with parameters keep wording consistent and fast to change.",
+     "Quiet hours and time zones for non-urgent messages."
+    ]
+   },
+   {
+    "title": "Security and tracking",
+    "body": [
+     "Only authenticated services with app keys may send. Track events (`pending → sent → delivered → opened → clicked`) into analytics to measure engagement. Monitor queue depth: a growing queue means you need more workers, or a provider is struggling."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Trade-off",
+   "q": "Why put a separate queue in front of each channel's workers?",
+   "ctx": "",
+   "choices": [
+    "It encrypts messages",
+    "So a slow or failing provider (say SMS) doesn't hold up push and email",
+    "Queues are required by APNs",
+    "To make messages arrive in order"
+   ],
+   "answer": 1,
+   "why": "Per-channel queues isolate failures and let each channel scale its own workers."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A worker sent an email, but crashed before marking it done, so it gets retried. What prevents a duplicate email?",
+   "ctx": "",
+   "choices": [
+    "Nothing, duplicates are unavoidable",
+    "Dedupe on the event ID: check whether it was already sent before sending",
+    "Turn retries off",
+    "Use SMS instead"
+   ],
+   "answer": 1,
+   "why": "Delivery is at-least-once. An idempotency key (event ID) checked before sending turns retries into no-ops."
+  },
+  {
+   "kind": "Estimate",
+   "q": "1 million SMS a day at about $0.01 each costs roughly how much a year?",
+   "ctx": "",
+   "choices": [
+    "About $36 K",
+    "About $365 K",
+    "About $3.6 M",
+    "About $36 M"
+   ],
+   "answer": 2,
+   "why": "`$10,000 × 365 ≈ $3.65M`. Push is nearly free, so it's worth preferring push and keeping SMS for codes and urgent updates."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Where should user opt-out settings be checked?",
+   "ctx": "",
+   "choices": [
+    "In the mobile app after the push arrives",
+    "On the notification server, before anything is queued",
+    "Inside each provider",
+    "Weekly, in a batch job"
+   ],
+   "answer": 1,
+   "why": "Checking before queueing saves work and money, and guarantees an opted-out user never gets the message."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Your email provider has an outage for 20 minutes. What should happen?",
+   "ctx": "",
+   "choices": [
+    "Drop those emails",
+    "Retry with backoff, then fail over to a second provider; nothing is lost because messages are persisted",
+    "Send them as SMS instead",
+    "Stop the whole notification system"
+   ],
+   "answer": 1,
+   "why": "Persisted messages plus retries and a backup provider ride out the outage. Changing channels without asking can break user expectations and cost money."
+  }
+ ],
+ "build": "system-design/day-10-notifications.game.json"
+}

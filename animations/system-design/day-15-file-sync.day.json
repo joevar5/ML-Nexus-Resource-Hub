@@ -1,0 +1,207 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "You're building a cloud drive: upload, download and sync files across laptops and phones, share them, and see revision history. There are **10 million** daily users, each with **10 GB** of free space, uploading ~2 files a day of ~**500 KB** on average, with a **10 GB** max file size. Files must never be lost, and every device should see the same version.",
+  "scope": [
+   [
+    "Features?",
+    "Upload, download, sync across devices, sharing, revision history, notifications on change."
+   ],
+   [
+    "Clients?",
+    "Desktop sync apps, mobile and web."
+   ],
+   [
+    "Scale?",
+    "**50M** signed-up users, **10M** daily."
+   ],
+   [
+    "File limits?",
+    "Up to **10 GB** per file; **10 GB** of free space each."
+   ],
+   [
+    "Consistency?",
+    "Strong: every client must see the same latest version."
+   ]
+  ],
+  "requirements": [
+   "Reliable: never lose a file",
+   "Fast sync, even for big files",
+   "Low bandwidth use",
+   "Strong consistency for metadata",
+   "Notify other devices of changes",
+   "Keep old versions"
+  ],
+  "given": [
+   [
+    "Signed-up users",
+    "50 M"
+   ],
+   [
+    "Free space each",
+    "10 GB"
+   ],
+   [
+    "Total allocated",
+    "~500 PB",
+    0
+   ],
+   [
+    "Upload QPS",
+    "~240",
+    1
+   ],
+   [
+    "Block size",
+    "4 MB"
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-15-file-sync.scenes.json",
+  "sections": [
+   {
+    "title": "Estimates",
+    "steps": [
+     "Allocated space: `50M × 10 GB = 500 PB` (actual use is much lower).",
+     "Uploads: `10M × 2 ÷ 86,400 ≈ 240` a second, peak ~480."
+    ]
+   },
+   {
+    "title": "APIs",
+    "table": [
+     [
+      "API",
+      "Notes"
+     ],
+     [
+      "POST /files/upload?uploadType=resumable",
+      "Simple upload for small files; resumable for large"
+     ],
+     [
+      "GET /files/download?path=…",
+      "Download a file"
+     ],
+     [
+      "GET /files/list_revisions?path=…&limit=20",
+      "Revision history"
+     ]
+    ],
+    "after": "Every call is authenticated over HTTPS. Resumable uploads first get an upload URL, then send data, and resume after an interruption."
+   },
+   {
+    "title": "Blocks, not files",
+    "body": [
+     "Split each file into **blocks** (e.g. 4 MB), hash each block, and store blocks in object storage. A file is just an ordered list of block hashes."
+    ],
+    "steps": [
+     "**Delta sync**: when a file changes, only changed blocks are uploaded.",
+     "**Compression**: compress each block (gzip/bzip2 for text; codecs for media).",
+     "**Deduplication**: identical blocks (same hash) are stored once, across files and across users.",
+     "**Encryption**: encrypt blocks before they're stored."
+    ]
+   },
+   {
+    "title": "Metadata needs strong consistency",
+    "body": [
+     "Blocks are immutable and addressed by hash, so they're easy. **Metadata** (users, devices, workspaces, files, file versions, blocks) must be consistent everywhere, so use a relational database with ACID transactions. Caches must be invalidated on every write so no device reads an old version."
+    ]
+   },
+   {
+    "title": "Upload flow",
+    "steps": [
+     "The client asks to add file metadata (status `pending`).",
+     "The client uploads changed blocks to **block servers**, which chunk, compress, encrypt and store them in object storage.",
+     "When all blocks are stored, the file status becomes `uploaded` and a new version row is written.",
+     "The **notification service** tells the user's other devices that the file changed."
+    ]
+   },
+   {
+    "title": "Sync conflicts",
+    "body": [
+     "If two devices edit the same file at once, the **first version processed wins**. The other device gets a conflict: both copies are kept (`report (Ana's laptop conflict).docx`), and the user chooses."
+    ]
+   },
+   {
+    "title": "Notifications and history",
+    "body": [
+     "Devices learn about changes through **long polling**: a connection held open until something changes, then the client fetches updates. (Changes are rare and one-way, so WebSocket isn't needed.) Revision history can grow without limit, so cap versions per file, and dedupe saves the most space."
+    ]
+   },
+   {
+    "title": "Failure handling",
+    "body": [
+     "Load balancers fail over to a secondary; block servers are stateless and jobs are retried; object storage replicates across regions; the metadata DB uses primary + replicas; a notification-server crash forces clients to reconnect to another server."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Trade-off",
+   "q": "A user edits one paragraph in a 2 GB file. With 4 MB blocks and delta sync, what is uploaded?",
+   "ctx": "",
+   "choices": [
+    "The whole 2 GB file",
+    "Only the changed block(s), about 4 MB",
+    "Nothing until the file is closed",
+    "A diff of the text only"
+   ],
+   "answer": 1,
+   "why": "The file is a list of block hashes. Only blocks whose hash changed are uploaded, which cuts bandwidth and time."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why keep metadata in a relational database rather than an eventually consistent store?",
+   "ctx": "",
+   "choices": [
+    "It's cheaper",
+    "Every device must see the same latest version, so you need ACID transactions and strong consistency",
+    "Object storage can't hold metadata",
+    "To support full-text search"
+   ],
+   "answer": 1,
+   "why": "Blocks are immutable and safe to cache anywhere. Metadata decides what the latest file *is*, so it must be strongly consistent."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Two laptops edit the same file offline and both sync. What should happen?",
+   "ctx": "",
+   "choices": [
+    "The larger file wins",
+    "The first processed version wins; the other is saved as a conflict copy for the user",
+    "The file is deleted",
+    "The edits merge line by line automatically"
+   ],
+   "answer": 1,
+   "why": "Automatic merging is unsafe for arbitrary files. Keep both versions and let the user decide."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why does deduplicating by block hash save so much space?",
+   "ctx": "",
+   "choices": [
+    "Hashes compress data",
+    "Identical blocks (shared files, old versions, common installers) are stored once, however many files reference them",
+    "It deletes old files",
+    "It lowers replication"
+   ],
+   "answer": 1,
+   "why": "Many users store the same files and many versions share most blocks. Content-addressed storage stores each unique block once."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "How do other devices learn quickly that a file changed?",
+   "ctx": "",
+   "choices": [
+    "They re-list every folder every minute",
+    "Long polling to a notification service, then fetch the changes",
+    "Email",
+    "The object store pushes to each device"
+   ],
+   "answer": 1,
+   "why": "Long polling gives near-instant notice with few requests. Changes are infrequent and one-way, so it's simpler than a WebSocket."
+  }
+ ],
+ "build": "system-design/day-15-file-sync.game.json"
+}

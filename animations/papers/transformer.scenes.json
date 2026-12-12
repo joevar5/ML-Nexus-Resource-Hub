@@ -1,0 +1,267 @@
+{
+  "title": "The Transformer: attention instead of recurrence",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "tokens",
+      "label": "Input tokens",
+      "sub": "+ positional encoding",
+      "icon": "text_fields",
+      "x": 140,
+      "y": 130,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "rnn",
+      "label": "RNN",
+      "sub": "one step per token",
+      "icon": "repeat",
+      "x": 460,
+      "y": 130,
+      "color": "rose",
+      "kind": "tool"
+    },
+    {
+      "id": "attn",
+      "label": "Self-attention",
+      "sub": "all pairs at once",
+      "icon": "hub",
+      "x": 460,
+      "y": 370,
+      "color": "lime",
+      "hidden": true
+    },
+    {
+      "id": "heads",
+      "label": "8 heads",
+      "sub": "parallel projections",
+      "icon": "view_week",
+      "x": 760,
+      "y": 370,
+      "color": "violet",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "ffn",
+      "label": "Feed-forward",
+      "sub": "per position",
+      "icon": "linear_scale",
+      "x": 760,
+      "y": 130,
+      "color": "sky",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "tokens",
+      "rnn"
+    ],
+    [
+      "tokens",
+      "attn"
+    ],
+    [
+      "attn",
+      "heads"
+    ],
+    [
+      "heads",
+      "ffn"
+    ],
+    [
+      "rnn",
+      "ffn"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "steps",
+      "label": "Sequential steps"
+    },
+    {
+      "id": "path",
+      "label": "Longest path"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Recurrence",
+      "icon": "flag",
+      "title": "RNNs read one token at a time",
+      "active": [
+        "tokens",
+        "rnn"
+      ],
+      "warn": [
+        "rnn"
+      ],
+      "flows": [
+        {
+          "from": "tokens",
+          "to": "rnn",
+          "label": "token 1, 2, 3…",
+          "kind": "err",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Each step waits for the previous one, so a sentence can't be computed in parallel.",
+      "explain": [
+        "O(n) sequential steps per layer.",
+        "Information between distant words travels O(n) steps."
+      ],
+      "counters": {
+        "steps": "O(n)",
+        "path": "O(n)"
+      }
+    },
+    {
+      "name": "Attend",
+      "icon": "hub",
+      "title": "Step 1 · Every token attends to every token",
+      "show": [
+        "attn"
+      ],
+      "active": [
+        "tokens",
+        "attn"
+      ],
+      "dim": [
+        "rnn"
+      ],
+      "flows": [
+        {
+          "from": "tokens",
+          "to": "attn",
+          "label": "Q, K, V",
+          "delay": 0.0
+        },
+        {
+          "from": "attn",
+          "to": "tokens",
+          "label": "weighted sum",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "softmax(QKᵀ/√d_k)·V computes all pairs in one step.",
+      "explain": [
+        "No recurrence: the whole sequence goes through at once.",
+        "Any two tokens are one step apart."
+      ],
+      "counters": {
+        "steps": "O(1)",
+        "path": "O(1)"
+      }
+    },
+    {
+      "name": "Heads",
+      "icon": "view_week",
+      "title": "Step 2 · Multi-head attention",
+      "show": [
+        "attn",
+        "heads"
+      ],
+      "active": [
+        "attn",
+        "heads"
+      ],
+      "dim": [
+        "rnn"
+      ],
+      "flows": [
+        {
+          "from": "attn",
+          "to": "heads",
+          "label": "8 heads in parallel",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Smaller projections run side by side and capture different relationships.",
+      "explain": [
+        "Total cost is similar to one full-width head.",
+        "Outputs are concatenated and projected back."
+      ],
+      "counters": {
+        "steps": "O(1)",
+        "path": "O(1)"
+      }
+    },
+    {
+      "name": "FFN",
+      "icon": "linear_scale",
+      "title": "Step 3 · Feed-forward with residuals",
+      "show": [
+        "attn",
+        "heads",
+        "ffn"
+      ],
+      "active": [
+        "heads",
+        "ffn"
+      ],
+      "dim": [
+        "rnn"
+      ],
+      "flows": [
+        {
+          "from": "heads",
+          "to": "ffn",
+          "label": "per position",
+          "delay": 0.0
+        }
+      ],
+      "caption": "A two-layer MLP per position, with residuals and layer norm around each block.",
+      "explain": [
+        "Stack 6 of these layers in the encoder and 6 in the decoder.",
+        "The decoder masks future tokens."
+      ],
+      "counters": {
+        "steps": "O(1)",
+        "path": "O(1)"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "Better translation, far less training",
+      "show": [
+        "attn",
+        "heads",
+        "ffn"
+      ],
+      "active": [
+        "tokens",
+        "attn",
+        "heads",
+        "ffn"
+      ],
+      "dim": [
+        "rnn"
+      ],
+      "flows": [
+        {
+          "from": "ffn",
+          "to": "heads",
+          "label": "41.8 BLEU",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "28.4 BLEU En-De and 41.8 En-Fr after 3.5 days on 8 GPUs.",
+      "explain": [
+        "The cost moved to n²: attention compares every pair of tokens.",
+        "That trade shaped the systems papers that follow."
+      ],
+      "counters": {
+        "steps": "O(1)",
+        "path": "O(1)"
+      }
+    }
+  ]
+}

@@ -1,0 +1,325 @@
+{
+ "title": "Build it: a real-time leaderboard",
+ "intro": "Scores live in a SQL table, and rank is computed with ORDER BY. Each stage adds players or an abuse case. Pick the fix.",
+ "outro": "Server-reported wins, a Redis sorted set per month, a durable DB of wins, cached profiles for the top 10, and monthly key rotation.",
+ "start": [
+  "client",
+  "api",
+  "sql"
+ ],
+ "metrics": [
+  {
+   "id": "rank",
+   "label": "\"My rank\" p99"
+  },
+  {
+   "id": "top",
+   "label": "Top 10 p99"
+  },
+  {
+   "id": "cheat",
+   "label": "Forged scores"
+  },
+  {
+   "id": "recover",
+   "label": "Rebuild after loss"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "client",
+   "label": "Game clients",
+   "icon": "sports_esports",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "game",
+   "label": "Game servers",
+   "icon": "videogame_asset",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "api",
+   "label": "Leaderboard service",
+   "icon": "leaderboard",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "redis",
+   "label": "Redis sorted set",
+   "icon": "format_list_numbered",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "sql",
+   "label": "Scores SQL table",
+   "icon": "table",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "wins",
+   "label": "Wins DB (source of truth)",
+   "icon": "database",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "profiles",
+   "label": "Profile cache",
+   "icon": "memory",
+   "x": 3,
+   "y": 1
+  },
+  {
+   "id": "month",
+   "label": "Monthly keys + archive",
+   "icon": "calendar_month",
+   "x": 0,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "client",
+   "game"
+  ],
+  [
+   "game",
+   "api"
+  ],
+  [
+   "api",
+   "redis"
+  ],
+  [
+   "client",
+   "api"
+  ],
+  [
+   "api",
+   "sql"
+  ],
+  [
+   "api",
+   "wins"
+  ],
+  [
+   "redis",
+   "profiles"
+  ],
+  [
+   "month",
+   "sql"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Rank queries crawl",
+   "fails": "redis",
+   "alert": {
+    "name": "\"My rank\" p99: 3.8 s at 5 M players"
+   },
+   "metrics": {
+    "rank": "3.8 s",
+    "top": "600 ms",
+    "cheat": "—",
+    "recover": "—"
+   },
+   "bad": [
+    "rank",
+    "top"
+   ],
+   "after": {
+    "rank": "3 ms",
+    "top": "2 ms"
+   },
+   "question": "Every rank lookup counts rows with a higher score. Players check their rank after every match. What do you use?",
+   "choices": [
+    {
+     "label": "A Redis sorted set: ZINCRBY, ZREVRANK, ZREVRANGE",
+     "sub": "Skip list ordered by score",
+     "why": "Updates, rank and top 10 are all O(log n), in memory.",
+     "correct": true
+    },
+    {
+     "label": "An index on score",
+     "sub": "Help SQL",
+     "why": "Counting rows above a score is still proportional to rank."
+    },
+    {
+     "label": "Recompute ranks hourly",
+     "sub": "Batch it",
+     "why": "Players expect to see their rank move right after they win."
+    }
+   ],
+   "adds": [
+    "redis"
+   ]
+  },
+  {
+   "title": "Scores from nowhere",
+   "fails": "game",
+   "alert": {
+    "name": "A player at #1 with 9.9 M points after 3 matches"
+   },
+   "metrics": {
+    "rank": "3 ms",
+    "top": "2 ms",
+    "cheat": "0.3% of top 1000",
+    "recover": "—"
+   },
+   "bad": [
+    "cheat"
+   ],
+   "after": {
+    "cheat": "0"
+   },
+   "question": "The client posts its own score to the API. Modded clients post anything. Who should report wins?",
+   "choices": [
+    {
+     "label": "Game servers report match results to the leaderboard service",
+     "sub": "Trust the server, not the client",
+     "why": "Clients only play. Scores change only when a trusted server saw the win.",
+     "correct": true
+    },
+    {
+     "label": "Cap points per request",
+     "sub": "Limit the damage",
+     "why": "Cheaters just send many capped requests."
+    },
+    {
+     "label": "Obfuscate the client",
+     "sub": "Hide the API",
+     "why": "It slows cheaters down, but they get there."
+    }
+   ],
+   "adds": [
+    "game"
+   ]
+  },
+  {
+   "title": "Redis restarted, the board is empty",
+   "fails": "wins",
+   "alert": {
+    "name": "Redis failover lost 40 minutes of scores"
+   },
+   "metrics": {
+    "rank": "3 ms",
+    "top": "2 ms",
+    "cheat": "0",
+    "recover": "impossible"
+   },
+   "bad": [
+    "recover"
+   ],
+   "after": {
+    "recover": "~4 min"
+   },
+   "question": "Redis is the only copy of the scores. After a bad failover, scores are gone or wrong. What do you add?",
+   "choices": [
+    {
+     "label": "Record every win in a durable DB and rebuild Redis from it",
+     "sub": "Source of truth + fast view",
+     "why": "Redis serves reads, and the DB can rebuild it and settle disputes.",
+     "correct": true
+    },
+    {
+     "label": "Snapshots every hour",
+     "sub": "RDB only",
+     "why": "That still loses up to an hour of wins."
+    },
+    {
+     "label": "Two Redis masters",
+     "sub": "Write to both",
+     "why": "Writes race and diverge, with no way to tell which is right."
+    }
+   ],
+   "adds": [
+    "wins"
+   ]
+  },
+  {
+   "title": "Top 10 profile lookups",
+   "fails": "profiles",
+   "alert": {
+    "name": "Top 10 page makes 10 user-service calls, p99 400 ms"
+   },
+   "metrics": {
+    "rank": "3 ms",
+    "top": "400 ms",
+    "cheat": "0",
+    "recover": "4 min"
+   },
+   "bad": [
+    "top"
+   ],
+   "after": {
+    "top": "6 ms"
+   },
+   "question": "The board is fast, but every view fetches names and avatars for the top 10 from the user service. What do you add?",
+   "choices": [
+    {
+     "label": "Cache profiles for top players",
+     "sub": "The same 10 for everyone",
+     "why": "Ten profiles are read by millions, so a small cache serves almost every request.",
+     "correct": true
+    },
+    {
+     "label": "Store names in the sorted set member",
+     "sub": "Embed profiles",
+     "why": "A rename would then create a new member and lose the score."
+    },
+    {
+     "label": "Show IDs only",
+     "sub": "Skip profiles",
+     "why": "Nobody wants to beat player 81729362."
+    }
+   ],
+   "adds": [
+    "profiles"
+   ]
+  },
+  {
+   "title": "Month two",
+   "fails": "month",
+   "alert": {
+    "name": "Old scores still on the board in January"
+   },
+   "metrics": {
+    "rank": "3 ms",
+    "top": "6 ms",
+    "cheat": "0",
+    "recover": "4 min"
+   },
+   "bad": [],
+   "after": {},
+   "question": "The board must reset monthly, and players want to see past months' winners. What do you do?",
+   "choices": [
+    {
+     "label": "A new sorted-set key per month; archive old boards",
+     "sub": "board_2027_01",
+     "why": "The new month starts empty, and old keys are saved to the DB and expired from Redis.",
+     "correct": true
+    },
+    {
+     "label": "ZREM every player on the 1st",
+     "sub": "Clear it",
+     "why": "25M deletes at midnight, and history is gone."
+    },
+    {
+     "label": "Subtract last month's score",
+     "sub": "Adjust it",
+     "why": "That's error-prone and still keeps one ever-growing set."
+    }
+   ],
+   "adds": [
+    "month"
+   ]
+  }
+ ]
+}

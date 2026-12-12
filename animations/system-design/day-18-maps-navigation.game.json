@@ -1,0 +1,324 @@
+{
+ "title": "Build it: maps, search and turn-by-turn",
+ "intro": "Map images render on demand and routes are computed over the full road graph. Each stage brings more users or live traffic. Pick the fix.",
+ "outro": "Precomputed vector tiles on a CDN, a Kafka-fed location store, geocoding, hierarchical routing tiles for shortest paths, and adaptive ETA with rerouting.",
+ "start": [
+  "phone",
+  "api"
+ ],
+ "metrics": [
+  {
+   "id": "users",
+   "label": "Daily users"
+  },
+  {
+   "id": "tile",
+   "label": "Tile load"
+  },
+  {
+   "id": "route",
+   "label": "Route time"
+  },
+  {
+   "id": "eta",
+   "label": "ETA error"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "phone",
+   "label": "Phones",
+   "icon": "smartphone",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "cdn",
+   "label": "Tile CDN (vector)",
+   "icon": "public",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "route",
+   "label": "Routing (hierarchical tiles)",
+   "icon": "route",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "eta",
+   "label": "ETA + reroute",
+   "icon": "schedule",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "api",
+   "label": "API gateway",
+   "icon": "dns",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "kafka",
+   "label": "Location stream",
+   "icon": "stream",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "locdb",
+   "label": "Location DB",
+   "icon": "database",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "traffic",
+   "label": "Live traffic",
+   "icon": "traffic",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "phone",
+   "cdn"
+  ],
+  [
+   "route",
+   "eta"
+  ],
+  [
+   "phone",
+   "api"
+  ],
+  [
+   "api",
+   "route"
+  ],
+  [
+   "api",
+   "kafka"
+  ],
+  [
+   "kafka",
+   "locdb"
+  ],
+  [
+   "traffic",
+   "eta"
+  ],
+  [
+   "kafka",
+   "traffic"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Rendering maps on every request",
+   "fails": "cdn",
+   "alert": {
+    "name": "Map servers at 100% CPU; tiles take 2 s"
+   },
+   "metrics": {
+    "users": "50 M",
+    "tile": "2 s",
+    "route": "—",
+    "eta": "—"
+   },
+   "bad": [
+    "tile"
+   ],
+   "after": {
+    "tile": "80 ms"
+   },
+   "question": "Servers draw map images on request for each user's position and zoom. Most requests are for the same areas. What changes?",
+   "choices": [
+    {
+     "label": "Precomputed vector tiles per zoom, served from a CDN",
+     "sub": "Static, cacheable, small",
+     "why": "Tile URLs depend only on (x, y, zoom), so the edge serves them, and vectors are small and zoom smoothly.",
+     "correct": true
+    },
+    {
+     "label": "More rendering servers",
+     "sub": "Scale out",
+     "why": "You'd be repeating the same work for every user."
+    },
+    {
+     "label": "Send the whole country map once",
+     "sub": "Bulk download",
+     "why": "Gigabytes per user, and stale after any change."
+    }
+   ],
+   "adds": [
+    "cdn"
+   ]
+  },
+  {
+   "title": "Location updates flood the API",
+   "fails": "kafka",
+   "alert": {
+    "name": "Location writes: 3.5 M req/s, DB lagging"
+   },
+   "metrics": {
+    "users": "1 B",
+    "tile": "80 ms",
+    "route": "—",
+    "eta": "—"
+   },
+   "bad": [
+    "users"
+   ],
+   "after": {},
+   "question": "Phones send GPS every second straight to a database. You need the stream for traffic too. What changes?",
+   "choices": [
+    {
+     "label": "Batch points on the phone (every 15 s) into a Kafka stream, then a write-optimised DB",
+     "sub": "Batch + stream",
+     "why": "~15× fewer requests, durable buffering, and many consumers (traffic, analytics) read the same stream.",
+     "correct": true
+    },
+    {
+     "label": "Drop 90% of updates",
+     "sub": "Sample",
+     "why": "That loses the traffic signal you need."
+    },
+    {
+     "label": "A bigger SQL primary",
+     "sub": "Scale up",
+     "why": "Hundreds of thousands of writes a second won't fit one primary."
+    }
+   ],
+   "adds": [
+    "kafka"
+   ]
+  },
+  {
+   "title": "Routing across a continent",
+   "fails": "route",
+   "alert": {
+    "name": "Long routes take 9 s to compute"
+   },
+   "metrics": {
+    "users": "1 B",
+    "tile": "80 ms",
+    "route": "9 s",
+    "eta": "—"
+   },
+   "bad": [
+    "route"
+   ],
+   "after": {
+    "route": "120 ms"
+   },
+   "question": "Dijkstra over every road from Lisbon to Warsaw explores millions of nodes. How do you make it fast?",
+   "choices": [
+    {
+     "label": "Hierarchical routing tiles: local roads near the ends, highways in between",
+     "sub": "Load only what's needed",
+     "why": "The search climbs to coarser graphs for the long middle, so far fewer nodes are explored.",
+     "correct": true
+    },
+    {
+     "label": "Cache every route",
+     "sub": "Precompute all pairs",
+     "why": "That's billions of origin/destination pairs, all invalid once traffic changes."
+    },
+    {
+     "label": "Faster servers",
+     "sub": "More CPU",
+     "why": "That's a constant-factor gain on a search that's too big."
+    }
+   ],
+   "adds": [
+    "route"
+   ]
+  },
+  {
+   "title": "ETAs ignore traffic",
+   "fails": "traffic",
+   "alert": {
+    "name": "ETA off by 22% at rush hour"
+   },
+   "metrics": {
+    "users": "1 B",
+    "tile": "80 ms",
+    "route": "120 ms",
+    "eta": "22%"
+   },
+   "bad": [
+    "eta"
+   ],
+   "after": {
+    "eta": "6%"
+   },
+   "question": "Routes use speed limits, not real speeds. You already stream everyone's locations. What do you add?",
+   "choices": [
+    {
+     "label": "A live traffic service computing road speeds from the location stream",
+     "sub": "Feed the ETA service",
+     "why": "Recent speeds per road segment, blended with history, make ETAs match reality.",
+     "correct": true
+    },
+    {
+     "label": "Add 20% to every ETA",
+     "sub": "Pad it",
+     "why": "Off-peak ETAs become wrong instead."
+    },
+    {
+     "label": "Ask users to report traffic",
+     "sub": "Crowd reports",
+     "why": "That's useful extra data, but far too sparse to replace measured speeds."
+    }
+   ],
+   "adds": [
+    "traffic"
+   ]
+  },
+  {
+   "title": "The accident ahead",
+   "fails": "eta",
+   "alert": {
+    "name": "Drivers routed into a 40-minute jam"
+   },
+   "metrics": {
+    "users": "1 B",
+    "tile": "80 ms",
+    "route": "120 ms",
+    "eta": "6%"
+   },
+   "bad": [
+    "eta"
+   ],
+   "after": {
+    "eta": "4%"
+   },
+   "question": "Traffic changes after routes are chosen, and drivers aren't told. How do you update them?",
+   "choices": [
+    {
+     "label": "Track active routes by tile; when a tile's traffic changes, recompute and push",
+     "sub": "Adaptive ETA + reroute",
+     "why": "Only drivers crossing the affected tiles are recomputed, and the phone gets an update over WebSocket or push.",
+     "correct": true
+    },
+    {
+     "label": "Recompute every active route every minute",
+     "sub": "Brute force",
+     "why": "That's millions of routes a minute, almost all unchanged."
+    },
+    {
+     "label": "Let drivers tap \"refresh\"",
+     "sub": "Manual",
+     "why": "They're driving."
+    }
+   ],
+   "adds": [
+    "eta"
+   ]
+  }
+ ]
+}

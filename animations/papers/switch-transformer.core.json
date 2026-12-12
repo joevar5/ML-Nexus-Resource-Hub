@@ -1,0 +1,221 @@
+{
+  "title": "Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity",
+  "team": "Google · Fedus, Zoph & Shazeer",
+  "date": "Jan 2021",
+  "read": "~35 min",
+  "link": "https://arxiv.org/abs/2101.03961",
+  "hook": "What if each token went to just one expert? Simpler, cheaper, and up to 7× faster pre-training.",
+  "learn": [
+    "**Top-1 (switch) routing**: one expert per token",
+    "The **capacity factor** and what happens when experts overflow",
+    "Stability tricks: **selective precision**, smaller init, expert dropout",
+    "**Distilling** a sparse model back into a small dense one"
+  ],
+  "about": [
+    "Mixture-of-Experts models had shown huge capacity at constant compute, but were complex, communication-heavy and unstable. Earlier work assumed each token needed at least two experts so the router could learn.",
+    "Switch Transformer routes each token to a single expert. That halves expert computation, simplifies routing and cuts communication. With a few training fixes it trains stably in bfloat16, reaches T5 quality up to 7× faster for the same compute, and scales to a 1.6-trillion-parameter model."
+  ],
+  "problem": {
+    "text": [
+      "**MoE was complex:** top-k routing, extra communication and custom code.",
+      "**MoE was unstable:** training diverged, especially in low precision.",
+      "**Assumed minimum of two experts:** thought necessary for useful router gradients."
+    ],
+    "numbers": [
+      [
+        "2+",
+        "experts per token in earlier MoE"
+      ],
+      [
+        "T5",
+        "dense baseline"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/switch-transformer.scenes.json",
+    "steps": [
+      "**Route each token to one expert** chosen by a softmax router.",
+      "**Fix each expert's capacity** = tokens per batch ÷ experts × capacity factor; overflow tokens pass through on the residual.",
+      "**Balance load** with an auxiliary loss on the fraction of tokens and router probability per expert.",
+      "**Stabilize training:** compute the router in float32 while the rest runs in bfloat16, shrink the weight init, and use higher dropout in experts when fine-tuning.",
+      "**Combine expert, data and model parallelism** to reach trillion-parameter scale."
+    ]
+  },
+  "predict": [
+    {
+      "q": "How much faster did Switch-Base reach T5-Base quality with the same FLOPs per token?",
+      "options": [
+        "1.5×",
+        "About 7×",
+        "50×"
+      ],
+      "answer": 1,
+      "why": "About 7× (7.5× measured at 64 experts)."
+    },
+    {
+      "q": "Distilling a large sparse model into a dense one 99% smaller kept how much of its quality gain?",
+      "options": [
+        "None",
+        "About 30%",
+        "95%"
+      ],
+      "answer": 1,
+      "why": "About 28–30% of the gain, with only a few percent of the parameters."
+    }
+  ],
+  "math": {
+    "intro": "Expert capacity from Section 2 of the paper: how many token slots each expert gets per batch.",
+    "formula": "capacity = (tokens per batch ÷ experts) × capacity factor",
+    "legend": "Tokens beyond an expert's capacity skip the layer. A larger factor drops fewer tokens but adds padding, compute and communication.",
+    "inputs": [
+      {
+        "id": "T",
+        "label": "Tokens per batch",
+        "unit": "",
+        "min": 512,
+        "max": 1048576,
+        "step": 512,
+        "value": 65536
+      },
+      {
+        "id": "E",
+        "label": "Experts",
+        "unit": "",
+        "min": 2,
+        "max": 2048,
+        "step": 1,
+        "value": 128
+      },
+      {
+        "id": "f",
+        "label": "Capacity factor",
+        "unit": "",
+        "min": 1,
+        "max": 2,
+        "step": 0.05,
+        "value": 1.25
+      }
+    ],
+    "values": {
+      "cap": "Math.floor(T / E * f)",
+      "pct": "Math.round((f - 1) * 100)"
+    },
+    "bars": [
+      {
+        "label": "Even share per expert",
+        "expr": "T / E",
+        "unit": "tokens"
+      },
+      {
+        "label": "Capacity per expert",
+        "expr": "cap",
+        "unit": "tokens"
+      }
+    ],
+    "verdict": [
+      {
+        "when": "f <= 1",
+        "text": "No slack: **{b1}** slots per expert, so any imbalance drops tokens."
+      },
+      {
+        "when": "true",
+        "text": "**{b1}** slots per expert, **{b0}** on average: room for experts to get {pct}% more than an even share."
+      }
+    ],
+    "note": "The paper used capacity factors around 1.0–1.25 for good speed; higher factors reduce dropped tokens at a cost."
+  },
+  "takeaways": [
+    "**One expert is enough.** Top-1 routing keeps quality and simplifies everything.",
+    "**Capacity factor is a speed/quality knob.** Slack prevents overflow but costs compute.",
+    "**Stability can be engineered.** Float32 router, small init and dropout made bfloat16 training work.",
+    "**Sparse models can teach dense ones.** Distillation keeps part of the gain at a fraction of the size."
+  ],
+  "numbers": [
+    [
+      "7×",
+      "pre-training speedup vs T5-Base"
+    ],
+    [
+      "4×",
+      "speedup vs T5-XXL"
+    ],
+    [
+      "1.6T",
+      "parameters (Switch-C)"
+    ],
+    [
+      "101",
+      "languages improved"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "For MoE training, start with top-1 or top-2 routing and a capacity factor near 1.25; watch the dropped-token rate.",
+      "Keep the router in float32 even when training in bfloat16 or FP8.",
+      "Consider distillation if you need a small dense model for deployment."
+    ],
+    "tradeoffs": [
+      "Sparse models need far more memory than dense models of the same compute.",
+      "Fine-tuning MoE can overfit; more dropout helps."
+    ],
+    "avoid": [
+      "Memory-limited serving where you can't hold all experts."
+    ],
+    "today": {
+      "where": "Mixtral, DeepSeek-V3, Qwen MoE and other sparse LLMs; MoE support in Megatron-LM and DeepSpeed",
+      "rows": [
+        {
+          "what": "Routing",
+          "paper": "Top-1 with capacity factor",
+          "now": "Top-k over many small experts, often dropless"
+        },
+        {
+          "what": "Balancing",
+          "paper": "Auxiliary loss",
+          "now": "Auxiliary-loss-free bias balancing (DeepSeek-V3)"
+        },
+        {
+          "what": "Precision",
+          "paper": "bfloat16, router in float32",
+          "now": "FP8 training with high-precision routing"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "What did Switch change from earlier MoE?",
+      "options": [
+        "More experts per token",
+        "Route each token to a single expert",
+        "Remove the router",
+        "Use dense layers"
+      ],
+      "answer": 1,
+      "why": "Top-1 routing halves expert compute and simplifies communication."
+    },
+    {
+      "q": "Many tokens are dropped by overflowing experts. Which knob?",
+      "options": [
+        "Lower the learning rate",
+        "Raise the capacity factor or improve load balancing",
+        "Remove experts",
+        "Use FP32 everywhere"
+      ],
+      "answer": 1,
+      "why": "More slack per expert, or better balance, reduces overflow."
+    },
+    {
+      "q": "Why compute the router in float32?",
+      "options": [
+        "It's faster",
+        "The softmax router is sensitive to precision; float32 there stabilizes bfloat16 training",
+        "Experts require it",
+        "To save memory"
+      ],
+      "answer": 1,
+      "why": "Selective precision kept training stable without full float32 cost."
+    }
+  ]
+}

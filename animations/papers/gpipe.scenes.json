@@ -1,0 +1,287 @@
+{
+  "title": "GPipe: micro-batches through a pipeline",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "batch",
+      "label": "Mini-batch",
+      "sub": "split into M",
+      "icon": "dataset",
+      "x": 130,
+      "y": 130,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "s1",
+      "label": "Stage 1",
+      "sub": "layers 1–k",
+      "icon": "memory",
+      "x": 340,
+      "y": 130,
+      "color": "sky"
+    },
+    {
+      "id": "s2",
+      "label": "Stage 2",
+      "sub": "layers k+1–2k",
+      "icon": "memory",
+      "x": 560,
+      "y": 130,
+      "color": "sky"
+    },
+    {
+      "id": "s3",
+      "label": "Stage 3",
+      "sub": "layers 2k+1–3k",
+      "icon": "memory",
+      "x": 780,
+      "y": 130,
+      "color": "sky"
+    },
+    {
+      "id": "acc",
+      "label": "Gradient sum",
+      "sub": "one update per batch",
+      "icon": "functions",
+      "x": 560,
+      "y": 370,
+      "color": "lime",
+      "kind": "tool",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "batch",
+      "s1"
+    ],
+    [
+      "s1",
+      "s2"
+    ],
+    [
+      "s2",
+      "s3"
+    ],
+    [
+      "s1",
+      "acc"
+    ],
+    [
+      "s2",
+      "acc"
+    ],
+    [
+      "s3",
+      "acc"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "busy",
+      "label": "Stages busy"
+    },
+    {
+      "id": "bubble",
+      "label": "Bubble"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Naive",
+      "icon": "flag",
+      "title": "Split by layers, one batch: one stage at a time",
+      "active": [
+        "batch",
+        "s1"
+      ],
+      "warn": [
+        "s2",
+        "s3"
+      ],
+      "flows": [
+        {
+          "from": "batch",
+          "to": "s1",
+          "label": "whole batch",
+          "delay": 0.0
+        },
+        {
+          "from": "s1",
+          "to": "s2",
+          "label": "wait…",
+          "kind": "err",
+          "delay": 0.6
+        }
+      ],
+      "caption": "While stage 1 computes, stages 2 and 3 wait. Then the reverse.",
+      "explain": [
+        "K devices, but only one busy at a time.",
+        "Memory capacity grows; speed doesn't."
+      ],
+      "counters": {
+        "busy": "1 of 3",
+        "bubble": "~67%"
+      }
+    },
+    {
+      "name": "Micro",
+      "icon": "view_agenda",
+      "title": "Step 1 · Micro-batches",
+      "active": [
+        "batch",
+        "s1",
+        "s2"
+      ],
+      "flows": [
+        {
+          "from": "batch",
+          "to": "s1",
+          "label": "micro-batch 1",
+          "delay": 0.0
+        },
+        {
+          "from": "s1",
+          "to": "s2",
+          "label": "mb 1",
+          "delay": 0.6
+        },
+        {
+          "from": "batch",
+          "to": "s1",
+          "label": "micro-batch 2",
+          "delay": 1.2
+        }
+      ],
+      "caption": "Stage 1 starts the next micro-batch as soon as it hands one on.",
+      "explain": [
+        "Stages overlap on different micro-batches.",
+        "The pipeline fills, runs full, then drains."
+      ],
+      "counters": {
+        "busy": "2 of 3",
+        "bubble": "shrinking"
+      }
+    },
+    {
+      "name": "Full",
+      "icon": "stacked_line_chart",
+      "title": "Step 2 · A full pipeline",
+      "active": [
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "flows": [
+        {
+          "from": "s1",
+          "to": "s2",
+          "label": "mb 3",
+          "delay": 0.0
+        },
+        {
+          "from": "s2",
+          "to": "s3",
+          "label": "mb 2",
+          "delay": 0.6
+        },
+        {
+          "from": "batch",
+          "to": "s1",
+          "label": "mb 4",
+          "delay": 1.2
+        }
+      ],
+      "caption": "All stages work at once. Only the fill and drain are idle: (K−1)/(M+K−1).",
+      "explain": [
+        "With M ≥ 4K the bubble was negligible.",
+        "Then backward runs the same way in reverse."
+      ],
+      "counters": {
+        "busy": "3 of 3",
+        "bubble": "small"
+      }
+    },
+    {
+      "name": "Sync",
+      "icon": "functions",
+      "title": "Step 3 · One synchronous update",
+      "show": [
+        "acc"
+      ],
+      "active": [
+        "s1",
+        "s2",
+        "s3",
+        "acc"
+      ],
+      "flows": [
+        {
+          "from": "s3",
+          "to": "acc",
+          "label": "grads",
+          "delay": 0.0
+        },
+        {
+          "from": "s1",
+          "to": "acc",
+          "label": "grads",
+          "delay": 0.6
+        },
+        {
+          "from": "acc",
+          "to": "s2",
+          "label": "apply once",
+          "kind": "obs",
+          "delay": 1.2
+        }
+      ],
+      "caption": "Gradients from all micro-batches are summed and applied once per mini-batch.",
+      "explain": [
+        "Same result as one large batch on one device.",
+        "Activations are recomputed in backward to save memory."
+      ],
+      "counters": {
+        "busy": "3 of 3",
+        "bubble": "small"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "Giant models, near-linear speedup",
+      "show": [
+        "acc"
+      ],
+      "active": [
+        "batch",
+        "s1",
+        "s2",
+        "s3",
+        "acc"
+      ],
+      "flows": [
+        {
+          "from": "acc",
+          "to": "s1",
+          "label": "25× bigger",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "A 557M AmoebaNet at 84.4% top-1 and a 6B, 128-layer translation model.",
+      "explain": [
+        "AmoebaNet reached 1.8B parameters on 8 accelerators.",
+        "The Transformer sped up almost linearly with devices."
+      ],
+      "counters": {
+        "busy": "3 of 3",
+        "bubble": "small"
+      }
+    }
+  ]
+}

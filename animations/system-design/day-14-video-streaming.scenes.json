@@ -1,0 +1,210 @@
+{
+ "title": "From upload to playback",
+ "note": "Costs at $0.02/GB CDN egress.",
+ "parts": [
+  {
+   "id": "creator",
+   "label": "Creator",
+   "sub": "300 MB video",
+   "icon": "video_call",
+   "x": 110,
+   "y": 120,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "api",
+   "label": "API",
+   "sub": "signs URL",
+   "icon": "dns",
+   "x": 110,
+   "y": 380,
+   "color": "sky"
+  },
+  {
+   "id": "blob",
+   "label": "Original storage",
+   "sub": "chunks",
+   "icon": "cloud_upload",
+   "x": 360,
+   "y": 120,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "dag",
+   "label": "Transcoding",
+   "sub": "DAG workers",
+   "icon": "account_tree",
+   "x": 600,
+   "y": 120,
+   "color": "violet"
+  },
+  {
+   "id": "cdn",
+   "label": "CDN edge",
+   "sub": "HLS segments",
+   "icon": "public",
+   "x": 840,
+   "y": 120,
+   "color": "teal"
+  },
+  {
+   "id": "viewer",
+   "label": "Viewer",
+   "sub": "phone on 4G",
+   "icon": "smart_display",
+   "x": 840,
+   "y": 380,
+   "color": "slate",
+   "kind": "person"
+  }
+ ],
+ "links": [
+  [
+   "creator",
+   "api"
+  ],
+  [
+   "creator",
+   "blob"
+  ],
+  [
+   "blob",
+   "dag"
+  ],
+  [
+   "dag",
+   "cdn"
+  ],
+  [
+   "cdn",
+   "viewer"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "state",
+   "label": "Video"
+  },
+  {
+   "id": "quality",
+   "label": "Playing at"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Upload",
+   "icon": "cloud_upload",
+   "title": "Direct chunked upload with a pre-signed URL",
+   "active": [
+    "api",
+    "blob",
+    "creator"
+   ],
+   "flows": [
+    {
+     "from": "creator",
+     "to": "api",
+     "label": "may I upload?",
+     "delay": 0
+    },
+    {
+     "from": "api",
+     "to": "creator",
+     "label": "signed URL",
+     "delay": 0.5,
+     "kind": "ok"
+    },
+    {
+     "from": "creator",
+     "to": "blob",
+     "label": "chunks ×8",
+     "delay": 1.0
+    }
+   ],
+   "caption": "Gigabytes never pass through your API servers.",
+   "explain": [
+    "Failed chunks resume; others continue."
+   ],
+   "counters": {
+    "state": "uploading",
+    "quality": "—"
+   }
+  },
+  {
+   "name": "Transcode",
+   "icon": "account_tree",
+   "title": "Parallel DAG: encode, thumbnail, watermark",
+   "active": [
+    "blob",
+    "cdn",
+    "dag"
+   ],
+   "flows": [
+    {
+     "from": "blob",
+     "to": "dag",
+     "label": "split by GOP",
+     "delay": 0
+    },
+    {
+     "from": "dag",
+     "to": "cdn",
+     "label": "240p … 4K segments",
+     "delay": 0.8,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Chunks and formats encode in parallel.",
+   "explain": [
+    "A queue tells the API when it's done."
+   ],
+   "counters": {
+    "state": "processing",
+    "quality": "—"
+   }
+  },
+  {
+   "name": "Stream",
+   "icon": "play_circle",
+   "title": "Adaptive playback from the nearest edge",
+   "active": [
+    "cdn",
+    "viewer"
+   ],
+   "flows": [
+    {
+     "from": "viewer",
+     "to": "cdn",
+     "label": "segment 1 @ 480p",
+     "delay": 0
+    },
+    {
+     "from": "cdn",
+     "to": "viewer",
+     "label": "2 s of video",
+     "delay": 0.6,
+     "kind": "ok"
+    },
+    {
+     "from": "viewer",
+     "to": "cdn",
+     "label": "segment 2 @ 1080p",
+     "delay": 1.2
+    }
+   ],
+   "caption": "Quality changes per segment as bandwidth changes.",
+   "explain": [
+    "Popular videos at the edge; long tail from origin."
+   ],
+   "counters": {
+    "state": "live",
+    "quality": "480p → 1080p"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

@@ -1,0 +1,216 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "Your infrastructure team runs **100,000** servers. You need a metrics system: collect CPU, memory, request rates and latencies from every server, keep **1 year** of data, power dashboards, and page the on-call engineer when something is wrong, without paging them for noise. Today you design it.",
+  "scope": [
+   [
+    "Who uses it?",
+    "Internal infrastructure and service teams."
+   ],
+   [
+    "Scale?",
+    "**100M** daily-active time series: 100K servers × ~100 metrics × ~10 tags."
+   ],
+   [
+    "Retention?",
+    "**1 year**: raw 7 days, 1-minute resolution for 30 days, 1-hour after."
+   ],
+   [
+    "Alerts?",
+    "Email, phone, PagerDuty and webhooks."
+   ],
+   [
+    "Logs and tracing?",
+    "Out of scope."
+   ]
+  ],
+  "requirements": [
+   "Collect metrics from 100K servers reliably",
+   "Store and query time series efficiently",
+   "Dashboards with fast queries",
+   "Rule-based alerts with dedup and routing",
+   "Keep a year of data affordably"
+  ],
+  "given": [
+   [
+    "Servers",
+    "100 K"
+   ],
+   [
+    "Metrics / server",
+    "~100"
+   ],
+   [
+    "Samples / s (10 s interval)",
+    "~1 M",
+    0
+   ],
+   [
+    "Raw size / day (compressed)",
+    "~150 GB",
+    1
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-20-monitoring-alerting.scenes.json",
+  "sections": [
+   {
+    "title": "Data model",
+    "body": [
+     "A metric is a **time series**: a name plus labels (`cpu.load{host=i631, region=us-west}`), and an array of `(timestamp, value)` points. Writes are huge and constant, while reads are spiky (dashboards and alerts) and mostly about recent data. That's exactly what **time-series databases** are built for (Prometheus, InfluxDB, OpenTSDB, VictoriaMetrics)."
+    ]
+   },
+   {
+    "title": "Pull vs push",
+    "table": [
+     [
+      "",
+      "Pull (e.g. Prometheus)",
+      "Push (e.g. agents → collector)"
+     ],
+     [
+      "Health check",
+      "Failed scrape = target down",
+      "Missing data is ambiguous"
+     ],
+     [
+      "Short-lived jobs",
+      "Hard to scrape",
+      "Push before exit"
+     ],
+     [
+      "Firewalls",
+      "Collector must reach targets",
+      "Agents send out"
+     ],
+     [
+      "Config",
+      "Service discovery tells collectors what to scrape",
+      "Agents know the collector address"
+     ]
+    ],
+    "after": "Both work at scale. Pull uses service discovery (etcd, ZooKeeper) and consistent hashing to split targets across collectors. Push uses agents that pre-aggregate and buffer locally."
+   },
+   {
+    "title": "Buffer with Kafka",
+    "body": [
+     "Put **Kafka** between collectors and the TSDB. It decouples them, absorbs spikes, and lets data be replayed if the database is down. Partition by metric name so aggregations can run per partition."
+    ]
+   },
+   {
+    "title": "Where to aggregate",
+    "table": [
+     [
+      "Where",
+      "Trade-off"
+     ],
+     [
+      "Agent",
+      "Less data sent; simple aggregates only"
+     ],
+     [
+      "Stream (Flink, Kafka Streams)",
+      "Writes far less to the DB; loses raw detail"
+     ],
+     [
+      "Query time",
+      "Keeps raw data; slower queries"
+     ]
+    ]
+   },
+   {
+    "title": "Storage tricks",
+    "steps": [
+     "**Delta + delta-of-delta encoding**: timestamps 10 s apart compress to a few bits each (Gorilla-style). Values compress with XOR.",
+     "**Downsampling**: raw for 7 days, 1-minute rollups for 30 days, 1-hour rollups for a year.",
+     "**Cold storage** for old, rarely queried data.",
+     "**Cache** dashboard queries, and add a query service in front of the TSDB if needed."
+    ]
+   },
+   {
+    "title": "Alerting",
+    "steps": [
+     "Rules in config (YAML): `expr: avg(cpu) > 90% for: 5m`.",
+     "The alert manager evaluates rules against the TSDB at intervals.",
+     "**Dedupe and merge**: one incident on 300 hosts should page once.",
+     "**Route** by team and severity to email, phone, PagerDuty or webhooks, with **retries** and an alert store for state."
+    ]
+   },
+   {
+    "title": "Visualization",
+    "body": [
+     "Use a proven dashboard tool (Grafana) rather than building your own: zoom, compare, templated panels. The hard part is making queries fast, which downsampling and caching solve."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "100K servers × 100 metrics, sampled every 10 s. Samples per second?",
+   "ctx": "",
+   "choices": [
+    "About 100 K",
+    "About 1 M",
+    "About 10 M",
+    "About 100 M"
+   ],
+   "answer": 1,
+   "why": "`10⁵ × 100 ÷ 10 = 10⁶` samples a second, constantly. The design is write-dominated."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why a time-series database instead of a general relational DB?",
+   "ctx": "",
+   "choices": [
+    "SQL can't store numbers",
+    "TSDBs are built for heavy append-only writes, time-range queries, tag filtering and compression of regular series",
+    "TSDBs need no disk",
+    "Relational DBs can't index time"
+   ],
+   "answer": 1,
+   "why": "General databases can do it at small scale, but a TSDB's storage layout and compression are what make 1M points a second affordable."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "What does a Kafka buffer between collectors and the TSDB buy you?",
+   "ctx": "",
+   "choices": [
+    "Faster dashboards",
+    "Decoupling and replay: spikes are absorbed and data isn't lost if the TSDB is down",
+    "Free compression",
+    "It replaces alerting"
+   ],
+   "answer": 1,
+   "why": "Without a buffer, a slow or down TSDB loses data or stalls collectors. Kafka holds it until the DB catches up."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why downsample old data?",
+   "ctx": "",
+   "choices": [
+    "It's more accurate",
+    "Nobody needs 10-second points from last year; 1-hour rollups cut storage and speed up long-range queries",
+    "TSDBs require it",
+    "For security"
+   ],
+   "answer": 1,
+   "why": "Year-long graphs need a few thousand points, not three million. Rollups make them cheap and fast."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A network blip makes 300 hosts fail health checks at once. What should alerting do?",
+   "ctx": "",
+   "choices": [
+    "Send 300 pages",
+    "Dedupe and group into one incident, routed to the owning team",
+    "Ignore it",
+    "Restart all 300 hosts"
+   ],
+   "answer": 1,
+   "why": "Grouping prevents alert storms. Each incident pages once, with the affected hosts listed."
+  }
+ ],
+ "build": "system-design/day-20-monitoring-alerting.game.json"
+}

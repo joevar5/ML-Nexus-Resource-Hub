@@ -1,0 +1,313 @@
+{
+ "title": "Build it: rate limiting a 40-server API",
+ "intro": "A partner's retry storm is hurting every customer. Each stage adds scale or a new edge case. Pick what keeps limits accurate, fast and safe.",
+ "outro": "Middleware with a token bucket, counters shared in Redis, atomic updates, clear 429s with Retry-After, and fail-open with a local fallback.",
+ "start": [
+  "client",
+  "api"
+ ],
+ "metrics": [
+  {
+   "id": "rps",
+   "label": "Peak req / s"
+  },
+  {
+   "id": "abuse",
+   "label": "Abusive traffic"
+  },
+  {
+   "id": "p99",
+   "label": "Added p99"
+  },
+  {
+   "id": "errors",
+   "label": "False 429s"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "client",
+   "label": "Clients",
+   "icon": "devices",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "limiter",
+   "label": "Rate-limit middleware",
+   "icon": "speed",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "api",
+   "label": "API servers × 40",
+   "icon": "dns",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "rules",
+   "label": "Rules config",
+   "icon": "rule",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "redis",
+   "label": "Redis counters",
+   "icon": "memory",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "headers",
+   "label": "429 + Retry-After",
+   "icon": "block",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "local",
+   "label": "Local fallback",
+   "icon": "shield",
+   "x": 1,
+   "y": 2
+  }
+ ],
+ "edges": [
+  [
+   "client",
+   "limiter"
+  ],
+  [
+   "limiter",
+   "api"
+  ],
+  [
+   "rules",
+   "limiter"
+  ],
+  [
+   "redis",
+   "limiter"
+  ],
+  [
+   "limiter",
+   "headers"
+  ],
+  [
+   "local",
+   "redis"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "No limits at all",
+   "fails": "limiter",
+   "alert": {
+    "name": "One partner at 40× normal: p99 for everyone at 3 s"
+   },
+   "metrics": {
+    "rps": "48,000",
+    "abuse": "62%",
+    "p99": "—",
+    "errors": "0"
+   },
+   "bad": [
+    "abuse"
+   ],
+   "after": {
+    "abuse": "3%"
+   },
+   "question": "A runaway client is using most of your capacity. Limits must apply per API key and be easy to change. Where do you enforce them?",
+   "choices": [
+    {
+     "label": "Ask partners to limit themselves",
+     "sub": "Client-side SDK limits",
+     "why": "Clients can ignore or bypass them, and a buggy retry loop is exactly the case where they won't behave."
+    },
+    {
+     "label": "Rate-limit middleware in front of the API, token bucket per key",
+     "sub": "Server-side, central rules",
+     "why": "Every request is checked before it reaches your code. Token buckets allow short bursts and then cap the rate.",
+     "correct": true
+    },
+    {
+     "label": "Add 40 more API servers",
+     "sub": "Absorb the load",
+     "why": "It costs double, and the next storm is just as big. One client can always outgrow a fleet."
+    }
+   ],
+   "adds": [
+    "limiter"
+   ]
+  },
+  {
+   "title": "40 servers, 40 different counts",
+   "fails": "redis",
+   "alert": {
+    "name": "Partner at 40× the limit: each server counts only its own share"
+   },
+   "metrics": {
+    "rps": "30,000",
+    "abuse": "38%",
+    "p99": "0.1 ms",
+    "errors": "0"
+   },
+   "bad": [
+    "abuse"
+   ],
+   "after": {
+    "abuse": "1%",
+    "p99": "1 ms"
+   },
+   "question": "Each middleware instance keeps counters in its own memory. Behind a load balancer, a client spread over 40 servers gets 40× its limit. What do you do?",
+   "choices": [
+    {
+     "label": "Sticky sessions per API key",
+     "sub": "Always the same server",
+     "why": "It makes load uneven, and limits reset whenever that server restarts."
+    },
+    {
+     "label": "Shared counters in Redis",
+     "sub": "Every instance reads and writes one store",
+     "why": "All instances see the same count per key, with about a millisecond of added latency in the same region.",
+     "correct": true
+    },
+    {
+     "label": "Divide each limit by 40",
+     "sub": "Local limit = 100 / 40",
+     "why": "With uneven routing, honest clients get blocked early while bursts slip through on idle servers."
+    }
+   ],
+   "adds": [
+    "redis"
+   ]
+  },
+  {
+   "title": "Two servers, one counter",
+   "fails": "local",
+   "alert": {
+    "name": "Audit: some keys got 130 requests in a 100-request minute"
+   },
+   "metrics": {
+    "rps": "30,000",
+    "abuse": "1%",
+    "p99": "1 ms",
+    "errors": "0"
+   },
+   "bad": [
+    "abuse"
+   ],
+   "after": {
+    "abuse": "0.1%"
+   },
+   "question": "Instances do `GET count → compare → SET count+1`. Under load, two instances read the same value and both allow the request. Then Redis restarts during a deploy. You need correct counts and an API that keeps running. What do you add?",
+   "choices": [
+    {
+     "label": "A database transaction per request",
+     "sub": "Strong consistency",
+     "why": "Correct, but tens of milliseconds per request and a new bottleneck."
+    },
+    {
+     "label": "Atomic increment-and-check in a Lua script, with a local fallback limit if Redis is down",
+     "sub": "Atomic + fail-open",
+     "why": "One atomic operation removes the race. If Redis is unreachable, a conservative in-memory limit keeps the API up instead of blocking everyone.",
+     "correct": true
+    },
+    {
+     "label": "Lock each key with a distributed lock",
+     "sub": "Redlock per request",
+     "why": "Locks add round trips and new failure modes for a problem one atomic command solves."
+    }
+   ],
+   "adds": [
+    "local"
+   ]
+  },
+  {
+   "title": "Edge-of-window bursts",
+   "fails": "rules",
+   "alert": {
+    "name": "Login endpoint: 10 attempts in 2 seconds passed a 5/min rule"
+   },
+   "metrics": {
+    "rps": "32,000",
+    "abuse": "0.1%",
+    "p99": "1 ms",
+    "errors": "0"
+   },
+   "bad": [
+    "abuse"
+   ],
+   "after": {
+    "abuse": "≈0"
+   },
+   "question": "Login uses a fixed per-minute window, so attackers time their bursts across the minute boundary. Each endpoint also needs its own limit. What do you change?",
+   "choices": [
+    {
+     "label": "Per-endpoint rules with a sliding-window counter for login",
+     "sub": "Rules as config",
+     "why": "Rules live in config (domain, key, unit, limit), and the sliding window blends the previous minute in, which closes the edge burst.",
+     "correct": true
+    },
+    {
+     "label": "Halve the login limit",
+     "sub": "2 per minute",
+     "why": "Edge bursts still double it, and honest users get locked out more often."
+    },
+    {
+     "label": "CAPTCHA on every login",
+     "sub": "Stop the bots",
+     "why": "It might be a good second layer, but it doesn't fix the counting flaw, and it hurts every user."
+    }
+   ],
+   "adds": [
+    "rules"
+   ]
+  },
+  {
+   "title": "Confused clients",
+   "fails": "headers",
+   "alert": {
+    "name": "Partners retry blocked calls instantly in tight loops"
+   },
+   "metrics": {
+    "rps": "35,000",
+    "abuse": "≈0",
+    "p99": "1 ms",
+    "errors": "4%"
+   },
+   "bad": [
+    "errors"
+   ],
+   "after": {
+    "errors": "0.2%",
+    "rps": "31,000"
+   },
+   "question": "Blocked requests just get a generic error, so client SDKs retry immediately and make things worse. What do you return?",
+   "choices": [
+    {
+     "label": "HTTP 500",
+     "sub": "Something went wrong",
+     "why": "That signals your fault, so clients retry harder."
+    },
+    {
+     "label": "HTTP 429 with X-Ratelimit-Remaining and Retry-After",
+     "sub": "Tell them when to come back",
+     "why": "Well-behaved clients slow down until Retry-After passes, and SDKs can back off automatically.",
+     "correct": true
+    },
+    {
+     "label": "Drop the connection",
+     "sub": "Save resources",
+     "why": "Clients can't tell it's a limit, and they reconnect and retry at once."
+    }
+   ],
+   "adds": [
+    "headers"
+   ]
+  }
+ ]
+}

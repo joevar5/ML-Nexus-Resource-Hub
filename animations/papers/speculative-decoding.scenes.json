@@ -1,0 +1,248 @@
+{
+  "title": "Speculative decoding: draft, verify, accept",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "draft",
+      "label": "Draft model Mq",
+      "sub": "small, fast",
+      "icon": "bolt",
+      "x": 140,
+      "y": 130,
+      "color": "sky"
+    },
+    {
+      "id": "guess",
+      "label": "γ guesses",
+      "sub": "x₁ … x_γ",
+      "icon": "more_horiz",
+      "x": 470,
+      "y": 130,
+      "color": "slate",
+      "kind": "db",
+      "hidden": true
+    },
+    {
+      "id": "target",
+      "label": "Target model Mp",
+      "sub": "one parallel pass",
+      "icon": "neurology",
+      "x": 800,
+      "y": 130,
+      "color": "violet"
+    },
+    {
+      "id": "acc",
+      "label": "Accept / reject",
+      "sub": "min(1, p/q)",
+      "icon": "rule",
+      "x": 470,
+      "y": 370,
+      "color": "lime",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "out",
+      "label": "Output",
+      "sub": "n + 1 tokens",
+      "icon": "output",
+      "x": 800,
+      "y": 370,
+      "color": "peach",
+      "kind": "db",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "draft",
+      "guess"
+    ],
+    [
+      "guess",
+      "target"
+    ],
+    [
+      "target",
+      "acc"
+    ],
+    [
+      "acc",
+      "out"
+    ],
+    [
+      "acc",
+      "draft"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "tok",
+      "label": "Tokens per big pass"
+    },
+    {
+      "id": "speed",
+      "label": "Speedup"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Serial",
+      "icon": "flag",
+      "title": "One big-model pass per token",
+      "active": [
+        "target"
+      ],
+      "warn": [
+        "target"
+      ],
+      "flows": [],
+      "caption": "Each token waits for a full, memory-bound pass of the large model.",
+      "explain": [
+        "Reading weights dominates; compute sits mostly idle.",
+        "Many tokens are easy to predict."
+      ],
+      "counters": {
+        "tok": "1",
+        "speed": "1×"
+      }
+    },
+    {
+      "name": "Draft",
+      "icon": "bolt",
+      "title": "Step 1 · The small model drafts γ tokens",
+      "show": [
+        "guess"
+      ],
+      "active": [
+        "draft",
+        "guess"
+      ],
+      "flows": [
+        {
+          "from": "draft",
+          "to": "guess",
+          "label": "γ cheap steps",
+          "delay": 0.0
+        }
+      ],
+      "caption": "A drafter costing a few percent of the target guesses ahead.",
+      "explain": [
+        "T5-small drafting for T5-XXL, for example.",
+        "Guesses come with the drafter's probabilities q."
+      ],
+      "counters": {
+        "tok": "…",
+        "speed": "…"
+      }
+    },
+    {
+      "name": "Verify",
+      "icon": "neurology",
+      "title": "Step 2 · One target pass scores all guesses",
+      "show": [
+        "guess"
+      ],
+      "active": [
+        "guess",
+        "target"
+      ],
+      "flows": [
+        {
+          "from": "guess",
+          "to": "target",
+          "label": "all γ at once",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "The large model computes p at every position in a single parallel pass.",
+      "explain": [
+        "Same memory traffic as generating one token.",
+        "Spare compute does the extra work."
+      ],
+      "counters": {
+        "tok": "…",
+        "speed": "…"
+      }
+    },
+    {
+      "name": "Accept",
+      "icon": "rule",
+      "title": "Step 3 · Accept a prefix, fix the first miss",
+      "show": [
+        "guess",
+        "acc",
+        "out"
+      ],
+      "active": [
+        "target",
+        "acc",
+        "out"
+      ],
+      "flows": [
+        {
+          "from": "target",
+          "to": "acc",
+          "label": "p vs q",
+          "delay": 0.0
+        },
+        {
+          "from": "acc",
+          "to": "out",
+          "label": "keep n, resample 1",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Keep each guess with probability min(1, p/q); resample the first rejection from max(0, p − q).",
+      "explain": [
+        "The output distribution is exactly the target's.",
+        "At least one new token per pass, even if all guesses fail."
+      ],
+      "counters": {
+        "tok": "(1−α^(γ+1))/(1−α)",
+        "speed": "…"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "2–3× faster, identical outputs",
+      "show": [
+        "guess",
+        "acc",
+        "out"
+      ],
+      "active": [
+        "draft",
+        "guess",
+        "target",
+        "acc",
+        "out"
+      ],
+      "flows": [
+        {
+          "from": "acc",
+          "to": "draft",
+          "label": "next round",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "T5-XXL: 3.4× on translation and 3.1× on summarization at temperature 0.",
+      "explain": [
+        "No retraining and no change to outputs.",
+        "Gains depend on acceptance rate α."
+      ],
+      "counters": {
+        "tok": "~3",
+        "speed": "2–3.4×"
+      }
+    }
+  ]
+}

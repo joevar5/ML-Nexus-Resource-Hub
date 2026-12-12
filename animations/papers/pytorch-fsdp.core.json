@@ -1,0 +1,162 @@
+{
+  "title": "PyTorch FSDP: Experiences on Scaling Fully Sharded Data Parallel",
+  "team": "Meta · Zhao et al.",
+  "date": "Apr 2023",
+  "read": "~35 min",
+  "link": "https://arxiv.org/abs/2304.11277",
+  "hook": "What does it take to turn ZeRO-style sharding into a native, fast PyTorch API?",
+  "learn": [
+    "**FSDP units** and the flat parameter that makes sharding efficient",
+    "**Full, hybrid** and no sharding, and their communication costs",
+    "**Prefetching** and overlap to hide all-gathers",
+    "The **rate limiter** that stops the caching allocator from thrashing"
+  ],
+  "about": [
+    "FSDP is PyTorch's native version of fully sharded data parallelism: each GPU stores only a shard of every parameter, gradient and optimizer state, and gathers full parameters just in time for each layer.",
+    "The paper describes the engineering that made it fast in practice: flattening parameters into one buffer per unit, overlapping communication with compute, hybrid sharding for multi-node clusters, and working around the CUDA caching allocator. It reports near-linear TFLOPS scaling on up to 512 A100s."
+  ],
+  "problem": {
+    "text": [
+      "**DDP replicates everything:** models above about 1B parameters will likely OOM with DDP on 40 GB GPUs.",
+      "**Sharding adds communication:** full sharding moves 1.5× the data of DDP with a ring algorithm.",
+      "**Many small collectives are slow:** gathering each parameter separately wastes bandwidth.",
+      "**Memory fragmentation across streams:** the caching allocator can trigger slow cudaMalloc retries."
+    ],
+    "numbers": [
+      [
+        "~1B",
+        "params where DDP likely OOMs on 40 GB"
+      ],
+      [
+        "1.5×",
+        "communication of full sharding vs DDP"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/pytorch-fsdp.scenes.json",
+    "steps": [
+      "**Wrap the model into FSDP units** (usually one per transformer block). Each unit flattens and concatenates its parameters into one FlatParameter, then chunks it evenly across ranks.",
+      "**All-gather before use, free after.** Before a unit's forward or backward, gather its full parameters; free them as soon as the unit is done.",
+      "**Reduce-scatter gradients** so each rank keeps only its shard, then update the local shard of the optimizer state.",
+      "**Prefetch and overlap.** Issue the next unit's all-gather while the current one computes, in forward and in backward.",
+      "**Rate-limit and choose a sharding strategy.** Cap in-flight all-gathers to avoid allocator thrashing, and use hybrid sharding (shard inside a group, replicate across groups) on multi-node clusters."
+    ]
+  },
+  "predict": [
+    {
+      "q": "How much speedup did backward prefetching give for the GPT-175B experiment?",
+      "options": [
+        "About 1%",
+        "About 18%",
+        "About 3×"
+      ],
+      "answer": 1,
+      "why": "About 18%, by overlapping the next all-gather with current computation."
+    },
+    {
+      "q": "Compared with DDP on small models, how did FSDP perform?",
+      "options": [
+        "Much slower",
+        "Comparable",
+        "Twice as fast"
+      ],
+      "answer": 1,
+      "why": "Comparable to DDP on small models, while also supporting far larger models with near-linear TFLOPS scaling."
+    }
+  ],
+  "takeaways": [
+    "**Flatten before you shard.** One big buffer per unit means a few large collectives instead of many tiny ones.",
+    "**Choose the sharding factor.** Full sharding minimizes memory; hybrid keeps all-gathers inside fast node links.",
+    "**Overlap is essential.** Prefetching hides most all-gather time behind compute.",
+    "**The allocator matters at scale.** Rate-limiting in-flight gathers avoided cudaMalloc retries that \"greatly degrade\" throughput."
+  ],
+  "numbers": [
+    [
+      "512",
+      "A100 80 GB GPUs in experiments"
+    ],
+    [
+      "1.5×",
+      "full-sharding traffic vs DDP"
+    ],
+    [
+      "~18%",
+      "speedup from backward prefetch"
+    ],
+    [
+      "768B",
+      "sparse params in the DHEN recommendation model"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Wrap each transformer block as one FSDP unit; wrapping too little or too much hurts overlap or memory.",
+      "On multi-node clusters, try **hybrid sharding** (HSDP) so all-gathers stay on NVLink.",
+      "Watch for `cudaMalloc retries` in memory stats; they are the symptom the rate limiter targets.",
+      "Use FSDP's mixed precision policy to keep communication in bf16."
+    ],
+    "tradeoffs": [
+      "Full sharding adds 50% communication over DDP.",
+      "Checkpoints are sharded and need a conversion step for other world sizes."
+    ],
+    "avoid": [
+      "Models that fit comfortably with DDP: no memory need, so the extra communication only costs time."
+    ],
+    "today": {
+      "where": "PyTorch FSDP2 (`fully_shard`), TorchTitan, Hugging Face Accelerate, Lightning",
+      "rows": [
+        {
+          "what": "API",
+          "paper": "FullyShardedDataParallel wrapper with FlatParameter",
+          "now": "FSDP2 `fully_shard` shards per parameter with DTensor"
+        },
+        {
+          "what": "Multi-node",
+          "paper": "Hybrid sharding strategy",
+          "now": "HSDP via a 2D device mesh"
+        },
+        {
+          "what": "Composition",
+          "paper": "FSDP alone",
+          "now": "Composed with tensor, pipeline and context parallelism in TorchTitan"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "Why does FSDP flatten a unit's parameters into one buffer?",
+      "options": [
+        "To save disk space",
+        "So one large collective replaces many small ones",
+        "To enable fp32",
+        "To avoid backprop"
+      ],
+      "answer": 1,
+      "why": "Collectives are efficient only at large sizes; flattening also lets the shard be split evenly with minimal padding."
+    },
+    {
+      "q": "Your 4-node job is slow with full sharding and fine within one node. What do you try?",
+      "options": [
+        "Turn off mixed precision",
+        "Hybrid sharding: shard inside a node, replicate across nodes",
+        "Smaller FSDP units",
+        "More data loader workers"
+      ],
+      "answer": 1,
+      "why": "Hybrid sharding keeps the frequent all-gathers on NVLink and sends only gradient all-reduces across nodes."
+    },
+    {
+      "q": "What problem does the rate limiter solve?",
+      "options": [
+        "Too many training steps",
+        "Too many in-flight all-gathers causing allocator thrashing and cudaMalloc retries",
+        "Learning rate spikes",
+        "Data loading stalls"
+      ],
+      "answer": 1,
+      "why": "A fast CPU thread can issue gathers ahead of compute; capping them keeps memory from fragmenting across streams."
+    }
+  ]
+}

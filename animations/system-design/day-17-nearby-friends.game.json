@@ -1,0 +1,307 @@
+{
+ "title": "Build it: live nearby friends",
+ "intro": "Phones post their location to a REST API, and friends poll for updates. Each stage adds users or traffic. Pick the fix.",
+ "outro": "WebSocket servers, a TTL'd location cache, per-user pub/sub channels sharded with consistent hashing, and an append-only history store.",
+ "start": [
+  "phone",
+  "api"
+ ],
+ "metrics": [
+  {
+   "id": "updates",
+   "label": "Updates / s"
+  },
+  {
+   "id": "fanout",
+   "label": "Fan-out / s"
+  },
+  {
+   "id": "delay",
+   "label": "Update delay"
+  },
+  {
+   "id": "stale",
+   "label": "Stale friends"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "phone",
+   "label": "Phones",
+   "icon": "smartphone",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "ws",
+   "label": "WebSocket servers",
+   "icon": "cell_tower",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "pubsub",
+   "label": "Pub/sub channel per user",
+   "icon": "podcasts",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "ring",
+   "label": "Sharded by user ID",
+   "icon": "donut_large",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "api",
+   "label": "API servers",
+   "icon": "dns",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "cache",
+   "label": "Location cache (TTL)",
+   "icon": "memory",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "history",
+   "label": "Location history",
+   "icon": "database",
+   "x": 2,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "phone",
+   "ws"
+  ],
+  [
+   "ws",
+   "pubsub"
+  ],
+  [
+   "pubsub",
+   "ring"
+  ],
+  [
+   "phone",
+   "api"
+  ],
+  [
+   "ws",
+   "cache"
+  ],
+  [
+   "ws",
+   "history"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Polling for friends",
+   "fails": "ws",
+   "alert": {
+    "name": "Friends' positions 30–60 s late; API at 3 M req/s"
+   },
+   "metrics": {
+    "updates": "334 K",
+    "fanout": "—",
+    "delay": "45 s",
+    "stale": "—"
+   },
+   "bad": [
+    "delay"
+   ],
+   "after": {
+    "delay": "~2 s"
+   },
+   "question": "Every phone polls \"where are my friends?\" every 30 s, which is heavy and always late. What do you add?",
+   "choices": [
+    {
+     "label": "WebSocket servers holding a connection per phone",
+     "sub": "Push updates as they happen",
+     "why": "The server pushes a friend's new location as soon as it arrives, with no polling.",
+     "correct": true
+    },
+    {
+     "label": "Poll every 5 seconds",
+     "sub": "Fresher data",
+     "why": "That's 6× more load, and still late."
+    },
+    {
+     "label": "Peer-to-peer between phones",
+     "sub": "No servers",
+     "why": "Phones can't keep hundreds of reliable connections."
+    }
+   ],
+   "adds": [
+    "ws"
+   ]
+  },
+  {
+   "title": "Who's still active?",
+   "fails": "cache",
+   "alert": {
+    "name": "Friends shown as nearby hours after they closed the app"
+   },
+   "metrics": {
+    "updates": "334 K",
+    "fanout": "—",
+    "delay": "2 s",
+    "stale": "22%"
+   },
+   "bad": [
+    "stale"
+   ],
+   "after": {
+    "stale": "0"
+   },
+   "question": "You need each user's latest location fast, and inactive users should drop off after 10 minutes. Where do locations live?",
+   "choices": [
+    {
+     "label": "Redis location cache with a 10-minute TTL",
+     "sub": "Latest point per user",
+     "why": "Every update refreshes the TTL, and silent users simply expire, with no cleanup job.",
+     "correct": true
+    },
+    {
+     "label": "The history database",
+     "sub": "Query the latest row",
+     "why": "That's a write-heavy log, too slow for a quick lookup of 400 friends."
+    },
+    {
+     "label": "WebSocket server memory",
+     "sub": "Keep it local",
+     "why": "Friends are connected to other servers, and a restart loses everything."
+    }
+   ],
+   "adds": [
+    "cache"
+   ]
+  },
+  {
+   "title": "Sending to the right friends",
+   "fails": "pubsub",
+   "alert": {
+    "name": "Fan-out logic in each server loops over every friend's server"
+   },
+   "metrics": {
+    "updates": "334 K",
+    "fanout": "13 M",
+    "delay": "6 s",
+    "stale": "0"
+   },
+   "bad": [
+    "delay"
+   ],
+   "after": {
+    "delay": "1.5 s"
+   },
+   "question": "Each update must reach the friends' WebSocket handlers, which are spread over hundreds of servers. How do you route updates?",
+   "choices": [
+    {
+     "label": "A pub/sub channel per user; friends' handlers subscribe",
+     "sub": "Publish once, deliver to subscribers",
+     "why": "Senders don't need to know where friends are connected. Handlers filter by distance before pushing.",
+     "correct": true
+    },
+    {
+     "label": "Broadcast every update to every server",
+     "sub": "Everyone filters",
+     "why": "Each server would then process 334K updates a second, mostly irrelevant."
+    },
+    {
+     "label": "Store updates in a DB table friends query",
+     "sub": "Shared table",
+     "why": "That's polling again, with heavy writes."
+    }
+   ],
+   "adds": [
+    "pubsub"
+   ]
+  },
+  {
+   "title": "One Redis can't keep up",
+   "fails": "ring",
+   "alert": {
+    "name": "Pub/sub node CPU 100%"
+   },
+   "metrics": {
+    "updates": "334 K",
+    "fanout": "13 M",
+    "delay": "9 s",
+    "stale": "0"
+   },
+   "bad": [
+    "delay"
+   ],
+   "after": {
+    "delay": "1.5 s"
+   },
+   "question": "13 million deliveries a second overwhelm a single pub/sub node. How do you scale it?",
+   "choices": [
+    {
+     "label": "Shard channels by user ID across a cluster using consistent hashing",
+     "sub": "With service discovery",
+     "why": "Each node handles a slice of the channels, and the ring in service discovery tells handlers where each channel lives.",
+     "correct": true
+    },
+    {
+     "label": "A bigger Redis node",
+     "sub": "Scale up",
+     "why": "Fan-out is CPU-bound, and no single machine does 13M deliveries a second."
+    },
+    {
+     "label": "Drop updates when busy",
+     "sub": "Shed load",
+     "why": "Friends' positions freeze at peak, the worst possible time."
+    }
+   ],
+   "adds": [
+    "ring"
+   ]
+  },
+  {
+   "title": "Keeping history",
+   "fails": "history",
+   "alert": {
+    "name": "ML team wants 90 days of location history"
+   },
+   "metrics": {
+    "updates": "334 K",
+    "fanout": "13 M",
+    "delay": "1.5 s",
+    "stale": "0"
+   },
+   "bad": [],
+   "after": {},
+   "question": "334K writes a second must be kept for analytics, and the read path shouldn't slow down. Where do they go?",
+   "choices": [
+    {
+     "label": "An append-only, write-optimised store (Cassandra-style), written alongside the cache",
+     "sub": "History, off the hot path",
+     "why": "Writes scale out across nodes, and the live path still reads only the cache.",
+     "correct": true
+    },
+    {
+     "label": "The same Redis cache",
+     "sub": "One store",
+     "why": "Keeping 90 days in memory costs too much, and TTLs would delete it."
+    },
+    {
+     "label": "A single relational DB",
+     "sub": "One table",
+     "why": "334K inserts a second on one primary won't hold."
+    }
+   ],
+   "adds": [
+    "history"
+   ]
+  }
+ ]
+}

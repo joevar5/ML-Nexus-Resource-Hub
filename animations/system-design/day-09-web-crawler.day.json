@@ -1,0 +1,228 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "A search startup needs to crawl **1 billion pages a month** of HTML to build its index, revisit changed pages, and store the content for **5 years**. It must be polite (never hammer a single site), skip duplicates and spider traps, and keep running when pages are broken or malicious.",
+  "scope": [
+   [
+    "What for?",
+    "Search indexing."
+   ],
+   [
+    "How many pages?",
+    "**1 billion** a month."
+   ],
+   [
+    "What content?",
+    "HTML only. Images and video are out of scope."
+   ],
+   [
+    "New and changed pages?",
+    "Yes, revisit pages based on how often they change."
+   ],
+   [
+    "Store how long?",
+    "**5 years**. Duplicate pages are skipped."
+   ]
+  ],
+  "requirements": [
+   "Scalable: download in parallel on many machines",
+   "Polite: limited requests per host",
+   "Robust to bad HTML, timeouts and spider traps",
+   "Skip duplicate URLs and duplicate content",
+   "Extensible to new content types later"
+  ],
+  "given": [
+   [
+    "Pages / month",
+    "1 B"
+   ],
+   [
+    "Avg page",
+    "500 KB"
+   ],
+   [
+    "Pages / s (avg)",
+    "~400",
+    0
+   ],
+   [
+    "Storage / month",
+    "~500 TB",
+    1
+   ],
+   [
+    "5-year storage",
+    "~30 PB",
+    1
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-09-web-crawler.scenes.json",
+  "sections": [
+   {
+    "title": "Estimates",
+    "steps": [
+     "`1B ÷ 30 days ÷ 86,400 ≈ 400` pages a second on average, peak ~800.",
+     "`1B × 500 KB = 500 TB` a month.",
+     "`500 TB × 12 × 5 = 30 PB` over five years, before compression or replication."
+    ]
+   },
+   {
+    "title": "The building blocks",
+    "table": [
+     [
+      "Component",
+      "Job"
+     ],
+     [
+      "Seed URLs",
+      "Starting points, e.g. popular sites per country or topic"
+     ],
+     [
+      "URL frontier",
+      "Queue of URLs still to download"
+     ],
+     [
+      "HTML downloader",
+      "Fetches pages over HTTP"
+     ],
+     [
+      "DNS resolver",
+      "Turns host names into IPs (cache it; it's a bottleneck)"
+     ],
+     [
+      "Content parser",
+      "Parses and validates HTML"
+     ],
+     [
+      "Content seen?",
+      "Drops pages whose content we already have (hash the page)"
+     ],
+     [
+      "Link extractor",
+      "Pulls out links and makes them absolute"
+     ],
+     [
+      "URL filter",
+      "Drops blocked types, error links and blacklisted sites"
+     ],
+     [
+      "URL seen?",
+      "Bloom filter or hash set of URLs already queued"
+     ]
+    ]
+   },
+   {
+    "title": "The loop",
+    "steps": [
+     "Seed URLs go into the frontier.",
+     "Downloaders take URLs from the frontier, resolve DNS and fetch.",
+     "The parser validates the HTML, and *content seen* drops duplicates (about 30% of the web is duplicate).",
+     "New content is stored, and the link extractor pulls out URLs.",
+     "The URL filter and *URL seen* drop unwanted and known URLs.",
+     "New URLs go back into the frontier."
+    ]
+   },
+   {
+    "title": "BFS, not DFS",
+    "body": [
+     "The web is a graph and pages link deep, so crawl breadth-first with a queue. Plain FIFO has two problems: most links on a page point to the same host (impolite), and it ignores priority."
+    ]
+   },
+   {
+    "title": "A smart URL frontier",
+    "steps": [
+     "**Politeness**: map each host to its own queue, with one worker per queue and a delay between requests, so a host gets one connection at a time.",
+     "**Priority**: a prioritiser scores URLs (PageRank, traffic, update rate) into front queues, and the higher queues are picked more often.",
+     "**Freshness**: recrawl based on each page's change history, and important pages more often.",
+     "**Storage**: millions of URLs don't fit in memory, so keep most of the queue on disk with in-memory buffers at both ends."
+    ]
+   },
+   {
+    "title": "Robustness and traps",
+    "steps": [
+     "Respect **robots.txt** (cache it per host) and its `Disallow` rules.",
+     "Use consistent hashing to spread downloads over workers, and save crawl state so a crash can resume.",
+     "Set short timeouts, and treat errors as normal.",
+     "Spider traps (infinite calendars, endless `/a/a/a/` paths): cap URL length and depth, and blacklist by pattern.",
+     "Skip low-value data: ads, spam, code snippets."
+    ]
+   },
+   {
+    "title": "Make it fast",
+    "body": [
+     "Distribute the crawl over many machines and threads; **cache DNS** (lookups take 10–200 ms and the resolver is often synchronous); place crawlers near the hosts they crawl; and use short timeouts so slow hosts don't hold workers."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "1 billion pages a month at 500 KB each. About how much new storage is that a month?",
+   "ctx": "",
+   "choices": [
+    "About 5 TB",
+    "About 50 TB",
+    "About 500 TB",
+    "About 5 PB"
+   ],
+   "answer": 2,
+   "why": "`10⁹ × 5×10⁵ B = 5×10¹⁴ B = 500 TB` a month, and about 30 PB over five years."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Your crawler takes URLs from a plain FIFO queue. A page has 300 links to the same site. What happens?",
+   "ctx": "",
+   "choices": [
+    "It finishes that site faster",
+    "Workers hit that host hundreds of times at once, which is impolite and may get you blocked",
+    "Nothing; FIFO is ideal for crawling",
+    "It skips those links"
+   ],
+   "answer": 1,
+   "why": "Politeness needs per-host queues: one worker per host queue, with delays between requests, so each site sees one gentle connection."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "How do you cheaply check whether a URL was already seen, among billions?",
+   "ctx": "",
+   "choices": [
+    "SELECT from a SQL table each time",
+    "A Bloom filter (or a hash set of URL fingerprints)",
+    "Re-download it and compare",
+    "Sort all URLs nightly"
+   ],
+   "answer": 1,
+   "why": "A Bloom filter answers \"definitely new\" or \"maybe seen\" in memory with a small false-positive rate, so you skip the occasional new URL but never re-crawl the same URL."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A site generates an infinite calendar: /2026/12/13, /2026/12/14 … forever. What protects the crawler?",
+   "ctx": "",
+   "choices": [
+    "robots.txt",
+    "Limits on URL length and depth per host, plus pattern blacklists",
+    "A bigger frontier",
+    "DFS instead of BFS"
+   ],
+   "answer": 1,
+   "why": "Spider traps never run out of links. Cap path depth and length, notice hosts that produce endless unique URLs, and blacklist those patterns."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "DNS lookups take 10–200 ms and block your downloader threads. What helps most?",
+   "ctx": "",
+   "choices": [
+    "Skip DNS and use hard-coded IPs",
+    "Cache DNS results and resolve ahead of time",
+    "Use more threads",
+    "Switch to HTTP/1.0"
+   ],
+   "answer": 1,
+   "why": "DNS is a classic crawler bottleneck. A local DNS cache, refreshed periodically, removes most lookups from the hot path."
+  }
+ ],
+ "build": "system-design/day-09-web-crawler.game.json"
+}

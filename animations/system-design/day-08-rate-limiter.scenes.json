@@ -1,0 +1,209 @@
+{
+ "title": "Token bucket rate limiting",
+ "note": "Example rule: 100 requests a minute per key.",
+ "parts": [
+  {
+   "id": "client",
+   "label": "Client",
+   "sub": "api key k_42",
+   "icon": "devices",
+   "x": 110,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "mw",
+   "label": "Limiter",
+   "sub": "middleware",
+   "icon": "speed",
+   "x": 380,
+   "y": 230,
+   "color": "violet"
+  },
+  {
+   "id": "redis",
+   "label": "Redis",
+   "sub": "bucket:k_42",
+   "icon": "memory",
+   "x": 380,
+   "y": 410,
+   "color": "lime",
+   "kind": "db"
+  },
+  {
+   "id": "api",
+   "label": "API servers",
+   "sub": "× 40",
+   "icon": "dns",
+   "x": 760,
+   "y": 230,
+   "color": "sky"
+  }
+ ],
+ "links": [
+  [
+   "client",
+   "mw"
+  ],
+  [
+   "mw",
+   "redis"
+  ],
+  [
+   "mw",
+   "api"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "tokens",
+   "label": "Tokens left"
+  },
+  {
+   "id": "status",
+   "label": "Last response"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Allow",
+   "icon": "check",
+   "title": "A token is spent and the request passes",
+   "active": [
+    "api",
+    "client",
+    "mw",
+    "redis"
+   ],
+   "flows": [
+    {
+     "from": "client",
+     "to": "mw",
+     "label": "GET /orders",
+     "delay": 0
+    },
+    {
+     "from": "mw",
+     "to": "redis",
+     "label": "take 1 token",
+     "delay": 0.5
+    },
+    {
+     "from": "mw",
+     "to": "api",
+     "label": "forward",
+     "delay": 1.1,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The bucket refills at 100 per minute.",
+   "explain": [
+    "Each key has its own bucket."
+   ],
+   "counters": {
+    "tokens": "99 / 100",
+    "status": "200"
+   }
+  },
+  {
+   "name": "Burst",
+   "icon": "bolt",
+   "title": "A burst drains the bucket",
+   "active": [
+    "client",
+    "mw",
+    "redis"
+   ],
+   "flows": [
+    {
+     "from": "client",
+     "to": "mw",
+     "label": "× 100",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "mw",
+     "to": "redis",
+     "label": "take 100",
+     "delay": 0.5,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Up to 100 requests can go at once: the bucket size.",
+   "explain": [
+    "Then about 1.7 tokens come back each second."
+   ],
+   "counters": {
+    "tokens": "0 / 100",
+    "status": "200"
+   }
+  },
+  {
+   "name": "Block",
+   "icon": "block",
+   "title": "Empty bucket: 429 with Retry-After",
+   "active": [
+    "client",
+    "mw"
+   ],
+   "warn": [
+    "client"
+   ],
+   "flows": [
+    {
+     "from": "client",
+     "to": "mw",
+     "label": "GET /orders",
+     "delay": 0,
+     "kind": "err"
+    },
+    {
+     "from": "mw",
+     "to": "client",
+     "label": "429 · Retry-After: 1",
+     "delay": 0.7,
+     "kind": "err"
+    }
+   ],
+   "caption": "The request never reaches the API.",
+   "explain": [
+    "Headers tell clients when to come back."
+   ],
+   "counters": {
+    "tokens": "0 / 100",
+    "status": "429"
+   }
+  },
+  {
+   "name": "Atomic",
+   "icon": "lock",
+   "title": "Check and spend in one Redis call",
+   "active": [
+    "mw",
+    "redis"
+   ],
+   "flows": [
+    {
+     "from": "mw",
+     "to": "redis",
+     "label": "EVAL token.lua",
+     "delay": 0,
+     "kind": "obs"
+    }
+   ],
+   "caption": "No race between 40 servers reading the same count.",
+   "explain": [
+    "If Redis is down: fail open with a local limit."
+   ],
+   "counters": {
+    "tokens": "1 / 100",
+    "status": "200"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

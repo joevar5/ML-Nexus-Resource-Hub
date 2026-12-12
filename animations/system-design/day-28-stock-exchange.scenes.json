@@ -1,0 +1,192 @@
+{
+ "title": "An order matches",
+ "note": "Price-time priority; one thread per engine.",
+ "parts": [
+  {
+   "id": "brk",
+   "label": "Broker",
+   "sub": "BUY 100 @ $50.10",
+   "icon": "account_balance",
+   "x": 100,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "gw",
+   "label": "Gateway",
+   "sub": "risk check",
+   "icon": "security",
+   "x": 300,
+   "y": 230,
+   "color": "sky"
+  },
+  {
+   "id": "seq",
+   "label": "Sequencer",
+   "sub": "seq #8,104,221",
+   "icon": "pin",
+   "x": 500,
+   "y": 230,
+   "color": "violet"
+  },
+  {
+   "id": "me",
+   "label": "Matching engine",
+   "sub": "order book",
+   "icon": "swap_horiz",
+   "x": 720,
+   "y": 120,
+   "color": "lime"
+  },
+  {
+   "id": "md",
+   "label": "Market data",
+   "sub": "multicast",
+   "icon": "cell_tower",
+   "x": 720,
+   "y": 380,
+   "color": "teal",
+   "kind": "tool"
+  },
+  {
+   "id": "sb",
+   "label": "Standby",
+   "sub": "same events",
+   "icon": "backup",
+   "x": 920,
+   "y": 230,
+   "color": "peach",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "brk",
+   "gw"
+  ],
+  [
+   "gw",
+   "seq"
+  ],
+  [
+   "seq",
+   "me"
+  ],
+  [
+   "me",
+   "md"
+  ],
+  [
+   "seq",
+   "sb"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "best",
+   "label": "Best ask"
+  },
+  {
+   "id": "lat",
+   "label": "Latency"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Check",
+   "icon": "security",
+   "title": "Gateway risk check, in memory",
+   "active": [
+    "brk",
+    "gw",
+    "seq"
+   ],
+   "flows": [
+    {
+     "from": "brk",
+     "to": "gw",
+     "label": "BUY 100 @ 50.10",
+     "delay": 0
+    },
+    {
+     "from": "gw",
+     "to": "seq",
+     "label": "passed",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Limits and balances checked in microseconds.",
+   "explain": [
+    "Rejected orders never reach the book."
+   ],
+   "counters": {
+    "best": "$50.10 × 300",
+    "lat": "12 µs"
+   }
+  },
+  {
+   "name": "Sequence",
+   "icon": "pin",
+   "title": "Stamped with a sequence number",
+   "active": [
+    "me",
+    "sb",
+    "seq"
+   ],
+   "flows": [
+    {
+     "from": "seq",
+     "to": "me",
+     "label": "#8,104,221",
+     "delay": 0
+    },
+    {
+     "from": "seq",
+     "to": "sb",
+     "label": "same event",
+     "delay": 0.4,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Arrival order is now a fact.",
+   "explain": [
+    "The standby sees the same sequence."
+   ],
+   "counters": {
+    "best": "$50.10 × 300",
+    "lat": "18 µs"
+   }
+  },
+  {
+   "name": "Match",
+   "icon": "swap_horiz",
+   "title": "Matches the best ask: price, then time",
+   "active": [
+    "md",
+    "me"
+   ],
+   "flows": [
+    {
+     "from": "me",
+     "to": "md",
+     "label": "trade 100 @ 50.10",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The oldest order at $50.10 fills first.",
+   "explain": [
+    "Market data multicast to everyone at once."
+   ],
+   "counters": {
+    "best": "$50.10 × 200",
+    "lat": "35 µs"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

@@ -1,0 +1,324 @@
+{
+ "title": "Build it: typeahead under 100 ms",
+ "intro": "Suggestions come from a SQL LIKE query on every keystroke. Each stage brings more traffic or data. Pick what keeps them fast.",
+ "outro": "Query logs aggregated weekly into a trie with cached top-5 per node, served from an in-memory cache, cached in the browser, and sharded by a traffic-balanced map.",
+ "start": [
+  "client",
+  "api",
+  "sql"
+ ],
+ "metrics": [
+  {
+   "id": "qps",
+   "label": "Requests / s"
+  },
+  {
+   "id": "p99",
+   "label": "p99"
+  },
+  {
+   "id": "fresh",
+   "label": "Data age"
+  },
+  {
+   "id": "skew",
+   "label": "Hottest shard"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "client",
+   "label": "Browser",
+   "icon": "search",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "api",
+   "label": "Query service",
+   "icon": "dns",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "cache",
+   "label": "Trie cache",
+   "icon": "memory",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "shards",
+   "label": "Shard map",
+   "icon": "grid_view",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "bcache",
+   "label": "Browser cache",
+   "icon": "cached",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "sql",
+   "label": "Frequency table",
+   "icon": "table",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "trie",
+   "label": "Trie with top-5 per node",
+   "icon": "account_tree",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "agg",
+   "label": "Weekly aggregation",
+   "icon": "event_repeat",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "client",
+   "api"
+  ],
+  [
+   "api",
+   "cache"
+  ],
+  [
+   "cache",
+   "shards"
+  ],
+  [
+   "client",
+   "bcache"
+  ],
+  [
+   "api",
+   "sql"
+  ],
+  [
+   "trie",
+   "cache"
+  ],
+  [
+   "agg",
+   "trie"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "LIKE queries are too slow",
+   "fails": "trie",
+   "alert": {
+    "name": "Suggestion p99 at 900 ms"
+   },
+   "metrics": {
+    "qps": "5,000",
+    "p99": "900 ms",
+    "fresh": "live",
+    "skew": "—"
+   },
+   "bad": [
+    "p99"
+   ],
+   "after": {
+    "p99": "40 ms"
+   },
+   "question": "Each keystroke runs `WHERE query LIKE 'pre%' ORDER BY freq DESC LIMIT 5` over 200M rows. Short prefixes scan millions. What structure fits?",
+   "choices": [
+    {
+     "label": "A trie with the top 5 cached on every node",
+     "sub": "Prefix tree, precomputed",
+     "why": "Finding the prefix node is one short walk, and its cached list is the answer. No subtree search.",
+     "correct": true
+    },
+    {
+     "label": "A full-text search index",
+     "sub": "Inverted index",
+     "why": "It's built for matching words anywhere, not for ranked prefixes on every keystroke. It's heavier than needed."
+    },
+    {
+     "label": "Bigger SQL server",
+     "sub": "More RAM",
+     "why": "It still scans and sorts millions of rows for short prefixes."
+    }
+   ],
+   "adds": [
+    "trie"
+   ]
+  },
+  {
+   "title": "Rebuilt on every search",
+   "fails": "agg",
+   "alert": {
+    "name": "Trie writes block reads: p99 spikes every few seconds"
+   },
+   "metrics": {
+    "qps": "24,000",
+    "p99": "40–600 ms",
+    "fresh": "live",
+    "skew": "—"
+   },
+   "bad": [
+    "p99"
+   ],
+   "after": {
+    "p99": "40 ms",
+    "fresh": "≤ 7 days"
+   },
+   "question": "Every search updates counts and top-5 lists up the trie, so reads fight writes. Trends don't need to be live. What changes?",
+   "choices": [
+    {
+     "label": "Log queries; aggregate weekly; build a new trie offline and swap it in",
+     "sub": "Batch, then publish",
+     "why": "The serving trie becomes read-only and fast, and a new snapshot replaces it each week.",
+     "correct": true
+    },
+    {
+     "label": "Lock the trie per update",
+     "sub": "Serialise writes",
+     "why": "Locks make the read spikes worse."
+    },
+    {
+     "label": "Update counts only, not top-5 lists",
+     "sub": "Lazy lists",
+     "why": "Then the cached lists are wrong until something recomputes them, which is the expensive part."
+    }
+   ],
+   "adds": [
+    "agg"
+   ]
+  },
+  {
+   "title": "Every keystroke reaches the server",
+   "fails": "bcache",
+   "alert": {
+    "name": "40% of requests are repeats of the last minute"
+   },
+   "metrics": {
+    "qps": "48,000",
+    "p99": "40 ms",
+    "fresh": "≤ 7 days",
+    "skew": "—"
+   },
+   "bad": [
+    "qps"
+   ],
+   "after": {
+    "qps": "29,000"
+   },
+   "question": "Users backspace and retype, and search the same things again. Answers only change weekly. What cheap fix cuts load?",
+   "choices": [
+    {
+     "label": "Cache responses in the browser for an hour",
+     "sub": "Cache-Control: max-age=3600",
+     "why": "Repeated prefixes are answered locally, with no request at all.",
+     "correct": true
+    },
+    {
+     "label": "Debounce to one request per second",
+     "sub": "Wait for typing to stop",
+     "why": "Fewer requests, but suggestions feel laggy, missing the 100 ms goal."
+    },
+    {
+     "label": "Send only every third keystroke",
+     "sub": "Skip some",
+     "why": "Users notice suggestions jumping around."
+    }
+   ],
+   "adds": [
+    "bcache"
+   ]
+  },
+  {
+   "title": "The trie doesn't fit",
+   "fails": "cache",
+   "alert": {
+    "name": "Trie 380 GB; one server has 256 GB"
+   },
+   "metrics": {
+    "qps": "29,000",
+    "p99": "40 ms",
+    "fresh": "≤ 7 days",
+    "skew": "—"
+   },
+   "bad": [
+    "p99"
+   ],
+   "after": {
+    "p99": "25 ms"
+   },
+   "question": "The trie lives in the query service's process and is now bigger than any machine. How do you serve it?",
+   "choices": [
+    {
+     "label": "A distributed in-memory trie cache, loaded from the trie DB",
+     "sub": "Prefix → top-5 in a KV cache",
+     "why": "Flatten nodes into prefix keys spread across cache servers. The query service does one key lookup per keystroke.",
+     "correct": true
+    },
+    {
+     "label": "Serve from disk",
+     "sub": "Read nodes from SSD",
+     "why": "That's milliseconds per hop with many hops per query, too slow for every keystroke."
+    },
+    {
+     "label": "Drop rare queries",
+     "sub": "Smaller trie",
+     "why": "That helps size a bit, but the trie still doesn't fit as the product grows."
+    }
+   ],
+   "adds": [
+    "cache"
+   ]
+  },
+  {
+   "title": "One shard is on fire",
+   "fails": "shards",
+   "alert": {
+    "name": "Shard \"s\" at 18% of traffic; shard \"x–z\" at 0.4%"
+   },
+   "metrics": {
+    "qps": "29,000",
+    "p99": "25 ms",
+    "fresh": "≤ 7 days",
+    "skew": "18%"
+   },
+   "bad": [
+    "skew"
+   ],
+   "after": {
+    "skew": "6%"
+   },
+   "question": "The cache is sharded by first letter, and letters are far from equally popular. How do you rebalance?",
+   "choices": [
+    {
+     "label": "A shard map built from query history",
+     "sub": "Split hot prefixes, group cold ones",
+     "why": "`s` might get its own shards (`sa–sm`, `sn–sz`) while `u–z` share one. Load evens out.",
+     "correct": true
+    },
+    {
+     "label": "Shard by the hash of the full query",
+     "sub": "Random spread",
+     "why": "Prefix lookups would then have to ask every shard."
+    },
+    {
+     "label": "More replicas of the hot shard",
+     "sub": "Scale the hot one",
+     "why": "That helps, but the imbalance remains and grows as more prefixes get hot."
+    }
+   ],
+   "adds": [
+    "shards"
+   ]
+  }
+ ]
+}

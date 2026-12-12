@@ -1,0 +1,194 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "An ad platform records **1 billion** ad clicks a day (peak ~**50,000** a second) across **2 million** ads. Advertisers are billed per click, and bidding uses click counts **from the last minute**. You must aggregate clicks per ad per minute, answer \"top 100 ads in the last M minutes\", filter by country or device, and get the numbers **exactly right**, because this is money.",
+  "scope": [
+   [
+    "Input?",
+    "Click events: `ad_id, timestamp, user_id, ip, country` from servers' logs."
+   ],
+   [
+    "Volume?",
+    "**1B** clicks a day; peak **50K**/s; 2M ads, growing 30%/year."
+   ],
+   [
+    "Queries?",
+    "Clicks for an ad in the last M minutes; top 100 ads in the last minute; filter by attributes."
+   ],
+   [
+    "Latency?",
+    "Aggregates within a few minutes for bidding; billing tolerates more."
+   ],
+   [
+    "Correctness?",
+    "Exact: no loss, no double counting. Late events must be handled."
+   ]
+  ],
+  "requirements": [
+   "Aggregate clicks per ad per minute",
+   "Top-N most clicked ads in the last minute",
+   "Filter by country, IP, user",
+   "Exactly-once processing",
+   "Handle late and duplicate events",
+   "Recalculate from raw data when bugs are found"
+  ],
+  "given": [
+   [
+    "Clicks / day",
+    "1 B"
+   ],
+   [
+    "Average QPS",
+    "~11,600",
+    0
+   ],
+   [
+    "Peak QPS",
+    "50,000"
+   ],
+   [
+    "Raw data / day (0.1 KB each)",
+    "~100 GB",
+    1
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-21-ad-click-aggregation.scenes.json",
+  "sections": [
+   {
+    "title": "Raw vs aggregated",
+    "table": [
+     [
+      "",
+      "Raw events",
+      "Aggregated (ad, minute, count)"
+     ],
+     [
+      "Size",
+      "Big (~100 GB/day)",
+      "Small"
+     ],
+     [
+      "Queries",
+      "Slow; flexible",
+      "Fast; fixed shape"
+     ],
+     [
+      "Use",
+      "Backup, recalculation",
+      "Dashboards, bidding, billing"
+     ]
+    ],
+    "after": "Keep **both**: raw for replays and audits (in cold storage after a while), and aggregates for queries. The write-heavy, time-ordered data fits Cassandra or another columnar time-series store."
+   },
+   {
+    "title": "The pipeline",
+    "steps": [
+     "Log watchers push click events into a **message queue** (Kafka).",
+     "The **aggregation service** (a streaming job, MapReduce-style DAG) reads them: **map** nodes route by `ad_id`, **aggregate** nodes count per ad per minute, and **reduce** nodes merge top-N.",
+     "Results go to a second queue, then to the aggregation DB. Writing through the queue lets you get exactly-once end to end.",
+     "The query service reads the aggregation DB for dashboards and bidding."
+    ]
+   },
+   {
+    "title": "Time and windows",
+    "body": [
+     "Use **event time** (when the click happened), not processing time, or late events land in the wrong minute. Events arrive late (mobile networks, retries), so use a **watermark**: keep each window open a little longer (say 15 s) and accept a small trade-off between delay and completeness. Very late events can be corrected by a recalculation. Windows: **tumbling** (fixed minutes) for counts, and **sliding** for \"top N in the last M minutes\"."
+    ]
+   },
+   {
+    "title": "Exactly once",
+    "steps": [
+     "Kafka gives at-least-once delivery, so duplicates happen when a consumer crashes after processing but before committing.",
+     "Make the **offset commit and the result write atomic** (a distributed transaction or transactional sink), or dedupe by event ID.",
+     "Save upstream offsets in external storage alongside the results so recovery resumes exactly.",
+     "Dedupe at the source too: client retries and click fraud send duplicate clicks."
+    ]
+   },
+   {
+    "title": "Scaling",
+    "steps": [
+     "Partition Kafka by `ad_id` so one ad's clicks land on one aggregation node. Pre-allocate enough partitions, because adding them later reshuffles keys.",
+     "Aggregation nodes scale out by partition. **Hot ads** (big campaigns) get split across several nodes and merged.",
+     "The aggregation DB (Cassandra) scales by adding nodes with consistent hashing.",
+     "Monitor end-to-end latency, queue lag and resource use."
+    ]
+   },
+   {
+    "title": "Correctness checks",
+    "body": [
+     "**Reconciliation**: a nightly batch job recounts the raw events and compares with the streaming aggregates. Differences are investigated and fixed. **Recalculation**: replay raw data through a separate aggregation job to fix bugs without disrupting live traffic. (Some teams use a single streaming path for both, the Kappa architecture.)"
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "1 billion clicks a day. Average clicks per second?",
+   "ctx": "",
+   "choices": [
+    "About 1,160",
+    "About 11,600",
+    "About 116,000",
+    "About 1.16 M"
+   ],
+   "answer": 1,
+   "why": "`10⁹ ÷ 86,400 ≈ 11,600` a second, peaking around 50K. Size the pipeline for the peak."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why aggregate by event time rather than processing time?",
+   "ctx": "",
+   "choices": [
+    "It's faster",
+    "Late-arriving clicks belong to the minute they happened in; processing time would put them in the wrong window",
+    "Kafka requires it",
+    "It avoids duplicates"
+   ],
+   "answer": 1,
+   "why": "Billing and bidding care when the click happened. Event time plus a watermark handles late arrivals correctly."
+  },
+  {
+   "kind": "What breaks",
+   "q": "An aggregator writes counts to the DB, then crashes before committing its Kafka offset. On restart, what happens without extra care?",
+   "ctx": "",
+   "choices": [
+    "Nothing",
+    "It reprocesses those events and double counts",
+    "The events are lost",
+    "Kafka deletes them"
+   ],
+   "answer": 1,
+   "why": "At-least-once means replay. Commit offsets and results atomically, or make the write idempotent (keyed by window + partition offset)."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why keep raw click events when you already have per-minute aggregates?",
+   "ctx": "",
+   "choices": [
+    "For faster dashboards",
+    "To recalculate after bugs, audit billing disputes and reconcile against the stream",
+    "Aggregates can't be stored",
+    "Regulations require deleting aggregates"
+   ],
+   "answer": 1,
+   "why": "Aggregates are lossy. Raw events are the source of truth you replay from."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why partition the click topic by ad_id?",
+   "ctx": "",
+   "choices": [
+    "Ads are secret",
+    "All clicks for an ad reach the same aggregator, so counts don't need cross-node merging",
+    "It sorts by time",
+    "It reduces storage"
+   ],
+   "answer": 1,
+   "why": "Keying by ad keeps each ad's counting local. Very hot ads may still need splitting and a merge step."
+  }
+ ],
+ "build": "system-design/day-21-ad-click-aggregation.game.json"
+}

@@ -1,0 +1,234 @@
+{
+  "title": "SmoothQuant: move outliers into the weights",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "x",
+      "label": "Activations X",
+      "sub": "outlier channels",
+      "icon": "input",
+      "x": 130,
+      "y": 130,
+      "color": "rose",
+      "kind": "db"
+    },
+    {
+      "id": "w",
+      "label": "Weights W",
+      "sub": "smooth",
+      "icon": "grid_on",
+      "x": 130,
+      "y": 370,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "s",
+      "label": "Smooth factor s",
+      "sub": "max|X|^α / max|W|^(1−α)",
+      "icon": "tune",
+      "x": 460,
+      "y": 250,
+      "color": "sky",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "q",
+      "label": "INT8 GEMM",
+      "sub": "X/s · sW",
+      "icon": "memory",
+      "x": 800,
+      "y": 250,
+      "color": "lime",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "x",
+      "s"
+    ],
+    [
+      "w",
+      "s"
+    ],
+    [
+      "s",
+      "q"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "acc",
+      "label": "OPT-175B accuracy"
+    },
+    {
+      "id": "speed",
+      "label": "Speed vs FP16"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Outliers",
+      "icon": "flag",
+      "title": "Activations are hard to quantize",
+      "active": [
+        "x",
+        "w"
+      ],
+      "warn": [
+        "x"
+      ],
+      "flows": [],
+      "caption": "A few activation channels have huge values; weights are easy.",
+      "explain": [
+        "Naive W8A8 drops OPT-175B from 71.6% to 32.3%.",
+        "LLM.int8()'s 16-bit path costs speed."
+      ],
+      "counters": {
+        "acc": "32.3% (naive)",
+        "speed": "…"
+      }
+    },
+    {
+      "name": "Stats",
+      "icon": "monitoring",
+      "title": "Step 1 · Measure each channel",
+      "show": [
+        "s"
+      ],
+      "active": [
+        "x",
+        "w",
+        "s"
+      ],
+      "flows": [
+        {
+          "from": "x",
+          "to": "s",
+          "label": "max |X| per channel",
+          "delay": 0.0
+        },
+        {
+          "from": "w",
+          "to": "s",
+          "label": "max |W| per row",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Calibration samples give each input channel's range offline.",
+      "explain": [
+        "α = 0.5 suits OPT and BLOOM.",
+        "Harder models (GLM-130B) use a higher α like 0.75."
+      ],
+      "counters": {
+        "acc": "…",
+        "speed": "…"
+      }
+    },
+    {
+      "name": "Smooth",
+      "icon": "tune",
+      "title": "Step 2 · Divide X, multiply W",
+      "show": [
+        "s"
+      ],
+      "active": [
+        "s",
+        "x",
+        "w"
+      ],
+      "flows": [
+        {
+          "from": "s",
+          "to": "x",
+          "label": "÷ s",
+          "delay": 0.0
+        },
+        {
+          "from": "s",
+          "to": "w",
+          "label": "× s",
+          "delay": 0.6
+        }
+      ],
+      "caption": "The product is unchanged, but both sides now have modest ranges.",
+      "explain": [
+        "The scale folds into the previous LayerNorm.",
+        "No runtime cost."
+      ],
+      "counters": {
+        "acc": "preserved",
+        "speed": "…"
+      }
+    },
+    {
+      "name": "INT8",
+      "icon": "memory",
+      "title": "Step 3 · Plain int8 for every matmul",
+      "show": [
+        "s",
+        "q"
+      ],
+      "active": [
+        "s",
+        "q"
+      ],
+      "flows": [
+        {
+          "from": "s",
+          "to": "q",
+          "label": "W8A8",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Weights and activations both quantize to int8 with simple scales.",
+      "explain": [
+        "Hardware int8 GEMMs run at full speed.",
+        "Memory roughly halves."
+      ],
+      "counters": {
+        "acc": "71.2%",
+        "speed": "rising"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "Up to 1.56× faster, 2× less memory",
+      "show": [
+        "s",
+        "q"
+      ],
+      "active": [
+        "x",
+        "w",
+        "s",
+        "q"
+      ],
+      "flows": [
+        {
+          "from": "q",
+          "to": "x",
+          "label": "next layer",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "OPT-175B on 4 GPUs instead of 8; a 530B model within one node.",
+      "explain": [
+        "Accuracy matched FP16 across OPT, BLOOM, Llama, Mistral and more.",
+        "Training-free, calibration only."
+      ],
+      "counters": {
+        "acc": "≈ FP16",
+        "speed": "up to 1.56×"
+      }
+    }
+  ]
+}

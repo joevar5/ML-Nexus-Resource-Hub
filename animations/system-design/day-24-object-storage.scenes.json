@@ -1,0 +1,213 @@
+{
+ "title": "Storing an object",
+ "note": "8+4 erasure coding across racks.",
+ "parts": [
+  {
+   "id": "cli",
+   "label": "Client",
+   "sub": "PUT photos/cat.jpg",
+   "icon": "devices",
+   "x": 100,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "api",
+   "label": "API service",
+   "sub": "auth + route",
+   "icon": "api",
+   "x": 300,
+   "y": 230,
+   "color": "sky"
+  },
+  {
+   "id": "meta",
+   "label": "Metadata",
+   "sub": "name → object id",
+   "icon": "database",
+   "x": 520,
+   "y": 110,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "place",
+   "label": "Placement",
+   "sub": "cluster map",
+   "icon": "account_tree",
+   "x": 520,
+   "y": 400,
+   "color": "violet"
+  },
+  {
+   "id": "r1",
+   "label": "Rack A",
+   "sub": "4 chunks",
+   "icon": "storage",
+   "x": 780,
+   "y": 70,
+   "color": "lime",
+   "kind": "db"
+  },
+  {
+   "id": "r2",
+   "label": "Rack B",
+   "sub": "4 chunks",
+   "icon": "storage",
+   "x": 780,
+   "y": 230,
+   "color": "lime",
+   "kind": "db"
+  },
+  {
+   "id": "r3",
+   "label": "Rack C",
+   "sub": "4 chunks",
+   "icon": "storage",
+   "x": 780,
+   "y": 400,
+   "color": "lime",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "cli",
+   "api"
+  ],
+  [
+   "api",
+   "meta"
+  ],
+  [
+   "api",
+   "place"
+  ],
+  [
+   "place",
+   "r1"
+  ],
+  [
+   "place",
+   "r2"
+  ],
+  [
+   "place",
+   "r3"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "chunks",
+   "label": "Chunks stored"
+  },
+  {
+   "id": "lost",
+   "label": "Can lose"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Place",
+   "icon": "account_tree",
+   "title": "Pick nodes in different racks",
+   "active": [
+    "api",
+    "cli",
+    "place"
+   ],
+   "flows": [
+    {
+     "from": "cli",
+     "to": "api",
+     "label": "PUT 12 MB",
+     "delay": 0
+    },
+    {
+     "from": "api",
+     "to": "place",
+     "label": "where?",
+     "delay": 0.6,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Failure domains: no rack holds too many chunks.",
+   "explain": [
+    "Nodes report health by heartbeat."
+   ],
+   "counters": {
+    "chunks": "0 / 12",
+    "lost": "—"
+   }
+  },
+  {
+   "name": "Encode",
+   "icon": "shield",
+   "title": "8 data + 4 parity chunks, each with a checksum",
+   "active": [
+    "place",
+    "r1",
+    "r2",
+    "r3"
+   ],
+   "flows": [
+    {
+     "from": "place",
+     "to": "r1",
+     "label": "4",
+     "delay": 0
+    },
+    {
+     "from": "place",
+     "to": "r2",
+     "label": "4",
+     "delay": 0.2
+    },
+    {
+     "from": "place",
+     "to": "r3",
+     "label": "4",
+     "delay": 0.4
+    }
+   ],
+   "caption": "Only 50% overhead.",
+   "explain": [
+    "Checksums catch bit rot."
+   ],
+   "counters": {
+    "chunks": "12 / 12",
+    "lost": "any 4"
+   }
+  },
+  {
+   "name": "Commit",
+   "icon": "database",
+   "title": "Metadata maps the name to the object",
+   "active": [
+    "api",
+    "meta"
+   ],
+   "flows": [
+    {
+     "from": "api",
+     "to": "meta",
+     "label": "cat.jpg v3 → obj 7f2…",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Bytes and names are stored separately.",
+   "explain": [
+    "A re-upload adds version 4."
+   ],
+   "counters": {
+    "chunks": "12 / 12",
+    "lost": "any 4"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

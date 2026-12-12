@@ -1,0 +1,223 @@
+{
+  "title": "PyTorch: eager Python, asynchronous GPU",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "py",
+      "label": "Python program",
+      "sub": "model as code",
+      "icon": "code",
+      "x": 130,
+      "y": 250,
+      "color": "slate",
+      "kind": "person"
+    },
+    {
+      "id": "core",
+      "label": "libtorch (C++)",
+      "sub": "ops + autograd",
+      "icon": "settings",
+      "x": 460,
+      "y": 250,
+      "color": "violet",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "st",
+      "label": "CUDA stream",
+      "sub": "queued kernels",
+      "icon": "stream",
+      "x": 800,
+      "y": 130,
+      "color": "sky",
+      "hidden": true
+    },
+    {
+      "id": "alloc",
+      "label": "Caching allocator",
+      "sub": "reuse blocks",
+      "icon": "inventory_2",
+      "x": 800,
+      "y": 370,
+      "color": "lime",
+      "kind": "db",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "py",
+      "core"
+    ],
+    [
+      "core",
+      "st"
+    ],
+    [
+      "core",
+      "alloc"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "use",
+      "label": "Usability"
+    },
+    {
+      "id": "speed",
+      "label": "Speed vs fastest"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Static",
+      "icon": "flag",
+      "title": "Static graphs are fast but hard to use",
+      "active": [
+        "py"
+      ],
+      "warn": [
+        "py"
+      ],
+      "flows": [],
+      "caption": "Build-then-run frameworks made debugging and dynamic models awkward.",
+      "explain": [
+        "Python per-op overhead looks costly.",
+        "GPU allocation can block."
+      ],
+      "counters": {
+        "use": "low",
+        "speed": "fast"
+      }
+    },
+    {
+      "name": "Eager",
+      "icon": "code",
+      "title": "Step 1 · Run each op immediately",
+      "show": [
+        "core"
+      ],
+      "active": [
+        "py",
+        "core"
+      ],
+      "flows": [
+        {
+          "from": "py",
+          "to": "core",
+          "label": "op call",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Models are plain Python; autograd records ops as they run.",
+      "explain": [
+        "Print, debug and branch freely.",
+        "The heavy lifting is in C++."
+      ],
+      "counters": {
+        "use": "high",
+        "speed": "…"
+      }
+    },
+    {
+      "name": "Async",
+      "icon": "stream",
+      "title": "Step 2 · Queue kernels, keep going",
+      "show": [
+        "core",
+        "st"
+      ],
+      "active": [
+        "core",
+        "st"
+      ],
+      "flows": [
+        {
+          "from": "core",
+          "to": "st",
+          "label": "enqueue",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Python runs ahead while the GPU works through its queue.",
+      "explain": [
+        "Python overhead hides behind GPU work.",
+        "Syncs like .item() break the overlap."
+      ],
+      "counters": {
+        "use": "high",
+        "speed": "rising"
+      }
+    },
+    {
+      "name": "Memory",
+      "icon": "inventory_2",
+      "title": "Step 3 · Cache and free memory fast",
+      "show": [
+        "core",
+        "st",
+        "alloc"
+      ],
+      "active": [
+        "core",
+        "alloc"
+      ],
+      "flows": [
+        {
+          "from": "core",
+          "to": "alloc",
+          "label": "reuse",
+          "delay": 0.0
+        }
+      ],
+      "caption": "A caching allocator avoids costly cudaFree; reference counting frees tensors immediately.",
+      "explain": [
+        "First iteration is slower; later ones reuse blocks.",
+        "Predictable memory for large batches."
+      ],
+      "counters": {
+        "use": "high",
+        "speed": "rising"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "Within 17% of the fastest",
+      "show": [
+        "core",
+        "st",
+        "alloc"
+      ],
+      "active": [
+        "py",
+        "core",
+        "st",
+        "alloc"
+      ],
+      "flows": [
+        {
+          "from": "st",
+          "to": "py",
+          "label": "results",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Usable like Python, fast enough for research and production.",
+      "explain": [
+        "Became the dominant deep learning framework.",
+        "torch.compile later added graph speed."
+      ],
+      "counters": {
+        "use": "high",
+        "speed": "within 17%"
+      }
+    }
+  ]
+}

@@ -1,0 +1,161 @@
+{
+  "title": "Ray: A Distributed Framework for Emerging AI Applications",
+  "team": "UC Berkeley RISELab · Moritz, Nishihara et al.",
+  "date": "Dec 2017",
+  "read": "~35 min",
+  "link": "https://arxiv.org/abs/1712.05889",
+  "hook": "How do you run millions of tiny tasks per second, plus stateful actors, in one system?",
+  "learn": [
+    "**Tasks** (stateless functions) and **actors** (stateful workers) in one API",
+    "A **Global Control Store** that holds all control state",
+    "A **bottom-up scheduler**: local first, global only when needed",
+    "A shared-memory **object store** for passing results"
+  ],
+  "about": [
+    "Reinforcement learning and similar AI workloads mix simulation, training and serving, with millions of short tasks and some long-lived state. Batch systems like Spark were too coarse-grained, and specialized systems handled only one piece.",
+    "Ray offers remote functions (tasks) and remote classes (actors) behind futures, all run by one dynamic execution engine. Control state lives in a sharded Global Control Store, so schedulers and object stores can be stateless and scale horizontally."
+  ],
+  "problem": {
+    "text": [
+      "**Fine-grained, dynamic work:** simulations create millions of tasks of a few milliseconds each.",
+      "**State matters too:** simulators and parameter servers need long-lived actors.",
+      "**Centralized schedulers bottleneck:** 5 ms of scheduling delay per round dominates short tasks.",
+      "**Separate systems** for simulation, training and serving add glue and overhead."
+    ],
+    "numbers": [
+      [
+        "5 ms",
+        "example task length"
+      ],
+      [
+        "200 × 32",
+        "cores in their example cluster"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/ray.scenes.json",
+    "steps": [
+      "**Expose tasks and actors.** `@ray.remote` functions and classes return futures; calls can depend on other futures.",
+      "**Store control state in the GCS,** a sharded key-value store with pub/sub, so other components can be stateless.",
+      "**Schedule bottom-up.** Each node's local scheduler runs tasks itself; it forwards to a global scheduler only if overloaded or lacking resources.",
+      "**Share results through an object store** in shared memory on each node, copying objects between nodes on demand.",
+      "**Recover from failures** by re-executing tasks from lineage stored in the GCS."
+    ]
+  },
+  "predict": [
+    {
+      "q": "What task throughput did Ray scale to?",
+      "options": [
+        "10K tasks/s",
+        "Over 1.8 million tasks/s",
+        "1 billion tasks/s"
+      ],
+      "answer": 1,
+      "why": "Beyond 1.8 million tasks per second."
+    },
+    {
+      "q": "Ray's allreduce on 16 nodes vs OpenMPI?",
+      "options": [
+        "Much slower",
+        "1.5–2× faster",
+        "Identical"
+      ],
+      "answer": 1,
+      "why": "1.5× faster for 100 MB and 2× for 1 GB, thanks to multithreaded transfers."
+    }
+  ],
+  "takeaways": [
+    "**Unify tasks and actors.** Stateless and stateful work share one API and scheduler.",
+    "**Keep control state in one store.** Everything else can be stateless and scale out.",
+    "**Schedule locally first.** Most tasks never need the global scheduler.",
+    "**Lineage gives fault tolerance** without checkpointing every task."
+  ],
+  "numbers": [
+    [
+      "1.8M",
+      "tasks per second"
+    ],
+    [
+      "15 GB/s",
+      "object store write throughput"
+    ],
+    [
+      "< 30 ms",
+      "delay during GCS reconfigurations"
+    ],
+    [
+      "1.5–2×",
+      "faster allreduce than OpenMPI"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Use Ray for Python workloads that mix many small tasks and stateful workers (RL, hyperparameter search, batch inference).",
+      "Use Ray libraries (Train, Tune, Serve, Data) rather than raw tasks for common patterns.",
+      "Put large objects in the object store and pass references, not copies."
+    ],
+    "tradeoffs": [
+      "Another distributed runtime to operate.",
+      "Debugging distributed Python can be hard."
+    ],
+    "avoid": [
+      "Single-node jobs, or pure SPMD training already handled by torchrun."
+    ],
+    "today": {
+      "where": "Ray powers RLHF and LLM post-training stacks, batch inference, and Ray Serve; used widely in industry",
+      "rows": [
+        {
+          "what": "Workloads",
+          "paper": "Reinforcement learning",
+          "now": "LLM post-training (RLHF), data processing and batch LLM inference"
+        },
+        {
+          "what": "Libraries",
+          "paper": "Core tasks and actors",
+          "now": "Ray Train, Tune, Serve, Data on top of the core"
+        },
+        {
+          "what": "Scheduling",
+          "paper": "Bottom-up local/global",
+          "now": "Plus placement groups for gang-scheduled GPU jobs"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "Difference between a Ray task and an actor?",
+      "options": [
+        "None",
+        "A task is a stateless function; an actor is a stateful object whose methods run in order",
+        "Actors run on GPUs only",
+        "Tasks can't return values"
+      ],
+      "answer": 1,
+      "why": "Actors hold state across calls, such as a simulator or model."
+    },
+    {
+      "q": "Why schedule bottom-up?",
+      "options": [
+        "It's simpler to code",
+        "Local schedulers avoid a central bottleneck for most tasks",
+        "To save memory",
+        "It balances GPUs only"
+      ],
+      "answer": 1,
+      "why": "A central scheduler would add milliseconds per task, too much for millisecond tasks."
+    },
+    {
+      "q": "How does Ray recover a lost object?",
+      "options": [
+        "From a full checkpoint",
+        "By re-running the tasks that produced it, using lineage in the GCS",
+        "It can't",
+        "From the user"
+      ],
+      "answer": 1,
+      "why": "Lineage-based reconstruction avoids checkpointing everything."
+    }
+  ]
+}

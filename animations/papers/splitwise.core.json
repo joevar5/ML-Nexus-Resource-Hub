@@ -1,0 +1,165 @@
+{
+  "title": "Splitwise: Efficient generative LLM inference using phase splitting",
+  "team": "Microsoft · Patel et al.",
+  "date": "Nov 2023",
+  "read": "~35 min",
+  "link": "https://arxiv.org/abs/2311.18677",
+  "hook": "If prompt processing and token generation need different hardware, why run them on the same machine?",
+  "learn": [
+    "Why the **prompt phase** is compute-bound and the **token phase** memory-bound",
+    "Lessons from **production traces** of coding and conversation services",
+    "Splitting phases across **separate machine pools** and moving the KV cache",
+    "Using **cheaper or power-capped** GPUs for token generation"
+  ],
+  "about": [
+    "Every LLM request has two phases. The prompt (prefill) phase processes all input tokens at once and keeps the GPU's compute busy. The token (decode) phase produces one token at a time per request and is limited by memory bandwidth.",
+    "Using traces from two Microsoft production services, Splitwise shows the phases use hardware very differently, then runs them on separate pools of machines: prompt machines and token machines, with the KV cache sent between them over InfiniBand. Each pool can use hardware and power settings suited to its phase."
+  ],
+  "problem": {
+    "text": [
+      "**Two phases, one machine:** prompt and token phases are batched on the same GPUs though they stress different resources.",
+      "**Token phase underuses compute:** in conversation traces, 60–70% of time was spent running 20 tokens or fewer in a batch.",
+      "**Token phase doesn't need the newest GPU:** it saw almost no latency impact with power capped by over 50%.",
+      "**H100 costs more per hour:** $38/hr vs $17.6/hr for an A100 machine, with far more compute than the token phase can use."
+    ],
+    "numbers": [
+      [
+        "60–70%",
+        "of conversation time at ≤ 20 tokens"
+      ],
+      [
+        "> 50%",
+        "power cap with little token-phase impact"
+      ],
+      [
+        "2.16×",
+        "H100 vs A100 machine cost"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/splitwise.scenes.json",
+    "steps": [
+      "**Characterize the phases** on A100 and H100 with production traces: prompt is compute-bound, token is memory-bound.",
+      "**Split into pools.** A prompt pool runs prefill; a token pool runs generation. A mixed pool absorbs bursts.",
+      "**Transfer the KV cache.** After prefill, send the request's KV cache to a token machine over InfiniBand, layer by layer, overlapped with compute.",
+      "**Schedule at two levels.** A cluster scheduler routes requests to machine pairs; machine-level schedulers batch within each pool.",
+      "**Provision each pool separately,** choosing GPU type, count and power cap for its phase."
+    ]
+  },
+  "predict": [
+    {
+      "q": "At the same cost, how much more throughput did Splitwise clusters reach?",
+      "options": [
+        "1.1×",
+        "1.4×",
+        "3×"
+      ],
+      "answer": 1,
+      "why": "1.4× higher throughput at 20% lower cost. Alternatively 2.35× more throughput with the same cost and power budgets."
+    },
+    {
+      "q": "What did capping the GPU's power by over 50% do to token-phase latency?",
+      "options": [
+        "Doubled it",
+        "Almost nothing",
+        "Made it faster"
+      ],
+      "answer": 1,
+      "why": "Almost no impact: token generation is memory-bound, so it doesn't need full compute power."
+    }
+  ],
+  "takeaways": [
+    "**Prefill and decode are different workloads.** Treat them as different services with different hardware.",
+    "**Look at production traces.** Real batch sizes in the token phase were small most of the time.",
+    "**KV-cache transfer is affordable** with fast interconnects and layer-wise overlap.",
+    "**Match hardware to the phase.** Older or power-capped GPUs can serve tokens at lower cost."
+  ],
+  "numbers": [
+    [
+      "1.4×",
+      "throughput at 20% lower cost"
+    ],
+    [
+      "2.35×",
+      "throughput at same cost and power"
+    ],
+    [
+      "95 vs 185 ms",
+      "TTFT on H100 vs A100 (coding)"
+    ],
+    [
+      "31 vs 52 ms",
+      "time between tokens, H100 vs A100"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Measure TTFT and time between tokens separately; they are set by different phases.",
+      "If your traffic is decode-heavy, consider disaggregated serving (vLLM, SGLang, NVIDIA Dynamo, llm-d) with separate prefill and decode workers.",
+      "Check whether decode workers can run on cheaper or power-capped GPUs without missing latency targets."
+    ],
+    "tradeoffs": [
+      "KV-cache transfer needs fast networking.",
+      "Two pools to size, schedule and keep balanced."
+    ],
+    "avoid": [
+      "Small deployments with one or two GPUs, where splitting removes batching benefits."
+    ],
+    "today": {
+      "where": "Disaggregated prefill/decode in NVIDIA Dynamo, llm-d, vLLM and SGLang; many large providers run prefill and decode on separate pools",
+      "rows": [
+        {
+          "what": "Pools",
+          "paper": "Prompt, token and mixed pools",
+          "now": "Prefill and decode worker pools with a router"
+        },
+        {
+          "what": "KV transfer",
+          "paper": "InfiniBand, layer by layer",
+          "now": "RDMA libraries such as NIXL and Mooncake transfer engines"
+        },
+        {
+          "what": "Hardware",
+          "paper": "A100 vs H100 mixes, power caps",
+          "now": "Mixed GPU generations and power-tuned decode fleets"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "Why is the token phase memory-bound?",
+      "options": [
+        "It processes many tokens per request",
+        "Each step processes one token per request but reads all weights and KV cache",
+        "It runs on CPU",
+        "It uses FP32"
+      ],
+      "answer": 1,
+      "why": "Little arithmetic per byte read, so memory bandwidth, not compute, sets its speed."
+    },
+    {
+      "q": "What must move between machines when phases are split?",
+      "options": [
+        "The model weights",
+        "The request's KV cache",
+        "The tokenizer",
+        "Nothing"
+      ],
+      "answer": 1,
+      "why": "The token machine needs the prompt's keys and values to keep generating."
+    },
+    {
+      "q": "Why can token machines use power-capped GPUs?",
+      "options": [
+        "They do less work",
+        "Memory-bound work barely slows when compute power is capped",
+        "Power caps increase memory bandwidth",
+        "They don't use GPUs"
+      ],
+      "answer": 1,
+      "why": "The paper found almost no latency impact with over 50% power capping in the token phase."
+    }
+  ]
+}

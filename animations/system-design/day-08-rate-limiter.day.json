@@ -1,0 +1,227 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "Your public API has **12 million** daily users and a partner whose buggy retry loop sent 40× its normal traffic last Tuesday, slowing everyone down. Product wants limits such as **100 requests a minute per API key** and **5 login attempts a minute per IP**, enforced across a fleet of **40 API servers**. Today you design the rate limiter.",
+  "scope": [
+   [
+    "Where does it run?",
+    "Server-side, in front of the API. Clients can't be trusted to limit themselves."
+   ],
+   [
+    "What do we limit by?",
+    "API key, user ID or IP, with different rules per endpoint."
+   ],
+   [
+    "How big is the fleet?",
+    "**40** API servers behind a load balancer, so limits must be shared across them."
+   ],
+   [
+    "What does a blocked client see?",
+    "HTTP **429 Too Many Requests** with headers saying when to retry."
+   ],
+   [
+    "Can it add latency?",
+    "Only a millisecond or two. And if the limiter fails, the API must keep working."
+   ]
+  ],
+  "requirements": [
+   "Accurately limit requests per key, user or IP",
+   "Low added latency (≈1 ms)",
+   "Shared across all API servers",
+   "Clear 429 responses with retry information",
+   "Fail open: a limiter outage must not take the API down"
+  ],
+  "given": [
+   [
+    "API servers",
+    "40"
+   ],
+   [
+    "Rule",
+    "100 req / min / key"
+   ],
+   [
+    "Burst allowed (bucket size)",
+    "100",
+    1
+   ],
+   [
+    "Counter memory for 10 M keys",
+    "~1 GB",
+    3
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-08-rate-limiter.scenes.json",
+  "sections": [
+   {
+    "title": "Where to put it",
+    "body": [
+     "Client-side limits are easy to bypass. Server-side, the limiter can live inside each API server, or as **middleware** in front of them, often in the API gateway you already run. Middleware keeps the rules in one place."
+    ]
+   },
+   {
+    "title": "Five algorithms",
+    "table": [
+     [
+      "Algorithm",
+      "Idea",
+      "Good",
+      "Watch out"
+     ],
+     [
+      "Token bucket",
+      "Tokens refill at a rate; each request spends one",
+      "Allows short bursts; tiny memory",
+      "Tuning size and refill rate"
+     ],
+     [
+      "Leaking bucket",
+      "Requests queue and leave at a fixed rate",
+      "Smooth, steady output",
+      "Bursts wait or get dropped"
+     ],
+     [
+      "Fixed window",
+      "Count per calendar minute",
+      "Simplest",
+      "Up to 2× the limit at window edges"
+     ],
+     [
+      "Sliding window log",
+      "Keep a timestamp per request",
+      "Exact",
+      "Memory grows with traffic"
+     ],
+     [
+      "Sliding window counter",
+      "Current + weighted previous window",
+      "Smooth, cheap, close to exact",
+      "An approximation"
+     ]
+    ]
+   },
+   {
+    "title": "Token bucket in detail",
+    "body": [
+     "A bucket holds up to **b** tokens and refills at **r** per second. Each request takes a token; an empty bucket means 429. With `b = 100, r = 100/60`, a client can burst 100 requests and then gets about 1.7 a second. Amazon and Stripe use token buckets. You need one bucket per key and rule."
+    ]
+   },
+   {
+    "title": "Sliding window counter",
+    "body": [
+     "Estimate the count in the last 60 s as `current + previous × (overlap of previous window)`. If 70 seconds in you have 40 requests this minute and had 80 last minute, the estimate is `40 + 80 × 50% = 80`. Cloudflare measured this approximation as off for only ~0.003% of requests."
+    ]
+   },
+   {
+    "title": "Rules and responses",
+    "body": [
+     "Rules are config, for example `domain: auth, key: ip, unit: minute, limit: 5`, stored on disk and cached by the limiter. Blocked requests get **429** with headers:"
+    ],
+    "table": [
+     [
+      "Header",
+      "Meaning"
+     ],
+     [
+      "X-Ratelimit-Limit",
+      "Requests allowed per window"
+     ],
+     [
+      "X-Ratelimit-Remaining",
+      "Requests left in this window"
+     ],
+     [
+      "Retry-After / X-Ratelimit-Retry-After",
+      "Seconds until it's worth retrying"
+     ]
+    ],
+    "after": "Over-limit requests can be dropped, or queued for later if they're important, such as orders."
+   },
+   {
+    "title": "Distributed limiting",
+    "steps": [
+     "Keep counters in **Redis**, shared by every limiter instance, using `INCR` and `EXPIRE`, or sorted sets for logs.",
+     "**Race conditions**: read-then-write from two servers can both pass. Make the check-and-update atomic, with a Lua script or Redis' atomic commands.",
+     "**Synchronisation**: don't use sticky sessions; every limiter reads the same central store.",
+     "**Latency**: run Redis close to the limiter (one per region), or keep counts in local memory and sync them in batches (eventually consistent). Databricks did this."
+    ]
+   },
+   {
+    "title": "Operate it",
+    "body": [
+     "Monitor how many requests are dropped by each rule. Too many drops means a rule is too strict; traffic getting through during an attack means it's too loose. Decide **fail-open** (let traffic through if Redis is down) for availability, or fail-closed for abuse-critical endpoints like login."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Trade-off",
+   "q": "Which algorithm lets a client burst up to 100 requests and then continue at a steady rate, using almost no memory?",
+   "ctx": "",
+   "choices": [
+    "Fixed window counter",
+    "Token bucket",
+    "Sliding window log",
+    "Leaking bucket"
+   ],
+   "answer": 1,
+   "why": "A token bucket holds up to b tokens (the burst) and refills at r a second (the steady rate), and stores just two numbers per key."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A fixed window allows 100 requests a minute. How many can a client get through in the 2 seconds around 12:00:00?",
+   "ctx": "",
+   "choices": [
+    "100",
+    "Up to 200",
+    "50",
+    "1"
+   ],
+   "answer": 1,
+   "why": "100 in the last second of 11:59 and 100 in the first second of 12:00 both pass. That edge burst is the main weakness of fixed windows."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Two API servers read a Redis counter at 99, both allow the request, and both write 100. What is this, and what is the fix?",
+   "ctx": "",
+   "choices": [
+    "A cache miss: add replicas",
+    "A race condition: make check-and-increment atomic (Lua script or INCR)",
+    "Clock skew: sync NTP",
+    "A hot key: shard the counter"
+   ],
+   "answer": 1,
+   "why": "Read-modify-write from two clients isn't atomic. Doing the increment and the comparison in one atomic Redis operation fixes it."
+  },
+  {
+   "kind": "Estimate",
+   "q": "You track 10 million API keys with a ~100-byte counter entry each in Redis. About how much memory is that?",
+   "ctx": "",
+   "choices": [
+    "About 10 MB",
+    "About 100 MB",
+    "About 1 GB",
+    "About 100 GB"
+   ],
+   "answer": 2,
+   "why": "`10⁷ × 100 B = 10⁹ B ≈ 1 GB`, which fits easily on one Redis node, with replicas for availability."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Redis, which holds your counters, goes down. For your general API, what should the limiter do?",
+   "ctx": "",
+   "choices": [
+    "Block all traffic until Redis is back",
+    "Fail open: allow requests (perhaps with a local fallback limit) and alert",
+    "Return 500 for everything",
+    "Switch to client-side limiting"
+   ],
+   "answer": 1,
+   "why": "For general traffic, the limiter shouldn't be the thing that takes the API down. Fail open with a conservative local limit. Fail closed only for abuse-critical endpoints such as login."
+  }
+ ],
+ "build": "system-design/day-08-rate-limiter.game.json"
+}

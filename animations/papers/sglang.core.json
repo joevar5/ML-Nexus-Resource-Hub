@@ -1,0 +1,161 @@
+{
+  "title": "SGLang: Efficient Execution of Structured Language Model Programs",
+  "team": "Stanford & UC Berkeley · Zheng et al.",
+  "date": "Dec 2023",
+  "read": "~35 min",
+  "link": "https://arxiv.org/abs/2312.07104",
+  "hook": "Agents, few-shot prompts and multi-turn chat repeat the same prefixes. Why recompute them every call?",
+  "learn": [
+    "**LM programs**: multiple generation calls with shared context",
+    "**RadixAttention**: keep KV caches in a radix tree and reuse shared prefixes",
+    "**Cache-aware scheduling** to raise hit rates",
+    "**Compressed finite-state machines** for faster JSON and regex decoding"
+  ],
+  "about": [
+    "Many LLM applications are programs, not single prompts: agents loop, few-shot prompts reuse examples, chats resend history, and branches share a common start. Serving engines usually threw away each request's KV cache when it finished.",
+    "SGLang pairs a small frontend language with a runtime built for these patterns. RadixAttention keeps finished KV caches in a radix tree keyed by tokens so any later request with a matching prefix reuses them, and a compressed state machine decodes several forced tokens at once for structured output."
+  ],
+  "problem": {
+    "text": [
+      "**Shared prefixes are recomputed:** system prompts, few-shot examples and chat history are prefilled again on every call.",
+      "**Reuse was manual:** existing systems needed hand-configured prefix sharing, if any.",
+      "**Constrained decoding is slow:** JSON or regex output is decoded one token at a time even when the next several tokens are forced.",
+      "**Programs were hard to write** with many calls, branches and parallel forks."
+    ],
+    "numbers": [
+      [
+        "50–99%",
+        "cache hit rate across their benchmarks"
+      ],
+      [
+        "up to 43%",
+        "accuracy drop of a non-prefix reuse method they compare to"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/sglang.scenes.json",
+    "steps": [
+      "**Keep KV caches after requests finish,** instead of freeing them.",
+      "**Index them in a radix tree.** Edges are token sequences; nodes point to KV cache pages on the GPU. A new request matches its longest cached prefix.",
+      "**Evict with LRU** from the leaves when memory is needed, while protecting nodes in use by running requests.",
+      "**Schedule for cache hits.** Order waiting requests by matched-prefix length, which reached 96% of the optimal hit rate on average.",
+      "**Compress the grammar.** Merge chains of forced tokens in the output state machine so several are decoded in one step."
+    ]
+  },
+  "predict": [
+    {
+      "q": "What throughput gain did SGLang report over state-of-the-art systems?",
+      "options": [
+        "Up to 1.5×",
+        "Up to 6.4×",
+        "Up to 50×"
+      ],
+      "answer": 1,
+      "why": "Up to 6.4× on agent, reasoning, few-shot, JSON, RAG and multi-turn chat workloads."
+    },
+    {
+      "q": "In a month of production serving on Chatbot Arena, what hit rate did RadixAttention get for Vicuna-33B?",
+      "options": [
+        "12%",
+        "74.1%",
+        "99%"
+      ],
+      "answer": 1,
+      "why": "74.1%, and 52.4% for LLaVA-Next-34B."
+    }
+  ],
+  "takeaways": [
+    "**Treat the KV cache as a cache, not scratch space.** Keeping it across requests turns repeated prefixes into hits.",
+    "**A radix tree makes reuse automatic.** Any shared prefix is found without configuration.",
+    "**Scheduling changes hit rate.** Grouping requests by shared prefix nearly matched the optimal order.",
+    "**Bookkeeping is cheap:** managing the tree took 0.2 s out of a 74.3 s run, under 0.3%."
+  ],
+  "numbers": [
+    [
+      "6.4×",
+      "higher throughput"
+    ],
+    [
+      "96%",
+      "of optimal cache hit rate"
+    ],
+    [
+      "74.1%",
+      "hit rate, Vicuna-33B in production"
+    ],
+    [
+      "< 0.3%",
+      "overhead of the radix tree"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Put stable content (system prompt, tools, few-shot examples) at the **start** of prompts so it forms a reusable prefix.",
+      "Route requests with the same prefix to the same replica (cache-aware routing) to keep hit rates high.",
+      "Track prefix cache hit rate as a serving metric next to latency."
+    ],
+    "tradeoffs": [
+      "Cached KV occupies memory that could hold more running requests.",
+      "Hits depend on exact token prefixes; one changed token early in a prompt breaks reuse."
+    ],
+    "avoid": [
+      "Workloads with unique, unrelated prompts: there is nothing to reuse."
+    ],
+    "today": {
+      "where": "SGLang (RadixAttention), vLLM automatic prefix caching, prompt caching in hosted LLM APIs",
+      "rows": [
+        {
+          "what": "Prefix reuse",
+          "paper": "Radix tree in one server",
+          "now": "Plus cache-aware routers across replicas and offload to CPU or disk"
+        },
+        {
+          "what": "Structured output",
+          "paper": "Compressed finite-state machine",
+          "now": "Grammar backends like XGrammar"
+        },
+        {
+          "what": "Adoption",
+          "paper": "Research system",
+          "now": "A widely used open-source serving engine"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "Why does a radix tree suit KV-cache reuse?",
+      "options": [
+        "It sorts tokens alphabetically",
+        "It finds the longest cached prefix of any new request automatically",
+        "It compresses the KV cache",
+        "It replaces attention"
+      ],
+      "answer": 1,
+      "why": "Requests share prefixes of different lengths; the tree matches the longest one without manual setup."
+    },
+    {
+      "q": "Your system prompt includes the current timestamp at the start. What happens to prefix caching?",
+      "options": [
+        "Nothing",
+        "Every request has a different prefix, so the cache rarely hits",
+        "It gets faster",
+        "It errors"
+      ],
+      "answer": 1,
+      "why": "Reuse needs identical leading tokens; put variable content at the end."
+    },
+    {
+      "q": "Why schedule requests by matched-prefix length?",
+      "options": [
+        "Shorter requests finish first",
+        "So requests sharing a prefix run while it is still cached",
+        "To reduce memory",
+        "To balance GPUs"
+      ],
+      "answer": 1,
+      "why": "Running them together keeps the shared nodes hot instead of evicting and recomputing them."
+    }
+  ]
+}

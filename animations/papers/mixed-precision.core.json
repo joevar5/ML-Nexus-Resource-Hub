@@ -1,0 +1,165 @@
+{
+  "title": "Mixed Precision Training",
+  "team": "NVIDIA & Baidu · Micikevicius et al.",
+  "date": "Oct 2017",
+  "read": "~20 min",
+  "link": "https://arxiv.org/abs/1710.03740",
+  "hook": "How do you train in 16-bit floats without losing accuracy to underflow?",
+  "learn": [
+    "Why naive **FP16 training** loses accuracy",
+    "The **FP32 master copy** of the weights",
+    "**Loss scaling** to keep small gradients from flushing to zero",
+    "Which operations still need **FP32 accumulation**"
+  ],
+  "about": [
+    "Half precision (FP16) halves memory for weights, activations and gradients, and runs much faster on Tensor Cores. But FP16 has a narrow range: small values flush to zero and large ones overflow.",
+    "This paper gives the recipe that made FP16 training match FP32 accuracy without changing hyperparameters: keep an FP32 master copy of the weights, scale the loss so gradients stay representable, and accumulate in FP32. It is the basis of the \"mixed-precision Adam\" whose memory ZeRO later analyses."
+  ],
+  "problem": {
+    "text": [
+      "**Small updates vanish:** adding a tiny FP16 update to an FP16 weight can round to no change at all.",
+      "**Gradients underflow:** about 5% of weight gradients in one network had exponents too small for FP16 and became zero.",
+      "**Updating FP16 weights directly fails:** in their speech-model experiment it caused an 80% relative accuracy loss.",
+      "**Some networks diverge:** the SSD detector failed to train in FP16 without loss scaling."
+    ],
+    "numbers": [
+      [
+        "~5%",
+        "gradients below FP16 range"
+      ],
+      [
+        "80%",
+        "relative accuracy loss, FP16 weights"
+      ],
+      [
+        "2–6×",
+        "op speedups on Volta"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/mixed-precision.scenes.json",
+    "steps": [
+      "**Keep an FP32 master copy of the weights.** Forward and backward run in FP16, but the update is applied to FP32 weights, so tiny updates aren't lost to rounding.",
+      "**Scale the loss up before backprop.** Multiply the loss by a factor (they used 8 to 32K) so small gradients move into FP16's range.",
+      "**Unscale before the update.** Divide the gradients by the same factor, check for infs or NaNs, and skip the step if they appear.",
+      "**Accumulate in FP32.** Dot products multiply in FP16 but add into FP32; reductions like softmax and batch-norm statistics also stay in FP32.",
+      "**Store activations and gradients in FP16** to halve their memory and bandwidth."
+    ]
+  },
+  "predict": [
+    {
+      "q": "Keeping an FP32 copy of the weights adds memory. How much more weight memory than plain FP32 training?",
+      "options": [
+        "None",
+        "50%",
+        "200%"
+      ],
+      "answer": 1,
+      "why": "FP32 master (4 bytes) plus FP16 copy (2 bytes) = 6 bytes, 50% more than FP32 weights alone. Activations dominate memory, so the total still falls."
+    },
+    {
+      "q": "What did AlexNet's ImageNet top-1 accuracy do with mixed precision?",
+      "options": [
+        "Dropped 2 points",
+        "About the same (56.77% → 56.93%)",
+        "Improved 5 points"
+      ],
+      "answer": 1,
+      "why": "The paper's ImageNet models matched their FP32 baselines within noise."
+    }
+  ],
+  "takeaways": [
+    "**Precision and range are separate problems.** The master copy fixes precision of updates; loss scaling fixes range of gradients.",
+    "**Keep reductions in FP32.** Multiply in FP16, add in FP32: the cheap way to stay accurate.",
+    "**No hyperparameter changes needed.** Mixed precision matched FP32 across CNNs, detection, speech, translation and language models.",
+    "**Memory is mostly activations.** That's why a 50% bigger weight store still saves memory overall."
+  ],
+  "numbers": [
+    [
+      "56.93%",
+      "AlexNet top-1 (FP32: 56.77%)"
+    ],
+    [
+      "77.1%",
+      "SSD mAP with loss scaling (diverged without)"
+    ],
+    [
+      "8–32K",
+      "loss scale factors used"
+    ],
+    [
+      "2–6×",
+      "faster ops vs FP32"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Use `torch.autocast` with `bfloat16` on Ampere or newer GPUs; bf16 has FP32's range, so loss scaling is usually unnecessary.",
+      "If you use FP16, use a **dynamic loss scaler** (`torch.amp.GradScaler`), which raises the scale until overflow and backs off.",
+      "Budget memory as weights + FP32 master copy + optimizer state: this is where \"16 bytes per parameter\" for Adam comes from."
+    ],
+    "tradeoffs": [
+      "An extra FP32 copy of the weights costs memory.",
+      "Loss scaling adds a check for overflow every step."
+    ],
+    "avoid": [
+      "Ops sensitive to precision, such as large reductions or some normalization, should stay in FP32."
+    ],
+    "today": {
+      "where": "PyTorch AMP (`torch.autocast`, `GradScaler`), DeepSpeed, Megatron-LM, every large training run",
+      "rows": [
+        {
+          "what": "16-bit format",
+          "paper": "FP16 on Volta",
+          "now": "BF16 is the default on A100/H100: same range as FP32, so loss scaling is rarely needed"
+        },
+        {
+          "what": "Loss scale",
+          "paper": "Constant factor, chosen per network",
+          "now": "Dynamic scaling that adapts automatically"
+        },
+        {
+          "what": "Going lower",
+          "paper": "FP16",
+          "now": "FP8 training on Hopper and later (see FP8 Formats and DeepSeek-V3)"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "Why keep an FP32 master copy of the weights?",
+      "options": [
+        "FP16 can't store weights",
+        "Small updates added to FP16 weights round away to nothing",
+        "To make checkpoints smaller",
+        "GPUs require it"
+      ],
+      "answer": 1,
+      "why": "When the update is much smaller than the weight, FP16 rounding drops it. Accumulating into FP32 keeps every update."
+    },
+    {
+      "q": "What problem does loss scaling solve?",
+      "options": [
+        "Overflow of large activations",
+        "Small gradients underflowing to zero in FP16",
+        "Slow convergence",
+        "Exploding learning rates"
+      ],
+      "answer": 1,
+      "why": "Scaling the loss shifts all gradients up into FP16's representable range; they are scaled back down before the update."
+    },
+    {
+      "q": "Why is loss scaling rarely needed with BF16?",
+      "options": [
+        "BF16 has more mantissa bits",
+        "BF16 has the same exponent range as FP32",
+        "BF16 is slower",
+        "BF16 doesn't support gradients"
+      ],
+      "answer": 1,
+      "why": "BF16 trades mantissa bits for FP32's 8 exponent bits, so small gradients don't underflow."
+    }
+  ]
+}

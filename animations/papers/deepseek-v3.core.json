@@ -1,0 +1,222 @@
+{
+  "title": "DeepSeek-V3 Technical Report",
+  "team": "DeepSeek-AI",
+  "date": "Dec 2024",
+  "read": "~60 min (long)",
+  "link": "https://arxiv.org/abs/2412.19437",
+  "hook": "How did a 671B model reach frontier quality for 2.788M GPU hours?",
+  "learn": [
+    "**DeepSeekMoE**: 671B total, 37B active per token",
+    "**Auxiliary-loss-free load balancing** with per-expert bias terms",
+    "**Multi-token prediction** for training and faster decoding",
+    "**FP8 mixed-precision training** and **DualPipe** overlap"
+  ],
+  "about": [
+    "DeepSeek-V3 is a Mixture-of-Experts model with 671B parameters, of which 37B are active per token. It uses Multi-head Latent Attention to shrink the KV cache, routes tokens among many fine-grained experts, and adds a multi-token prediction objective.",
+    "The report is as much about systems as about the model: FP8 training with fine-grained scaling, the DualPipe schedule that overlaps computation with all-to-all communication, and routing limited to a few nodes. Pre-training on 14.8T tokens took 2.664M H800 GPU hours, 2.788M in total, with no irrecoverable loss spikes or rollbacks."
+  ],
+  "problem": {
+    "text": [
+      "**Frontier quality is expensive:** dense models pay for every parameter on every token.",
+      "**MoE needs load balance,** but auxiliary losses that enforce it hurt model quality.",
+      "**Cross-node all-to-all is slow:** InfiniBand at 50 GB/s vs NVLink at 160 GB/s.",
+      "**Low precision is risky:** FP8 GEMM accumulation on H800 keeps only about 14 bits."
+    ],
+    "numbers": [
+      [
+        "671B / 37B",
+        "total / active parameters"
+      ],
+      [
+        "3.2×",
+        "NVLink vs InfiniBand bandwidth"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/deepseek-v3.scenes.json",
+    "steps": [
+      "**Fine-grained MoE** with shared experts; each token goes to a few routed experts, limited to a small number of nodes.",
+      "**Balance without an auxiliary loss:** add a bias per expert to routing scores only, lowering it when the expert is overloaded and raising it when underloaded.",
+      "**Predict extra tokens:** multi-token prediction modules train the model to predict further ahead; at inference they act as a draft.",
+      "**Train in FP8** with tile- and block-wise scaling and periodic promotion to FP32 accumulation; relative loss error stayed below 0.25%.",
+      "**DualPipe:** a bidirectional pipeline that overlaps forward and backward computation with communication."
+    ]
+  },
+  "predict": [
+    {
+      "q": "What was the total training cost at $2 per H800 GPU hour?",
+      "options": [
+        "$55M",
+        "$5.576M",
+        "$500K"
+      ],
+      "answer": 1,
+      "why": "$5.576M for 2.788M GPU hours, excluding prior research and ablations."
+    },
+    {
+      "q": "The second predicted token was accepted 85–90% of the time. What decoding speedup did that give?",
+      "options": [
+        "1.1×",
+        "1.8× tokens per second",
+        "5×"
+      ],
+      "answer": 1,
+      "why": "1.8× TPS using multi-token prediction for speculative decoding."
+    }
+  ],
+  "math": {
+    "intro": "Training GPU hours and cost from the report's own rate: 180K H800 GPU hours per trillion tokens, at an assumed rental price.",
+    "formula": "GPU hours ≈ 180K × trillions of tokens      cost = GPU hours × price      days = GPU hours ÷ GPUs ÷ 24",
+    "legend": "Pre-training only. The report adds 119K GPU hours for context extension and 5K for post-training.",
+    "inputs": [
+      {
+        "id": "T",
+        "label": "Training tokens",
+        "unit": "T tokens",
+        "min": 1,
+        "max": 30,
+        "step": 0.1,
+        "value": 14.8
+      },
+      {
+        "id": "n",
+        "label": "GPUs",
+        "unit": "H800",
+        "min": 256,
+        "max": 16384,
+        "step": 256,
+        "value": 2048
+      },
+      {
+        "id": "p",
+        "label": "Price",
+        "unit": "$ / GPU hour",
+        "min": 1,
+        "max": 6,
+        "step": 0.25,
+        "value": 2
+      }
+    ],
+    "values": {
+      "h": "180000 * T"
+    },
+    "bars": [
+      {
+        "label": "GPU hours",
+        "expr": "h / 1e6",
+        "unit": "M"
+      },
+      {
+        "label": "Cost",
+        "expr": "h * p / 1e6",
+        "unit": "$M"
+      },
+      {
+        "label": "Wall-clock",
+        "expr": "h / n / 24",
+        "unit": "days"
+      }
+    ],
+    "verdict": [
+      {
+        "when": "true",
+        "text": "About **{b0}M** GPU hours, **${b1}M**, or **{b2} days** on this cluster."
+      }
+    ],
+    "note": "Assumes DeepSeek-V3's architecture and efficiency. The default reproduces the report's ~2.664M pre-training GPU hours."
+  },
+  "takeaways": [
+    "**Sparse and efficient.** 37B active parameters give 671B-model capacity at far lower cost per token.",
+    "**Balance by bias, not loss.** Routing biases keep experts even without hurting quality.",
+    "**Co-design matters.** FP8, DualPipe and node-limited routing were built for the H800 cluster.",
+    "**Stable at scale.** No irrecoverable loss spikes or rollbacks across the whole run."
+  ],
+  "numbers": [
+    [
+      "2.788M",
+      "H800 GPU hours total"
+    ],
+    [
+      "$5.576M",
+      "at $2/GPU hour"
+    ],
+    [
+      "14.8T",
+      "training tokens"
+    ],
+    [
+      "< 0.25%",
+      "FP8 vs BF16 loss error"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "When serving large MoE models, plan for expert parallelism and separate prefill and decode deployments, as the report describes.",
+      "Try FP8 training with fine-grained scaling (Transformer Engine, Megatron) for big runs on Hopper or newer.",
+      "Use multi-token prediction heads as drafts for speculative decoding where supported."
+    ],
+    "tradeoffs": [
+      "MoE needs many GPUs to serve: the report's decode unit was 320 GPUs.",
+      "FP8 training needs careful scaling and higher-precision accumulation."
+    ],
+    "avoid": [
+      "Small deployments without fast interconnect for expert all-to-all."
+    ],
+    "today": {
+      "where": "DeepSeek-V3/R1 open weights; FP8 and MLA support in vLLM and SGLang; ideas adopted by many later MoE models",
+      "rows": [
+        {
+          "what": "Load balancing",
+          "paper": "Bias-based, auxiliary-loss-free",
+          "now": "Common choice in new MoE models"
+        },
+        {
+          "what": "Precision",
+          "paper": "FP8 with tile/block scaling",
+          "now": "Block-scaled FP8 and FP4 (MX formats) on Blackwell"
+        },
+        {
+          "what": "Serving",
+          "paper": "Prefill 32 GPUs, decode 320 GPUs",
+          "now": "Wide expert parallelism and disaggregated serving"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "How does auxiliary-loss-free balancing work?",
+      "options": [
+        "It drops overloaded tokens",
+        "A per-expert bias on routing scores goes down when overloaded and up when underloaded",
+        "It uses dense layers",
+        "It adds a large loss term"
+      ],
+      "answer": 1,
+      "why": "The bias affects routing only, not the gating weights, so quality isn't hurt."
+    },
+    {
+      "q": "Why limit each token's experts to a few nodes?",
+      "options": [
+        "Fewer experts are better",
+        "Cross-node InfiniBand is much slower than NVLink, so it caps traffic",
+        "To save memory",
+        "For privacy"
+      ],
+      "answer": 1,
+      "why": "NVLink is about 3.2× faster than InfiniBand in their cluster."
+    },
+    {
+      "q": "What does DualPipe overlap?",
+      "options": [
+        "Two datasets",
+        "Computation with all-to-all and pipeline communication",
+        "Training and inference",
+        "FP8 and FP32"
+      ],
+      "answer": 1,
+      "why": "Hiding communication under computation keeps GPUs busy."
+    }
+  ]
+}

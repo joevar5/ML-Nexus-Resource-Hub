@@ -1,0 +1,213 @@
+{
+  "title": "Training Compute-Optimal Large Language Models",
+  "team": "DeepMind · Hoffmann et al.",
+  "date": "Mar 2022",
+  "read": "~30 min",
+  "link": "https://arxiv.org/abs/2203.15556",
+  "hook": "Was GPT-3 too big for the data it saw? What's the right model size for a fixed compute budget?",
+  "learn": [
+    "Three methods to find the **compute-optimal** model size and token count",
+    "Why model size and tokens should **scale equally**",
+    "**Chinchilla** (70B, 1.4T tokens) vs Gopher (280B, 300B tokens)",
+    "Why smaller, longer-trained models are **cheaper to serve**"
+  ],
+  "about": [
+    "After Kaplan et al., large models grew fast while training data stayed around 300B tokens. DeepMind trained over 400 models, from 70M to over 16B parameters on 5 to 500B tokens, and found these models were significantly undertrained.",
+    "For compute-optimal training, parameters and tokens should grow in equal proportion: double the model, double the data. They tested it with Chinchilla, a 70B model trained on 1.4T tokens with Gopher's compute budget, which beat Gopher (280B), GPT-3 (175B) and MT-NLG (530B)."
+  ],
+  "problem": {
+    "text": [
+      "**Models were growing, data wasn't:** GPT-3, Jurassic-1 and Gopher trained on about 300B tokens; MT-NLG 530B on 270B.",
+      "**The earlier split favoured size:** Kaplan's laws said grow the model much faster than the data.",
+      "**Big models cost more to serve:** every extra parameter is paid again at inference."
+    ],
+    "numbers": [
+      [
+        "280B",
+        "Gopher parameters"
+      ],
+      [
+        "300B",
+        "Gopher training tokens"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/chinchilla.scenes.json",
+    "steps": [
+      "**Method 1:** fix model sizes, vary training tokens, and take the lowest loss at each compute budget.",
+      "**Method 2 (IsoFLOP):** fix compute budgets, vary model size, and find the minimum of each curve.",
+      "**Method 3:** fit a parametric loss function of N and D to all runs.",
+      "**All three agree:** optimal N and D grow in equal proportion with compute, using FLOPs ≈ 6ND.",
+      "**Test it:** train Chinchilla at 70B on 1.4T tokens, the same compute as Gopher, and compare."
+    ]
+  },
+  "predict": [
+    {
+      "q": "Chinchilla used Gopher's compute with a model 4× smaller. How much more data?",
+      "options": [
+        "Same data",
+        "About 4× more (1.4T tokens)",
+        "20× more"
+      ],
+      "answer": 1,
+      "why": "4× more: 1.4T tokens vs 300B, about 20 tokens per parameter."
+    },
+    {
+      "q": "Chinchilla's MMLU (5-shot) vs Gopher's 60.0%?",
+      "options": [
+        "55%",
+        "67.6%",
+        "90%"
+      ],
+      "answer": 1,
+      "why": "67.6%, a 7.6-point gain, beating 51 of 57 subject areas."
+    }
+  ],
+  "math": {
+    "intro": "Pick a compute budget and get the compute-optimal model size and tokens, using FLOPs ≈ 6ND and Chinchilla's ratio of about 20 tokens per parameter (70B on 1.4T).",
+    "formula": "C ≈ 6 · N · D      D ≈ 20 · N   →   N ≈ √(C / 120)",
+    "legend": "C = training FLOPs, N = parameters, D = training tokens.",
+    "inputs": [
+      {
+        "id": "e",
+        "label": "Compute budget",
+        "unit": "× 10²³ FLOPs",
+        "min": 0.1,
+        "max": 400,
+        "step": 0.01,
+        "value": 5.88
+      },
+      {
+        "id": "r",
+        "label": "Tokens per parameter",
+        "unit": "",
+        "min": 5,
+        "max": 200,
+        "step": 1,
+        "value": 20
+      }
+    ],
+    "values": {
+      "C": "e * 1e23",
+      "N": "Math.sqrt(C / (6 * r))",
+      "D": "r * N"
+    },
+    "bars": [
+      {
+        "label": "Parameters",
+        "expr": "N / 1e9",
+        "unit": "B"
+      },
+      {
+        "label": "Training tokens",
+        "expr": "D / 1e12",
+        "unit": "T tokens"
+      }
+    ],
+    "verdict": [
+      {
+        "when": "r > 40",
+        "text": "About **{b0}B** parameters on **{b1}T** tokens: over-trained vs Chinchilla, which costs more to train but less to serve."
+      },
+      {
+        "when": "true",
+        "text": "Compute-optimal: about **{b0}B** parameters on **{b1}T** tokens."
+      }
+    ],
+    "note": "The default, 6 × 70B × 1.4T ≈ 5.88 × 10²³ FLOPs, gives Chinchilla's own 70B and 1.4T. Later models train far past 20 tokens per parameter to make inference cheaper."
+  },
+  "takeaways": [
+    "**Data scales with size.** Double the parameters, double the tokens.",
+    "**Most big models were undertrained.** Same compute, smaller model, more data was better.",
+    "**Smaller is cheaper to run.** Chinchilla's 70B beat 175–530B models at a fraction of the inference cost.",
+    "**Check with several methods.** Three independent estimates agreed."
+  ],
+  "numbers": [
+    [
+      "400+",
+      "models trained"
+    ],
+    [
+      "70B / 1.4T",
+      "Chinchilla params / tokens"
+    ],
+    [
+      "67.6%",
+      "MMLU 5-shot"
+    ],
+    [
+      "+7.6",
+      "points over Gopher on MMLU"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Plan training runs with FLOPs ≈ 6ND and a tokens-per-parameter ratio of 20 or more.",
+      "If the model will serve lots of traffic, train a smaller model longer than compute-optimal: you pay inference forever.",
+      "Budget data collection and quality early; data, not parameters, is often the limit."
+    ],
+    "tradeoffs": [
+      "Compute-optimal is not inference-optimal.",
+      "High-quality data at trillions of tokens is hard to get."
+    ],
+    "avoid": [
+      "Using a 1:1 compute-optimal model when serving cost dominates."
+    ],
+    "today": {
+      "where": "Standard planning rule for LLM pre-training",
+      "rows": [
+        {
+          "what": "Ratio",
+          "paper": "~20 tokens per parameter",
+          "now": "Often far more: Llama 3 405B saw 15.6T tokens (~38 per parameter), smaller models much more"
+        },
+        {
+          "what": "Goal",
+          "paper": "Best loss per training FLOP",
+          "now": "Best quality per training and inference cost"
+        },
+        {
+          "what": "Limit",
+          "paper": "Compute",
+          "now": "High-quality data and synthetic data generation"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "Your compute budget doubles. By Chinchilla, how should model size change?",
+      "options": [
+        "Double it",
+        "Grow it about 1.4× and grow tokens about 1.4×",
+        "Keep it fixed",
+        "Grow it 4×"
+      ],
+      "answer": 1,
+      "why": "N and D grow equally, so each scales with √C."
+    },
+    {
+      "q": "Why could Chinchilla beat Gopher with 4× fewer parameters?",
+      "options": [
+        "A new architecture",
+        "It was trained on 4× more data with the same compute",
+        "More GPUs",
+        "Better tokenizer"
+      ],
+      "answer": 1,
+      "why": "Gopher was undertrained for its size."
+    },
+    {
+      "q": "You will serve a model to millions of users. Train compute-optimal or longer?",
+      "options": [
+        "Exactly compute-optimal",
+        "A smaller model trained longer: higher training cost, lower serving cost",
+        "Larger model, fewer tokens",
+        "It doesn't matter"
+      ],
+      "answer": 1,
+      "why": "Inference cost scales with parameters and is paid on every request."
+    }
+  ]
+}

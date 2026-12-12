@@ -1,0 +1,165 @@
+{
+  "title": "LLM.int8(): 8-bit Matrix Multiplication for Transformers at Scale",
+  "team": "University of Washington, Meta AI & Hugging Face · Dettmers et al.",
+  "date": "Aug 2022",
+  "read": "~30 min",
+  "link": "https://arxiv.org/abs/2208.07339",
+  "hook": "Why does plain 8-bit quantization break big models, and how do you fix it with 0.1% of the numbers?",
+  "learn": [
+    "**Vector-wise quantization**: one scale per row and per column",
+    "**Emergent outlier features** that appear around 6.7B parameters",
+    "**Mixed-precision decomposition**: outlier dimensions in 16-bit, the rest in 8-bit",
+    "Why this halves memory but doesn't always speed things up"
+  ],
+  "about": [
+    "Int8 halves the memory of 16-bit weights, but naive 8-bit quantization of large transformers lost accuracy. The paper traces this to a few hidden-state dimensions with very large values that appear systematically once models pass about 6.7B parameters.",
+    "LLM.int8() quantizes most of each matrix multiplication with per-row and per-column scales, and pulls the rare outlier dimensions out into a 16-bit multiplication. More than 99.9% of values stay in 8-bit, and models up to 175B lose no accuracy."
+  ],
+  "problem": {
+    "text": [
+      "**Big models need big memory:** the feed-forward and attention projections hold 95% of parameters in large transformers.",
+      "**Outlier features appear with scale:** values up to 20× larger than other dimensions, in about 25% of layers at first, then in all layers around 6.7B.",
+      "**They matter enormously:** zeroing them, only 0.1% of features, degraded perplexity by 600–1000%.",
+      "**One scale per tensor can't fit them:** the outliers stretch the range and crush every other value to a few levels."
+    ],
+    "numbers": [
+      [
+        "0.1%",
+        "of features are outliers"
+      ],
+      [
+        "600–1000%",
+        "perplexity hit if removed"
+      ],
+      [
+        "6.7B",
+        "params where they spread everywhere"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/llm-int8.scenes.json",
+    "steps": [
+      "**Vector-wise scales.** Quantize each row of the input and each column of the weight with its own scale, instead of one scale per tensor.",
+      "**Find outlier dimensions.** Feature dimensions with any value of magnitude at least 6 are flagged at runtime.",
+      "**Decompose the matmul.** Multiply the outlier columns in 16-bit and everything else in 8-bit.",
+      "**Add the two results** after dequantizing the 8-bit part with its row and column scales.",
+      "**Load and go.** A 16/32-bit checkpoint converts to Int8 on load; no fine-tuning or calibration."
+    ]
+  },
+  "predict": [
+    {
+      "q": "What share of values stays in 8-bit with mixed-precision decomposition?",
+      "options": [
+        "About 50%",
+        "More than 99.9%",
+        "Exactly 90%"
+      ],
+      "answer": 1,
+      "why": "Outlier dimensions are about 0.1% of features, so over 99.9% of values are multiplied in 8-bit."
+    },
+    {
+      "q": "How much did LLM.int8() shrink BLOOM-176B's memory?",
+      "options": [
+        "1.2×",
+        "1.96×",
+        "4×"
+      ],
+      "answer": 1,
+      "why": "1.96×, close to the 2× of pure 8-bit, because the 16-bit part is so small."
+    }
+  ],
+  "takeaways": [
+    "**Outliers are the problem, not 8 bits.** A few systematic dimensions break per-tensor quantization.",
+    "**Isolate what's hard.** Keep the 0.1% in 16-bit and quantize the rest.",
+    "**Scale changes behaviour.** The phase shift around 6.7B parameters is why small-model results didn't transfer.",
+    "**Memory, not speed.** The paper notes the decomposition can slow inference for smaller models."
+  ],
+  "numbers": [
+    [
+      "2×",
+      "less memory than 16-bit"
+    ],
+    [
+      "175B",
+      "params with no degradation"
+    ],
+    [
+      "> 99.9%",
+      "values in 8-bit"
+    ],
+    [
+      "0.1%",
+      "extra memory for decomposition"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Use 8-bit loading (bitsandbytes `load_in_8bit`) to fit a model in half the memory when you can't afford quality loss.",
+      "For **speed**, prefer W8A8 methods (SmoothQuant) or FP8 on GPUs that support it; LLM.int8() targets memory.",
+      "Check for outlier-heavy layers before choosing a per-tensor scheme."
+    ],
+    "tradeoffs": [
+      "Can be slower than FP16, especially for smaller models.",
+      "Runtime outlier detection adds kernel complexity."
+    ],
+    "avoid": [
+      "Latency-critical serving where FP8 or 4-bit weight-only kernels are available."
+    ],
+    "today": {
+      "where": "bitsandbytes 8-bit loading in Hugging Face Transformers",
+      "rows": [
+        {
+          "what": "Purpose",
+          "paper": "Fit large models on fewer GPUs",
+          "now": "Mostly for experiments and fine-tuning on small GPUs"
+        },
+        {
+          "what": "Serving",
+          "paper": "Int8 with 16-bit outliers",
+          "now": "FP8 (Hopper/Blackwell) and 4-bit weight-only kernels are the usual choice"
+        },
+        {
+          "what": "Insight",
+          "paper": "Outlier features at scale",
+          "now": "Shapes later methods: SmoothQuant, AWQ, rotation-based quantization"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "Why does one scale per tensor fail on large transformers?",
+      "options": [
+        "8 bits are too few for any model",
+        "Rare huge outlier values stretch the range, leaving few levels for normal values",
+        "Weights are negative",
+        "GPUs don't support int8"
+      ],
+      "answer": 1,
+      "why": "A single scale must cover the outliers, which wastes precision on everything else."
+    },
+    {
+      "q": "What does mixed-precision decomposition do?",
+      "options": [
+        "Quantizes everything to 4-bit",
+        "Multiplies outlier dimensions in 16-bit and the rest in 8-bit",
+        "Trains a new model",
+        "Removes outliers"
+      ],
+      "answer": 1,
+      "why": "The tiny 16-bit part keeps accuracy; the large 8-bit part saves memory."
+    },
+    {
+      "q": "Your 7B model serves slower after enabling LLM.int8(). Surprised?",
+      "options": [
+        "Yes, int8 is always faster",
+        "No: it targets memory, and the decomposition can slow smaller models",
+        "It means a bug",
+        "Only on CPUs"
+      ],
+      "answer": 1,
+      "why": "The paper reports slowdowns for smaller models; use it for memory, not speed."
+    }
+  ]
+}

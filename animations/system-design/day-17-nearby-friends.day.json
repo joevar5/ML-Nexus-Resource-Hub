@@ -1,0 +1,201 @@
+{
+ "minutes": 25,
+ "brief": {
+  "scenario": "A social app adds an opt-in \"nearby friends\" feature: users see friends within **8 km**, with distance and last update time, refreshed every **30 seconds**. There are **100 million** daily users, **10%** use the feature at any time, and each has ~**400** friends. Today you design live location sharing.",
+  "scope": [
+   [
+    "How close is nearby?",
+    "Within **8 km** (straight-line distance)."
+   ],
+   [
+    "How fresh?",
+    "Locations update every **30 s**; a few seconds of delay is OK."
+   ],
+   [
+    "How many?",
+    "**10M** concurrent users sharing; ~400 friends each."
+   ],
+   [
+    "History?",
+    "Store location history for ML and analytics."
+   ],
+   [
+    "Inactive friends?",
+    "Drop off the list after **10 minutes** without updates."
+   ]
+  ],
+  "requirements": [
+   "Show nearby friends with distance and timestamp",
+   "Update every ~30 seconds",
+   "Scale to millions of concurrent users",
+   "Store location history",
+   "Privacy: opt-in only"
+  ],
+  "given": [
+   [
+    "Concurrent users",
+    "10 M"
+   ],
+   [
+    "Update interval",
+    "30 s"
+   ],
+   [
+    "Location updates / s",
+    "~334 K",
+    0
+   ],
+   [
+    "Friends / user",
+    "~400"
+   ],
+   [
+    "Fan-out messages / s",
+    "~13 M",
+    1
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-17-nearby-friends.scenes.json",
+  "sections": [
+   {
+    "title": "Estimates",
+    "steps": [
+     "`10M ÷ 30 s ≈ 334,000` location updates a second.",
+     "If ~10% of each user's 400 friends are online and nearby, each update fans out to ~40 friends: `334K × 40 ≈ 13M` pushes a second."
+    ]
+   },
+   {
+    "title": "Why not peer-to-peer?",
+    "body": [
+     "Phones can't hold open connections to hundreds of friends, and mobile connections drop often. A **shared backend** receives each update and forwards it to the right friends."
+    ]
+   },
+   {
+    "title": "The design",
+    "table": [
+     [
+      "Component",
+      "Role"
+     ],
+     [
+      "WebSocket servers",
+      "Stateful; each client keeps one connection; handle updates and fan-out"
+     ],
+     [
+      "Redis location cache",
+      "Latest location per user, TTL ~10 min (inactive users expire)"
+     ],
+     [
+      "Location history DB",
+      "Append-only, write-heavy (Cassandra-style)"
+     ],
+     [
+      "Redis pub/sub",
+      "One channel per user; friends subscribe"
+     ],
+     [
+      "API servers",
+      "Stateless: friends lists, profiles"
+     ]
+    ]
+   },
+   {
+    "title": "Update flow",
+    "steps": [
+     "The client sends its location over its WebSocket every 30 s.",
+     "The server saves it to the **location cache** (TTL refreshed) and the **history DB**.",
+     "It publishes the location to the user's **pub/sub channel**.",
+     "Each friend's WebSocket handler (subscribed to that channel) gets the message, computes the distance, and pushes it to the friend's client **only if within 8 km**."
+    ]
+   },
+   {
+    "title": "Initialisation",
+    "body": [
+     "When a client connects, its handler loads its friends list, reads their latest locations from the cache in a batch, sends back those nearby, and **subscribes** to every friend's channel (active or not, since channels are cheap)."
+    ]
+   },
+   {
+    "title": "Scaling pub/sub",
+    "body": [
+     "Millions of channels and ~13M messages a second won't fit on one Redis. Shard channels by **user ID with consistent hashing** across a pub/sub cluster, with service discovery (ZooKeeper/etcd) holding the hash ring. The bottleneck is **CPU** for fan-out, not memory. Resizing the cluster causes mass resubscription, so do it rarely and during quiet hours."
+    ]
+   },
+   {
+    "title": "Edge cases",
+    "body": [
+     "Users with thousands of friends are capped by the friend limit, and their load is spread over many WebSocket servers. **Nearby random people** (not friends) can use one pub/sub channel per **geohash** cell: subscribe to your cell and its neighbours."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "10 million users send their location every 30 seconds. Updates per second?",
+   "ctx": "",
+   "choices": [
+    "About 33 K",
+    "About 334 K",
+    "About 3.3 M",
+    "About 33 M"
+   ],
+   "answer": 1,
+   "why": "`10⁷ ÷ 30 ≈ 333,000` updates a second. Each one fans out to friends, so the forwarding load is far higher."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why a TTL (e.g. 10 min) on the location cache entries?",
+   "ctx": "",
+   "choices": [
+    "To save CPU",
+    "Inactive users expire automatically, so stale friends drop off the list without cleanup jobs",
+    "Redis requires it",
+    "For encryption"
+   ],
+   "answer": 1,
+   "why": "If no update arrives for 10 minutes the key disappears, which is exactly the \"inactive\" rule."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why one pub/sub channel per user?",
+   "ctx": "",
+   "choices": [
+    "Channels are the only Redis feature",
+    "A user publishes once; everyone subscribed (their friends' handlers) receives it, decoupling senders from receivers",
+    "It's needed for TLS",
+    "To store history"
+   ],
+   "answer": 1,
+   "why": "Publishing doesn't need to know who's listening or where they're connected. Subscribers filter by distance."
+  },
+  {
+   "kind": "What breaks",
+   "q": "You add 4 nodes to the Redis pub/sub cluster mid-evening. What happens?",
+   "ctx": "",
+   "choices": [
+    "Nothing",
+    "Channels move between nodes, forcing many WebSocket handlers to resubscribe at once: a load spike",
+    "All locations are lost",
+    "Clients disconnect permanently"
+   ],
+   "answer": 1,
+   "why": "Moving channels on the hash ring means re-subscribing. Resize rarely, with headroom, during quiet hours."
+  },
+  {
+   "kind": "Estimate",
+   "q": "Location fan-out is ~13M messages a second, and one Redis node handles ~100K pushes a second. Roughly how many nodes?",
+   "ctx": "",
+   "choices": [
+    "About 13",
+    "About 130",
+    "About 1,300",
+    "About 13,000"
+   ],
+   "answer": 1,
+   "why": "`13M ÷ 100K = 130` nodes for CPU. Memory isn't the constraint; fan-out CPU is."
+  }
+ ],
+ "build": "system-design/day-17-nearby-friends.game.json"
+}

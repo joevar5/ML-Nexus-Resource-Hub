@@ -1,0 +1,273 @@
+{
+  "title": "Clipper: one serving layer for every model",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "app",
+      "label": "Applications",
+      "sub": "queries + feedback",
+      "icon": "apps",
+      "x": 130,
+      "y": 250,
+      "color": "slate",
+      "kind": "person"
+    },
+    {
+      "id": "sel",
+      "label": "Model selection",
+      "sub": "bandits · ensembles",
+      "icon": "rule",
+      "x": 460,
+      "y": 130,
+      "color": "sky",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "cache",
+      "label": "Cache",
+      "sub": "repeat queries",
+      "icon": "cached",
+      "x": 460,
+      "y": 370,
+      "color": "lime",
+      "kind": "db",
+      "hidden": true
+    },
+    {
+      "id": "batch",
+      "label": "Adaptive batching",
+      "sub": "AIMD per model",
+      "icon": "view_agenda",
+      "x": 800,
+      "y": 370,
+      "color": "peach",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "ct",
+      "label": "Model containers",
+      "sub": "any framework",
+      "icon": "deployed_code",
+      "x": 800,
+      "y": 130,
+      "color": "violet"
+    }
+  ],
+  "links": [
+    [
+      "app",
+      "sel"
+    ],
+    [
+      "sel",
+      "cache"
+    ],
+    [
+      "cache",
+      "batch"
+    ],
+    [
+      "batch",
+      "ct"
+    ],
+    [
+      "sel",
+      "ct"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "lat",
+      "label": "Latency"
+    },
+    {
+      "id": "tput",
+      "label": "Throughput"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Ad hoc",
+      "icon": "flag",
+      "title": "Every model served its own way",
+      "active": [
+        "app",
+        "ct"
+      ],
+      "warn": [
+        "ct"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "ct",
+          "label": "custom glue",
+          "kind": "err",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Complex models take 50–100 ms, and each framework needs its own deployment.",
+      "explain": [
+        "Interactive apps need under ~100 ms.",
+        "Bursty load breaks fixed batch sizes."
+      ],
+      "counters": {
+        "lat": "unbounded",
+        "tput": "1×"
+      }
+    },
+    {
+      "name": "Cache",
+      "icon": "cached",
+      "title": "Step 1 · Containers and a cache",
+      "show": [
+        "cache"
+      ],
+      "active": [
+        "app",
+        "cache",
+        "ct"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "cache",
+          "label": "query",
+          "delay": 0.0
+        },
+        {
+          "from": "cache",
+          "to": "app",
+          "label": "hit",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "A common interface wraps every framework; repeated queries come from cache.",
+      "explain": [
+        "Caching raised feedback throughput 1.6×.",
+        "No changes to the frameworks."
+      ],
+      "counters": {
+        "lat": "…",
+        "tput": "1.6×"
+      }
+    },
+    {
+      "name": "Batch",
+      "icon": "view_agenda",
+      "title": "Step 2 · Batch to the latency target",
+      "show": [
+        "cache",
+        "batch"
+      ],
+      "active": [
+        "cache",
+        "batch",
+        "ct"
+      ],
+      "flows": [
+        {
+          "from": "cache",
+          "to": "batch",
+          "label": "misses",
+          "delay": 0.0
+        },
+        {
+          "from": "batch",
+          "to": "ct",
+          "label": "batch",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "AIMD grows each model's batch until latency hits the target, then backs off 10%.",
+      "explain": [
+        "Up to 26× throughput within 20 ms.",
+        "Best batch size differs 241× between models."
+      ],
+      "counters": {
+        "lat": "≤ target",
+        "tput": "up to 26×"
+      }
+    },
+    {
+      "name": "Select",
+      "icon": "rule",
+      "title": "Step 3 · Pick and combine models online",
+      "show": [
+        "cache",
+        "batch",
+        "sel"
+      ],
+      "active": [
+        "app",
+        "sel",
+        "ct"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "sel",
+          "label": "feedback",
+          "delay": 0.0
+        },
+        {
+          "from": "sel",
+          "to": "ct",
+          "label": "best models",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Bandit methods learn which models work best per user, and ensembles add robustness.",
+      "explain": [
+        "Stragglers are skipped to keep latency bounded.",
+        "Accuracy improves from feedback."
+      ],
+      "counters": {
+        "lat": "< 20 ms",
+        "tput": "up to 26×"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "Low, bounded latency for any model",
+      "show": [
+        "cache",
+        "batch",
+        "sel"
+      ],
+      "active": [
+        "app",
+        "sel",
+        "cache",
+        "batch",
+        "ct"
+      ],
+      "flows": [
+        {
+          "from": "ct",
+          "to": "app",
+          "label": "prediction",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Comparable to TensorFlow Serving, plus model composition and online learning.",
+      "explain": [
+        "Under 20 ms predictions on their benchmarks.",
+        "Ideas now standard in model servers."
+      ],
+      "counters": {
+        "lat": "< 20 ms",
+        "tput": "comparable to TF Serving"
+      }
+    }
+  ]
+}

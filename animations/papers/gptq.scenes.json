@@ -1,0 +1,266 @@
+{
+  "title": "GPTQ: quantize a column, fix the rest",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "cal",
+      "label": "Calibration data",
+      "sub": "small sample",
+      "icon": "dataset",
+      "x": 130,
+      "y": 130,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "h",
+      "label": "Layer Hessian",
+      "sub": "H⁻¹ via Cholesky",
+      "icon": "functions",
+      "x": 460,
+      "y": 130,
+      "color": "sky",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "w",
+      "label": "Weight matrix",
+      "sub": "FP16 columns",
+      "icon": "grid_on",
+      "x": 460,
+      "y": 370,
+      "color": "violet"
+    },
+    {
+      "id": "q",
+      "label": "4-bit weights",
+      "sub": "quantized columns",
+      "icon": "compress",
+      "x": 800,
+      "y": 370,
+      "color": "lime",
+      "kind": "db",
+      "hidden": true
+    },
+    {
+      "id": "k",
+      "label": "Dequant kernel",
+      "sub": "fast decode",
+      "icon": "bolt",
+      "x": 800,
+      "y": 130,
+      "color": "peach",
+      "hidden": true
+    }
+  ],
+  "grids": [
+    {
+      "id": "m",
+      "label": "Columns of one layer",
+      "sub": "left to right",
+      "x": 130,
+      "y": 370,
+      "rows": 2,
+      "cols": 8,
+      "cell": 18,
+      "color": "violet",
+      "palette": [
+        "lime",
+        "sky",
+        "rose"
+      ]
+    }
+  ],
+  "links": [
+    [
+      "cal",
+      "h"
+    ],
+    [
+      "h",
+      "w"
+    ],
+    [
+      "w",
+      "q"
+    ],
+    [
+      "q",
+      "k"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "ppl",
+      "label": "Perplexity lost"
+    },
+    {
+      "id": "mem",
+      "label": "Weight memory"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Round",
+      "icon": "flag",
+      "title": "Rounding to nearest breaks big models",
+      "active": [
+        "w"
+      ],
+      "warn": [
+        "w"
+      ],
+      "grids": {
+        "m": "cccccccc cccccccc"
+      },
+      "flows": [],
+      "caption": "RTN at 4-bit loses 2.2 perplexity on OPT-175B, worse than a full-precision 13B.",
+      "explain": [
+        "FP16 OPT-175B needs five 80 GB A100s.",
+        "Accurate per-weight methods are too slow."
+      ],
+      "counters": {
+        "ppl": "2.2 (RTN)",
+        "mem": "326 GB"
+      }
+    },
+    {
+      "name": "Hessian",
+      "icon": "functions",
+      "title": "Step 1 · A Hessian from calibration data",
+      "show": [
+        "h"
+      ],
+      "active": [
+        "cal",
+        "h"
+      ],
+      "grids": {
+        "m": "........ ........"
+      },
+      "flows": [
+        {
+          "from": "cal",
+          "to": "h",
+          "label": "layer inputs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "A small sample gives each layer's second-order information.",
+      "explain": [
+        "Cholesky form keeps it numerically stable.",
+        "One Hessian shared by all rows."
+      ],
+      "counters": {
+        "ppl": "…",
+        "mem": "…"
+      }
+    },
+    {
+      "name": "Column",
+      "icon": "view_column",
+      "title": "Step 2 · Quantize a column, update the rest",
+      "show": [
+        "h"
+      ],
+      "active": [
+        "h",
+        "w"
+      ],
+      "grids": {
+        "m": "aaab.... aaab...."
+      },
+      "flows": [
+        {
+          "from": "h",
+          "to": "w",
+          "label": "compensate",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Each rounded column's error is pushed into the columns not yet quantized.",
+      "explain": [
+        "Same column order for every row.",
+        "Updates batched in blocks for GPU speed."
+      ],
+      "counters": {
+        "ppl": "small",
+        "mem": "shrinking"
+      }
+    },
+    {
+      "name": "Done",
+      "icon": "compress",
+      "title": "Step 3 · All columns at 3–4 bits",
+      "show": [
+        "h",
+        "q"
+      ],
+      "active": [
+        "w",
+        "q"
+      ],
+      "grids": {
+        "m": "aaaaaaaa aaaaaaaa"
+      },
+      "flows": [
+        {
+          "from": "w",
+          "to": "q",
+          "label": "packed",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "A 175B model quantizes in about four GPU hours on one A100.",
+      "explain": [
+        "3-bit OPT-175B takes about 63 GB.",
+        "Fits on one 80 GB A100."
+      ],
+      "counters": {
+        "ppl": "0.03 (4-bit)",
+        "mem": "~63 GB (3-bit)"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "3.25× faster decoding on A100",
+      "show": [
+        "h",
+        "q",
+        "k"
+      ],
+      "active": [
+        "q",
+        "k"
+      ],
+      "grids": {
+        "m": "aaaaaaaa aaaaaaaa"
+      },
+      "flows": [
+        {
+          "from": "q",
+          "to": "k",
+          "label": "fewer bytes",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Per-token latency dropped from 230 ms to 71 ms; 4.5× on A6000.",
+      "explain": [
+        "Decoding is memory-bound, so fewer bytes means faster tokens.",
+        "One GPU instead of five."
+      ],
+      "counters": {
+        "ppl": "0.03",
+        "mem": "~1/4–1/5"
+      }
+    }
+  ]
+}

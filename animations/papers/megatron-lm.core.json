@@ -1,0 +1,164 @@
+{
+  "title": "Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism",
+  "team": "NVIDIA · Shoeybi et al.",
+  "date": "Sep 2019",
+  "read": "~25 min",
+  "link": "https://arxiv.org/abs/1909.08053",
+  "hook": "How do you split one transformer layer across 8 GPUs with only a few all-reduces?",
+  "learn": [
+    "**Tensor parallelism**: split each layer's matrix multiplies across GPUs",
+    "Column-then-row splits so the MLP needs **one all-reduce** each way",
+    "Splitting attention **by heads**",
+    "Why **layer norm placement** mattered for big BERT models"
+  ],
+  "about": [
+    "Megatron-LM splits the weight matrices inside each transformer layer across the GPUs of one server. Each GPU computes part of every layer, and a few all-reduces stitch the results together.",
+    "It needs no new compiler or framework: a few communication operations inserted into PyTorch. With it, NVIDIA trained an 8.3B GPT-2-like model and a 3.9B BERT-like model on 512 V100 GPUs."
+  ],
+  "problem": {
+    "text": [
+      "**Models outgrew one GPU:** a 1.2B model filled a 32 GB V100.",
+      "**Pipelines idle and need special frameworks:** existing model parallelism needed rewrites or new compilers.",
+      "**Big BERT models got worse:** with the original architecture, results degraded as size grew."
+    ],
+    "numbers": [
+      [
+        "1.2B",
+        "params on one 32 GB V100"
+      ],
+      [
+        "39 TFLOPS",
+        "single-GPU baseline (30% of peak)"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/megatron-lm.scenes.json",
+    "steps": [
+      "**Split the MLP's first matrix by columns.** Each GPU computes its own slice of the hidden layer and applies GeLU without talking to the others.",
+      "**Split the second matrix by rows.** Each GPU multiplies its slice; one all-reduce sums the partial outputs.",
+      "**Split attention by heads.** Each GPU owns some heads for Q, K and V, then the output projection is row-split, again with one all-reduce.",
+      "**Count the communication.** Two all-reduces in the forward pass and two in the backward pass per transformer layer.",
+      "**Add data parallelism around it.** 8-way tensor parallelism inside a server, data parallelism across servers, to reach 512 GPUs."
+    ]
+  },
+  "predict": [
+    {
+      "q": "Scaling from 1 GPU to 512 GPUs with 8-way model parallelism, what scaling efficiency did they get?",
+      "options": [
+        "35%",
+        "76%",
+        "99%"
+      ],
+      "answer": 1,
+      "why": "15.1 PFLOPS sustained, 76% of perfect scaling from the 39 TFLOPS single-GPU baseline."
+    },
+    {
+      "q": "How many all-reduces does one transformer layer need in the forward pass?",
+      "options": [
+        "1",
+        "2",
+        "12"
+      ],
+      "answer": 1,
+      "why": "One for the MLP and one for attention. Two more in the backward pass."
+    }
+  ],
+  "takeaways": [
+    "**Split matrices so communication lines up.** Column-then-row parallel needs only one all-reduce per block.",
+    "**Keep tensor parallelism inside a server.** It talks every layer, so it needs NVLink-class bandwidth.",
+    "**It composes.** Tensor parallelism inside nodes plus data parallelism across them reached 512 GPUs.",
+    "**Architecture details matter at scale.** Rearranging layer norm and residuals let BERT keep improving with size."
+  ],
+  "numbers": [
+    [
+      "8.3B",
+      "parameter GPT-2-like model"
+    ],
+    [
+      "15.1 PFLOPS",
+      "on 512 V100s"
+    ],
+    [
+      "76%",
+      "scaling efficiency"
+    ],
+    [
+      "10.8",
+      "WikiText103 perplexity (SOTA was 15.8)"
+    ],
+    [
+      "66.5%",
+      "LAMBADA accuracy"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Set tensor parallel size to at most the **GPUs in one node** (usually 8), so its frequent all-reduces stay on NVLink.",
+      "Use it for serving too: vLLM's `--tensor-parallel-size` splits a model's layers across GPUs the same way.",
+      "Check that heads and hidden sizes divide evenly by the tensor parallel size."
+    ],
+    "tradeoffs": [
+      "Communication every layer: across slow links it stalls.",
+      "Small per-GPU matrices lower GPU efficiency at high split counts."
+    ],
+    "avoid": [
+      "Splitting across nodes over InfiniBand when pipeline or data parallelism would do."
+    ],
+    "today": {
+      "where": "Megatron-LM / Megatron-Core, NeMo, vLLM and SGLang tensor parallelism, PyTorch DTensor",
+      "rows": [
+        {
+          "what": "Scope",
+          "paper": "Tensor + data parallelism",
+          "now": "Combined with pipeline, sequence and expert parallelism"
+        },
+        {
+          "what": "Serving",
+          "paper": "Training only",
+          "now": "Inference engines use the same column/row splits (`--tensor-parallel-size`)"
+        },
+        {
+          "what": "Activations",
+          "paper": "Replicated layer norm and dropout",
+          "now": "Sequence parallelism shards those too (see Reducing Activation Recomputation)"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "Why split the MLP's first matrix by columns and the second by rows?",
+      "options": [
+        "It uses less memory than other splits",
+        "GeLU can be applied locally and only one all-reduce is needed at the end",
+        "Rows are faster on GPUs",
+        "It avoids layer norm"
+      ],
+      "answer": 1,
+      "why": "A column split lets each GPU apply the nonlinearity to its own slice. The row split then produces partial sums that one all-reduce combines."
+    },
+    {
+      "q": "Where should tensor parallelism run?",
+      "options": [
+        "Across data centers",
+        "Inside one server over NVLink",
+        "Only on CPUs",
+        "Across nodes over Ethernet"
+      ],
+      "answer": 1,
+      "why": "It communicates in every layer, so it needs the highest-bandwidth links."
+    },
+    {
+      "q": "What did they change to make large BERT models keep improving?",
+      "options": [
+        "Removed attention",
+        "The placement of layer normalization and residual connections",
+        "Used FP32",
+        "Shrunk the vocabulary"
+      ],
+      "answer": 1,
+      "why": "With the original ordering, bigger BERTs degraded; rearranging layer norm and residuals fixed it."
+    }
+  ]
+}

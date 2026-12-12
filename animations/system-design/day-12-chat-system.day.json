@@ -1,0 +1,214 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "You're building a chat app for **50 million** daily users: one-to-one chats and small groups of up to **100**, text messages up to 100,000 characters, online indicators, multi-device sync and push notifications when the app is closed. History is kept **forever**. Today you design it.",
+  "scope": [
+   [
+    "1:1 or group?",
+    "Both. Groups up to **100** members."
+   ],
+   [
+    "Mobile or web?",
+    "Both, and a user can be logged in on several devices."
+   ],
+   [
+    "Scale?",
+    "**50 million** daily active users."
+   ],
+   [
+    "What content?",
+    "Text only (attachments later)."
+   ],
+   [
+    "Extras?",
+    "Online presence and push notifications; history kept forever."
+   ]
+  ],
+  "requirements": [
+   "Low-latency delivery in both directions",
+   "1:1 and small-group chat",
+   "Online / offline presence",
+   "Sync across a user's devices",
+   "Push notifications when the app is closed",
+   "Store all history"
+  ],
+  "given": [
+   [
+    "Daily users",
+    "50 M"
+   ],
+   [
+    "Messages / user / day",
+    "~40"
+   ],
+   [
+    "Messages / day",
+    "~2 B",
+    0
+   ],
+   [
+    "Connections per server",
+    "~100 K–1 M"
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-12-chat-system.scenes.json",
+  "sections": [
+   {
+    "title": "Getting messages to the client",
+    "table": [
+     [
+      "Technique",
+      "How",
+      "Downside"
+     ],
+     [
+      "Polling",
+      "Client asks every few seconds",
+      "Wasteful; most answers are empty"
+     ],
+     [
+      "Long polling",
+      "Request held open until a message arrives",
+      "Tied to one server; timeouts"
+     ],
+     [
+      "WebSocket",
+      "Persistent two-way connection",
+      "Stateful servers to manage"
+     ]
+    ],
+    "after": "Sending can be plain HTTP, but receiving needs the server to push. **WebSocket** does both over one connection, and it starts as HTTP so it works through most firewalls."
+   },
+   {
+    "title": "Stateless vs stateful",
+    "steps": [
+     "**Stateless services** (HTTP behind a load balancer): login, signup, profile, group management, and *service discovery* (which chat server to connect to).",
+     "**Stateful chat servers**: each holds many WebSocket connections. A client stays connected to one server.",
+     "**Presence servers** track who is online.",
+     "**Third-party push** (APNs/FCM) for when the app is closed."
+    ]
+   },
+   {
+    "title": "Storage",
+    "body": [
+     "Chat data is huge, mostly recent messages are read, and access is by chat: read and write heavy at the same time. A wide-column **key-value store** (Cassandra/HBase-style) fits: easy horizontal scaling and low latency. Facebook Messenger used HBase, and Discord used Cassandra, then ScyllaDB."
+    ],
+    "table": [
+     [
+      "Table",
+      "Key",
+      "Notes"
+     ],
+     [
+      "1:1 messages",
+      "message_id",
+      "from, to, content, created_at"
+     ],
+     [
+      "Group messages",
+      "(channel_id, message_id)",
+      "Partitioned by channel"
+     ]
+    ]
+   },
+   {
+    "title": "Message IDs",
+    "body": [
+     "IDs must be unique and **sortable by time** within a chat. A global Snowflake generator works (Day 6), but a per-channel sequence is enough, since ordering only matters inside one conversation."
+    ]
+   },
+   {
+    "title": "Message flow (1:1)",
+    "steps": [
+     "User A's client sends a message over its WebSocket to chat server 1.",
+     "Server 1 gets a message ID and puts it on a **message sync queue**.",
+     "The message is stored in the KV store.",
+     "If B is online, the message goes to the chat server holding B's WebSocket. If B is offline, it goes to the push notification service.",
+     "B's client acknowledges, and each of B's devices keeps a `cur_max_message_id` to fetch anything newer it missed."
+    ]
+   },
+   {
+    "title": "Small groups",
+    "body": [
+     "For groups up to ~100, copy each message into **every member's inbox** (sync queue). Each client only reads its own inbox. That's simple and fast for small groups, but too expensive for huge channels, which need a different approach."
+    ]
+   },
+   {
+    "title": "Presence",
+    "body": [
+     "When a user connects, presence marks them online. A **heartbeat** every ~5 seconds keeps them online, and missing heartbeats for ~30 s marks them offline, so a flaky tunnel doesn't flicker the status. Changes fan out through per-friend channels, which is fine for small friend lists, while big groups fetch presence on demand."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Trade-off",
+   "q": "Why WebSocket rather than polling for receiving messages?",
+   "ctx": "",
+   "choices": [
+    "It's encrypted and polling isn't",
+    "One persistent two-way connection lets the server push instantly, without wasted empty requests",
+    "It doesn't need a server",
+    "It works without internet"
+   ],
+   "answer": 1,
+   "why": "Polling mostly returns nothing and adds delay. A WebSocket keeps a connection open so the server can push the moment a message arrives."
+  },
+  {
+   "kind": "Estimate",
+   "q": "50M daily users send about 40 messages each a day. About how many messages a day?",
+   "ctx": "",
+   "choices": [
+    "About 200 M",
+    "About 2 B",
+    "About 20 B",
+    "About 200 B"
+   ],
+   "answer": 1,
+   "why": "`5×10⁷ × 40 = 2×10⁹` messages a day, about 23,000 a second on average. Kept forever, so storage grows quickly."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why a key-value store (Cassandra/HBase-style) instead of one relational DB for messages?",
+   "ctx": "",
+   "choices": [
+    "SQL can't store text",
+    "Billions of writes a day, access by chat and recency, and easy horizontal scaling fit a wide-column KV store",
+    "KV stores are always faster at everything",
+    "Relational DBs can't index time"
+   ],
+   "answer": 1,
+   "why": "Chat is huge, append-heavy and read by chat. A partitioned KV store scales out and keeps a chat's recent messages together."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A user's phone goes through a tunnel for 8 seconds. With heartbeats every 5 s and a 30 s timeout, what do friends see?",
+   "ctx": "",
+   "choices": [
+    "Offline, then online again",
+    "Still online: the timeout hides short disconnects",
+    "An error",
+    "Nothing; presence is disabled"
+   ],
+   "answer": 1,
+   "why": "The heartbeat timeout smooths out brief network loss, so status doesn't flicker for every tunnel or elevator."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "For groups of up to 100, why copy each message into every member's inbox?",
+   "ctx": "",
+   "choices": [
+    "Copies are needed for encryption",
+    "Each client then reads only its own inbox, which is simple and fast; 100 copies is cheap",
+    "It saves storage",
+    "The protocol requires it"
+   ],
+   "answer": 1,
+   "why": "Write amplification of 100× is affordable for small groups and makes reads trivial. Huge channels would need read-time fan-out instead."
+  }
+ ],
+ "build": "system-design/day-12-chat-system.game.json"
+}

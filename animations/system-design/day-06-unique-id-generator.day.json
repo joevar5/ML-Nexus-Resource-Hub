@@ -1,0 +1,221 @@
+{
+ "minutes": 20,
+ "brief": {
+  "scenario": "Your payments platform runs in 3 data centres and needs IDs for every order, payment and refund: **unique everywhere**, **64 bits** so they fit a `BIGINT`, roughly **sorted by time** so new records index well, and up to **100,000 a second** at peak. A single auto-increment database can't do it. Today you design the ID generator.",
+  "scope": [
+   [
+    "Must IDs be unique?",
+    "Yes, across all data centres, forever."
+   ],
+   [
+    "Numbers only?",
+    "Yes: a 64-bit integer."
+   ],
+   [
+    "Ordered?",
+    "Roughly by time. IDs made later should be larger, at least to the millisecond."
+   ],
+   [
+    "How many?",
+    "Up to **100,000 a second** in total at peak."
+   ],
+   [
+    "Single point of failure allowed?",
+    "No. Every data centre must keep issuing IDs on its own."
+   ]
+  ],
+  "requirements": [
+   "Unique across data centres",
+   "64-bit numeric",
+   "Roughly time-ordered",
+   "100,000+ IDs a second",
+   "No central coordinator on the hot path"
+  ],
+  "given": [
+   [
+    "IDs / second",
+    "100,000"
+   ],
+   [
+    "Data centres",
+    "3"
+   ],
+   [
+    "Timestamp bits",
+    "41"
+   ],
+   [
+    "Years from 41 bits of ms",
+    "~69",
+    0
+   ],
+   [
+    "IDs / ms / machine",
+    "4,096",
+    1
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-06-unique-id-generator.scenes.json",
+  "sections": [
+   {
+    "title": "The options",
+    "table": [
+     [
+      "Approach",
+      "How",
+      "Problem"
+     ],
+     [
+      "Multi-master auto-increment",
+      "Each of k DBs counts by k",
+      "Not time-ordered across DBs; hard to add servers"
+     ],
+     [
+      "UUID",
+      "128-bit random",
+      "Too long (128 bits), not ordered, non-numeric"
+     ],
+     [
+      "Ticket server",
+      "One DB hands out numbers",
+      "Single point of failure and bottleneck"
+     ],
+     [
+      "Snowflake",
+      "Timestamp + machine + sequence in 64 bits",
+      "Depends on clocks; needs machine IDs"
+     ]
+    ]
+   },
+   {
+    "title": "The Snowflake layout",
+    "body": [
+     "Split a 64-bit integer into fields. Each generator builds IDs from its own clock and ID, with no coordination."
+    ],
+    "table": [
+     [
+      "Bits",
+      "Field",
+      "Meaning"
+     ],
+     [
+      "1",
+      "Sign",
+      "Always 0, so IDs stay positive"
+     ],
+     [
+      "41",
+      "Timestamp",
+      "Milliseconds since a custom epoch: ~69 years"
+     ],
+     [
+      "5",
+      "Data centre",
+      "Up to 32 data centres"
+     ],
+     [
+      "5",
+      "Machine",
+      "Up to 32 machines each"
+     ],
+     [
+      "12",
+      "Sequence",
+      "Up to 4,096 IDs per ms per machine"
+     ]
+    ]
+   },
+   {
+    "title": "Why each field",
+    "steps": [
+     "**Timestamp first**: IDs sort by creation time, so B-tree inserts land at the end and \"newest first\" is a simple sort.",
+     "**Data centre + machine**: two generators can't produce the same ID even in the same millisecond.",
+     "**Sequence**: counts up within one millisecond and resets to 0 when the millisecond changes. If it overflows 4,095, wait for the next millisecond.",
+     "**Custom epoch**: start counting from your launch date, not 1970, to get the full 69 years."
+    ]
+   },
+   {
+    "title": "The maths",
+    "body": [
+     "2⁴¹ ms ≈ 2.2 trillion ms ≈ **69 years**. 2¹² = **4,096** IDs per ms per machine, which is ~4 million a second each, so 100,000/s needs very few machines. You can move bits between fields: fewer machine bits and more sequence bits if you have few, very busy generators."
+    ]
+   },
+   {
+    "title": "Clocks",
+    "body": [
+     "Snowflake trusts the machine clock. Sync clocks with **NTP**, and if the clock ever moves backwards, refuse to issue IDs (or wait) until it passes the last timestamp used. Otherwise you could hand out duplicates. IDs from different machines are only ordered to within clock skew (a few ms), which is fine for \"roughly sorted\"."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "A 41-bit field counts milliseconds. Roughly how many years does it last?",
+   "ctx": "",
+   "choices": [
+    "About 7 years",
+    "About 34 years",
+    "About 69 years",
+    "About 500 years"
+   ],
+   "answer": 2,
+   "why": "`2⁴¹ ≈ 2.2×10¹²` ms, and `÷ (1000 × 86,400 × 365) ≈ 69` years from your custom epoch."
+  },
+  {
+   "kind": "Estimate",
+   "q": "With a 12-bit sequence, how many IDs can one machine issue in one millisecond?",
+   "ctx": "",
+   "choices": [
+    "1,024",
+    "4,096",
+    "65,536",
+    "Unlimited"
+   ],
+   "answer": 1,
+   "why": "`2¹² = 4,096` per millisecond per machine, about 4 million a second. If it runs out, wait for the next millisecond."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why not just use UUIDs?",
+   "ctx": "",
+   "choices": [
+    "They aren't unique",
+    "They're 128 bits, not time-ordered and not numeric, which hurts index locality and breaks the 64-bit requirement",
+    "They need a central server",
+    "They're slower to compare than strings"
+   ],
+   "answer": 1,
+   "why": "Random UUIDs scatter inserts across a B-tree and double the key size. UUIDv7 adds time order, but it's still 128 bits."
+  },
+  {
+   "kind": "What breaks",
+   "q": "After an NTP correction, a machine's clock jumps back 5 ms. What should the generator do?",
+   "ctx": "",
+   "choices": [
+    "Keep issuing IDs",
+    "Refuse or wait until the clock passes the last timestamp it used",
+    "Reset the sequence to 0",
+    "Switch to random IDs"
+   ],
+   "answer": 1,
+   "why": "Issuing IDs with an earlier timestamp could repeat IDs already handed out. Waiting a few milliseconds is far cheaper than a duplicate primary key."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why put the timestamp in the most significant bits?",
+   "ctx": "",
+   "choices": [
+    "It compresses better",
+    "So IDs sort by creation time and inserts append to the end of indexes",
+    "It makes IDs harder to guess",
+    "Databases require it"
+   ],
+   "answer": 1,
+   "why": "Sorting by ID becomes sorting by time, and B-tree inserts land on the right-most page instead of everywhere."
+  }
+ ],
+ "build": "system-design/day-06-unique-id-generator.game.json"
+}

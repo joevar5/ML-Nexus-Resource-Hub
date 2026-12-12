@@ -1,0 +1,323 @@
+{
+ "title": "Build it: a wallet doing a million transfers a second",
+ "intro": "One SQL database stores balances, updated with UPDATE … SET balance = balance − x. Each stage adds scale or an audit demand. Pick the fix.",
+ "outro": "Partitioned accounts, TC/C (or sagas) for cross-partition transfers, event sourcing with local append-only logs and snapshots, Raft replication, and CQRS read models.",
+ "start": [
+  "app",
+  "svc",
+  "sql"
+ ],
+ "metrics": [
+  {
+   "id": "tps",
+   "label": "Transfers / s"
+  },
+  {
+   "id": "lostmoney",
+   "label": "Money mismatches"
+  },
+  {
+   "id": "audit",
+   "label": "Replay a balance"
+  },
+  {
+   "id": "failover",
+   "label": "Data lost on node failure"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "app",
+   "label": "Apps",
+   "icon": "smartphone",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "svc",
+   "label": "Wallet service",
+   "icon": "account_balance_wallet",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "parts",
+   "label": "Partitioned accounts",
+   "icon": "grid_view",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "tcc",
+   "label": "TC/C coordinator",
+   "icon": "handshake",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "sql",
+   "label": "Single SQL DB",
+   "icon": "table",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "es",
+   "label": "Event sourcing (local log + snapshots)",
+   "icon": "receipt_long",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "raft",
+   "label": "Raft replication",
+   "icon": "hub",
+   "x": 3,
+   "y": 1
+  },
+  {
+   "id": "cqrs",
+   "label": "Read models (CQRS)",
+   "icon": "visibility",
+   "x": 0,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "app",
+   "svc"
+  ],
+  [
+   "svc",
+   "parts"
+  ],
+  [
+   "parts",
+   "tcc"
+  ],
+  [
+   "svc",
+   "sql"
+  ],
+  [
+   "parts",
+   "es"
+  ],
+  [
+   "es",
+   "raft"
+  ],
+  [
+   "cqrs",
+   "app"
+  ],
+  [
+   "es",
+   "cqrs"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "One DB, 1,000 TPS",
+   "fails": "parts",
+   "alert": {
+    "name": "Transfers queue for minutes at lunch"
+   },
+   "metrics": {
+    "tps": "1 K",
+    "lostmoney": "0",
+    "audit": "—",
+    "failover": "—"
+   },
+   "bad": [
+    "tps"
+   ],
+   "after": {
+    "tps": "1 M"
+   },
+   "question": "A single database can't approach 1M transfers a second. How do you scale?",
+   "choices": [
+    {
+     "label": "Partition accounts across many nodes",
+     "sub": "Shard by account ID",
+     "why": "Load spreads across ~2,000 partitions, each handling a slice of the accounts.",
+     "correct": true
+    },
+    {
+     "label": "A bigger database",
+     "sub": "Scale up",
+     "why": "No single machine does 2M transactional writes a second."
+    },
+    {
+     "label": "Batch transfers hourly",
+     "sub": "Fewer writes",
+     "why": "Transfers are supposed to be instant."
+    }
+   ],
+   "adds": [
+    "parts"
+   ]
+  },
+  {
+   "title": "Half-finished transfers",
+   "fails": "tcc",
+   "alert": {
+    "name": "$41 K debited but never credited after node failures"
+   },
+   "metrics": {
+    "tps": "1 M",
+    "lostmoney": "$41 K",
+    "audit": "—",
+    "failover": "—"
+   },
+   "bad": [
+    "lostmoney"
+   ],
+   "after": {
+    "lostmoney": "$0"
+   },
+   "question": "When A and B are on different partitions, the debit commits but the credit can fail. How do you keep transfers atomic?",
+   "choices": [
+    {
+     "label": "TC/C: try (reserve) on both, then confirm both or cancel both",
+     "sub": "Distributed transaction at the business level",
+     "why": "Either both sides confirm or the reservation is cancelled, without holding database locks across the network.",
+     "correct": true
+    },
+    {
+     "label": "Retry the credit until it works",
+     "sub": "Eventually it will",
+     "why": "If B's partition rejects it (account closed), A's money is stuck."
+    },
+    {
+     "label": "Put both accounts on the same partition",
+     "sub": "Co-locate",
+     "why": "Any user can pay any other user, so that's impossible in general."
+    }
+   ],
+   "adds": [
+    "tcc"
+   ]
+  },
+  {
+   "title": "Auditors want history",
+   "fails": "es",
+   "alert": {
+    "name": "Regulator: \"show the balance of wallet 812 on 3 March at 14:02\""
+   },
+   "metrics": {
+    "tps": "1 M",
+    "lostmoney": "$0",
+    "audit": "impossible",
+    "failover": "—"
+   },
+   "bad": [
+    "audit"
+   ],
+   "after": {
+    "audit": "~2 s"
+   },
+   "question": "Balances are overwritten in place, so past states are gone. How do you make every balance reproducible?",
+   "choices": [
+    {
+     "label": "Event sourcing: ordered commands → deterministic state machine → immutable events, with snapshots",
+     "sub": "State = replay of events",
+     "why": "Replaying events to any point rebuilds that balance exactly, and snapshots keep replays short.",
+     "correct": true
+    },
+    {
+     "label": "Nightly balance snapshots",
+     "sub": "Daily copies",
+     "why": "You know balances at midnight, not at 14:02."
+    },
+    {
+     "label": "Log every UPDATE",
+     "sub": "Audit log",
+     "why": "Logs aren't the source of truth and can drift from balances."
+    }
+   ],
+   "adds": [
+    "es"
+   ]
+  },
+  {
+   "title": "A node's disk dies",
+   "fails": "raft",
+   "alert": {
+    "name": "Partition 311 lost 9 seconds of events"
+   },
+   "metrics": {
+    "tps": "1 M",
+    "lostmoney": "$0",
+    "audit": "2 s",
+    "failover": "9 s of events"
+   },
+   "bad": [
+    "failover"
+   ],
+   "after": {
+    "failover": "0"
+   },
+   "question": "Each partition keeps its event log in a fast local file. One node failure loses recent events. What do you add?",
+   "choices": [
+    {
+     "label": "Replicate each partition's event log with Raft across 3+ nodes",
+     "sub": "Majority-acknowledged log",
+     "why": "An event is committed once a majority stores it, and a follower takes over as leader with nothing lost.",
+     "correct": true
+    },
+    {
+     "label": "Write events to a remote DB instead",
+     "sub": "Durable but remote",
+     "why": "That's far slower than a local append, and you lose the 1M TPS target."
+    },
+    {
+     "label": "RAID the local disk",
+     "sub": "Mirror locally",
+     "why": "It doesn't survive the node or rack failing."
+    }
+   ],
+   "adds": [
+    "raft"
+   ]
+  },
+  {
+   "title": "Queries slow the write path",
+   "fails": "cqrs",
+   "alert": {
+    "name": "Balance history page adds 30% load to state machines"
+   },
+   "metrics": {
+    "tps": "1 M",
+    "lostmoney": "$0",
+    "audit": "2 s",
+    "failover": "0"
+   },
+   "bad": [],
+   "after": {},
+   "question": "Apps want balances and transaction history, and those queries compete with transfers. What do you do?",
+   "choices": [
+    {
+     "label": "CQRS: build read models from the event stream and serve queries from them",
+     "sub": "Separate reads from writes",
+     "why": "State machines only process commands, and read models are rebuilt from the same events.",
+     "correct": true
+    },
+    {
+     "label": "Query the state machines directly",
+     "sub": "Simple",
+     "why": "Every history query slows down transfers."
+    },
+    {
+     "label": "Cache balances in the app",
+     "sub": "Client-side",
+     "why": "Clients would show stale or wrong balances."
+    }
+   ],
+   "adds": [
+    "cqrs"
+   ]
+  }
+ ]
+}

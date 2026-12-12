@@ -1,0 +1,313 @@
+{
+ "title": "Build it: metrics and alerts for 100,000 servers",
+ "intro": "Agents write metrics straight into a relational DB, and alerts are cron scripts. Each stage adds scale or noise. Pick the fix.",
+ "outro": "Service-discovered collectors, a Kafka buffer, a time-series DB with compression and downsampling, cached dashboard queries, and an alert manager that dedupes and routes.",
+ "start": [
+  "servers",
+  "db"
+ ],
+ "metrics": [
+  {
+   "id": "ingest",
+   "label": "Ingest / s"
+  },
+  {
+   "id": "lost",
+   "label": "Dropped samples"
+  },
+  {
+   "id": "query",
+   "label": "Dashboard p99"
+  },
+  {
+   "id": "pages",
+   "label": "Pages / week"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "servers",
+   "label": "100K servers",
+   "icon": "dns",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "collect",
+   "label": "Collectors (service discovery)",
+   "icon": "download",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "kafka",
+   "label": "Kafka buffer",
+   "icon": "stream",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "tsdb",
+   "label": "Time-series DB",
+   "icon": "monitoring",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "db",
+   "label": "Relational DB",
+   "icon": "table",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "rollup",
+   "label": "Downsampling + cold tier",
+   "icon": "compress",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "alerts",
+   "label": "Alert manager",
+   "icon": "notifications_active",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "servers",
+   "collect"
+  ],
+  [
+   "collect",
+   "kafka"
+  ],
+  [
+   "kafka",
+   "tsdb"
+  ],
+  [
+   "servers",
+   "db"
+  ],
+  [
+   "tsdb",
+   "rollup"
+  ],
+  [
+   "tsdb",
+   "alerts"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Rows per sample",
+   "fails": "tsdb",
+   "alert": {
+    "name": "Metrics DB at 100% write IOPS; 40% of samples dropped"
+   },
+   "metrics": {
+    "ingest": "600 K/s",
+    "lost": "40%",
+    "query": "30 s",
+    "pages": "—"
+   },
+   "bad": [
+    "lost",
+    "query"
+   ],
+   "after": {
+    "lost": "2%",
+    "query": "1.5 s"
+   },
+   "question": "Each sample is a row in a relational table with indexes on host and time. Writes and range queries both fall over. Where should metrics live?",
+   "choices": [
+    {
+     "label": "A time-series database",
+     "sub": "Append-optimised, compressed, tag-indexed",
+     "why": "Delta encoding and columnar layouts store a point in about a byte or two, and time-range queries are what it's built for.",
+     "correct": true
+    },
+    {
+     "label": "Partition the table by day",
+     "sub": "Smaller tables",
+     "why": "That helps queries a bit, but per-row index writes still can't keep up."
+    },
+    {
+     "label": "Sample every 5 minutes",
+     "sub": "Fewer points",
+     "why": "Too coarse to catch problems that last a minute."
+    }
+   ],
+   "adds": [
+    "tsdb"
+   ]
+  },
+  {
+   "title": "Agents need to know where to send",
+   "fails": "collect",
+   "alert": {
+    "name": "New hosts missing from dashboards for days"
+   },
+   "metrics": {
+    "ingest": "900 K/s",
+    "lost": "2%",
+    "query": "1.5 s",
+    "pages": "—"
+   },
+   "bad": [
+    "lost"
+   ],
+   "after": {
+    "lost": "0.5%"
+   },
+   "question": "Agents are configured by hand with a database address, so new hosts and moved services go missing. How do you collect reliably?",
+   "choices": [
+    {
+     "label": "Collectors that discover targets via service discovery, split by consistent hashing",
+     "sub": "Pull model",
+     "why": "New hosts register themselves, collectors find and scrape them, and a failed scrape is itself a signal.",
+     "correct": true
+    },
+    {
+     "label": "A wiki page of hosts",
+     "sub": "Document it",
+     "why": "It's outdated by the time it's written."
+    },
+    {
+     "label": "Every agent writes to every DB node",
+     "sub": "Broadcast",
+     "why": "That multiplies the write load."
+    }
+   ],
+   "adds": [
+    "collect"
+   ]
+  },
+  {
+   "title": "The TSDB hiccups, data vanishes",
+   "fails": "kafka",
+   "alert": {
+    "name": "TSDB upgrade: 12 min of metrics lost"
+   },
+   "metrics": {
+    "ingest": "1 M/s",
+    "lost": "12 min gap",
+    "query": "1.5 s",
+    "pages": "—"
+   },
+   "bad": [
+    "lost"
+   ],
+   "after": {
+    "lost": "0"
+   },
+   "question": "When the TSDB is slow or restarting, collectors drop data. What do you put between them?",
+   "choices": [
+    {
+     "label": "A Kafka buffer: collectors write, the TSDB consumes",
+     "sub": "Decouple + replay",
+     "why": "Spikes and outages are absorbed, and the TSDB catches up from the log.",
+     "correct": true
+    },
+    {
+     "label": "Bigger collector memory buffers",
+     "sub": "Hold it locally",
+     "why": "A collector restart loses its buffer, and it only covers minutes."
+    },
+    {
+     "label": "Write to two TSDBs",
+     "sub": "Redundancy",
+     "why": "That doubles cost and both can still be slow together."
+    }
+   ],
+   "adds": [
+    "kafka"
+   ]
+  },
+  {
+   "title": "Year-long graphs time out",
+   "fails": "rollup",
+   "alert": {
+    "name": "\"Last 12 months\" dashboard: 45 s"
+   },
+   "metrics": {
+    "ingest": "1 M/s",
+    "lost": "0",
+    "query": "45 s (1 yr)",
+    "pages": "—"
+   },
+   "bad": [
+    "query"
+   ],
+   "after": {
+    "query": "300 ms"
+   },
+   "question": "Long-range queries scan billions of raw 10-second points, and storage grows ~150 GB a day. What do you add?",
+   "choices": [
+    {
+     "label": "Downsampling (raw 7 d → 1 min → 1 h) and a cold tier",
+     "sub": "Rollups by age",
+     "why": "Long ranges read thousands of rollup points instead of millions of raw ones, and old data costs far less.",
+     "correct": true
+    },
+    {
+     "label": "Faster disks",
+     "sub": "NVMe everywhere",
+     "why": "It's still billions of points, just read faster."
+    },
+    {
+     "label": "Limit dashboards to 7 days",
+     "sub": "Remove the feature",
+     "why": "Capacity planning needs a year."
+    }
+   ],
+   "adds": [
+    "rollup"
+   ]
+  },
+  {
+   "title": "Paged 300 times at 3 a.m.",
+   "fails": "alerts",
+   "alert": {
+    "name": "One switch flap → 300 pages in 2 minutes"
+   },
+   "metrics": {
+    "ingest": "1 M/s",
+    "lost": "0",
+    "query": "300 ms",
+    "pages": "1,900"
+   },
+   "bad": [
+    "pages"
+   ],
+   "after": {
+    "pages": "35"
+   },
+   "question": "Alerts are cron scripts emailing on every failing host. On-call is burned out. What do you build?",
+   "choices": [
+    {
+     "label": "An alert manager: rules with durations, dedupe and grouping, routing by team and severity",
+     "sub": "Fewer, better pages",
+     "why": "One incident pages once, brief blips (under the `for:` duration) don't page, and each alert goes to the team that owns it.",
+     "correct": true
+    },
+    {
+     "label": "Raise every threshold",
+     "sub": "Fewer alerts",
+     "why": "That misses real incidents too."
+    },
+    {
+     "label": "Send alerts to a shared channel",
+     "sub": "No paging",
+     "why": "Nobody owns them, so real problems get missed."
+    }
+   ],
+   "adds": [
+    "alerts"
+   ]
+  }
+ ]
+}

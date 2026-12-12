@@ -1,0 +1,235 @@
+{
+ "title": "A 1:1 message, end to end",
+ "note": "50M DAU, ~2B messages a day.",
+ "parts": [
+  {
+   "id": "a",
+   "label": "User A",
+   "sub": "sends \"hi\"",
+   "icon": "smartphone",
+   "x": 110,
+   "y": 120,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "s1",
+   "label": "Chat server 1",
+   "sub": "A's WebSocket",
+   "icon": "forum",
+   "x": 340,
+   "y": 120,
+   "color": "sky"
+  },
+  {
+   "id": "mq",
+   "label": "Sync queue",
+   "sub": "B's inbox",
+   "icon": "queue",
+   "x": 580,
+   "y": 120,
+   "color": "violet"
+  },
+  {
+   "id": "kv",
+   "label": "KV store",
+   "sub": "history",
+   "icon": "database",
+   "x": 580,
+   "y": 380,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "s2",
+   "label": "Chat server 2",
+   "sub": "B's WebSocket",
+   "icon": "forum",
+   "x": 820,
+   "y": 120,
+   "color": "sky"
+  },
+  {
+   "id": "b",
+   "label": "User B",
+   "sub": "online",
+   "icon": "smartphone",
+   "x": 820,
+   "y": 380,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "push",
+   "label": "Push",
+   "sub": "APNs / FCM",
+   "icon": "notifications",
+   "x": 340,
+   "y": 380,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "a",
+   "s1"
+  ],
+  [
+   "s1",
+   "mq"
+  ],
+  [
+   "mq",
+   "kv"
+  ],
+  [
+   "mq",
+   "s2"
+  ],
+  [
+   "s2",
+   "b"
+  ],
+  [
+   "mq",
+   "push"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lat",
+   "label": "Delivery"
+  },
+  {
+   "id": "b",
+   "label": "B is"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Send",
+   "icon": "send",
+   "title": "A sends over its WebSocket",
+   "active": [
+    "a",
+    "kv",
+    "mq",
+    "s1"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "s1",
+     "label": "\"hi\"",
+     "delay": 0
+    },
+    {
+     "from": "s1",
+     "to": "mq",
+     "label": "id 7741",
+     "delay": 0.6
+    },
+    {
+     "from": "mq",
+     "to": "kv",
+     "label": "store",
+     "delay": 1.1,
+     "kind": "obs"
+    }
+   ],
+   "caption": "The message gets a time-sortable ID and is stored.",
+   "explain": [
+    "IDs only need ordering within a chat."
+   ],
+   "counters": {
+    "lat": "—",
+    "b": "online"
+   }
+  },
+  {
+   "name": "Deliver",
+   "icon": "forum",
+   "title": "B is online: route to B's chat server",
+   "active": [
+    "b",
+    "mq",
+    "s2"
+   ],
+   "flows": [
+    {
+     "from": "mq",
+     "to": "s2",
+     "label": "\"hi\"",
+     "delay": 0
+    },
+    {
+     "from": "s2",
+     "to": "b",
+     "label": "push over WS",
+     "delay": 0.6,
+     "kind": "ok"
+    },
+    {
+     "from": "b",
+     "to": "s2",
+     "label": "ack",
+     "delay": 1.2,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Delivered in about 100 ms.",
+   "explain": [
+    "Each device tracks its max message ID."
+   ],
+   "counters": {
+    "lat": "~100 ms",
+    "b": "online"
+   }
+  },
+  {
+   "name": "Offline",
+   "icon": "notifications",
+   "title": "B is offline: push notification",
+   "active": [
+    "b",
+    "mq",
+    "push"
+   ],
+   "warn": [
+    "s2"
+   ],
+   "flows": [
+    {
+     "from": "mq",
+     "to": "push",
+     "label": "notify",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "push",
+     "to": "b",
+     "label": "banner",
+     "delay": 0.7,
+     "kind": "obs"
+    }
+   ],
+   "caption": "On reconnect, B fetches everything after its last ID.",
+   "explain": [
+    "Presence: heartbeat every 5 s, offline after 30 s."
+   ],
+   "counters": {
+    "lat": "on reconnect",
+    "b": "offline"
+   },
+   "show": [
+    "push"
+   ]
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

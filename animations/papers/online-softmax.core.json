@@ -1,0 +1,160 @@
+{
+  "title": "Online normalizer calculation for softmax",
+  "team": "NVIDIA · Milakov & Gimelshein",
+  "date": "May 2018",
+  "read": "~10 min",
+  "link": "https://arxiv.org/abs/1805.02867",
+  "hook": "Can you compute a numerically safe softmax in one pass over the data instead of two?",
+  "learn": [
+    "Why safe softmax normally needs **three passes** (four memory accesses per element)",
+    "The **online normalizer**: a running max and a running sum, rescaled as you go",
+    "Fusing softmax with **TopK**",
+    "Why this trick is the core of **FlashAttention**"
+  ],
+  "about": [
+    "Softmax does very little math per byte, so its speed is set by memory traffic. The numerically safe version first finds the maximum, then sums exponentials relative to it, then writes the outputs: three passes over the input.",
+    "This short paper computes the maximum and the normalizer together in a single pass, rescaling the running sum whenever a new maximum appears. That removes one read of the input. The same identity later let FlashAttention compute softmax block by block."
+  ],
+  "problem": {
+    "text": [
+      "**Softmax is memory-bound:** it has very low FLOPs per byte, so memory accesses set its speed.",
+      "**Naive softmax overflows:** e^x for large x exceeds the float range, so safe softmax subtracts the max first.",
+      "**Safe softmax costs 4 accesses per element:** read for the max, read for the sum, then read and write for the output."
+    ],
+    "numbers": [
+      [
+        "4",
+        "memory accesses per element, safe softmax"
+      ],
+      [
+        "3",
+        "per element, unsafe naive softmax"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/online-softmax.scenes.json",
+    "steps": [
+      "**Keep two running values:** the maximum m seen so far and the sum d of e^(x − m).",
+      "**When a larger value arrives,** rescale the sum: d ← d·e^(m_old − m_new) + e^(x − m_new).",
+      "**Finish in one pass.** After one read you have both the max and the normalizer, safely.",
+      "**Write outputs in a second pass:** y = e^(x − m)/d. Total: 3 accesses per element instead of 4.",
+      "**Fuse with TopK.** If only the top-k outputs are needed, keep them during the same pass and read the input just once."
+    ]
+  },
+  "predict": [
+    {
+      "q": "How much faster was softmax alone with the online normalizer?",
+      "options": [
+        "Up to 1.3×",
+        "Up to 3×",
+        "Up to 10×"
+      ],
+      "answer": 0,
+      "why": "Up to 1.3×, which matches cutting memory accesses from 4 to 3 per element."
+    },
+    {
+      "q": "And softmax fused with TopK?",
+      "options": [
+        "Up to 1.3×",
+        "Up to 5×",
+        "No change"
+      ],
+      "answer": 1,
+      "why": "Up to 5×: the fused version reads each input element only once."
+    }
+  ],
+  "takeaways": [
+    "**For memory-bound ops, count accesses.** Removing one pass over the data gave a matching speedup.",
+    "**Rescaling makes reductions mergeable.** Partial (max, sum) pairs combine exactly, in any order.",
+    "**Fuse consumers into the reduction.** TopK in the same pass saved far more than softmax alone.",
+    "**This is FlashAttention's foundation.** Mergeable softmax statistics let attention be computed tile by tile."
+  ],
+  "numbers": [
+    [
+      "1.3×",
+      "faster softmax"
+    ],
+    [
+      "5×",
+      "faster fused softmax + TopK"
+    ],
+    [
+      "4 → 3",
+      "memory accesses per element"
+    ],
+    [
+      "V100",
+      "GPU used for benchmarks"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "When you write a reduction kernel (softmax, layer norm, log-sum-exp), look for a mergeable form that needs one pass.",
+      "For decoding, fuse softmax with sampling or TopK rather than writing out full probabilities.",
+      "Use it when sharding attention across GPUs: partial (max, sum) results from each shard combine exactly."
+    ],
+    "tradeoffs": [
+      "A few extra exponentials for rescaling.",
+      "Slightly more complex kernels."
+    ],
+    "avoid": [
+      "Tiny vectors where launch overhead dominates and passes are already cached."
+    ],
+    "today": {
+      "where": "FlashAttention 1–3, FlashInfer, ring/context-parallel attention, fused sampling kernels in vLLM and SGLang",
+      "rows": [
+        {
+          "what": "Use",
+          "paper": "Standalone softmax and TopK",
+          "now": "The inner loop of every fused attention kernel"
+        },
+        {
+          "what": "Merging",
+          "paper": "Sequential pass over a vector",
+          "now": "Merging partial attention results across tiles, GPUs and KV-cache splits"
+        },
+        {
+          "what": "Decoding",
+          "paper": "Softmax + TopK fusion",
+          "now": "Fused top-k/top-p sampling kernels"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "Why does safe softmax subtract the maximum?",
+      "options": [
+        "To normalize",
+        "To keep e^x from overflowing",
+        "To sort values",
+        "To save memory"
+      ],
+      "answer": 1,
+      "why": "Shifting by the max makes every exponent ≤ 0, so no e^x overflows; the result is mathematically the same."
+    },
+    {
+      "q": "When a new maximum appears, what happens to the running sum?",
+      "options": [
+        "It resets to zero",
+        "It is multiplied by e^(m_old − m_new)",
+        "It is divided by two",
+        "Nothing"
+      ],
+      "answer": 1,
+      "why": "Earlier terms were relative to the old max; multiplying re-expresses them relative to the new one."
+    },
+    {
+      "q": "Why did the speedup match the drop in memory accesses?",
+      "options": [
+        "Softmax is compute-bound",
+        "Softmax is memory-bound, so time tracks bytes moved",
+        "The GPU clock rose",
+        "TopK was disabled"
+      ],
+      "answer": 1,
+      "why": "With few FLOPs per byte, removing a pass over memory directly removes time."
+    }
+  ]
+}

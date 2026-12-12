@@ -1,0 +1,247 @@
+{
+  "title": "TensorFlow: one dataflow graph, many devices",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "g",
+      "label": "Dataflow graph",
+      "sub": "ops + variables",
+      "icon": "account_tree",
+      "x": 130,
+      "y": 250,
+      "color": "violet",
+      "kind": "tool"
+    },
+    {
+      "id": "ps",
+      "label": "PS tasks",
+      "sub": "sharded variables",
+      "icon": "database",
+      "x": 460,
+      "y": 130,
+      "color": "sky",
+      "kind": "db",
+      "hidden": true
+    },
+    {
+      "id": "w",
+      "label": "Workers",
+      "sub": "GPUs",
+      "icon": "memory",
+      "x": 460,
+      "y": 370,
+      "color": "lime",
+      "hidden": true
+    },
+    {
+      "id": "bk",
+      "label": "Backup workers",
+      "sub": "ignore stragglers",
+      "icon": "groups",
+      "x": 800,
+      "y": 370,
+      "color": "peach",
+      "hidden": true
+    },
+    {
+      "id": "agg",
+      "label": "Aggregate",
+      "sub": "sync step",
+      "icon": "add",
+      "x": 800,
+      "y": 130,
+      "color": "slate",
+      "kind": "tool",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "g",
+      "ps"
+    ],
+    [
+      "g",
+      "w"
+    ],
+    [
+      "w",
+      "agg"
+    ],
+    [
+      "bk",
+      "agg"
+    ],
+    [
+      "agg",
+      "ps"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "flex",
+      "label": "Update rules"
+    },
+    {
+      "id": "tput",
+      "label": "Throughput"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Fixed",
+      "icon": "flag",
+      "title": "Parameter servers were built in",
+      "active": [
+        "g"
+      ],
+      "warn": [
+        "g"
+      ],
+      "flows": [],
+      "caption": "Update rules lived inside the system; new optimizers meant changing it.",
+      "explain": [
+        "New hardware kept arriving.",
+        "Training and serving used different stacks."
+      ],
+      "counters": {
+        "flex": "fixed",
+        "tput": "baseline"
+      }
+    },
+    {
+      "name": "Graph",
+      "icon": "account_tree",
+      "title": "Step 1 · Everything is a graph",
+      "active": [
+        "g"
+      ],
+      "flows": [],
+      "caption": "Operations, variables and queues all live in one dataflow graph.",
+      "explain": [
+        "State is just another kind of node.",
+        "Users can write their own update rules."
+      ],
+      "counters": {
+        "flex": "programmable",
+        "tput": "…"
+      }
+    },
+    {
+      "name": "Place",
+      "icon": "hub",
+      "title": "Step 2 · Partition across devices",
+      "show": [
+        "ps",
+        "w"
+      ],
+      "active": [
+        "g",
+        "ps",
+        "w"
+      ],
+      "flows": [
+        {
+          "from": "g",
+          "to": "ps",
+          "label": "variables",
+          "delay": 0.0
+        },
+        {
+          "from": "g",
+          "to": "w",
+          "label": "compute",
+          "delay": 0.6
+        }
+      ],
+      "caption": "The runtime places nodes on CPUs, GPUs or TPUs and adds send/receive pairs.",
+      "explain": [
+        "Parameter servers become PS tasks in the graph.",
+        "Sparse embedding reads stay cheap."
+      ],
+      "counters": {
+        "flex": "programmable",
+        "tput": "…"
+      }
+    },
+    {
+      "name": "Sync",
+      "icon": "groups",
+      "title": "Step 3 · Synchronous steps with backups",
+      "show": [
+        "ps",
+        "w",
+        "bk",
+        "agg"
+      ],
+      "active": [
+        "w",
+        "bk",
+        "agg"
+      ],
+      "flows": [
+        {
+          "from": "w",
+          "to": "agg",
+          "label": "gradients",
+          "delay": 0.0
+        },
+        {
+          "from": "bk",
+          "to": "agg",
+          "label": "first to arrive",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Each step aggregates the first gradients that arrive, so stragglers don't set the pace.",
+      "explain": [
+        "Up to 15% higher throughput.",
+        "No stale gradients as in asynchronous training."
+      ],
+      "counters": {
+        "flex": "programmable",
+        "tput": "+15%"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "One system from research to production",
+      "show": [
+        "ps",
+        "w",
+        "bk",
+        "agg"
+      ],
+      "active": [
+        "g",
+        "ps",
+        "w",
+        "bk",
+        "agg"
+      ],
+      "flows": [
+        {
+          "from": "agg",
+          "to": "ps",
+          "label": "update",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Within 6% of Torch on one machine, and scalable across clusters.",
+      "explain": [
+        "Used in production across Google.",
+        "Open-sourced and widely adopted."
+      ],
+      "counters": {
+        "flex": "programmable",
+        "tput": "+15%"
+      }
+    }
+  ]
+}

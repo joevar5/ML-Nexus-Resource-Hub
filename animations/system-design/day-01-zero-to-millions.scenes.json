@@ -1,0 +1,339 @@
+{
+ "title": "Scaling: one server to millions",
+ "note": "Numbers are illustrative for a 10M-user read-heavy app.",
+ "parts": [
+  {
+   "id": "user",
+   "label": "Users",
+   "sub": "web + mobile",
+   "icon": "devices",
+   "x": 110,
+   "y": 220,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "cdn",
+   "label": "CDN",
+   "sub": "photos, JS, CSS",
+   "icon": "public",
+   "x": 110,
+   "y": 410,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "lb",
+   "label": "Load balancer",
+   "sub": "public IP",
+   "icon": "alt_route",
+   "x": 330,
+   "y": 220,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "web",
+   "label": "Web server",
+   "sub": "stateless",
+   "icon": "dns",
+   "x": 550,
+   "y": 140,
+   "color": "sky"
+  },
+  {
+   "id": "web2",
+   "label": "Web server 2",
+   "sub": "stateless",
+   "icon": "dns",
+   "x": 550,
+   "y": 320,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "cache",
+   "label": "Cache",
+   "sub": "hot recipes",
+   "icon": "memory",
+   "x": 790,
+   "y": 60,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "db",
+   "label": "Primary DB",
+   "sub": "writes",
+   "icon": "database",
+   "x": 800,
+   "y": 230,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "replica",
+   "label": "Replica",
+   "sub": "reads",
+   "icon": "content_copy",
+   "x": 800,
+   "y": 410,
+   "color": "peach",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "user",
+   "web"
+  ],
+  [
+   "user",
+   "lb"
+  ],
+  [
+   "lb",
+   "web"
+  ],
+  [
+   "lb",
+   "web2"
+  ],
+  [
+   "web",
+   "db"
+  ],
+  [
+   "web2",
+   "db"
+  ],
+  [
+   "web",
+   "cache"
+  ],
+  [
+   "db",
+   "replica"
+  ],
+  [
+   "user",
+   "cdn"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "rps",
+   "label": "Traffic"
+  },
+  {
+   "id": "risk",
+   "label": "Weak spot"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "One box",
+   "icon": "flag",
+   "title": "One server, one database",
+   "active": [
+    "db",
+    "user",
+    "web"
+   ],
+   "warn": [
+    "web"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "web",
+     "label": "GET /recipe",
+     "delay": 0
+    },
+    {
+     "from": "web",
+     "to": "db",
+     "label": "SELECT",
+     "delay": 0.7
+    }
+   ],
+   "caption": "Simple and cheap: right for day one.",
+   "explain": [
+    "Every part is a single point of failure."
+   ],
+   "counters": {
+    "rps": "100 / s",
+    "risk": "everything"
+   }
+  },
+  {
+   "name": "Balance",
+   "icon": "alt_route",
+   "title": "A load balancer over stateless servers",
+   "show": [
+    "lb",
+    "web2"
+   ],
+   "active": [
+    "lb",
+    "user",
+    "web",
+    "web2"
+   ],
+   "warn": [
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "lb",
+     "label": "request",
+     "delay": 0
+    },
+    {
+     "from": "lb",
+     "to": "web",
+     "label": "50%",
+     "delay": 0.6
+    },
+    {
+     "from": "lb",
+     "to": "web2",
+     "label": "50%",
+     "delay": 0.6
+    }
+   ],
+   "caption": "Lose a server and the other keeps serving.",
+   "explain": [
+    "Sessions live in a shared store, so any server answers."
+   ],
+   "counters": {
+    "rps": "2,300 / s",
+    "risk": "the database"
+   }
+  },
+  {
+   "name": "Cache",
+   "icon": "memory",
+   "title": "Cache the hot reads",
+   "show": [
+    "cache",
+    "lb",
+    "web2"
+   ],
+   "active": [
+    "cache",
+    "db",
+    "web"
+   ],
+   "flows": [
+    {
+     "from": "web",
+     "to": "cache",
+     "label": "hit",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "web",
+     "to": "db",
+     "label": "miss",
+     "delay": 0.8,
+     "kind": "obs"
+    }
+   ],
+   "caption": "A 90% hit rate cuts database reads ten-fold.",
+   "explain": [
+    "Cache-aside: read cache, on miss read DB and fill."
+   ],
+   "counters": {
+    "rps": "2,300 / s",
+    "risk": "one primary"
+   }
+  },
+  {
+   "name": "Replicate",
+   "icon": "content_copy",
+   "title": "Primary for writes, replicas for reads",
+   "show": [
+    "cache",
+    "lb",
+    "replica",
+    "web2"
+   ],
+   "active": [
+    "db",
+    "replica",
+    "web"
+   ],
+   "flows": [
+    {
+     "from": "web",
+     "to": "db",
+     "label": "INSERT",
+     "delay": 0
+    },
+    {
+     "from": "db",
+     "to": "replica",
+     "label": "replicate",
+     "delay": 0.7,
+     "kind": "obs"
+    }
+   ],
+   "caption": "If the primary fails, a replica is promoted.",
+   "explain": [
+    "Async replication may lose the last few writes."
+   ],
+   "counters": {
+    "rps": "9,000 / s",
+    "risk": "distance"
+   }
+  },
+  {
+   "name": "CDN",
+   "icon": "public",
+   "title": "Static files from the edge",
+   "show": [
+    "cache",
+    "cdn",
+    "lb",
+    "replica",
+    "web2"
+   ],
+   "active": [
+    "cdn",
+    "lb",
+    "user"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "cdn",
+     "label": "photo.jpg",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "user",
+     "to": "lb",
+     "label": "page",
+     "delay": 0.6
+    }
+   ],
+   "caption": "Heavy, static bytes come from a server near the user.",
+   "explain": [
+    "Version file names so updates show up."
+   ],
+   "counters": {
+    "rps": "12,000 / s",
+    "risk": "next: shards"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

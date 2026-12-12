@@ -1,0 +1,191 @@
+{
+ "title": "A location update fans out",
+ "note": "~334K updates/s; each to ~40 nearby friends.",
+ "parts": [
+  {
+   "id": "alice",
+   "label": "Alice",
+   "sub": "moves",
+   "icon": "smartphone",
+   "x": 110,
+   "y": 120,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "ws1",
+   "label": "WS server 1",
+   "sub": "Alice's handler",
+   "icon": "cell_tower",
+   "x": 360,
+   "y": 120,
+   "color": "sky"
+  },
+  {
+   "id": "cache",
+   "label": "Location cache",
+   "sub": "TTL 10 min",
+   "icon": "memory",
+   "x": 360,
+   "y": 380,
+   "color": "lime",
+   "kind": "db"
+  },
+  {
+   "id": "ch",
+   "label": "Channel: alice",
+   "sub": "pub/sub",
+   "icon": "podcasts",
+   "x": 620,
+   "y": 120,
+   "color": "violet"
+  },
+  {
+   "id": "ws2",
+   "label": "WS server 2",
+   "sub": "Bob's handler",
+   "icon": "cell_tower",
+   "x": 860,
+   "y": 120,
+   "color": "sky"
+  },
+  {
+   "id": "bob",
+   "label": "Bob",
+   "sub": "3 km away",
+   "icon": "smartphone",
+   "x": 860,
+   "y": 380,
+   "color": "slate",
+   "kind": "person"
+  }
+ ],
+ "links": [
+  [
+   "alice",
+   "ws1"
+  ],
+  [
+   "ws1",
+   "cache"
+  ],
+  [
+   "ws1",
+   "ch"
+  ],
+  [
+   "ch",
+   "ws2"
+  ],
+  [
+   "ws2",
+   "bob"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "dist",
+   "label": "Distance"
+  },
+  {
+   "id": "delay",
+   "label": "Delay"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Update",
+   "icon": "my_location",
+   "title": "Alice sends her location",
+   "active": [
+    "alice",
+    "cache",
+    "ws1"
+   ],
+   "flows": [
+    {
+     "from": "alice",
+     "to": "ws1",
+     "label": "lat, lng",
+     "delay": 0
+    },
+    {
+     "from": "ws1",
+     "to": "cache",
+     "label": "SET + TTL",
+     "delay": 0.6,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Every 30 s over her WebSocket.",
+   "explain": [
+    "Also appended to history."
+   ],
+   "counters": {
+    "dist": "—",
+    "delay": "—"
+   }
+  },
+  {
+   "name": "Publish",
+   "icon": "podcasts",
+   "title": "Publish to Alice's channel",
+   "active": [
+    "ch",
+    "ws1",
+    "ws2"
+   ],
+   "flows": [
+    {
+     "from": "ws1",
+     "to": "ch",
+     "label": "location",
+     "delay": 0
+    },
+    {
+     "from": "ch",
+     "to": "ws2",
+     "label": "deliver",
+     "delay": 0.6
+    }
+   ],
+   "caption": "Every friend's handler is subscribed.",
+   "explain": [
+    "Channels sharded by user ID."
+   ],
+   "counters": {
+    "dist": "—",
+    "delay": "~0.5 s"
+   }
+  },
+  {
+   "name": "Filter",
+   "icon": "filter_alt",
+   "title": "Within 8 km? Push to Bob",
+   "active": [
+    "bob",
+    "ws2"
+   ],
+   "flows": [
+    {
+     "from": "ws2",
+     "to": "bob",
+     "label": "Alice · 3 km",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Bob's handler computes the distance first.",
+   "explain": [
+    "Farther than 8 km: dropped."
+   ],
+   "counters": {
+    "dist": "3 km",
+    "delay": "~1 s"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

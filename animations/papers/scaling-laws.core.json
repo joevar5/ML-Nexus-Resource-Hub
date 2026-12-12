@@ -1,0 +1,160 @@
+{
+  "title": "Scaling Laws for Neural Language Models",
+  "team": "OpenAI & Johns Hopkins · Kaplan et al.",
+  "date": "Jan 2020",
+  "read": "~35 min",
+  "link": "https://arxiv.org/abs/2001.08361",
+  "hook": "Can you predict a language model's loss before you train it, just from its size, data and compute?",
+  "learn": [
+    "Loss follows **power laws** in parameters N, data D and compute C",
+    "Shape (width vs depth) **barely matters** within a wide range",
+    "**Overfitting** depends on the ratio of N to D",
+    "How they concluded: **big models, modest data, stop early**"
+  ],
+  "about": [
+    "OpenAI trained many transformer language models across sizes, datasets and compute budgets and found test loss falls as a smooth power law in each, with some trends spanning more than seven orders of magnitude. Architecture details like depth or width mattered little in comparison.",
+    "These laws let you plan a training run: estimate the loss of a model you haven't trained, and split a fixed compute budget between model size and data. Their answer favoured very large models trained on relatively little data and stopped before convergence, which Chinchilla later revised."
+  ],
+  "problem": {
+    "text": [
+      "**Training runs are expensive guesses:** without a model of performance, choosing size and data is trial and error.",
+      "**Many knobs:** depth, width, heads, data, batch size and steps all seem to matter.",
+      "**How to spend more compute?** Bigger model, more data, or longer training?"
+    ],
+    "numbers": [
+      [
+        "> 7",
+        "orders of magnitude in some trends"
+      ],
+      [
+        "C ≈ 6N",
+        "training FLOPs per token"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/scaling-laws.scenes.json",
+    "steps": [
+      "**Measure loss vs model size N** (non-embedding parameters) with enough data: a straight line on a log-log plot.",
+      "**Measure loss vs data D and compute C** the same way: each follows its own power law.",
+      "**Check the shape:** aspect ratio can vary 40× with only a small effect on loss.",
+      "**Model overfitting:** the penalty depends on N and D together, so an 8× bigger model needs only about 5× more data.",
+      "**Allocate compute:** for each 10× more compute, grow the model about 5× and data only about 2×."
+    ]
+  },
+  "predict": [
+    {
+      "q": "For each 10× increase in compute, how much bigger should the optimal model be, by this paper?",
+      "options": [
+        "2×",
+        "About 5×",
+        "10×"
+      ],
+      "answer": 1,
+      "why": "About 5×, with data growing only about 2×. Chinchilla later found model and data should grow equally."
+    },
+    {
+      "q": "How much did changing the aspect ratio (depth vs width) by a factor of 40 hurt?",
+      "options": [
+        "Loss doubled",
+        "Only slightly",
+        "Training failed"
+      ],
+      "answer": 1,
+      "why": "Performance changed only slightly; size matters far more than shape."
+    }
+  ],
+  "takeaways": [
+    "**Loss is predictable.** Smooth power laws in N, D and C let you forecast results.",
+    "**Size matters more than shape.** Width and depth choices have small effects.",
+    "**Bigger models are more sample-efficient.** They reach a given loss with fewer tokens.",
+    "**Re-check the allocation.** Their compute split favoured huge models; Chinchilla showed data should scale equally."
+  ],
+  "numbers": [
+    [
+      "0.076",
+      "loss exponent for model size"
+    ],
+    [
+      "8× / 5×",
+      "model / data to avoid overfitting"
+    ],
+    [
+      "5× / 2×",
+      "model / data per 10× compute"
+    ],
+    [
+      "C ≈ 6NBS",
+      "training FLOPs"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Fit small-scale runs to a power law before committing to a big training run.",
+      "Estimate training FLOPs as 6 × parameters × tokens.",
+      "Use the newer compute-optimal ratio (Chinchilla) or train longer than optimal if inference cost dominates."
+    ],
+    "tradeoffs": [
+      "Laws describe loss, not specific downstream skills.",
+      "Fits can shift with data quality and architecture changes."
+    ],
+    "avoid": [
+      "Using their exact compute split today: later work found models were undertrained."
+    ],
+    "today": {
+      "where": "Every frontier lab fits scaling laws before large runs; Llama 3 and DeepSeek-V3 report their own",
+      "rows": [
+        {
+          "what": "Allocation",
+          "paper": "Grow model ~5×, data ~2× per 10× compute",
+          "now": "Model and data scaled roughly equally (Chinchilla), often over-trained for cheaper inference"
+        },
+        {
+          "what": "Target",
+          "paper": "Cross-entropy loss",
+          "now": "Also downstream benchmarks predicted from loss"
+        },
+        {
+          "what": "Scale",
+          "paper": "Up to ~1.5B parameters studied",
+          "now": "Laws fit at small scale, extrapolated to 100B+ models"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "What does \"loss follows a power law in N\" look like?",
+      "options": [
+        "A curve that flattens to zero",
+        "A straight line on a log-log plot",
+        "A step function",
+        "A U-shape"
+      ],
+      "answer": 1,
+      "why": "Power laws are straight on log-log axes, which makes extrapolation simple."
+    },
+    {
+      "q": "About how many training FLOPs per token for a model with N parameters?",
+      "options": [
+        "N",
+        "2N",
+        "6N",
+        "N²"
+      ],
+      "answer": 2,
+      "why": "Roughly 2N forward and 4N backward."
+    },
+    {
+      "q": "Why did this paper favour huge models on modest data?",
+      "options": [
+        "Data was free",
+        "Larger models were more sample-efficient in their fits",
+        "Small models diverged",
+        "GPUs were cheap"
+      ],
+      "answer": 1,
+      "why": "Chinchilla later showed the fits were skewed by training setup and data should scale too."
+    }
+  ]
+}

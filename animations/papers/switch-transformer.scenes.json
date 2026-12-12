@@ -1,0 +1,268 @@
+{
+  "title": "Switch: one expert per token",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "tok",
+      "label": "Tokens",
+      "sub": "batch",
+      "icon": "input",
+      "x": 130,
+      "y": 250,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "r",
+      "label": "Router",
+      "sub": "top-1, float32",
+      "icon": "call_split",
+      "x": 460,
+      "y": 250,
+      "color": "sky",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "e1",
+      "label": "Expert 1",
+      "sub": "capacity slots",
+      "icon": "memory",
+      "x": 800,
+      "y": 130,
+      "color": "lime",
+      "hidden": true
+    },
+    {
+      "id": "e2",
+      "label": "Expert 2",
+      "sub": "capacity slots",
+      "icon": "memory",
+      "x": 800,
+      "y": 370,
+      "color": "lime",
+      "hidden": true
+    }
+  ],
+  "grids": [
+    {
+      "id": "cap",
+      "label": "Expert 1 slots",
+      "sub": "capacity factor",
+      "x": 460,
+      "y": 420,
+      "rows": 1,
+      "cols": 8,
+      "cell": 18,
+      "color": "lime",
+      "palette": [
+        "lime",
+        "sky",
+        "rose"
+      ]
+    }
+  ],
+  "links": [
+    [
+      "tok",
+      "r"
+    ],
+    [
+      "r",
+      "e1"
+    ],
+    [
+      "r",
+      "e2"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "speed",
+      "label": "Speedup vs T5"
+    },
+    {
+      "id": "params",
+      "label": "Parameters"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "MoE",
+      "icon": "flag",
+      "title": "MoE was complex and unstable",
+      "active": [
+        "tok"
+      ],
+      "warn": [
+        "tok"
+      ],
+      "grids": {
+        "cap": "........"
+      },
+      "flows": [],
+      "caption": "Top-2 routing, heavy communication and divergence in low precision.",
+      "explain": [
+        "Thought to need at least two experts per token.",
+        "Hard to adopt."
+      ],
+      "counters": {
+        "speed": "1×",
+        "params": "dense"
+      }
+    },
+    {
+      "name": "Top-1",
+      "icon": "call_split",
+      "title": "Step 1 · Route each token to one expert",
+      "show": [
+        "r",
+        "e1",
+        "e2"
+      ],
+      "active": [
+        "tok",
+        "r",
+        "e1",
+        "e2"
+      ],
+      "grids": {
+        "cap": "aaaa...."
+      },
+      "flows": [
+        {
+          "from": "tok",
+          "to": "r",
+          "label": "",
+          "delay": 0.0
+        },
+        {
+          "from": "r",
+          "to": "e1",
+          "label": "top-1",
+          "delay": 0.6
+        },
+        {
+          "from": "r",
+          "to": "e2",
+          "label": "top-1",
+          "delay": 1.2
+        }
+      ],
+      "caption": "Half the expert compute and simpler communication.",
+      "explain": [
+        "Router runs in float32 for stability.",
+        "Rest of the model in bfloat16."
+      ],
+      "counters": {
+        "speed": "rising",
+        "params": "growing"
+      }
+    },
+    {
+      "name": "Capacity",
+      "icon": "inventory",
+      "title": "Step 2 · Fixed slots per expert",
+      "show": [
+        "r",
+        "e1",
+        "e2"
+      ],
+      "active": [
+        "r",
+        "e1"
+      ],
+      "warn": [
+        "e1"
+      ],
+      "grids": {
+        "cap": "aaaaaaac"
+      },
+      "flows": [
+        {
+          "from": "r",
+          "to": "e1",
+          "label": "too many",
+          "kind": "err",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Capacity = tokens ÷ experts × capacity factor. Extras skip the layer.",
+      "explain": [
+        "A larger factor drops fewer tokens but pads more.",
+        "Auxiliary loss keeps load even."
+      ],
+      "counters": {
+        "speed": "rising",
+        "params": "growing"
+      }
+    },
+    {
+      "name": "Scale",
+      "icon": "hub",
+      "title": "Step 3 · Expert, data and model parallelism",
+      "show": [
+        "r",
+        "e1",
+        "e2"
+      ],
+      "active": [
+        "e1",
+        "e2"
+      ],
+      "grids": {
+        "cap": "aaaaaa.."
+      },
+      "flows": [],
+      "caption": "Experts spread across devices to reach a trillion parameters.",
+      "explain": [
+        "Smaller init and expert dropout keep training stable.",
+        "Up to Switch-C at 1.6T parameters."
+      ],
+      "counters": {
+        "speed": "4× vs T5-XXL",
+        "params": "1.6T"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "Up to 7× faster pre-training",
+      "show": [
+        "r",
+        "e1",
+        "e2"
+      ],
+      "active": [
+        "tok",
+        "r",
+        "e1",
+        "e2"
+      ],
+      "grids": {
+        "cap": "aaaaaa.."
+      },
+      "flows": [
+        {
+          "from": "e1",
+          "to": "tok",
+          "label": "same FLOPs",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Same FLOPs per token as T5, 7× faster to the same quality; gains in all 101 languages.",
+      "explain": [
+        "Distillation keeps ~30% of the gain at 1% of the size.",
+        "Template for modern sparse LLMs."
+      ],
+      "counters": {
+        "speed": "up to 7×",
+        "params": "1.6T"
+      }
+    }
+  ]
+}

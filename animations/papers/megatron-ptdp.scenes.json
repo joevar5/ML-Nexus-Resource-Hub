@@ -1,0 +1,233 @@
+{
+  "title": "PTD-P: three kinds of parallelism together",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "n1",
+      "label": "Node 1",
+      "sub": "8 GPUs · tensor parallel",
+      "icon": "dns",
+      "x": 160,
+      "y": 130,
+      "color": "sky"
+    },
+    {
+      "id": "n2",
+      "label": "Node 2",
+      "sub": "8 GPUs · tensor parallel",
+      "icon": "dns",
+      "x": 480,
+      "y": 130,
+      "color": "sky"
+    },
+    {
+      "id": "n3",
+      "label": "Node 3",
+      "sub": "8 GPUs · tensor parallel",
+      "icon": "dns",
+      "x": 800,
+      "y": 130,
+      "color": "sky"
+    },
+    {
+      "id": "rep",
+      "label": "Data-parallel replicas",
+      "sub": "same pipeline, other data",
+      "icon": "content_copy",
+      "x": 480,
+      "y": 370,
+      "color": "lime",
+      "kind": "tool",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "n1",
+      "n2"
+    ],
+    [
+      "n2",
+      "n3"
+    ],
+    [
+      "n2",
+      "rep"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "bubble",
+      "label": "Bubble"
+    },
+    {
+      "id": "tput",
+      "label": "Per GPU"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Limits",
+      "icon": "flag",
+      "title": "Each kind of parallelism alone hits a wall",
+      "active": [
+        "n1"
+      ],
+      "warn": [
+        "n2"
+      ],
+      "flows": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "tensor across nodes",
+          "kind": "err",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Tensor parallelism breaks down across nodes; pipelines idle; data parallelism needs the model to fit.",
+      "explain": [
+        "Tensor parallelism worked to about 20B parameters in one DGX A100.",
+        "Pipeline flushes could take up to 50% of time."
+      ],
+      "counters": {
+        "bubble": "up to 50%",
+        "tput": "—"
+      }
+    },
+    {
+      "name": "Tensor",
+      "icon": "view_column",
+      "title": "Step 1 · Tensor parallel inside each node",
+      "active": [
+        "n1",
+        "n2",
+        "n3"
+      ],
+      "flows": [],
+      "caption": "Each layer is split across a node's 8 GPUs, where NVLink is fast.",
+      "explain": [
+        "Per-layer all-reduces never leave the node.",
+        "Each node now acts like one big GPU."
+      ],
+      "counters": {
+        "bubble": "—",
+        "tput": "—"
+      }
+    },
+    {
+      "name": "Pipeline",
+      "icon": "stacked_line_chart",
+      "title": "Step 2 · Pipeline across nodes with 1F1B",
+      "active": [
+        "n1",
+        "n2",
+        "n3"
+      ],
+      "flows": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "activations",
+          "delay": 0.0
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "activations",
+          "delay": 0.6
+        },
+        {
+          "from": "n3",
+          "to": "n2",
+          "label": "gradients",
+          "kind": "obs",
+          "delay": 1.2
+        }
+      ],
+      "caption": "Stages alternate one forward and one backward. Bubble = (p−1)/m.",
+      "explain": [
+        "Only stage-boundary activations cross the network.",
+        "Each stage holds at most p micro-batches of activations."
+      ],
+      "counters": {
+        "bubble": "(p−1)/m",
+        "tput": "—"
+      }
+    },
+    {
+      "name": "Interleave",
+      "icon": "swap_vert",
+      "title": "Step 3 · Interleave chunks",
+      "active": [
+        "n1",
+        "n2",
+        "n3"
+      ],
+      "flows": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "chunk 1",
+          "delay": 0.0
+        },
+        {
+          "from": "n3",
+          "to": "n1",
+          "label": "chunk 2",
+          "delay": 0.6
+        },
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "chunk 2",
+          "delay": 1.2
+        }
+      ],
+      "caption": "Each GPU holds v smaller chunks, so the bubble shrinks by v.",
+      "explain": [
+        "Costs v times more pipeline communication.",
+        "Up to 10% higher throughput."
+      ],
+      "counters": {
+        "bubble": "(p−1)/(v·m)",
+        "tput": "—"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "1T parameters at 502 PFLOP/s",
+      "show": [
+        "rep"
+      ],
+      "active": [
+        "n1",
+        "n2",
+        "n3",
+        "rep"
+      ],
+      "flows": [
+        {
+          "from": "n2",
+          "to": "rep",
+          "label": "data parallel",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Data parallelism on top: 3,072 A100s at 163 TFLOP/s each, 52% of peak.",
+      "explain": [
+        "Near-linear scaling across the cluster.",
+        "Micro-batch size tuning alone was worth up to 15%."
+      ],
+      "counters": {
+        "bubble": "small",
+        "tput": "163 TFLOP/s"
+      }
+    }
+  ]
+}

@@ -1,0 +1,198 @@
+{
+ "minutes": 25,
+ "brief": {
+  "scenario": "A mobile game with **5 million** daily players adds a monthly leaderboard: each win adds points, players see the **top 10** and **their own rank** in real time, and the board resets each month. At its peak, **25 million** monthly players are on the board. Today you design it.",
+  "scope": [
+   [
+    "How is score computed?",
+    "Each match win adds points."
+   ],
+   [
+    "Who's on the board?",
+    "Every player who has won in this month's tournament."
+   ],
+   [
+    "What's shown?",
+    "The top 10 and the user's own rank (plus a few neighbours)."
+   ],
+   [
+    "Real time?",
+    "Yes, or close to it."
+   ],
+   [
+    "Ties?",
+    "Same score → same rank (or tiebreak by time)."
+   ]
+  ],
+  "requirements": [
+   "Update a player's score when they win",
+   "Show the top 10 instantly",
+   "Show any player's rank instantly",
+   "Reset monthly, keep history",
+   "Prevent score cheating"
+  ],
+  "given": [
+   [
+    "Daily players",
+    "5 M"
+   ],
+   [
+    "Monthly players",
+    "25 M"
+   ],
+   [
+    "Score updates / s (avg)",
+    "~500",
+    0
+   ],
+   [
+    "Peak updates / s",
+    "~2,500",
+    1
+   ],
+   [
+    "Sorted-set memory",
+    "~650 MB",
+    3
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-25-game-leaderboard.scenes.json",
+  "sections": [
+   {
+    "title": "Estimates",
+    "steps": [
+     "If each daily player plays ~10 games a day: `5M × 10 ÷ 86,400 ≈ 580` score updates a second; call it ~500.",
+     "Peak (evenings, 5× average): ~2,500 a second. Reads of the top 10 are far more frequent."
+    ]
+   },
+   {
+    "title": "Why SQL struggles",
+    "body": [
+     "`SELECT rank … ORDER BY score DESC` over 25M rows means a sort or a full index walk on every rank query. Fine for a few thousand players, not for millions of real-time lookups. Caching the top 10 helps, but \"my rank\" is different for every player."
+    ]
+   },
+   {
+    "title": "Redis sorted sets",
+    "table": [
+     [
+      "Command",
+      "Does",
+      "Cost"
+     ],
+     [
+      "ZINCRBY board_2026_12 1 alice",
+      "Add points",
+      "O(log n)"
+     ],
+     [
+      "ZREVRANGE board 0 9 WITHSCORES",
+      "Top 10",
+      "O(log n + 10)"
+     ],
+     [
+      "ZREVRANK board alice",
+      "Alice's rank",
+      "O(log n)"
+     ],
+     [
+      "ZREVRANGE board r-4 r+4",
+      "Neighbours",
+      "O(log n + 9)"
+     ]
+    ],
+    "after": "A sorted set is a hash plus a **skip list** ordered by score, so rank queries are logarithmic."
+   },
+   {
+    "title": "Memory",
+    "body": [
+     "Each entry is ~26 bytes of data (ID + score). With skip-list and hash overhead, budget ~2× that: `25M × 26 B × 2 ≈ 650 MB`. One Redis node fits it easily, with a replica for failover and persistence (RDB/AOF) for restarts."
+    ]
+   },
+   {
+    "title": "The flow",
+    "steps": [
+     "The game service reports a win to the **leaderboard service** (never trust a score sent directly by the client).",
+     "The service updates the score in Redis and records the win in a durable DB (the source of truth for rebuilds and audits).",
+     "Top 10 and rank are read straight from Redis. Player profiles for the top 10 come from a cache.",
+     "Each month gets a **new key** (`board_2027_01`), and old boards are archived."
+    ]
+   },
+   {
+    "title": "Scaling beyond one node",
+    "body": [
+     "At 500M players, shard. **Fixed partitions by score range** make the top 10 easy (the highest shard), but a player's rank is their rank in their shard plus the counts of every higher shard. **Hash partitions** spread load evenly, but the top 10 needs scatter-gather across all shards, and exact ranks get expensive. Many games show \"top 10%\" approximations at that size."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Trade-off",
+   "q": "Why a Redis sorted set rather than `ORDER BY score` in SQL?",
+   "ctx": "",
+   "choices": [
+    "Redis is cheaper",
+    "Rank and range queries are O(log n) on a skip list, instead of sorting or scanning millions of rows",
+    "SQL can't store scores",
+    "Redis needs no memory"
+   ],
+   "answer": 1,
+   "why": "Real-time rank for 25M players needs logarithmic lookups. Sorted sets give exactly that."
+  },
+  {
+   "kind": "Estimate",
+   "q": "25M players at ~26 bytes each, about 2× overhead. Memory?",
+   "ctx": "",
+   "choices": [
+    "About 65 MB",
+    "About 650 MB",
+    "About 6.5 GB",
+    "About 65 GB"
+   ],
+   "answer": 1,
+   "why": "`25M × 26 B × 2 ≈ 650 MB`, which fits on one Redis node with room to spare."
+  },
+  {
+   "kind": "What breaks",
+   "q": "The client sends `score = 999999` to the API after a match. What's wrong?",
+   "ctx": "",
+   "choices": [
+    "Nothing",
+    "Clients can be tampered with; the game server must report results, not the client",
+    "The number is too big",
+    "It needs encryption"
+   ],
+   "answer": 1,
+   "why": "Anything a client sends can be forged. Score changes come from trusted game servers that saw the match."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why also write wins to a durable database?",
+   "ctx": "",
+   "choices": [
+    "For faster reads",
+    "Redis is the fast view; the DB is the source of truth for audits, disputes and rebuilding Redis after a disaster",
+    "Redis can't do writes",
+    "To compute ranks"
+   ],
+   "answer": 1,
+   "why": "If the Redis data is lost or corrupted, you replay the DB to rebuild it."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Sharding by score range: what's easy and what's hard?",
+   "ctx": "",
+   "choices": [
+    "Both easy",
+    "Top 10 is easy (highest shard); a player's exact rank needs counts from every higher shard",
+    "Top 10 is hard; rank is easy",
+    "Both hard"
+   ],
+   "answer": 1,
+   "why": "Rank = rank within shard + sizes of all higher shards. Keeping those counts current is the tricky part."
+  }
+ ],
+ "build": "system-design/day-25-game-leaderboard.game.json"
+}

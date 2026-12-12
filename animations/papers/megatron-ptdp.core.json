@@ -1,0 +1,221 @@
+{
+  "title": "Efficient Large-Scale Language Model Training on GPU Clusters Using Megatron-LM",
+  "team": "NVIDIA, Stanford & Microsoft · Narayanan et al.",
+  "date": "Apr 2021",
+  "read": "~35 min",
+  "link": "https://arxiv.org/abs/2104.04473",
+  "hook": "How do you combine three kinds of parallelism to train a trillion-parameter model on 3,072 GPUs?",
+  "learn": [
+    "**PTD-P**: pipeline across nodes, tensor inside nodes, data parallel on top",
+    "The **1F1B** schedule and the bubble fraction (p−1)/m",
+    "The **interleaved** schedule: give each GPU several pipeline chunks",
+    "How to pick parallel sizes and micro-batch size"
+  ],
+  "about": [
+    "Tensor parallelism works inside a server but breaks down across servers; pipeline parallelism works across servers but idles in its bubble; data parallelism needs the model to fit. None of them alone trains a trillion-parameter model efficiently.",
+    "This paper combines all three (PTD-P) and shows how to choose their sizes. Its interleaved pipeline schedule and a set of communication and kernel optimizations reached 502 PFLOP/s on 3,072 A100s for a 1T-parameter model."
+  ],
+  "problem": {
+    "text": [
+      "**Tensor parallelism stops at the node:** it worked up to about 20B parameters on one DGX A100 (8 × 80 GB), then broke down across nodes.",
+      "**Pipeline flushes waste time:** as much as 50% of time can go to flushing the pipeline, depending on the micro-batch count.",
+      "**The combinations interact:** the best mix of parallel sizes and micro-batch size wasn't obvious."
+    ],
+    "numbers": [
+      [
+        "~20B",
+        "limit of tensor parallelism in one node"
+      ],
+      [
+        "up to 50%",
+        "time in pipeline flushes"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/megatron-ptdp.scenes.json",
+    "steps": [
+      "**Tensor parallelism inside a server.** Split each layer across the 8 GPUs of a DGX A100, where NVLink keeps its all-reduces fast.",
+      "**Pipeline parallelism across servers.** Assign groups of layers to servers; only activations at stage boundaries cross the slower network.",
+      "**Use the 1F1B schedule.** After warm-up, each stage alternates one forward and one backward micro-batch, so it holds activations for at most p micro-batches. The bubble fraction is (p−1)/m.",
+      "**Interleave the stages.** Give each GPU v smaller chunks of layers instead of one big one. The bubble shrinks to (1/v)·(p−1)/m, at the cost of more communication.",
+      "**Data parallelism on top,** plus scatter/gather to avoid sending duplicate tensors between nodes, fused kernels, and tuned micro-batch size."
+    ]
+  },
+  "predict": [
+    {
+      "q": "Training a 1T-parameter model on 3,072 A100s, what share of peak per-GPU throughput did PTD-P sustain?",
+      "options": [
+        "18%",
+        "52%",
+        "90%"
+      ],
+      "answer": 1,
+      "why": "163 TFLOP/s per GPU, 52% of peak, for 502 PFLOP/s in total, including communication and data loading."
+    },
+    {
+      "q": "How much did the interleaved schedule improve throughput over earlier schedules?",
+      "options": [
+        "Up to 10%",
+        "Up to 2×",
+        "Up to 5×"
+      ],
+      "answer": 0,
+      "why": "Up to 10%, with a comparable memory footprint."
+    }
+  ],
+  "math": {
+    "intro": "The pipeline bubble from Section 2.2: the share of an iteration that devices spend idle.",
+    "formula": "bubble = (p − 1) / m        interleaved: (1/v) · (p − 1) / m",
+    "legend": "p = pipeline stages, m = micro-batches per batch, v = model chunks per GPU (interleaving).",
+    "inputs": [
+      {
+        "id": "p",
+        "label": "Pipeline stages p",
+        "unit": "",
+        "min": 2,
+        "max": 64,
+        "step": 1,
+        "value": 8
+      },
+      {
+        "id": "m",
+        "label": "Micro-batches m",
+        "unit": "",
+        "min": 1,
+        "max": 256,
+        "step": 1,
+        "value": 32
+      },
+      {
+        "id": "v",
+        "label": "Chunks per GPU v",
+        "unit": "",
+        "min": 1,
+        "max": 8,
+        "step": 1,
+        "value": 1
+      }
+    ],
+    "bars": [
+      {
+        "label": "1F1B bubble",
+        "expr": "100 * (p - 1) / m",
+        "unit": "% of ideal"
+      },
+      {
+        "label": "Interleaved bubble",
+        "expr": "100 * (p - 1) / m / v",
+        "unit": "% of ideal"
+      }
+    ],
+    "verdict": [
+      {
+        "when": "(p - 1) / m / v <= 0.1",
+        "text": "Bubble at **{b1}%** of ideal compute time. Good: the pipeline is mostly busy."
+      },
+      {
+        "when": "true",
+        "text": "Bubble at **{b1}%**. Add micro-batches or interleave (raise v), or use fewer pipeline stages."
+      }
+    ],
+    "note": "Bubble time is measured relative to the ideal (bubble-free) iteration time, so it can exceed 100% when m is small."
+  },
+  "takeaways": [
+    "**Match parallelism to the network.** Tensor inside a node, pipeline across nodes, data parallel on top.",
+    "**The bubble is (p−1)/m.** More micro-batches or interleaving shrinks it; more stages grow it.",
+    "**Interleaving trades communication for less idle time.** Up to 10% more throughput.",
+    "**Tune micro-batch size.** The best value was problem-dependent and worth up to 15%."
+  ],
+  "numbers": [
+    [
+      "502 PFLOP/s",
+      "on 3,072 A100s"
+    ],
+    [
+      "163 TFLOP/s",
+      "per GPU, 52% of peak"
+    ],
+    [
+      "1T",
+      "parameters"
+    ],
+    [
+      "10%",
+      "gain from interleaving"
+    ],
+    [
+      "892 GB/s",
+      "effective bisection bandwidth used"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Set tensor parallel size to the GPUs per node, pipeline size to the number of nodes a model copy needs, and use the rest for data parallelism.",
+      "Keep micro-batches per batch well above the pipeline size; check the bubble formula before launching.",
+      "Sweep micro-batch size on a short run: it changes both bubble and kernel efficiency."
+    ],
+    "tradeoffs": [
+      "Interleaving multiplies pipeline communication.",
+      "More micro-batches means a larger global batch, which can affect convergence."
+    ],
+    "avoid": [
+      "Models that fit with sharded data parallelism (FSDP/ZeRO): simpler and no bubble."
+    ],
+    "today": {
+      "where": "Megatron-Core and NeMo, DeepSpeed, TorchTitan; most frontier-scale training runs use 3D or 4D parallelism",
+      "rows": [
+        {
+          "what": "Dimensions",
+          "paper": "Pipeline, tensor, data",
+          "now": "Plus sequence/context and expert parallelism (4D/5D)"
+        },
+        {
+          "what": "Schedule",
+          "paper": "Interleaved 1F1B",
+          "now": "Interleaved 1F1B is standard; zero-bubble schedules go further"
+        },
+        {
+          "what": "Data parallel",
+          "paper": "Replicated optimizer state",
+          "now": "Distributed optimizer shards it (ZeRO-1 style)"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "Why put tensor parallelism inside a node and pipeline parallelism across nodes?",
+      "options": [
+        "Pipelines need NVLink",
+        "Tensor parallelism communicates every layer and needs the fastest links",
+        "It uses less memory",
+        "Data parallelism requires it"
+      ],
+      "answer": 1,
+      "why": "Tensor parallel all-reduces run in every layer; pipelines only send activations between stages."
+    },
+    {
+      "q": "p = 8 stages and m = 8 micro-batches. Roughly how big is the bubble?",
+      "options": [
+        "About 9%",
+        "About 88% of ideal time",
+        "Zero",
+        "Exactly 50%"
+      ],
+      "answer": 1,
+      "why": "(p−1)/m = 7/8 ≈ 88% of the ideal time spent idle. Use far more micro-batches."
+    },
+    {
+      "q": "What does interleaving cost?",
+      "options": [
+        "Model accuracy",
+        "More pipeline communication",
+        "More memory per GPU",
+        "Asynchronous updates"
+      ],
+      "answer": 1,
+      "why": "Each GPU holds v chunks, so activations cross between GPUs v times as often."
+    }
+  ]
+}

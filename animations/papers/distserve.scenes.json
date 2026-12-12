@@ -1,0 +1,264 @@
+{
+  "title": "DistServe: prefill and decode on separate GPUs",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "req",
+      "label": "Requests",
+      "sub": "TTFT + TPOT targets",
+      "icon": "group",
+      "x": 130,
+      "y": 250,
+      "color": "slate",
+      "kind": "person"
+    },
+    {
+      "id": "col",
+      "label": "Colocated GPU",
+      "sub": "prefill + decode",
+      "icon": "dns",
+      "x": 460,
+      "y": 250,
+      "color": "rose"
+    },
+    {
+      "id": "pre",
+      "label": "Prefill instance",
+      "sub": "own parallelism",
+      "icon": "bolt",
+      "x": 460,
+      "y": 130,
+      "color": "sky",
+      "hidden": true
+    },
+    {
+      "id": "dec",
+      "label": "Decode instance",
+      "sub": "own parallelism",
+      "icon": "memory",
+      "x": 800,
+      "y": 250,
+      "color": "lime",
+      "hidden": true
+    },
+    {
+      "id": "kv",
+      "label": "KV transfer",
+      "sub": "NVLink-aware",
+      "icon": "swap_horiz",
+      "x": 460,
+      "y": 370,
+      "color": "violet",
+      "kind": "tool",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "req",
+      "col"
+    ],
+    [
+      "req",
+      "pre"
+    ],
+    [
+      "pre",
+      "kv"
+    ],
+    [
+      "kv",
+      "dec"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "good",
+      "label": "Goodput / GPU"
+    },
+    {
+      "id": "slo",
+      "label": "Within SLO"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Interference",
+      "icon": "flag",
+      "title": "Colocated phases stall each other",
+      "active": [
+        "req",
+        "col"
+      ],
+      "warn": [
+        "col"
+      ],
+      "flows": [
+        {
+          "from": "req",
+          "to": "col",
+          "label": "long prefill",
+          "kind": "err",
+          "delay": 0.0
+        },
+        {
+          "from": "col",
+          "to": "req",
+          "label": "slow tokens",
+          "kind": "err",
+          "delay": 0.6
+        }
+      ],
+      "caption": "A long prefill pauses every running decode; decodes slow prefill in turn.",
+      "explain": [
+        "One parallelism plan must serve both phases.",
+        "Systems over-provision to meet both targets."
+      ],
+      "counters": {
+        "good": "1×",
+        "slo": "missed"
+      }
+    },
+    {
+      "name": "Goodput",
+      "icon": "speed",
+      "title": "Step 1 · Measure goodput",
+      "active": [
+        "req",
+        "col"
+      ],
+      "flows": [],
+      "caption": "Count requests per second that meet both TTFT and TPOT, for example 90% of them.",
+      "explain": [
+        "Throughput alone can hide latency failures.",
+        "This becomes the objective to maximize."
+      ],
+      "counters": {
+        "good": "1×",
+        "slo": "tracked"
+      }
+    },
+    {
+      "name": "Split",
+      "icon": "call_split",
+      "title": "Step 2 · Separate prefill and decode",
+      "show": [
+        "pre",
+        "dec"
+      ],
+      "active": [
+        "req",
+        "pre",
+        "dec"
+      ],
+      "dim": [
+        "col"
+      ],
+      "flows": [
+        {
+          "from": "req",
+          "to": "pre",
+          "label": "prompt",
+          "delay": 0.0
+        },
+        {
+          "from": "pre",
+          "to": "dec",
+          "label": "continue",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Each phase gets its own GPUs, batching and tensor/pipeline settings.",
+      "explain": [
+        "A search picks instance counts and parallelism per phase.",
+        "No more prefill-decode interference."
+      ],
+      "counters": {
+        "good": "rising",
+        "slo": "improving"
+      }
+    },
+    {
+      "name": "Place",
+      "icon": "swap_horiz",
+      "title": "Step 3 · Place for bandwidth",
+      "show": [
+        "pre",
+        "dec",
+        "kv"
+      ],
+      "active": [
+        "pre",
+        "kv",
+        "dec"
+      ],
+      "dim": [
+        "col"
+      ],
+      "flows": [
+        {
+          "from": "pre",
+          "to": "kv",
+          "label": "KV cache",
+          "delay": 0.0
+        },
+        {
+          "from": "kv",
+          "to": "dec",
+          "label": "over NVLink",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "With slow cross-node links, matching stages share a node so the transfer stays fast.",
+      "explain": [
+        "Bandwidth-aware placement keeps transfer overhead small.",
+        "An online router assigns requests."
+      ],
+      "counters": {
+        "good": "rising",
+        "slo": "> 90%"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "7.4× more requests within targets",
+      "show": [
+        "pre",
+        "dec",
+        "kv"
+      ],
+      "active": [
+        "req",
+        "pre",
+        "kv",
+        "dec"
+      ],
+      "dim": [
+        "col"
+      ],
+      "flows": [
+        {
+          "from": "dec",
+          "to": "req",
+          "label": "on time",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Or 12.6× tighter latency targets at the same rate, with over 90% of requests on target.",
+      "explain": [
+        "Measured across several models and applications.",
+        "Goodput per GPU, not raw throughput."
+      ],
+      "counters": {
+        "good": "up to 7.4×",
+        "slo": "> 90%"
+      }
+    }
+  ]
+}

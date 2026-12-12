@@ -1,0 +1,326 @@
+{
+ "title": "Build it: a Kafka-style message queue",
+ "intro": "One broker stores messages in a database table. Each stage adds throughput, consumers or failures. Pick the fix.",
+ "outro": "Topics split into partitions on many brokers, an append-only segment log, pull consumers in groups with committed offsets, replication with ISR and ack=all, and a coordination service.",
+ "start": [
+  "producer",
+  "broker",
+  "consumer"
+ ],
+ "metrics": [
+  {
+   "id": "tput",
+   "label": "Throughput"
+  },
+  {
+   "id": "lag",
+   "label": "Consumer lag"
+  },
+  {
+   "id": "lost",
+   "label": "Lost on failure"
+  },
+  {
+   "id": "dupes",
+   "label": "Duplicates"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "producer",
+   "label": "Producers",
+   "icon": "upload",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "broker",
+   "label": "Brokers",
+   "icon": "dns",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "log",
+   "label": "Segment log on disk",
+   "icon": "receipt_long",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "consumer",
+   "label": "Consumers",
+   "icon": "download",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "parts",
+   "label": "Topic partitions",
+   "icon": "view_column",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "isr",
+   "label": "Replicas (ISR, ack=all)",
+   "icon": "content_copy",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "groups",
+   "label": "Consumer groups + offsets",
+   "icon": "groups",
+   "x": 3,
+   "y": 1
+  },
+  {
+   "id": "coord",
+   "label": "Coordination (ZooKeeper / Raft)",
+   "icon": "hub",
+   "x": 1,
+   "y": 2
+  }
+ ],
+ "edges": [
+  [
+   "producer",
+   "broker"
+  ],
+  [
+   "broker",
+   "log"
+  ],
+  [
+   "log",
+   "consumer"
+  ],
+  [
+   "parts",
+   "broker"
+  ],
+  [
+   "log",
+   "isr"
+  ],
+  [
+   "groups",
+   "consumer"
+  ],
+  [
+   "coord",
+   "parts"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "A database as a queue",
+   "fails": "log",
+   "alert": {
+    "name": "Queue table: 18 K msg/s max, deletes thrash the index"
+   },
+   "metrics": {
+    "tput": "18 K/s",
+    "lag": "6 min",
+    "lost": "0",
+    "dupes": "0"
+   },
+   "bad": [
+    "tput"
+   ],
+   "after": {
+    "tput": "400 K/s"
+   },
+   "question": "Messages are rows: insert, select, delete. Throughput tops out far below 1M/s. How should messages be stored?",
+   "choices": [
+    {
+     "label": "Append-only segment files per partition, deleted by retention",
+     "sub": "A log, not a table",
+     "why": "Sequential appends and reads run at disk speed, and the page cache serves recent data. Nothing is deleted per message.",
+     "correct": true
+    },
+    {
+     "label": "An in-memory queue",
+     "sub": "RAM only",
+     "why": "It's fast, but a restart loses everything and two weeks won't fit in memory."
+    },
+    {
+     "label": "Bigger DB server",
+     "sub": "Scale up",
+     "why": "Index updates per message remain the bottleneck."
+    }
+   ],
+   "adds": [
+    "log"
+   ]
+  },
+  {
+   "title": "One broker, one ceiling",
+   "fails": "parts",
+   "alert": {
+    "name": "Single broker NIC saturated"
+   },
+   "metrics": {
+    "tput": "400 K/s",
+    "lag": "2 min",
+    "lost": "0",
+    "dupes": "0"
+   },
+   "bad": [
+    "tput"
+   ],
+   "after": {
+    "tput": "1.2 M/s"
+   },
+   "question": "One broker can't take 1M messages a second, and every consumer reads from it. How do you scale out?",
+   "choices": [
+    {
+     "label": "Split topics into partitions spread over many brokers",
+     "sub": "Hash key → partition",
+     "why": "Load spreads across brokers, and the same key always goes to the same partition, keeping its order.",
+     "correct": true
+    },
+    {
+     "label": "Round-robin topics across brokers",
+     "sub": "Whole topics per broker",
+     "why": "One hot topic still lands on one broker."
+    },
+    {
+     "label": "More consumer threads",
+     "sub": "Read faster",
+     "why": "The bottleneck is the broker, not the readers."
+    }
+   ],
+   "adds": [
+    "parts"
+   ]
+  },
+  {
+   "title": "Consumers trip over each other",
+   "fails": "groups",
+   "alert": {
+    "name": "Two consumers processed the same orders"
+   },
+   "metrics": {
+    "tput": "1.2 M/s",
+    "lag": "40 s",
+    "lost": "0",
+    "dupes": "6%"
+   },
+   "bad": [
+    "dupes",
+    "lag"
+   ],
+   "after": {
+    "dupes": "<0.1%",
+    "lag": "1 s"
+   },
+   "question": "Several services read the topic, and each service runs many instances. Instances step on each other, and a restart rereads from the start. What do you add?",
+   "choices": [
+    {
+     "label": "Consumer groups: each partition goes to one member; committed offsets",
+     "sub": "Pull + offsets",
+     "why": "Each group gets every message, members split the partitions, and a restart resumes from the last committed offset.",
+     "correct": true
+    },
+    {
+     "label": "Push each message to a random consumer",
+     "sub": "Broker decides",
+     "why": "Slow consumers get overwhelmed, and there's no ordering or replay."
+    },
+    {
+     "label": "Delete messages once read",
+     "sub": "Queue semantics",
+     "why": "Other services, and replays, need them."
+    }
+   ],
+   "adds": [
+    "groups"
+   ]
+  },
+  {
+   "title": "A broker dies",
+   "fails": "isr",
+   "alert": {
+    "name": "Broker 4 disk failure: 2.3 M messages lost"
+   },
+   "metrics": {
+    "tput": "1.2 M/s",
+    "lag": "1 s",
+    "lost": "2.3 M",
+    "dupes": "<0.1%"
+   },
+   "bad": [
+    "lost"
+   ],
+   "after": {
+    "lost": "0",
+    "tput": "1.0 M/s"
+   },
+   "question": "Partitions on broker 4 existed only there. Payment events must survive any broker failure. What do you add?",
+   "choices": [
+    {
+     "label": "Replicate partitions; write with ack=all to the in-sync replicas",
+     "sub": "Leader + followers",
+     "why": "A follower takes over as leader with every acknowledged message. Throughput drops slightly, durability goes way up.",
+     "correct": true
+    },
+    {
+     "label": "RAID on each broker",
+     "sub": "Mirror disks",
+     "why": "That doesn't help when the broker itself, its power or its rack fails."
+    },
+    {
+     "label": "Back up nightly",
+     "sub": "Snapshots",
+     "why": "That loses up to a day of events."
+    }
+   ],
+   "adds": [
+    "isr"
+   ]
+  },
+  {
+   "title": "Who leads what?",
+   "fails": "coord",
+   "alert": {
+    "name": "Split brain: two brokers both think they lead partition 12"
+   },
+   "metrics": {
+    "tput": "1.0 M/s",
+    "lag": "1 s",
+    "lost": "0",
+    "dupes": "2%"
+   },
+   "bad": [
+    "dupes"
+   ],
+   "after": {
+    "dupes": "<0.1%"
+   },
+   "question": "Brokers decide leaders among themselves by gossip, and during a network blip two claim the same partition. What do you add?",
+   "choices": [
+    {
+     "label": "A consensus-backed coordination service for metadata and leader election",
+     "sub": "ZooKeeper or Raft (KRaft)",
+     "why": "One source of truth decides partition leaders and group membership, so there's no split brain.",
+     "correct": true
+    },
+    {
+     "label": "Lowest broker ID wins",
+     "sub": "Static rule",
+     "why": "During a partition each side sees a different lowest ID, so split brain remains."
+    },
+    {
+     "label": "Ask producers to pick",
+     "sub": "Client decides",
+     "why": "Clients have even less information."
+    }
+   ],
+   "adds": [
+    "coord"
+   ]
+  }
+ ]
+}

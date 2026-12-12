@@ -1,0 +1,225 @@
+{
+ "title": "Snowflake IDs",
+ "note": "Bit widths follow the classic Snowflake layout.",
+ "parts": [
+  {
+   "id": "app",
+   "label": "Order service",
+   "sub": "needs an ID",
+   "icon": "receipt_long",
+   "x": 110,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "gen",
+   "label": "Generator",
+   "sub": "DC 2 · machine 7",
+   "icon": "pin",
+   "x": 380,
+   "y": 230,
+   "color": "violet"
+  },
+  {
+   "id": "clock",
+   "label": "Clock",
+   "sub": "ms since epoch",
+   "icon": "schedule",
+   "x": 380,
+   "y": 60,
+   "color": "teal",
+   "kind": "tool"
+  },
+  {
+   "id": "seq",
+   "label": "Sequence",
+   "sub": "0 … 4,095",
+   "icon": "format_list_numbered",
+   "x": 380,
+   "y": 410,
+   "color": "teal",
+   "kind": "tool"
+  },
+  {
+   "id": "db",
+   "label": "Orders DB",
+   "sub": "BIGINT key",
+   "icon": "database",
+   "x": 820,
+   "y": 230,
+   "color": "peach",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "app",
+   "gen"
+  ],
+  [
+   "clock",
+   "gen"
+  ],
+  [
+   "seq",
+   "gen"
+  ],
+  [
+   "gen",
+   "db"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "id",
+   "label": "Last ID"
+  },
+  {
+   "id": "rate",
+   "label": "Capacity"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Ask",
+   "icon": "pin",
+   "title": "Each generator builds IDs on its own",
+   "active": [
+    "app",
+    "gen"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "gen",
+     "label": "next ID",
+     "delay": 0
+    },
+    {
+     "from": "gen",
+     "to": "app",
+     "label": "ID",
+     "delay": 0.8,
+     "kind": "ok"
+    }
+   ],
+   "caption": "No network call to any other server.",
+   "explain": [
+    "Every data centre keeps working alone."
+   ],
+   "counters": {
+    "id": "—",
+    "rate": "4 M / s / machine"
+   }
+  },
+  {
+   "name": "Fields",
+   "icon": "data_object",
+   "title": "Timestamp · DC · machine · sequence",
+   "active": [
+    "clock",
+    "gen",
+    "seq"
+   ],
+   "flows": [
+    {
+     "from": "clock",
+     "to": "gen",
+     "label": "41 bits",
+     "delay": 0
+    },
+    {
+     "from": "seq",
+     "to": "gen",
+     "label": "12 bits",
+     "delay": 0.6
+    }
+   ],
+   "callouts": [
+    {
+     "on": "gen",
+     "title": "64 bits",
+     "code": "0 | 41 ms | 5 dc | 5 machine | 12 seq",
+     "dx": 120,
+     "width": 330,
+     "dy": -30
+    }
+   ],
+   "caption": "1 + 41 + 5 + 5 + 12 = 64 bits.",
+   "explain": [
+    "Timestamp first, so IDs sort by time."
+   ],
+   "counters": {
+    "id": "ts | 2 | 7 | 0",
+    "rate": "4 M / s / machine"
+   }
+  },
+  {
+   "name": "Same ms",
+   "icon": "format_list_numbered",
+   "title": "Same millisecond? Bump the sequence",
+   "active": [
+    "db",
+    "gen",
+    "seq"
+   ],
+   "flows": [
+    {
+     "from": "seq",
+     "to": "gen",
+     "label": "seq 0 → 1 → 2",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "gen",
+     "to": "db",
+     "label": "three unique IDs",
+     "delay": 0.8,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Up to 4,096 IDs per millisecond per machine.",
+   "explain": [
+    "Overflow: wait for the next millisecond."
+   ],
+   "counters": {
+    "id": "ts | 2 | 7 | 2",
+    "rate": "4,096 / ms"
+   }
+  },
+  {
+   "name": "Clock",
+   "icon": "shield",
+   "title": "Clock went backwards? Wait",
+   "active": [
+    "clock",
+    "gen"
+   ],
+   "warn": [
+    "clock"
+   ],
+   "flows": [
+    {
+     "from": "clock",
+     "to": "gen",
+     "label": "t − 4 ms",
+     "delay": 0,
+     "kind": "err"
+    }
+   ],
+   "caption": "Never reuse a timestamp already used.",
+   "explain": [
+    "Refuse or wait until the clock catches up."
+   ],
+   "counters": {
+    "id": "paused 4 ms",
+    "rate": "—"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

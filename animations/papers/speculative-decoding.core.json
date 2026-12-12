@@ -1,0 +1,221 @@
+{
+  "title": "Fast Inference from Transformers via Speculative Decoding",
+  "team": "Google · Leviathan et al.",
+  "date": "Nov 2022",
+  "read": "~25 min",
+  "link": "https://arxiv.org/abs/2211.17192",
+  "hook": "How can a small model make a big one 2–3× faster with exactly the same outputs?",
+  "learn": [
+    "Why decoding is **memory-bound**, leaving spare compute every step",
+    "Drafting γ tokens with a **small model** and verifying them in one big-model pass",
+    "**Speculative sampling**: an accept/reject rule that keeps the output distribution identical",
+    "How the **acceptance rate α** sets the speedup"
+  ],
+  "about": [
+    "Autoregressive decoding generates one token per forward pass of the large model, and each pass is limited by reading the weights from memory, not by arithmetic. So a single pass can score several tokens for about the same time as one.",
+    "Speculative decoding lets a cheap draft model guess γ tokens, then runs the target model once over all of them in parallel. A rejection-sampling rule accepts a prefix of the guesses and fixes the first wrong one, so the result has exactly the target model's distribution, with no retraining."
+  ],
+  "problem": {
+    "text": [
+      "**One token per big forward pass:** decoding K tokens takes K serial runs of the large model.",
+      "**Each pass is memory-bound:** reading all the weights dominates, so most compute sits idle.",
+      "**Many tokens are easy:** a much smaller model often predicts them correctly.",
+      "**Earlier speedups changed the outputs** or needed new architectures and retraining."
+    ],
+    "numbers": [
+      [
+        "1",
+        "token per large-model pass"
+      ],
+      [
+        "K",
+        "serial passes for K tokens"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/speculative-decoding.scenes.json",
+    "steps": [
+      "**Draft.** A small model Mq generates γ tokens autoregressively; this is cheap.",
+      "**Verify in parallel.** The target model Mp runs once over the prefix plus all γ guesses, producing its own distribution at every position.",
+      "**Accept or reject each guess.** Keep token x with probability min(1, p(x)/q(x)); stop at the first rejection.",
+      "**Fix the first miss.** Sample a replacement from the normalized difference max(0, p − q). Together with the rule above, outputs follow p exactly.",
+      "**Always gain a token.** Even if every guess is rejected, the target pass yields one new token, so you never do worse than one per pass."
+    ]
+  },
+  "predict": [
+    {
+      "q": "On T5-XXL translation with greedy decoding (temperature 0), what speedup did they measure?",
+      "options": [
+        "1.3×",
+        "3.4×",
+        "10×"
+      ],
+      "answer": 1,
+      "why": "3.4× with a T5-small drafter, with identical outputs. 2.6× at temperature 1."
+    },
+    {
+      "q": "Even a trivial bigram drafter (α ≈ 0.2) gave what speedup?",
+      "options": [
+        "None",
+        "1.25×",
+        "2×"
+      ],
+      "answer": 1,
+      "why": "1.25×, because its cost is almost zero."
+    }
+  ],
+  "math": {
+    "intro": "Expected tokens per target-model pass and the walltime speedup, from Section 3 of the paper.",
+    "formula": "E[tokens] = (1 − α^(γ+1)) / (1 − α)      speedup = (1 − α^(γ+1)) / ((1 − α)(γc + 1))",
+    "legend": "α = acceptance rate, γ = draft length, c = cost of one draft step relative to one target step.",
+    "inputs": [
+      {
+        "id": "A",
+        "label": "Acceptance α",
+        "unit": "",
+        "min": 0.05,
+        "max": 0.95,
+        "step": 0.05,
+        "value": 0.75
+      },
+      {
+        "id": "g",
+        "label": "Draft length γ",
+        "unit": "tokens",
+        "min": 1,
+        "max": 12,
+        "step": 1,
+        "value": 7
+      },
+      {
+        "id": "c",
+        "label": "Draft cost c",
+        "unit": "",
+        "min": 0,
+        "max": 0.5,
+        "step": 0.01,
+        "value": 0.05
+      }
+    ],
+    "values": {
+      "e": "(1 - A ** (g + 1)) / (1 - A)"
+    },
+    "bars": [
+      {
+        "label": "Tokens per pass",
+        "expr": "e",
+        "unit": "tokens"
+      },
+      {
+        "label": "Walltime speedup",
+        "expr": "e / (g * c + 1)",
+        "unit": "×"
+      }
+    ],
+    "verdict": [
+      {
+        "when": "e / (g * c + 1) < 1",
+        "text": "Slower than plain decoding: the drafter costs more than it saves. Lower γ or use a cheaper drafter."
+      },
+      {
+        "when": "true",
+        "text": "About **{b0}** tokens per target pass, **{b1}×** faster, with identical outputs."
+      }
+    ],
+    "note": "Assumes enough spare compute to verify γ tokens in parallel; the paper notes the total arithmetic goes up."
+  },
+  "takeaways": [
+    "**Use idle compute.** Decoding is memory-bound, so verifying several tokens costs about the same as one.",
+    "**Exactness comes from the acceptance rule.** min(1, p/q) plus resampling from max(0, p − q) preserves the target distribution.",
+    "**α sets the gain.** A drafter that agrees more often is worth more than a faster one that doesn't.",
+    "**It costs more arithmetic.** Rejected drafts are wasted work, so it helps most when compute is spare."
+  ],
+  "numbers": [
+    [
+      "2–3×",
+      "T5-XXL walltime speedup"
+    ],
+    [
+      "3.4×",
+      "translation, temp 0"
+    ],
+    [
+      "3.1×",
+      "summarization, temp 0"
+    ],
+    [
+      "identical",
+      "output distribution"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Enable speculative decoding in your engine (vLLM, SGLang, TensorRT-LLM) for latency-sensitive, low-batch traffic.",
+      "Measure **acceptance rate** on your real prompts; pick γ from it with the formula, not a default.",
+      "Prefer drafters trained on the target model's outputs, or self-drafting methods (Medusa, EAGLE), to raise α."
+    ],
+    "tradeoffs": [
+      "Extra compute for rejected tokens, which hurts at large batch sizes where compute is no longer spare.",
+      "A second model to serve and keep in sync."
+    ],
+    "avoid": [
+      "Throughput-bound serving at high batch size: the GPU is already compute-saturated."
+    ],
+    "today": {
+      "where": "vLLM, SGLang, TensorRT-LLM and llama.cpp all support speculative decoding",
+      "rows": [
+        {
+          "what": "Drafter",
+          "paper": "A smaller model of the same family",
+          "now": "Also draft heads (Medusa, EAGLE), n-gram lookup and multi-token prediction"
+        },
+        {
+          "what": "Verification",
+          "paper": "One sequence of guesses",
+          "now": "Trees of candidates verified at once"
+        },
+        {
+          "what": "Where it pays",
+          "paper": "Unbounded compute assumed",
+          "now": "Mostly low-batch, latency-sensitive serving"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "Why does verifying γ draft tokens cost about the same as generating one?",
+      "options": [
+        "The target model is small",
+        "Decoding is memory-bound: reading weights dominates, and one pass can score many positions",
+        "Draft tokens are cached",
+        "The GPU skips layers"
+      ],
+      "answer": 1,
+      "why": "The weights are read once per pass either way; extra positions use otherwise idle compute."
+    },
+    {
+      "q": "What guarantees outputs identical to the target model?",
+      "options": [
+        "Greedy decoding only",
+        "Accepting with probability min(1, p/q) and resampling misses from max(0, p − q)",
+        "Using the same tokenizer",
+        "Running both models in FP32"
+      ],
+      "answer": 1,
+      "why": "This rejection-sampling scheme yields exactly the target distribution, for any temperature."
+    },
+    {
+      "q": "Your server runs at batch size 256 and is compute-bound. Will speculative decoding help much?",
+      "options": [
+        "Yes, always 3×",
+        "Probably not: there's no spare compute for drafts and verification",
+        "Yes, it reduces memory",
+        "Only with FP8"
+      ],
+      "answer": 1,
+      "why": "The method trades extra arithmetic for fewer serial steps; at high batch the arithmetic isn't free."
+    }
+  ]
+}

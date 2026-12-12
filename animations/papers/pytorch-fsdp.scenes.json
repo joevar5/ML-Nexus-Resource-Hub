@@ -1,0 +1,287 @@
+{
+  "title": "FSDP: gather a unit, compute, free it",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "r1",
+      "label": "Rank 1",
+      "sub": "holds shard 1",
+      "icon": "memory",
+      "x": 150,
+      "y": 130,
+      "color": "sky"
+    },
+    {
+      "id": "r2",
+      "label": "Rank 2",
+      "sub": "holds shard 2",
+      "icon": "memory",
+      "x": 150,
+      "y": 370,
+      "color": "sky"
+    },
+    {
+      "id": "ag",
+      "label": "All-gather",
+      "sub": "full unit params",
+      "icon": "hub",
+      "x": 480,
+      "y": 250,
+      "color": "lime",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "unit",
+      "label": "FSDP unit k",
+      "sub": "one transformer block",
+      "icon": "layers",
+      "x": 800,
+      "y": 130,
+      "color": "violet"
+    },
+    {
+      "id": "rs",
+      "label": "Reduce-scatter",
+      "sub": "gradient shards",
+      "icon": "call_split",
+      "x": 800,
+      "y": 370,
+      "color": "peach",
+      "kind": "tool",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "r1",
+      "ag"
+    ],
+    [
+      "r2",
+      "ag"
+    ],
+    [
+      "ag",
+      "unit"
+    ],
+    [
+      "unit",
+      "rs"
+    ],
+    [
+      "rs",
+      "r1"
+    ],
+    [
+      "rs",
+      "r2"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "mem",
+      "label": "Params in memory"
+    },
+    {
+      "id": "comm",
+      "label": "Traffic vs DDP"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "DDP",
+      "icon": "flag",
+      "title": "DDP: every rank stores the whole model",
+      "active": [
+        "r1",
+        "r2"
+      ],
+      "warn": [
+        "r1",
+        "r2"
+      ],
+      "flows": [
+        {
+          "from": "r1",
+          "to": "unit",
+          "label": "full copy",
+          "kind": "err",
+          "delay": 0.0
+        },
+        {
+          "from": "r2",
+          "to": "unit",
+          "label": "full copy",
+          "kind": "err",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Above about 1B parameters, DDP will likely run out of memory on 40 GB GPUs.",
+      "explain": [
+        "Weights, gradients and optimizer state are copied on every rank.",
+        "FSDP keeps only 1/N of each."
+      ],
+      "counters": {
+        "mem": "all",
+        "comm": "1×"
+      }
+    },
+    {
+      "name": "Gather",
+      "icon": "hub",
+      "title": "Step 1 · All-gather one unit",
+      "show": [
+        "ag"
+      ],
+      "active": [
+        "r1",
+        "r2",
+        "ag",
+        "unit"
+      ],
+      "flows": [
+        {
+          "from": "r1",
+          "to": "ag",
+          "label": "shard",
+          "delay": 0.0
+        },
+        {
+          "from": "r2",
+          "to": "ag",
+          "label": "shard",
+          "delay": 0.6
+        },
+        {
+          "from": "ag",
+          "to": "unit",
+          "label": "full block",
+          "kind": "obs",
+          "delay": 1.2
+        }
+      ],
+      "caption": "Only the unit about to run is materialized in full.",
+      "explain": [
+        "Parameters are one flat buffer per unit, so it's one big collective.",
+        "Freed again right after use."
+      ],
+      "counters": {
+        "mem": "1 unit",
+        "comm": "1.5×"
+      }
+    },
+    {
+      "name": "Prefetch",
+      "icon": "fast_forward",
+      "title": "Step 2 · Prefetch the next unit",
+      "show": [
+        "ag"
+      ],
+      "active": [
+        "ag",
+        "unit"
+      ],
+      "flows": [
+        {
+          "from": "ag",
+          "to": "unit",
+          "label": "unit k+1 early",
+          "delay": 0.0
+        }
+      ],
+      "caption": "The next all-gather runs while the current unit computes.",
+      "explain": [
+        "Backward prefetching gave about 18% for GPT-175B.",
+        "A rate limiter caps gathers in flight."
+      ],
+      "counters": {
+        "mem": "2 units",
+        "comm": "1.5×"
+      }
+    },
+    {
+      "name": "Scatter",
+      "icon": "call_split",
+      "title": "Step 3 · Reduce-scatter gradients",
+      "show": [
+        "ag",
+        "rs"
+      ],
+      "active": [
+        "unit",
+        "rs",
+        "r1",
+        "r2"
+      ],
+      "flows": [
+        {
+          "from": "unit",
+          "to": "rs",
+          "label": "grads",
+          "delay": 0.0
+        },
+        {
+          "from": "rs",
+          "to": "r1",
+          "label": "shard 1",
+          "kind": "obs",
+          "delay": 0.6
+        },
+        {
+          "from": "rs",
+          "to": "r2",
+          "label": "shard 2",
+          "kind": "obs",
+          "delay": 1.2
+        }
+      ],
+      "caption": "Each rank keeps only its gradient shard and updates its slice of optimizer state.",
+      "explain": [
+        "Full sharding: 1.5× DDP's communication.",
+        "Hybrid sharding confines gathers to a node."
+      ],
+      "counters": {
+        "mem": "1/N",
+        "comm": "1.5×"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "Native sharding, near-linear scaling",
+      "show": [
+        "ag",
+        "rs"
+      ],
+      "active": [
+        "r1",
+        "r2",
+        "ag",
+        "unit",
+        "rs"
+      ],
+      "flows": [
+        {
+          "from": "rs",
+          "to": "r1",
+          "label": "scales",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Comparable to DDP on small models, and near-linear TFLOPS scaling to 512 A100s for large ones.",
+      "explain": [
+        "Tested on T5-11B, minGPT-175B and a 768B-sparse-parameter recommender.",
+        "Now a standard PyTorch API."
+      ],
+      "counters": {
+        "mem": "1/N",
+        "comm": "1.5×"
+      }
+    }
+  ]
+}

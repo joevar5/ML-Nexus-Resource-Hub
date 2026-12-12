@@ -1,0 +1,273 @@
+{
+  "title": "FlashAttention-2: same algorithm, better work split",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "q",
+      "label": "Q blocks",
+      "sub": "rows of the output",
+      "icon": "view_agenda",
+      "x": 140,
+      "y": 130,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "tb",
+      "label": "Thread blocks",
+      "sub": "one per Q block",
+      "icon": "apps",
+      "x": 480,
+      "y": 130,
+      "color": "sky"
+    },
+    {
+      "id": "w",
+      "label": "Warps",
+      "sub": "split Q, not K",
+      "icon": "groups",
+      "x": 820,
+      "y": 130,
+      "color": "lime",
+      "hidden": true
+    },
+    {
+      "id": "o",
+      "label": "Output O",
+      "sub": "rescaled once at end",
+      "icon": "output",
+      "x": 480,
+      "y": 370,
+      "color": "violet",
+      "kind": "db",
+      "hidden": true
+    }
+  ],
+  "grids": [
+    {
+      "id": "sms",
+      "label": "108 SMs",
+      "sub": "A100",
+      "x": 820,
+      "y": 370,
+      "rows": 3,
+      "cols": 6,
+      "cell": 18,
+      "color": "sky",
+      "palette": [
+        "sky",
+        "lime"
+      ]
+    }
+  ],
+  "links": [
+    [
+      "q",
+      "tb"
+    ],
+    [
+      "tb",
+      "w"
+    ],
+    [
+      "tb",
+      "o"
+    ],
+    [
+      "tb",
+      "sms"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "util",
+      "label": "Of peak FLOPs/s"
+    },
+    {
+      "id": "speed",
+      "label": "Vs FlashAttention"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "v1",
+      "icon": "flag",
+      "title": "FlashAttention leaves the GPU underused",
+      "active": [
+        "q",
+        "tb",
+        "sms"
+      ],
+      "warn": [
+        "sms"
+      ],
+      "grids": {
+        "sms": "aaa... aa.... ......"
+      },
+      "flows": [
+        {
+          "from": "tb",
+          "to": "sms",
+          "label": "few blocks",
+          "kind": "err",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Forward at 30–50% of peak, backward 25–35%; GEMMs reach 80–90%.",
+      "explain": [
+        "Parallel only over batch × heads.",
+        "Extra rescaling and shared-memory traffic."
+      ],
+      "counters": {
+        "util": "25–50%",
+        "speed": "1×"
+      }
+    },
+    {
+      "name": "Fewer ops",
+      "icon": "functions",
+      "title": "Step 1 · Fewer non-matmul FLOPs",
+      "show": [
+        "o"
+      ],
+      "active": [
+        "tb",
+        "o"
+      ],
+      "grids": {
+        "sms": "aaa... aa.... ......"
+      },
+      "flows": [
+        {
+          "from": "tb",
+          "to": "o",
+          "label": "rescale once",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Rescale the output only at the end; save just log-sum-exp for backward.",
+      "explain": [
+        "Tensor Cores make matmuls far cheaper than other math.",
+        "Every removed exp or divide counts."
+      ],
+      "counters": {
+        "util": "rising",
+        "speed": "…"
+      }
+    },
+    {
+      "name": "Sequence",
+      "icon": "apps",
+      "title": "Step 2 · Parallelize over sequence length",
+      "show": [
+        "o"
+      ],
+      "active": [
+        "q",
+        "tb",
+        "sms"
+      ],
+      "grids": {
+        "sms": "bbbbbb bbbbbb bbbbbb"
+      },
+      "flows": [
+        {
+          "from": "q",
+          "to": "tb",
+          "label": "row blocks",
+          "delay": 0.0
+        },
+        {
+          "from": "tb",
+          "to": "sms",
+          "label": "fill all SMs",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Different Q blocks go to different thread blocks, so long sequences fill the GPU.",
+      "explain": [
+        "Matters most for long context with small batches.",
+        "Each block owns its output rows."
+      ],
+      "counters": {
+        "util": "rising",
+        "speed": "…"
+      }
+    },
+    {
+      "name": "Warps",
+      "icon": "groups",
+      "title": "Step 3 · Split Q across warps",
+      "show": [
+        "w",
+        "o"
+      ],
+      "active": [
+        "tb",
+        "w"
+      ],
+      "grids": {
+        "sms": "bbbbbb bbbbbb bbbbbb"
+      },
+      "flows": [
+        {
+          "from": "tb",
+          "to": "w",
+          "label": "own rows",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Warps don't pass partial sums through shared memory.",
+      "explain": [
+        "Fewer shared-memory reads, writes and syncs.",
+        "Head dimension up to 256; MQA and GQA supported."
+      ],
+      "counters": {
+        "util": "up to 73%",
+        "speed": "~2×"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "~2× faster, 225 TFLOPs/s training",
+      "show": [
+        "w",
+        "o"
+      ],
+      "active": [
+        "q",
+        "tb",
+        "w",
+        "o",
+        "sms"
+      ],
+      "grids": {
+        "sms": "bbbbbb bbbbbb bbbbbb"
+      },
+      "flows": [
+        {
+          "from": "w",
+          "to": "o",
+          "label": "72% MFU",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Up to 73% of peak forward, 63% backward; 225 TFLOPs/s per A100 end to end.",
+      "explain": [
+        "Close to the efficiency of plain GEMMs.",
+        "Same exact result as FlashAttention."
+      ],
+      "counters": {
+        "util": "63–73%",
+        "speed": "~2×"
+      }
+    }
+  ]
+}

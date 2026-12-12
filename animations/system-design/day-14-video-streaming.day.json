@@ -1,0 +1,210 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "A video platform has **5 million** daily viewers who watch ~5 videos each, and **10%** of users upload **1 video** a day (average **300 MB**, up to 1 GB). Videos must play smoothly on phones, TVs and laptops at whatever quality the connection allows, worldwide. Today you design upload, transcoding and streaming, and keep the CDN bill under control.",
+  "scope": [
+   [
+    "Main features?",
+    "Upload and watch videos."
+   ],
+   [
+    "Clients?",
+    "Mobile apps, web browsers and smart TVs."
+   ],
+   [
+    "Scale?",
+    "**5M** daily users, about 30 minutes of watching each."
+   ],
+   [
+    "Resolutions?",
+    "Most of them, adjusted to the viewer's bandwidth."
+   ],
+   [
+    "Max size?",
+    "**1 GB** per upload. Encryption is required for paid content."
+   ]
+  ],
+  "requirements": [
+   "Fast uploads, even on poor networks",
+   "Smooth playback with adaptive quality",
+   "Many formats and resolutions",
+   "Low infrastructure cost",
+   "High availability and reliability"
+  ],
+  "given": [
+   [
+    "Daily users",
+    "5 M"
+   ],
+   [
+    "Uploads / day",
+    "500 K"
+   ],
+   [
+    "Avg upload",
+    "300 MB"
+   ],
+   [
+    "New storage / day",
+    "~150 TB",
+    0
+   ],
+   [
+    "CDN cost (at $0.02/GB)",
+    "~$150 K / day",
+    1
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-14-video-streaming.scenes.json",
+  "sections": [
+   {
+    "title": "Estimates",
+    "steps": [
+     "Uploads: `5M × 10% × 300 MB = 150 TB` of new storage a day, before transcoded copies.",
+     "Watching: `5M × 5 videos × 0.3 GB × $0.02/GB ≈ $150,000` a day of CDN egress. Cost is the main design pressure."
+    ]
+   },
+   {
+    "title": "Two flows",
+    "body": [
+     "**Upload**: the user uploads to object storage. Transcoding servers make the formats, a completion queue updates metadata, and the CDN serves the results. **Streaming**: the player fetches small segments from the nearest CDN edge with an adaptive protocol (**HLS**, **MPEG-DASH**) and switches quality as bandwidth changes."
+    ]
+   },
+   {
+    "title": "Why transcode",
+    "steps": [
+     "Raw video is huge; encoding with codecs like H.264, VP9 and AV1 shrinks it a lot.",
+     "Devices support different formats and containers.",
+     "Several bitrates are needed for adaptive streaming: 240p on a train, 4K on fibre.",
+     "Video is split into **segments** (a few seconds each) so it can start fast and change quality between segments."
+    ]
+   },
+   {
+    "title": "The transcoding DAG",
+    "body": [
+     "Creators need different processing (watermarks, thumbnails, many resolutions), so model each job as a **directed acyclic graph** of tasks: split into video, audio and metadata; then encode, make thumbnails and add watermarks in parallel; then merge."
+    ],
+    "table": [
+     [
+      "Part",
+      "Job"
+     ],
+     [
+      "Preprocessor",
+      "Split video into GOP-aligned chunks, build the DAG, cache segments"
+     ],
+     [
+      "DAG scheduler",
+      "Split the DAG into stages and queue tasks"
+     ],
+     [
+      "Resource manager",
+      "Match tasks to free workers by priority"
+     ],
+     [
+      "Task workers",
+      "Run encoders, thumbnail makers, watermarkers"
+     ],
+     [
+      "Temporary storage",
+      "Metadata in memory, video/audio in blob storage"
+     ]
+    ]
+   },
+   {
+    "title": "Make upload fast and safe",
+    "steps": [
+     "**Resumable, parallel chunk uploads**: split the file client-side (GOP-aligned), upload chunks in parallel, and resume after failures.",
+     "Upload to **regional upload centres** close to users.",
+     "**Pre-signed URLs**: the API hands out a short-lived URL so the client uploads straight to object storage without going through your servers, and only authorised uploads succeed.",
+     "Process in parallel: a queue between each stage, so downloading, encoding and uploading never wait on each other."
+    ]
+   },
+   {
+    "title": "Protect the content",
+    "body": [
+     "Use **DRM** (FairPlay, Widevine, PlayReady), **AES encryption** of segments with authorised key delivery, and visible watermarks for paid or premium content."
+    ]
+   },
+   {
+    "title": "Cut the CDN bill",
+    "steps": [
+     "Video popularity follows a long tail: serve the **popular** videos from the CDN, and long-tail videos from your own high-capacity servers.",
+     "Encode less-popular videos **on demand** and only in a few resolutions.",
+     "Partner with ISPs or place edge boxes inside them for regional hits.",
+     "Some content is regional, so don't push it to every edge."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "500,000 uploads a day at an average of 300 MB. How much new raw storage a day?",
+   "ctx": "",
+   "choices": [
+    "About 1.5 TB",
+    "About 15 TB",
+    "About 150 TB",
+    "About 1.5 PB"
+   ],
+   "answer": 2,
+   "why": "`5×10⁵ × 3×10⁸ B = 1.5×10¹⁴ B = 150 TB` a day, and transcoded variants add more. Storage and CDN costs drive the design."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why split videos into short segments for streaming?",
+   "ctx": "",
+   "choices": [
+    "Segments are easier to encrypt",
+    "The player can start quickly and switch quality between segments as bandwidth changes",
+    "CDNs can't store large files",
+    "To hide the video length"
+   ],
+   "answer": 1,
+   "why": "Adaptive streaming (HLS/DASH) picks the bitrate for each next segment, so playback adapts instead of stalling."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "What does a pre-signed upload URL give you?",
+   "ctx": "",
+   "choices": [
+    "Faster encoding",
+    "Direct, authorised client uploads to object storage, without routing gigabytes through your API servers",
+    "Automatic thumbnails",
+    "Free CDN egress"
+   ],
+   "answer": 1,
+   "why": "The API signs a short-lived URL for one object. Clients upload straight to storage, and only holders of a valid URL can write."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A 1 GB upload over mobile fails at 90%. With a single-request upload, what happens?",
+   "ctx": "",
+   "choices": [
+    "It resumes at 90%",
+    "The user starts over from 0",
+    "The server keeps the partial file and finishes it",
+    "It switches to Wi-Fi"
+   ],
+   "answer": 1,
+   "why": "Chunked, resumable uploads fix this: only the failed chunk is resent, and chunks can upload in parallel."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Most watching goes to a small set of popular videos. How do you cut CDN costs?",
+   "ctx": "",
+   "choices": [
+    "Serve everything from the CDN in every resolution",
+    "CDN for popular videos; long-tail videos from your own servers, with fewer encoded versions",
+    "Disable 4K",
+    "Delete old videos"
+   ],
+   "answer": 1,
+   "why": "The long tail is rarely watched. Paying CDN prices and storing many encodings for it is wasteful."
+  }
+ ],
+ "build": "system-design/day-14-video-streaming.game.json"
+}

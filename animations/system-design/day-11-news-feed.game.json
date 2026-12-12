@@ -1,0 +1,320 @@
+{
+ "title": "Build it: a news feed for 10 million users",
+ "intro": "Feeds are built on every open by querying friends' posts. Each stage adds users, posts or a celebrity. Pick what keeps feeds fast and fresh.",
+ "outro": "A precomputed feed cache filled by async fan-out workers, a hybrid that pulls celebrity posts, ID-only feed lists hydrated from content caches, and media on a CDN.",
+ "start": [
+  "client",
+  "feedsvc",
+  "postdb"
+ ],
+ "metrics": [
+  {
+   "id": "reads",
+   "label": "Feed reads / s"
+  },
+  {
+   "id": "p99",
+   "label": "Feed p99"
+  },
+  {
+   "id": "lag",
+   "label": "Post → feed lag"
+  },
+  {
+   "id": "mem",
+   "label": "Feed cache size"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "client",
+   "label": "Apps",
+   "icon": "smartphone",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "feedsvc",
+   "label": "Feed service",
+   "icon": "dynamic_feed",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "feedcache",
+   "label": "Feed cache",
+   "icon": "memory",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "content",
+   "label": "Post + user caches",
+   "icon": "article",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "cdn",
+   "label": "CDN",
+   "icon": "public",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "fanout",
+   "label": "Fan-out workers",
+   "icon": "call_split",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "postdb",
+   "label": "Posts DB",
+   "icon": "database",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "celeb",
+   "label": "Celebrity pull",
+   "icon": "star",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "client",
+   "feedsvc"
+  ],
+  [
+   "feedsvc",
+   "feedcache"
+  ],
+  [
+   "feedcache",
+   "content"
+  ],
+  [
+   "client",
+   "cdn"
+  ],
+  [
+   "fanout",
+   "feedsvc"
+  ],
+  [
+   "feedsvc",
+   "postdb"
+  ],
+  [
+   "content",
+   "celeb"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Every open is a giant query",
+   "fails": "feedcache",
+   "alert": {
+    "name": "Feed p99 at 2.4 s"
+   },
+   "metrics": {
+    "reads": "1,200",
+    "p99": "2.4 s",
+    "lag": "0",
+    "mem": "—"
+   },
+   "bad": [
+    "p99"
+   ],
+   "after": {
+    "p99": "600 ms"
+   },
+   "question": "Each feed open queries posts from up to 5,000 friends, then sorts and merges them. Reads outnumber posts 5 to 1. What do you add?",
+   "choices": [
+    {
+     "label": "A precomputed feed per user in a cache",
+     "sub": "Ready to serve",
+     "why": "The feed is built ahead of time, so opening it is one cache read instead of thousands of queries.",
+     "correct": true
+    },
+    {
+     "label": "An index on posts.created_at",
+     "sub": "Faster sort",
+     "why": "That helps a little, but you still query thousands of friends on every open."
+    },
+    {
+     "label": "Paginate to 5 posts",
+     "sub": "Less work per load",
+     "why": "Users scroll, so you've just moved the cost to the next page."
+    }
+   ],
+   "adds": [
+    "feedcache"
+   ]
+  },
+  {
+   "title": "Posting blocks for seconds",
+   "fails": "fanout",
+   "alert": {
+    "name": "Posting p99 at 6 s for users with many friends"
+   },
+   "metrics": {
+    "reads": "1,200",
+    "p99": "600 ms",
+    "lag": "0",
+    "mem": "30 GB"
+   },
+   "bad": [
+    "p99"
+   ],
+   "after": {
+    "p99": "180 ms",
+    "lag": "~2 s"
+   },
+   "question": "Posting writes into every friend's feed before replying. Users with 5,000 friends wait seconds. What changes?",
+   "choices": [
+    {
+     "label": "Fan out asynchronously: queue jobs, workers write feeds",
+     "sub": "Reply fast, spread later",
+     "why": "The post is saved and acknowledged at once, and workers fill friends' feeds within seconds.",
+     "correct": true
+    },
+    {
+     "label": "Cap friends at 500",
+     "sub": "Fewer writes",
+     "why": "That changes the product to work around the architecture."
+    },
+    {
+     "label": "Write feeds in a transaction",
+     "sub": "All or nothing",
+     "why": "That makes the post even slower, and one slow shard blocks everything."
+    }
+   ],
+   "adds": [
+    "fanout"
+   ]
+  },
+  {
+   "title": "A celebrity posts",
+   "fails": "celeb",
+   "alert": {
+    "name": "One post → 20 M feed writes: queue backlog 40 min"
+   },
+   "metrics": {
+    "reads": "2,000",
+    "p99": "180 ms",
+    "lag": "40 min",
+    "mem": "30 GB"
+   },
+   "bad": [
+    "lag"
+   ],
+   "after": {
+    "lag": "~2 s"
+   },
+   "question": "A singer with 20M followers posts, and fan-out jobs swamp the workers, so everyone's posts are delayed. What do you do?",
+   "choices": [
+    {
+     "label": "Add 50× more workers",
+     "sub": "Brute force",
+     "why": "You pay for peak capacity that idles most of the time, and the next celebrity is bigger."
+    },
+    {
+     "label": "Hybrid: don't fan out celebrities; merge their posts at read time",
+     "sub": "Push for most, pull for few",
+     "why": "Normal users still get push, and celebrity posts are fetched (and cached) when a follower opens the feed.",
+     "correct": true
+    },
+    {
+     "label": "Drop fan-out for posts with many followers",
+     "sub": "Skip it",
+     "why": "Then followers never see the post."
+    }
+   ],
+   "adds": [
+    "celeb"
+   ]
+  },
+  {
+   "title": "The feed cache is huge",
+   "fails": "content",
+   "alert": {
+    "name": "Feed cache 1.2 TB and growing"
+   },
+   "metrics": {
+    "reads": "2,000",
+    "p99": "180 ms",
+    "lag": "2 s",
+    "mem": "1.2 TB"
+   },
+   "bad": [
+    "mem"
+   ],
+   "after": {
+    "mem": "90 GB"
+   },
+   "question": "Feeds store full post objects, so each post is copied into thousands of feeds and edits must update every copy. How do you shrink it?",
+   "choices": [
+    {
+     "label": "Store only post IDs in feeds; hydrate from post and user caches",
+     "sub": "Reference, don't copy",
+     "why": "Each post is stored once. Feeds become short ID lists (capped at a few hundred), and edits show up everywhere at once.",
+     "correct": true
+    },
+    {
+     "label": "Compress the feed cache",
+     "sub": "Gzip everything",
+     "why": "That helps a bit, but it still duplicates every post and every edit."
+    },
+    {
+     "label": "Keep only the last 10 posts",
+     "sub": "Short feeds",
+     "why": "Users scroll further, and you'd fall back to slow queries."
+    }
+   ],
+   "adds": [
+    "content"
+   ]
+  },
+  {
+   "title": "Photos load slowly",
+   "fails": "cdn",
+   "alert": {
+    "name": "Image p95 at 3 s on mobile"
+   },
+   "metrics": {
+    "reads": "2,500",
+    "p99": "180 ms",
+    "lag": "2 s",
+    "mem": "90 GB"
+   },
+   "bad": [],
+   "after": {},
+   "question": "The feed JSON arrives fast, but images come from your web servers in one region. Where should media come from?",
+   "choices": [
+    {
+     "label": "A CDN with resized variants",
+     "sub": "Edge-cached media",
+     "why": "Images are served near users, sized for the device, and your servers stop paying for the bandwidth.",
+     "correct": true
+    },
+    {
+     "label": "Inline images as base64 in the JSON",
+     "sub": "One request",
+     "why": "That makes the response huge and kills caching."
+    },
+    {
+     "label": "Lower image quality",
+     "sub": "Smaller files",
+     "why": "That helps a little, but distance and server load are the real problems."
+    }
+   ],
+   "adds": [
+    "cdn"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,191 @@
+{
+ "title": "Counting clicks per ad per minute",
+ "note": "Peak 50K clicks a second.",
+ "parts": [
+  {
+   "id": "ads",
+   "label": "Ad servers",
+   "sub": "click logs",
+   "icon": "description",
+   "x": 110,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "kafka",
+   "label": "Kafka",
+   "sub": "partition = ad_id",
+   "icon": "stream",
+   "x": 340,
+   "y": 230,
+   "color": "violet"
+  },
+  {
+   "id": "map",
+   "label": "Map",
+   "sub": "route by ad",
+   "icon": "call_split",
+   "x": 560,
+   "y": 110,
+   "color": "sky"
+  },
+  {
+   "id": "aggn",
+   "label": "Aggregate",
+   "sub": "count per minute",
+   "icon": "functions",
+   "x": 560,
+   "y": 350,
+   "color": "sky"
+  },
+  {
+   "id": "db",
+   "label": "Aggregates DB",
+   "sub": "(ad, minute, count)",
+   "icon": "database",
+   "x": 820,
+   "y": 230,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "raw",
+   "label": "Raw store",
+   "sub": "for replays",
+   "icon": "inventory_2",
+   "x": 340,
+   "y": 410,
+   "color": "peach",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "ads",
+   "kafka"
+  ],
+  [
+   "kafka",
+   "map"
+  ],
+  [
+   "map",
+   "aggn"
+  ],
+  [
+   "aggn",
+   "db"
+  ],
+  [
+   "kafka",
+   "raw"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "win",
+   "label": "Window 9:00"
+  },
+  {
+   "id": "wm",
+   "label": "Watermark"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Stream",
+   "icon": "stream",
+   "title": "Clicks stream into Kafka",
+   "active": [
+    "ads",
+    "kafka",
+    "raw"
+   ],
+   "flows": [
+    {
+     "from": "ads",
+     "to": "kafka",
+     "label": "click ad 42 @ 9:00:51",
+     "delay": 0
+    },
+    {
+     "from": "kafka",
+     "to": "raw",
+     "label": "archive",
+     "delay": 0.6,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Raw events are kept for replays and audits.",
+   "explain": [
+    "Partitioned by ad_id."
+   ],
+   "counters": {
+    "win": "0",
+    "wm": "9:00:30"
+   }
+  },
+  {
+   "name": "Count",
+   "icon": "functions",
+   "title": "Map by ad, count by event-time minute",
+   "active": [
+    "aggn",
+    "kafka",
+    "map"
+   ],
+   "flows": [
+    {
+     "from": "kafka",
+     "to": "map",
+     "label": "events",
+     "delay": 0
+    },
+    {
+     "from": "map",
+     "to": "aggn",
+     "label": "ad 42",
+     "delay": 0.5
+    }
+   ],
+   "caption": "Late clicks still land in the minute they happened.",
+   "explain": [
+    "The watermark waits ~15 s for stragglers."
+   ],
+   "counters": {
+    "win": "1,204",
+    "wm": "9:00:58"
+   }
+  },
+  {
+   "name": "Commit",
+   "icon": "task_alt",
+   "title": "Results and offsets committed together",
+   "active": [
+    "aggn",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "aggn",
+     "to": "db",
+     "label": "(42, 9:00, 1,207)",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "A replay overwrites, never adds.",
+   "explain": [
+    "Nightly reconciliation recounts raw."
+   ],
+   "counters": {
+    "win": "1,207 ✓",
+    "wm": "9:01:15"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

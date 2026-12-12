@@ -1,0 +1,157 @@
+{
+  "title": "PyTorch: An Imperative Style, High-Performance Deep Learning Library",
+  "team": "Meta AI & others · Paszke et al.",
+  "date": "Dec 2019",
+  "read": "~25 min",
+  "link": "https://arxiv.org/abs/1912.01703",
+  "hook": "Can a framework be plain Python, easy to debug, and still within a few percent of the fastest?",
+  "learn": [
+    "**Eager, imperative execution**: models are ordinary Python programs",
+    "Why PyTorch accepts **a little speed for a lot of usability**",
+    "How **asynchronous CUDA streams** keep the GPU busy from Python",
+    "The **caching allocator** and **reference counting** for memory"
+  ],
+  "about": [
+    "Frameworks like TensorFlow and Theano built a static graph first and ran it later, which was fast but hard to debug and awkward for dynamic models. PyTorch runs each operation immediately in Python, so models are code you can print, step through and change.",
+    "The paper explains how it stays fast anyway: a C++ core (libtorch), operators queued asynchronously on CUDA streams while Python moves ahead, a caching GPU memory allocator, and reference counting that frees memory as soon as a tensor is unused. Benchmarks landed within 17% of the fastest framework."
+  ],
+  "problem": {
+    "text": [
+      "**Static graphs are hard to use:** debugging, control flow and dynamic shapes fight the framework.",
+      "**Python is slow** for per-operation overhead if done naively.",
+      "**GPU memory allocation is expensive:** cudaFree can block and stall the GPU.",
+      "**Garbage collection is unpredictable:** memory may not be freed when users need it."
+    ],
+    "numbers": [
+      [
+        "10%",
+        "speed they'd trade for simplicity"
+      ],
+      [
+        "100%",
+        "speed they would not"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/pytorch.scenes.json",
+    "steps": [
+      "**Run eagerly.** Every operation executes when called; automatic differentiation records operations as they happen.",
+      "**Keep the core in C++.** Operators, autograd and tensors live in libtorch; Python is a thin layer.",
+      "**Queue GPU work asynchronously.** Python enqueues kernels on CUDA streams and keeps going, so the GPU stays busy.",
+      "**Cache GPU memory.** A custom allocator reuses freed blocks instead of calling cudaMalloc and cudaFree each time.",
+      "**Free memory immediately** with reference counting, integrated with Python's own counts."
+    ]
+  },
+  "predict": [
+    {
+      "q": "Across their benchmarks, how close was PyTorch to the fastest framework?",
+      "options": [
+        "Within 17%",
+        "3× slower",
+        "2× faster"
+      ],
+      "answer": 0,
+      "why": "Within 17% on all benchmarks."
+    },
+    {
+      "q": "What design rule did they state about speed?",
+      "options": [
+        "Never trade any speed",
+        "Trading 10% of speed for a much simpler model is acceptable; 100% is not",
+        "Speed doesn't matter"
+      ],
+      "answer": 1,
+      "why": "Usability first, but only within a small performance budget."
+    }
+  ],
+  "takeaways": [
+    "**Usability is a feature.** Models as Python code won over researchers.",
+    "**Hide latency, don't remove Python.** Async kernel queuing keeps GPUs busy.",
+    "**Memory tricks matter.** Caching allocation and immediate frees make eager mode practical.",
+    "**Pragmatic performance.** A small, stated speed budget guided design choices."
+  ],
+  "numbers": [
+    [
+      "17%",
+      "max gap to fastest framework"
+    ],
+    [
+      "10%",
+      "acceptable speed trade"
+    ],
+    [
+      "C++",
+      "core (libtorch)"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Use `torch.compile` to get graph-level speed while keeping eager code.",
+      "Watch the caching allocator: `torch.cuda.memory_summary()` and `expandable_segments` help with fragmentation.",
+      "Avoid needless host-device syncs (`.item()`, prints) that break asynchronous execution."
+    ],
+    "tradeoffs": [
+      "Eager mode has per-op overhead that compilation removes.",
+      "Cached memory looks \"used\" to tools like nvidia-smi."
+    ],
+    "avoid": [
+      "Calling `torch.cuda.empty_cache()` in hot loops; it defeats the allocator."
+    ],
+    "today": {
+      "where": "PyTorch is the dominant framework for research and most LLM training and serving stacks",
+      "rows": [
+        {
+          "what": "Execution",
+          "paper": "Eager only",
+          "now": "Eager plus torch.compile (TorchDynamo, Inductor)"
+        },
+        {
+          "what": "Distributed",
+          "paper": "Basic data parallel",
+          "now": "DDP, FSDP2, DTensor, tensor and pipeline parallel"
+        },
+        {
+          "what": "Ecosystem",
+          "paper": "Research library",
+          "now": "Foundation of vLLM, SGLang, Megatron, Hugging Face"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "What does eager execution mean?",
+      "options": [
+        "Operations are compiled ahead of time",
+        "Each operation runs when the Python line runs",
+        "Only on CPU",
+        "Gradients are skipped"
+      ],
+      "answer": 1,
+      "why": "That makes models debuggable as normal Python code."
+    },
+    {
+      "q": "How does PyTorch keep the GPU busy despite Python overhead?",
+      "options": [
+        "It skips Python",
+        "Kernels are queued asynchronously on CUDA streams while Python continues",
+        "It uses more GPUs",
+        "It batches all ops at the end"
+      ],
+      "answer": 1,
+      "why": "The CPU runs ahead and the GPU executes the queue."
+    },
+    {
+      "q": "nvidia-smi shows PyTorch using lots of memory after tensors are deleted. Why?",
+      "options": [
+        "A memory leak",
+        "The caching allocator keeps freed blocks for reuse",
+        "Reference counting failed",
+        "The GPU is broken"
+      ],
+      "answer": 1,
+      "why": "Memory is cached, not leaked; it's reused by later allocations."
+    }
+  ]
+}

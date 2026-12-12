@@ -1,0 +1,171 @@
+{
+ "title": "A transfer, event-sourced",
+ "note": "Commands in, events out, state derived.",
+ "parts": [
+  {
+   "id": "app",
+   "label": "Ana",
+   "sub": "send $5 to Bo",
+   "icon": "smartphone",
+   "x": 100,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "cmd",
+   "label": "Command log",
+   "sub": "ordered",
+   "icon": "list",
+   "x": 320,
+   "y": 230,
+   "color": "violet"
+  },
+  {
+   "id": "sm",
+   "label": "State machine",
+   "sub": "validate",
+   "icon": "settings",
+   "x": 560,
+   "y": 230,
+   "color": "sky"
+  },
+  {
+   "id": "ev",
+   "label": "Event log",
+   "sub": "Raft-replicated",
+   "icon": "receipt_long",
+   "x": 800,
+   "y": 110,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "state",
+   "label": "Balances",
+   "sub": "+ snapshots",
+   "icon": "account_balance_wallet",
+   "x": 800,
+   "y": 360,
+   "color": "lime",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "app",
+   "cmd"
+  ],
+  [
+   "cmd",
+   "sm"
+  ],
+  [
+   "sm",
+   "ev"
+  ],
+  [
+   "ev",
+   "state"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "ana",
+   "label": "Ana's balance"
+  },
+  {
+   "id": "bo",
+   "label": "Bo's balance"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Command",
+   "icon": "list",
+   "title": "The transfer is a command, appended in order",
+   "active": [
+    "app",
+    "cmd"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "cmd",
+     "label": "transfer A→B $5",
+     "delay": 0
+    }
+   ],
+   "caption": "Commands are stored before anything changes.",
+   "explain": [
+    "Order is fixed by the log."
+   ],
+   "counters": {
+    "ana": "$40",
+    "bo": "$10"
+   }
+  },
+  {
+   "name": "Validate",
+   "icon": "settings",
+   "title": "Deterministic: same command, same result",
+   "active": [
+    "cmd",
+    "ev",
+    "sm"
+   ],
+   "flows": [
+    {
+     "from": "cmd",
+     "to": "sm",
+     "label": "next command",
+     "delay": 0
+    },
+    {
+     "from": "sm",
+     "to": "ev",
+     "label": "A −5 · B +5",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Enough balance? Then emit two events.",
+   "explain": [
+    "A majority of replicas store each event."
+   ],
+   "counters": {
+    "ana": "$40",
+    "bo": "$10"
+   }
+  },
+  {
+   "name": "Apply",
+   "icon": "account_balance_wallet",
+   "title": "Events update the balances",
+   "active": [
+    "ev",
+    "state"
+   ],
+   "flows": [
+    {
+     "from": "ev",
+     "to": "state",
+     "label": "apply",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Replay the events to rebuild any past balance.",
+   "explain": [
+    "Snapshots keep replays short."
+   ],
+   "counters": {
+    "ana": "$35",
+    "bo": "$15"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

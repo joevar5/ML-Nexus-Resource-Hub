@@ -1,0 +1,325 @@
+{
+ "title": "Build it: \"what's near me?\" for 100 million users",
+ "intro": "Search runs a lat/lng range query on the businesses table. Each stage brings more users or a geographic gotcha. Pick the fix.",
+ "outro": "A geohash index searched with neighbour cells, read replicas for business data, a geohash cache, and multi-region location services.",
+ "start": [
+  "user",
+  "lbs",
+  "db"
+ ],
+ "metrics": [
+  {
+   "id": "qps",
+   "label": "Searches / s"
+  },
+  {
+   "id": "p99",
+   "label": "Search p99"
+  },
+  {
+   "id": "missed",
+   "label": "Missed nearby"
+  },
+  {
+   "id": "dbload",
+   "label": "DB load"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "user",
+   "label": "Apps",
+   "icon": "smartphone",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "lbs",
+   "label": "Location service",
+   "icon": "my_location",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "geo",
+   "label": "Geohash index",
+   "icon": "grid_on",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "cache",
+   "label": "Geohash cache",
+   "icon": "memory",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "regions",
+   "label": "Multi-region",
+   "icon": "public",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "db",
+   "label": "Business DB",
+   "icon": "database",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "replicas",
+   "label": "Read replicas",
+   "icon": "content_copy",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "neighbours",
+   "label": "+ 8 neighbour cells",
+   "icon": "apps",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "user",
+   "lbs"
+  ],
+  [
+   "lbs",
+   "geo"
+  ],
+  [
+   "geo",
+   "cache"
+  ],
+  [
+   "regions",
+   "lbs"
+  ],
+  [
+   "lbs",
+   "db"
+  ],
+  [
+   "db",
+   "replicas"
+  ],
+  [
+   "cache",
+   "neighbours"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Range queries crawl",
+   "fails": "geo",
+   "alert": {
+    "name": "Nearby search p99 at 1.4 s"
+   },
+   "metrics": {
+    "qps": "1,500",
+    "p99": "1.4 s",
+    "missed": "0",
+    "dbload": "85%"
+   },
+   "bad": [
+    "p99",
+    "dbload"
+   ],
+   "after": {
+    "p99": "60 ms",
+    "dbload": "30%"
+   },
+   "question": "`WHERE lat BETWEEN … AND lng BETWEEN …` scans two huge index ranges for every search. What index do you add?",
+   "choices": [
+    {
+     "label": "A geohash index: (geohash, business_id), prefix lookups",
+     "sub": "Map 2-D to 1-D keys",
+     "why": "Nearby businesses share a prefix, so a search becomes a few prefix lookups.",
+     "correct": true
+    },
+    {
+     "label": "A composite (lat, lng) B-tree index",
+     "sub": "Index both columns",
+     "why": "B-trees order by lat first, so the lng range still scans widely."
+    },
+    {
+     "label": "Return the first 100 rows",
+     "sub": "Limit the results",
+     "why": "It's faster, but the results aren't actually nearby."
+    }
+   ],
+   "adds": [
+    "geo"
+   ]
+  },
+  {
+   "title": "Missing the café next door",
+   "fails": "neighbours",
+   "alert": {
+    "name": "Bug report: café 40 m away not shown"
+   },
+   "metrics": {
+    "qps": "3,000",
+    "p99": "60 ms",
+    "missed": "7%",
+    "dbload": "30%"
+   },
+   "bad": [
+    "missed"
+   ],
+   "after": {
+    "missed": "0"
+   },
+   "question": "Users near cell edges miss close businesses because those sit in the next cell with a different prefix. What do you change?",
+   "choices": [
+    {
+     "label": "Search the user's cell plus its 8 neighbours",
+     "sub": "Cover the edges",
+     "why": "A business just across the boundary is always in a neighbouring cell. Merge, then sort by distance.",
+     "correct": true
+    },
+    {
+     "label": "Use longer geohashes",
+     "sub": "Smaller cells",
+     "why": "That makes edges more common, not less."
+    },
+    {
+     "label": "Snap users to the cell centre",
+     "sub": "Ignore position",
+     "why": "It's less accurate, and edges still exist."
+    }
+   ],
+   "adds": [
+    "neighbours"
+   ]
+  },
+  {
+   "title": "Business reads swamp the DB",
+   "fails": "replicas",
+   "alert": {
+    "name": "Business detail reads: 40 K/s"
+   },
+   "metrics": {
+    "qps": "5,800",
+    "p99": "60 ms",
+    "missed": "0",
+    "dbload": "92%"
+   },
+   "bad": [
+    "dbload"
+   ],
+   "after": {
+    "dbload": "35%"
+   },
+   "question": "Each search returns IDs, then loads 20 business records. Owners rarely edit. What absorbs the reads?",
+   "choices": [
+    {
+     "label": "Read replicas for business data",
+     "sub": "Primary for edits, replicas for reads",
+     "why": "Reads spread across replicas, and next-day freshness makes replica lag irrelevant.",
+     "correct": true
+    },
+    {
+     "label": "Shard businesses by city",
+     "sub": "Split the table",
+     "why": "Reads are the problem, not data size, and sharding adds cross-city complexity."
+    },
+    {
+     "label": "Return IDs only",
+     "sub": "Let the app fetch details",
+     "why": "That just moves the same reads one step later."
+    }
+   ],
+   "adds": [
+    "replicas"
+   ]
+  },
+  {
+   "title": "Same queries, again and again",
+   "fails": "cache",
+   "alert": {
+    "name": "Lunchtime: index lookups at 60 K/s"
+   },
+   "metrics": {
+    "qps": "12,000",
+    "p99": "90 ms",
+    "missed": "0",
+    "dbload": "35%"
+   },
+   "bad": [
+    "p99"
+   ],
+   "after": {
+    "p99": "25 ms"
+   },
+   "question": "Thousands of users search the same busy districts every lunch. The answers change once a day. What do you add?",
+   "choices": [
+    {
+     "label": "Cache geohash → business IDs (and business objects by ID)",
+     "sub": "~5 GB in Redis",
+     "why": "Popular cells are answered from memory, and the cache is refreshed by the nightly rebuild.",
+     "correct": true
+    },
+    {
+     "label": "Cache by exact (lat, lng)",
+     "sub": "Per-coordinate cache",
+     "why": "Every user's coordinates differ slightly, so the hit rate is near zero."
+    },
+    {
+     "label": "A CDN for search results",
+     "sub": "Edge cache",
+     "why": "Results depend on exact location and radius, so the hit rate is low."
+    }
+   ],
+   "adds": [
+    "cache"
+   ]
+  },
+  {
+   "title": "Users on other continents",
+   "fails": "regions",
+   "alert": {
+    "name": "Search p99 in Asia: 420 ms; EU privacy review pending"
+   },
+   "metrics": {
+    "qps": "12,000",
+    "p99": "420 ms (Asia)",
+    "missed": "0",
+    "dbload": "35%"
+   },
+   "bad": [
+    "p99"
+   ],
+   "after": {
+    "p99": "30 ms"
+   },
+   "question": "Everything runs in one US region: far from most users, and some countries require location data to stay local. What do you do?",
+   "choices": [
+    {
+     "label": "Deploy location services and caches in several regions",
+     "sub": "Close to users, data stays local",
+     "why": "Searches are answered nearby, and regional deployments keep location data in-country.",
+     "correct": true
+    },
+    {
+     "label": "A CDN in front of the API",
+     "sub": "Edge caching",
+     "why": "Personalised location searches don't cache well, and it doesn't address data residency."
+    },
+    {
+     "label": "Bigger US servers",
+     "sub": "More capacity",
+     "why": "Distance and the law don't care about capacity."
+    }
+   ],
+   "adds": [
+    "regions"
+   ]
+  }
+ ]
+}

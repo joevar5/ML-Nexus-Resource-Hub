@@ -1,0 +1,246 @@
+{
+  "title": "QLoRA: 4-bit frozen base, 16-bit adapters",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "base",
+      "label": "Base model",
+      "sub": "NF4, frozen",
+      "icon": "compress",
+      "x": 130,
+      "y": 250,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "dq",
+      "label": "Dequantize",
+      "sub": "block by block",
+      "icon": "unfold_more",
+      "x": 460,
+      "y": 130,
+      "color": "sky",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "lora",
+      "label": "LoRA adapters",
+      "sub": "BF16, trainable",
+      "icon": "tune",
+      "x": 460,
+      "y": 370,
+      "color": "lime",
+      "hidden": true
+    },
+    {
+      "id": "opt",
+      "label": "Paged optimizer",
+      "sub": "spill to CPU",
+      "icon": "swap_vert",
+      "x": 800,
+      "y": 370,
+      "color": "violet",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "out",
+      "label": "Fine-tuned model",
+      "sub": "Guanaco",
+      "icon": "emoji_events",
+      "x": 800,
+      "y": 130,
+      "color": "peach",
+      "kind": "db",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "base",
+      "dq"
+    ],
+    [
+      "dq",
+      "out"
+    ],
+    [
+      "lora",
+      "out"
+    ],
+    [
+      "lora",
+      "opt"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "mem",
+      "label": "Memory for 65B"
+    },
+    {
+      "id": "q",
+      "label": "Quality vs 16-bit"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Expensive",
+      "icon": "flag",
+      "title": "Fine-tuning 65B needs 780 GB",
+      "active": [
+        "base"
+      ],
+      "warn": [
+        "base"
+      ],
+      "flows": [],
+      "caption": "Full 16-bit fine-tuning stores weights, gradients and Adam states for every parameter.",
+      "explain": [
+        "LoRA cuts trainable parameters, but the base is still 16-bit.",
+        "Out of reach for one GPU."
+      ],
+      "counters": {
+        "mem": "> 780 GB",
+        "q": "baseline"
+      }
+    },
+    {
+      "name": "NF4",
+      "icon": "compress",
+      "title": "Step 1 · Store the base in 4-bit NF4",
+      "active": [
+        "base"
+      ],
+      "flows": [],
+      "caption": "A 4-bit type matched to normal weights; scales double-quantized to 8-bit.",
+      "explain": [
+        "Double quantization saves about 3 GB on 65B.",
+        "Blocks of 64 weights share a scale."
+      ],
+      "counters": {
+        "mem": "shrinking",
+        "q": "…"
+      }
+    },
+    {
+      "name": "Adapters",
+      "icon": "tune",
+      "title": "Step 2 · Train LoRA on every linear layer",
+      "show": [
+        "dq",
+        "lora",
+        "out"
+      ],
+      "active": [
+        "base",
+        "dq",
+        "lora",
+        "out"
+      ],
+      "flows": [
+        {
+          "from": "base",
+          "to": "dq",
+          "label": "4-bit",
+          "delay": 0.0
+        },
+        {
+          "from": "dq",
+          "to": "out",
+          "label": "BF16 compute",
+          "delay": 0.6
+        },
+        {
+          "from": "lora",
+          "to": "out",
+          "label": "gradients",
+          "kind": "obs",
+          "delay": 1.2
+        }
+      ],
+      "caption": "Weights dequantize on the fly; only the adapters learn.",
+      "explain": [
+        "Adapters on all linear layers matched full fine-tuning.",
+        "Rank mattered little."
+      ],
+      "counters": {
+        "mem": "…",
+        "q": "matched"
+      }
+    },
+    {
+      "name": "Paging",
+      "icon": "swap_vert",
+      "title": "Step 3 · Page optimizer states during spikes",
+      "show": [
+        "dq",
+        "lora",
+        "out",
+        "opt"
+      ],
+      "active": [
+        "lora",
+        "opt"
+      ],
+      "flows": [
+        {
+          "from": "lora",
+          "to": "opt",
+          "label": "spill",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Unified memory moves optimizer states to CPU when long batches spike memory.",
+      "explain": [
+        "Same speed as regular optimizers at batch size 16 on 65B.",
+        "Prevents out-of-memory crashes."
+      ],
+      "counters": {
+        "mem": "48 GB",
+        "q": "matched"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "65B fine-tuned on one 48 GB GPU",
+      "show": [
+        "dq",
+        "lora",
+        "opt",
+        "out"
+      ],
+      "active": [
+        "base",
+        "dq",
+        "lora",
+        "opt",
+        "out"
+      ],
+      "flows": [
+        {
+          "from": "out",
+          "to": "base",
+          "label": "Guanaco",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Guanaco 65B reached 99.3% of ChatGPT on Vicuna after 24 hours on one GPU.",
+      "explain": [
+        "33B trains on a 24 GB consumer GPU in under 12 hours.",
+        "Over 1,000 models fine-tuned for the study."
+      ],
+      "counters": {
+        "mem": "48 GB",
+        "q": "16-bit level"
+      }
+    }
+  ]
+}

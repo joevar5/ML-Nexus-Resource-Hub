@@ -1,0 +1,337 @@
+{
+ "title": "Build it: upload, transcode and stream",
+ "intro": "Uploads go through the API servers, and videos play as one big file. Each stage brings more creators, viewers or cost. Pick the fix.",
+ "outro": "Direct pre-signed uploads, a parallel transcoding DAG, segmented adaptive streaming from a CDN, a completion queue for metadata, and a long-tail cost policy.",
+ "start": [
+  "creator",
+  "api",
+  "blob"
+ ],
+ "metrics": [
+  {
+   "id": "upload",
+   "label": "Upload success"
+  },
+  {
+   "id": "start",
+   "label": "Time to first frame"
+  },
+  {
+   "id": "rebuffer",
+   "label": "Rebuffering"
+  },
+  {
+   "id": "cost",
+   "label": "CDN cost / day"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "creator",
+   "label": "Creators",
+   "icon": "video_call",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "api",
+   "label": "API servers",
+   "icon": "dns",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "blob",
+   "label": "Original storage",
+   "icon": "cloud_upload",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "dag",
+   "label": "Transcoding DAG",
+   "icon": "account_tree",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "presign",
+   "label": "Pre-signed URLs",
+   "icon": "key",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "queue",
+   "label": "Completion queue",
+   "icon": "queue",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "cdn",
+   "label": "CDN (HLS / DASH)",
+   "icon": "public",
+   "x": 3,
+   "y": 1
+  },
+  {
+   "id": "viewer",
+   "label": "Viewers",
+   "icon": "smart_display",
+   "x": 2,
+   "y": 2
+  },
+  {
+   "id": "tail",
+   "label": "Long-tail origin",
+   "icon": "dns",
+   "x": 3,
+   "y": 2
+  }
+ ],
+ "edges": [
+  [
+   "creator",
+   "api"
+  ],
+  [
+   "creator",
+   "blob"
+  ],
+  [
+   "blob",
+   "dag"
+  ],
+  [
+   "presign",
+   "api"
+  ],
+  [
+   "dag",
+   "queue"
+  ],
+  [
+   "dag",
+   "cdn"
+  ],
+  [
+   "viewer",
+   "cdn"
+  ],
+  [
+   "cdn",
+   "tail"
+  ],
+  [
+   "queue",
+   "api"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Uploads through our servers",
+   "fails": "presign",
+   "alert": {
+    "name": "API servers saturated by upload bandwidth"
+   },
+   "metrics": {
+    "upload": "81%",
+    "start": "6 s",
+    "rebuffer": "9%",
+    "cost": "$40 K"
+   },
+   "bad": [
+    "upload"
+   ],
+   "after": {
+    "upload": "99%"
+   },
+   "question": "Every upload streams 300 MB through API servers to storage, and large uploads fail and restart from zero. What do you change?",
+   "choices": [
+    {
+     "label": "Pre-signed URLs + resumable chunked uploads straight to storage",
+     "sub": "Clients upload directly",
+     "why": "API servers only sign URLs. Chunks upload in parallel and resume after drops.",
+     "correct": true
+    },
+    {
+     "label": "More API servers",
+     "sub": "Scale the relay",
+     "why": "You'd pay twice for the bandwidth, and failed uploads still restart."
+    },
+    {
+     "label": "Lower the size limit to 100 MB",
+     "sub": "Smaller files",
+     "why": "Creators leave for platforms that take their videos."
+    }
+   ],
+   "adds": [
+    "presign"
+   ]
+  },
+  {
+   "title": "Encoding takes hours",
+   "fails": "dag",
+   "alert": {
+    "name": "Upload → watchable: 3 h 40 min"
+   },
+   "metrics": {
+    "upload": "99%",
+    "start": "6 s",
+    "rebuffer": "9%",
+    "cost": "$40 K"
+   },
+   "bad": [
+    "start"
+   ],
+   "after": {
+    "start": "6 s"
+   },
+   "question": "One worker transcodes each video, start to finish, one format after another. Creators want videos live in minutes. What do you build?",
+   "choices": [
+    {
+     "label": "A DAG of tasks run in parallel across workers",
+     "sub": "Split, encode, thumbnail, merge",
+     "why": "Chunks and formats encode in parallel. A scheduler and resource manager keep every worker busy.",
+     "correct": true
+    },
+    {
+     "label": "Faster CPUs",
+     "sub": "Scale up",
+     "why": "That helps, but it's still sequential, and one long video blocks a worker for hours."
+    },
+    {
+     "label": "Only one resolution",
+     "sub": "Skip variants",
+     "why": "Then phones on slow networks stall and TVs look bad."
+    }
+   ],
+   "adds": [
+    "dag"
+   ]
+  },
+  {
+   "title": "Playback keeps stalling",
+   "fails": "cdn",
+   "alert": {
+    "name": "Rebuffering 9%, first frame 6 s"
+   },
+   "metrics": {
+    "upload": "99%",
+    "start": "6 s",
+    "rebuffer": "9%",
+    "cost": "$40 K"
+   },
+   "bad": [
+    "start",
+    "rebuffer"
+   ],
+   "after": {
+    "start": "0.9 s",
+    "rebuffer": "0.6%",
+    "cost": "$150 K"
+   },
+   "question": "Videos are served as one big file from your region at one bitrate. What fixes start time and stalls?",
+   "choices": [
+    {
+     "label": "Segmented adaptive streaming (HLS/DASH) from a CDN",
+     "sub": "Many bitrates, small segments, near users",
+     "why": "Players start on a small segment and switch quality as bandwidth changes, and edges are close to viewers.",
+     "correct": true
+    },
+    {
+     "label": "Preload the whole video",
+     "sub": "Download first",
+     "why": "That makes start time worse, and wastes data when people stop early."
+    },
+    {
+     "label": "Bigger origin servers",
+     "sub": "More bandwidth",
+     "why": "Distance and fixed bitrate remain."
+    }
+   ],
+   "adds": [
+    "cdn"
+   ]
+  },
+  {
+   "title": "Videos stuck in \"processing\"",
+   "fails": "queue",
+   "alert": {
+    "name": "Metadata out of sync: 2% of finished videos never go live"
+   },
+   "metrics": {
+    "upload": "99%",
+    "start": "0.9 s",
+    "rebuffer": "0.6%",
+    "cost": "$150 K"
+   },
+   "bad": [],
+   "after": {},
+   "question": "Transcoding finishes, but the API is sometimes down when the worker tries to update the video status, so the update is lost. What do you add?",
+   "choices": [
+    {
+     "label": "A completion queue the API consumes, with retries",
+     "sub": "Async, durable handoff",
+     "why": "Workers publish \"done\" events. The API applies them when it can, so nothing is lost if it's briefly down.",
+     "correct": true
+    },
+    {
+     "label": "Workers write to the metadata DB directly",
+     "sub": "Skip the API",
+     "why": "That couples workers to the schema, and retries and idempotency still need building."
+    },
+    {
+     "label": "A nightly reconciliation job",
+     "sub": "Fix it later",
+     "why": "That's up to a day of stuck videos."
+    }
+   ],
+   "adds": [
+    "queue"
+   ]
+  },
+  {
+   "title": "The CDN bill",
+   "fails": "tail",
+   "alert": {
+    "name": "CDN cost $150 K/day, 70% for rarely watched videos"
+   },
+   "metrics": {
+    "upload": "99%",
+    "start": "0.9 s",
+    "rebuffer": "0.6%",
+    "cost": "$150 K"
+   },
+   "bad": [
+    "cost"
+   ],
+   "after": {
+    "cost": "$70 K"
+   },
+   "question": "Popular videos drive most views, but every video is on the CDN in every resolution. How do you cut cost without hurting popular content?",
+   "choices": [
+    {
+     "label": "Popular on the CDN; long tail from your own origin, encoded on demand",
+     "sub": "Tiered by popularity",
+     "why": "The hits stay fast at the edge, and the rarely watched tail is served cheaply from your servers in fewer resolutions.",
+     "correct": true
+    },
+    {
+     "label": "Drop to 720p everywhere",
+     "sub": "Smaller files",
+     "why": "TV viewers notice, and you lose the premium experience."
+    },
+    {
+     "label": "Switch CDN provider",
+     "sub": "Cheaper rate",
+     "why": "That might save 20%, but it doesn't fix serving the tail at edge prices."
+    }
+   ],
+   "adds": [
+    "tail"
+   ]
+  }
+ ]
+}

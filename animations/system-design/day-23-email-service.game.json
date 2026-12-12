@@ -1,0 +1,340 @@
+{
+ "title": "Build it: webmail for a billion inboxes",
+ "intro": "Web servers send SMTP directly and store mail in a relational DB. Each stage adds volume or a mail-specific problem. Pick the fix.",
+ "outro": "An outgoing queue with SMTP workers, inbound SMTP servers with filtering, a wide-column mail store by user, attachments in object storage, search, and WebSocket push.",
+ "start": [
+  "client",
+  "web",
+  "sql"
+ ],
+ "metrics": [
+  {
+   "id": "send",
+   "label": "Send p99"
+  },
+  {
+   "id": "lost",
+   "label": "Lost emails"
+  },
+  {
+   "id": "fetch",
+   "label": "Inbox load"
+  },
+  {
+   "id": "spam",
+   "label": "Spam reaching inbox"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "client",
+   "label": "Web + mobile",
+   "icon": "devices",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "web",
+   "label": "Web servers",
+   "icon": "dns",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "outq",
+   "label": "Outgoing queue + SMTP workers",
+   "icon": "outbox",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "internet",
+   "label": "Other mail servers",
+   "icon": "public",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "ws",
+   "label": "WebSocket push",
+   "icon": "cell_tower",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "sql",
+   "label": "Relational DB",
+   "icon": "table",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "store",
+   "label": "Mail store (by user)",
+   "icon": "database",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "inbound",
+   "label": "Inbound SMTP + filters",
+   "icon": "move_to_inbox",
+   "x": 3,
+   "y": 1
+  },
+  {
+   "id": "blobs",
+   "label": "Attachments (object store)",
+   "icon": "attach_file",
+   "x": 2,
+   "y": 2
+  }
+ ],
+ "edges": [
+  [
+   "client",
+   "web"
+  ],
+  [
+   "web",
+   "outq"
+  ],
+  [
+   "outq",
+   "internet"
+  ],
+  [
+   "ws",
+   "client"
+  ],
+  [
+   "web",
+   "sql"
+  ],
+  [
+   "web",
+   "store"
+  ],
+  [
+   "internet",
+   "inbound"
+  ],
+  [
+   "inbound",
+   "store"
+  ],
+  [
+   "store",
+   "blobs"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Sends hang on slow servers",
+   "fails": "outq",
+   "alert": {
+    "name": "Send button spins for 30 s; 0.3% of mail lost on timeout"
+   },
+   "metrics": {
+    "send": "30 s",
+    "lost": "0.3%",
+    "fetch": "1.2 s",
+    "spam": "—"
+   },
+   "bad": [
+    "send",
+    "lost"
+   ],
+   "after": {
+    "send": "120 ms",
+    "lost": "0"
+   },
+   "question": "Web servers talk SMTP to the recipient's server inside the request. Some servers are slow or down. What changes?",
+   "choices": [
+    {
+     "label": "An outgoing queue; SMTP workers send and retry with backoff",
+     "sub": "Accept now, deliver after",
+     "why": "The request returns once the message is durably queued, and workers handle slow servers and retries.",
+     "correct": true
+    },
+    {
+     "label": "Longer request timeouts",
+     "sub": "Wait it out",
+     "why": "Users wait even longer, and down servers still lose mail."
+    },
+    {
+     "label": "Retry in the browser",
+     "sub": "Client retries",
+     "why": "The tab may be closed. Delivery must not depend on it."
+    }
+   ],
+   "adds": [
+    "outq"
+   ]
+  },
+  {
+   "title": "Receiving the internet's mail",
+   "fails": "inbound",
+   "alert": {
+    "name": "Spam: 45% of new inbox messages"
+   },
+   "metrics": {
+    "send": "120 ms",
+    "lost": "0",
+    "fetch": "1.2 s",
+    "spam": "45%"
+   },
+   "bad": [
+    "spam"
+   ],
+   "after": {
+    "spam": "0.5%"
+   },
+   "question": "Incoming mail is written straight to inboxes. Most of it is spam, and some carries viruses. What do you add?",
+   "choices": [
+    {
+     "label": "Inbound SMTP servers with acceptance policy, then spam and virus filters before storing",
+     "sub": "Filter on the way in",
+     "why": "Obvious junk is refused at connection time, and the rest is scored and filtered before it reaches an inbox.",
+     "correct": true
+    },
+    {
+     "label": "A spam button for users",
+     "sub": "Let users report it",
+     "why": "That's a helpful signal, but users would still see half their mail as spam."
+    },
+    {
+     "label": "Block all unknown senders",
+     "sub": "Allow-list only",
+     "why": "Legitimate mail from new senders gets lost."
+    }
+   ],
+   "adds": [
+    "inbound"
+   ]
+  },
+  {
+   "title": "The DB can't hold petabytes",
+   "fails": "store",
+   "alert": {
+    "name": "Mail DB: 730 PB/year projected; inbox load 4 s"
+   },
+   "metrics": {
+    "send": "120 ms",
+    "lost": "0",
+    "fetch": "4 s",
+    "spam": "0.5%"
+   },
+   "bad": [
+    "fetch"
+   ],
+   "after": {
+    "fetch": "150 ms"
+   },
+   "question": "Every message is a row in one relational DB with big BLOB columns. How should mail be stored?",
+   "choices": [
+    {
+     "label": "A wide-column store partitioned by user_id, emails clustered by folder and time",
+     "sub": "Built for \"my folder, newest first\"",
+     "why": "Each inbox is one partition read in order, and the store scales out by adding nodes.",
+     "correct": true
+    },
+    {
+     "label": "Shard the SQL DB by email ID",
+     "sub": "Spread rows",
+     "why": "One user's folder is then spread over every shard."
+    },
+    {
+     "label": "Archive mail older than a year",
+     "sub": "Smaller DB",
+     "why": "Users expect old mail to be there and searchable."
+    }
+   ],
+   "adds": [
+    "store"
+   ]
+  },
+  {
+   "title": "Attachments bloat everything",
+   "fails": "blobs",
+   "alert": {
+    "name": "Rows average 600 KB; backups take 9 days"
+   },
+   "metrics": {
+    "send": "120 ms",
+    "lost": "0",
+    "fetch": "150 ms",
+    "spam": "0.5%"
+   },
+   "bad": [
+    "fetch"
+   ],
+   "after": {
+    "fetch": "90 ms"
+   },
+   "question": "Attachments (~1,460 PB/year) sit inside message rows, making the mail store huge and slow. Where should they go?",
+   "choices": [
+    {
+     "label": "Object storage, referenced by ID from the message",
+     "sub": "Blobs out of the DB",
+     "why": "The mail store holds small metadata, and attachments live in cheap, durable storage, deduped by hash.",
+     "correct": true
+    },
+    {
+     "label": "Compress them",
+     "sub": "Smaller rows",
+     "why": "Most attachments (images, PDFs) are already compressed."
+    },
+    {
+     "label": "Limit attachments to 1 MB",
+     "sub": "Smaller files",
+     "why": "Users need to send real files."
+    }
+   ],
+   "adds": [
+    "blobs"
+   ]
+  },
+  {
+   "title": "New mail feels slow",
+   "fails": "ws",
+   "alert": {
+    "name": "Apps poll every 60 s; 2 M req/s of empty polls"
+   },
+   "metrics": {
+    "send": "120 ms",
+    "lost": "0",
+    "fetch": "90 ms",
+    "spam": "0.5%"
+   },
+   "bad": [
+    "fetch"
+   ],
+   "after": {
+    "fetch": "90 ms (instant new mail)"
+   },
+   "question": "Clients poll for new mail every minute: wasteful, and mail appears late. What do you add?",
+   "choices": [
+    {
+     "label": "WebSocket connections that push new mail to online clients",
+     "sub": "Push, not poll",
+     "why": "When a message is stored, the user's open sessions get it immediately, and empty polls disappear.",
+     "correct": true
+    },
+    {
+     "label": "Poll every 5 seconds",
+     "sub": "Faster polling",
+     "why": "12× more requests, nearly all empty."
+    },
+    {
+     "label": "Email a notification",
+     "sub": "Mail about mail",
+     "why": "That doesn't actually help."
+    }
+   ],
+   "adds": [
+    "ws"
+   ]
+  }
+ ]
+}

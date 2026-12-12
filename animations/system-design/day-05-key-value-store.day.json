@@ -1,0 +1,218 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "Your team needs a key-value store for shopping carts: `put(key, value)` and `get(key)`, values under 10 KB, and **the cart must always accept writes**, even during a network split, because a lost \"add to cart\" is lost revenue. The data is far too big for one machine. Today you design a distributed, highly available key-value store.",
+  "scope": [
+   [
+    "How big are values?",
+    "Small: under **10 KB**."
+   ],
+   [
+    "How much data?",
+    "About **50 TB** in total, and growing."
+   ],
+   [
+    "Consistency or availability?",
+    "**Availability.** During a partition, keep accepting writes and reconcile later."
+   ],
+   [
+    "Latency?",
+    "Single-digit milliseconds for both reads and writes."
+   ],
+   [
+    "Scale?",
+    "Must grow by adding nodes, and survive nodes and whole data centres failing."
+   ]
+  ],
+  "requirements": [
+   "`put` and `get` in a few milliseconds",
+   "Data spread over many nodes and replicated",
+   "Writes accepted even when some replicas are unreachable",
+   "Conflicts detected and resolved",
+   "Failed nodes detected and repaired automatically"
+  ],
+  "given": [
+   [
+    "Data",
+    "~50 TB"
+   ],
+   [
+    "Value size",
+    "< 10 KB"
+   ],
+   [
+    "Replicas (N)",
+    "3"
+   ],
+   [
+    "Quorum example",
+    "W=2, R=2",
+    2
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-05-key-value-store.scenes.json",
+  "sections": [
+   {
+    "title": "Single server first",
+    "body": [
+     "A hash table in memory is the simplest key-value store. To fit more, compress values and keep only hot data in memory with the rest on disk. One machine still runs out of space and is a single point of failure."
+    ]
+   },
+   {
+    "title": "CAP: pick what to give up",
+    "body": [
+     "When the network **partitions**, a distributed store must choose between **consistency** (every read sees the latest write, so refuse some requests) and **availability** (always answer, possibly with stale data). Partitions can't be wished away, so real systems are **CP** (e.g. a bank ledger) or **AP** (e.g. a shopping cart). This store is AP."
+    ],
+    "table": [
+     [
+      "Choice",
+      "During a partition",
+      "Example"
+     ],
+     [
+      "CP",
+      "Refuse writes that can't reach a quorum",
+      "Balances, inventory"
+     ],
+     [
+      "AP",
+      "Accept writes; reconcile after",
+      "Carts, likes, sessions"
+     ]
+    ]
+   },
+   {
+    "title": "Partition with consistent hashing",
+    "body": [
+     "Place nodes on a hash ring with virtual nodes (Day 4). Each key lives on the first node clockwise. Adding nodes moves only neighbouring keys, and nodes with more capacity get more virtual nodes."
+    ]
+   },
+   {
+    "title": "Replicate to N nodes",
+    "body": [
+     "Store each key on the first **N** distinct physical nodes clockwise (N = 3 is common), ideally in different racks or data centres. A coordinator node receives each request and forwards it to the replicas."
+    ]
+   },
+   {
+    "title": "Tunable consistency with quorums",
+    "body": [
+     "With N replicas, a write waits for **W** acknowledgements and a read for **R** responses."
+    ],
+    "table": [
+     [
+      "Setting",
+      "Behaviour"
+     ],
+     [
+      "R + W > N (e.g. 2 + 2 > 3)",
+      "Read and write sets overlap, so a read sees the latest acknowledged write"
+     ],
+     [
+      "W = 1",
+      "Fast writes, weaker guarantees"
+     ],
+     [
+      "R = 1",
+      "Fast reads, may be stale"
+     ],
+     [
+      "W = N",
+      "Strong, but one slow replica blocks every write"
+     ]
+    ]
+   },
+   {
+    "title": "Versioning and conflicts",
+    "body": [
+     "In an AP store two replicas can accept different writes for the same key. **Vector clocks** (a `[node, counter]` list kept with each value) show whether one version descends from the other or whether they're concurrent siblings. Siblings go back to the client to merge, for example by taking the union of two carts.",
+     "Simpler stores use **last-write-wins** by timestamp. It's easy, but it silently drops one of the concurrent writes."
+    ]
+   },
+   {
+    "title": "Handling failures",
+    "steps": [
+     "**Detect** failures with a gossip protocol: each node increments a heartbeat counter and shares its member list with random peers. A node whose heartbeat hasn't advanced for a while is marked down.",
+     "**Temporary failure**: a *sloppy quorum* writes to the next healthy node instead, with a *hint*. When the owner returns, the hint is handed back (**hinted handoff**).",
+     "**Permanent failure**: replicas compare **Merkle trees** (hash trees over key ranges) and copy only the ranges whose hashes differ (**anti-entropy**).",
+     "**Data-centre outage**: keep replicas in several data centres so a whole site can go dark."
+    ]
+   },
+   {
+    "title": "Write and read paths",
+    "body": [
+     "**Write**: append to a commit log for durability, update the in-memory memtable, and flush it to sorted SSTables on disk when it fills. **Read**: check the memtable, then use a **Bloom filter** to find which SSTables might hold the key, and read only those."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Trade-off",
+   "q": "A shopping cart must keep accepting \"add to cart\" during a network partition. Which side of CAP is that?",
+   "ctx": "",
+   "choices": [
+    "CP: consistency + partition tolerance",
+    "AP: availability + partition tolerance",
+    "CA: consistency + availability",
+    "None, CAP doesn't apply to carts"
+   ],
+   "answer": 1,
+   "why": "Accepting writes on both sides of a partition means some reads may be stale and versions must be reconciled later. That's AP. CA isn't a real option, because partitions happen."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "N = 3. Which setting guarantees that a read overlaps the latest acknowledged write?",
+   "ctx": "",
+   "choices": [
+    "W = 1, R = 1",
+    "W = 1, R = 2",
+    "W = 2, R = 2",
+    "W = 3, R = 0"
+   ],
+   "answer": 2,
+   "why": "You need `R + W > N`: `2 + 2 = 4 > 3`, so at least one replica in every read set has the latest write."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Two replicas accepted different writes for cart:42 during a partition. With vector clocks, what happens on the next read?",
+   "ctx": "",
+   "choices": [
+    "The newer timestamp wins automatically",
+    "Both versions are returned as siblings for the client to merge",
+    "The key is deleted",
+    "The read fails until an operator steps in"
+   ],
+   "answer": 1,
+   "why": "The clocks show neither version descends from the other, so both are returned. The cart merges them (for example as a union) and writes back the result."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "A replica was down for 10 minutes and came back. What gets it in sync quickly?",
+   "ctx": "",
+   "choices": [
+    "Copy the whole dataset from another replica",
+    "Hinted handoff, then Merkle-tree comparison for anything still missing",
+    "Restart every node",
+    "Wait until each key is written again"
+   ],
+   "answer": 1,
+   "why": "Hints stored by stand-in nodes replay the missed writes. Merkle trees then find any remaining differences by comparing hashes, without copying data that already matches."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why does a read check a Bloom filter before opening an SSTable?",
+   "ctx": "",
+   "choices": [
+    "To decrypt the file",
+    "To skip SSTables that definitely don't contain the key",
+    "To sort the keys",
+    "To compress the values"
+   ],
+   "answer": 1,
+   "why": "A Bloom filter answers \"definitely not here\" or \"maybe here\" from a small in-memory structure, so most disk reads are avoided."
+  }
+ ],
+ "build": "system-design/day-05-key-value-store.game.json"
+}

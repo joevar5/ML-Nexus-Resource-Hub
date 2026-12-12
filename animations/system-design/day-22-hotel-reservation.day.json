@@ -1,0 +1,214 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "A hotel chain with **5,000 hotels** and **1 million rooms** wants its own booking site. Guests search, pick a room type, and pay at booking. About **70%** of rooms are occupied with an average stay of 3 nights. Up to **10% overbooking** is allowed by policy. Most importantly, two guests must never get the last room at the same time.",
+  "scope": [
+   [
+    "Scale?",
+    "**5,000** hotels, **1M** rooms."
+   ],
+   [
+    "Payment?",
+    "Pay in full when booking."
+   ],
+   [
+    "Booking unit?",
+    "A **room type** (e.g. king, twin), not a specific room."
+   ],
+   [
+    "Overbooking?",
+    "Allowed up to **10%**."
+   ],
+   [
+    "Cancellations?",
+    "Yes. Prices can vary by date."
+   ]
+  ],
+  "requirements": [
+   "Show hotel and room-type pages",
+   "Reserve a room type for dates",
+   "Never double-book beyond the overbooking limit",
+   "Survive double clicks and retries",
+   "Admin: add hotels, rooms and prices",
+   "High read concurrency at peak"
+  ],
+  "given": [
+   [
+    "Rooms",
+    "1 M"
+   ],
+   [
+    "Occupancy",
+    "70%"
+   ],
+   [
+    "Reservations / day",
+    "~240 K",
+    0
+   ],
+   [
+    "Reservation TPS",
+    "~3",
+    1
+   ],
+   [
+    "Overbooking limit",
+    "110%"
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-22-hotel-reservation.scenes.json",
+  "sections": [
+   {
+    "title": "Estimates",
+    "steps": [
+     "Booked guests per day: `1M × 70% ÷ 3 nights ≈ 240,000` reservations a day.",
+     "That's ~**3 TPS**. The funnel is much wider: perhaps 300 QPS for hotel pages and 30 QPS for order pages for every 3 bookings."
+    ],
+    "after": "The write load is tiny. The hard part is **correctness under concurrency**, not throughput."
+   },
+   {
+    "title": "Data model",
+    "body": [
+     "Bookings are by room type and date, so keep an inventory row per (hotel, room type, date):"
+    ],
+    "table": [
+     [
+      "room_type_inventory",
+      ""
+     ],
+     [
+      "hotel_id, room_type_id, date",
+      "Primary key"
+     ],
+     [
+      "total_inventory",
+      "Rooms of this type"
+     ],
+     [
+      "total_reserved",
+      "Rooms already booked"
+     ]
+    ],
+    "after": "5,000 hotels × ~20 room types × 2 years of dates ≈ 73M rows, which fits one relational DB. A relational DB gives ACID transactions, which bookings need."
+   },
+   {
+    "title": "Reservation check",
+    "steps": [
+     "For each night in the stay, read the inventory row.",
+     "Check `total_reserved + 1 ≤ total_inventory × 110%`.",
+     "If all nights pass, increment `total_reserved` and insert the reservation, **in one transaction**."
+    ]
+   },
+   {
+    "title": "Double clicks: idempotency",
+    "body": [
+     "A guest clicks \"Book\" twice, or the app retries after a timeout. Generate a **reservation_id** (idempotency key) when the order page loads, and make it the reservation's primary key. The second insert violates the unique constraint, so only one booking is created."
+    ]
+   },
+   {
+    "title": "Last room: concurrency",
+    "table": [
+     [
+      "Option",
+      "How",
+      "Trade-off"
+     ],
+     [
+      "Pessimistic lock",
+      "`SELECT … FOR UPDATE` on the rows",
+      "Safe; locks block, risk of deadlocks"
+     ],
+     [
+      "Optimistic lock",
+      "Version column; update fails if it changed",
+      "Fast when conflicts are rare (this case); retry on conflict"
+     ],
+     [
+      "Database constraint",
+      "`CHECK (total_reserved <= total_inventory*1.1)`",
+      "Simple; same as optimistic, DB-specific"
+     ]
+    ],
+    "after": "Booking conflicts are rare (3 TPS spread over thousands of hotels), so **optimistic locking** or a constraint is the usual choice."
+   },
+   {
+    "title": "Scaling up",
+    "steps": [
+     "Shard by **hotel_id**: every query for a booking touches one hotel, so it stays on one shard.",
+     "Cache inventory in Redis for **reads** (search pages), but the DB stays the source of truth, and the final check runs in the DB.",
+     "If reservation and payment live in different services, keeping them consistent needs **sagas** or 2PC. Many designs keep reservation + inventory in one DB to avoid that."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "1M rooms, 70% occupied, average stay 3 nights. Reservations a day?",
+   "ctx": "",
+   "choices": [
+    "About 24 K",
+    "About 240 K",
+    "About 2.4 M",
+    "About 700 K"
+   ],
+   "answer": 1,
+   "why": "`1M × 0.7 ÷ 3 ≈ 233K`, about 240K a day, or ~3 a second. The challenge is correctness, not scale."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A guest double-clicks Book and two requests arrive. How do you make sure only one reservation exists?",
+   "ctx": "",
+   "choices": [
+    "Disable the button",
+    "An idempotency key (reservation_id) as the primary key, so the second insert is rejected",
+    "Rate-limit by IP",
+    "Check for duplicates nightly"
+   ],
+   "answer": 1,
+   "why": "Disabling the button helps, but retries and slow networks still duplicate. A unique key in the database guarantees one booking."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Two guests book the last king room at once. Both read reserved = 99 of 100. What prevents both succeeding?",
+   "ctx": "",
+   "choices": [
+    "Nothing; it's rare",
+    "A lock or an optimistic version check, so the second update fails and retries",
+    "A bigger database",
+    "Caching the inventory"
+   ],
+   "answer": 1,
+   "why": "Read-check-write without concurrency control lets both pass. Optimistic locking makes the second write notice the change."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why is optimistic locking a good fit here?",
+   "ctx": "",
+   "choices": [
+    "It never fails",
+    "Conflicts are rare (a few bookings a second across thousands of hotels), so retries are rare and nothing blocks",
+    "It's the only option in SQL",
+    "It avoids transactions"
+   ],
+   "answer": 1,
+   "why": "Pessimistic locks pay a cost on every booking. Optimistic locks only cost something when there's a real conflict."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why shard by hotel_id?",
+   "ctx": "",
+   "choices": [
+    "Hotels are alphabetical",
+    "A booking only touches one hotel's inventory, so each transaction stays on one shard",
+    "It balances by date",
+    "To support search by city"
+   ],
+   "answer": 1,
+   "why": "Single-shard transactions are simple and fast. Cross-shard transactions are what you want to avoid."
+  }
+ ],
+ "build": "system-design/day-22-hotel-reservation.game.json"
+}

@@ -1,0 +1,251 @@
+{
+  "title": "Online softmax: max and sum in one pass",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "x",
+      "label": "Input vector",
+      "sub": "in GPU memory",
+      "icon": "database",
+      "x": 140,
+      "y": 130,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "m",
+      "label": "Running max m",
+      "sub": "",
+      "icon": "trending_up",
+      "x": 480,
+      "y": 130,
+      "color": "sky",
+      "kind": "tool"
+    },
+    {
+      "id": "d",
+      "label": "Running sum d",
+      "sub": "rescaled on new max",
+      "icon": "functions",
+      "x": 480,
+      "y": 370,
+      "color": "lime",
+      "kind": "tool"
+    },
+    {
+      "id": "y",
+      "label": "Output y",
+      "sub": "e^(x−m)/d",
+      "icon": "output",
+      "x": 820,
+      "y": 250,
+      "color": "violet",
+      "kind": "db"
+    }
+  ],
+  "links": [
+    [
+      "x",
+      "m"
+    ],
+    [
+      "x",
+      "d"
+    ],
+    [
+      "m",
+      "d"
+    ],
+    [
+      "d",
+      "y"
+    ],
+    [
+      "x",
+      "y"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "acc",
+      "label": "Accesses / element"
+    },
+    {
+      "id": "speed",
+      "label": "Speed"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Safe softmax",
+      "icon": "flag",
+      "title": "Three passes: max, sum, output",
+      "active": [
+        "x",
+        "m",
+        "d",
+        "y"
+      ],
+      "warn": [
+        "x"
+      ],
+      "flows": [
+        {
+          "from": "x",
+          "to": "m",
+          "label": "pass 1: max",
+          "kind": "err",
+          "delay": 0.0
+        },
+        {
+          "from": "x",
+          "to": "d",
+          "label": "pass 2: sum",
+          "kind": "err",
+          "delay": 0.6
+        },
+        {
+          "from": "x",
+          "to": "y",
+          "label": "pass 3",
+          "kind": "err",
+          "delay": 1.2
+        }
+      ],
+      "caption": "Each pass re-reads the input: 4 memory accesses per element.",
+      "explain": [
+        "Subtracting the max avoids overflow.",
+        "Softmax is memory-bound, so passes cost time."
+      ],
+      "counters": {
+        "acc": "4",
+        "speed": "1×"
+      }
+    },
+    {
+      "name": "Running",
+      "icon": "trending_up",
+      "title": "Step 1 · Track max and sum together",
+      "active": [
+        "x",
+        "m",
+        "d"
+      ],
+      "flows": [
+        {
+          "from": "x",
+          "to": "m",
+          "label": "x_i",
+          "delay": 0.0
+        },
+        {
+          "from": "m",
+          "to": "d",
+          "label": "new max?",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Keep m and d = Σ e^(x − m) while reading the input once.",
+      "explain": [
+        "If x is a new max, the sum must be re-expressed.",
+        "Otherwise just add e^(x − m)."
+      ],
+      "counters": {
+        "acc": "…",
+        "speed": "…"
+      }
+    },
+    {
+      "name": "Rescale",
+      "icon": "functions",
+      "title": "Step 2 · Rescale on a new maximum",
+      "active": [
+        "m",
+        "d"
+      ],
+      "flows": [
+        {
+          "from": "m",
+          "to": "d",
+          "label": "d·e^(m_old − m_new)",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Multiplying by e^(m_old − m_new) keeps every earlier term exact.",
+      "explain": [
+        "Partial (m, d) pairs merge exactly in any order.",
+        "That is what makes tiling possible later."
+      ],
+      "counters": {
+        "acc": "…",
+        "speed": "…"
+      }
+    },
+    {
+      "name": "Output",
+      "icon": "output",
+      "title": "Step 3 · One more pass to write outputs",
+      "active": [
+        "x",
+        "d",
+        "y"
+      ],
+      "flows": [
+        {
+          "from": "x",
+          "to": "y",
+          "label": "read + write",
+          "delay": 0.0
+        },
+        {
+          "from": "d",
+          "to": "y",
+          "label": "m, d",
+          "delay": 0.6
+        }
+      ],
+      "caption": "3 accesses per element instead of 4.",
+      "explain": [
+        "Fusing with TopK drops it to a single read.",
+        "Benchmarked on a V100."
+      ],
+      "counters": {
+        "acc": "3",
+        "speed": "1.3×"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "1.3× softmax, 5× fused with TopK",
+      "active": [
+        "x",
+        "m",
+        "d",
+        "y"
+      ],
+      "flows": [
+        {
+          "from": "d",
+          "to": "y",
+          "label": "up to 5×",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "The same identity lets FlashAttention compute softmax tile by tile.",
+      "explain": [
+        "Memory-bound ops speed up with every pass removed.",
+        "A short paper with a long reach."
+      ],
+      "counters": {
+        "acc": "3 (1 fused)",
+        "speed": "1.3–5×"
+      }
+    }
+  ]
+}

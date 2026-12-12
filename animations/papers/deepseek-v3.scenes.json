@@ -1,0 +1,260 @@
+{
+  "title": "DeepSeek-V3: sparse, FP8, overlapped",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "tok",
+      "label": "Tokens",
+      "sub": "14.8T",
+      "icon": "input",
+      "x": 130,
+      "y": 250,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "r",
+      "label": "Router + bias",
+      "sub": "no aux loss",
+      "icon": "call_split",
+      "x": 460,
+      "y": 130,
+      "color": "sky",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "ex",
+      "label": "Experts",
+      "sub": "37B of 671B active",
+      "icon": "hub",
+      "x": 800,
+      "y": 130,
+      "color": "lime",
+      "hidden": true
+    },
+    {
+      "id": "mtp",
+      "label": "MTP modules",
+      "sub": "predict ahead",
+      "icon": "fast_forward",
+      "x": 460,
+      "y": 370,
+      "color": "peach",
+      "hidden": true
+    },
+    {
+      "id": "fp8",
+      "label": "FP8 + DualPipe",
+      "sub": "overlap comms",
+      "icon": "bolt",
+      "x": 800,
+      "y": 370,
+      "color": "violet",
+      "kind": "tool",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "tok",
+      "r"
+    ],
+    [
+      "r",
+      "ex"
+    ],
+    [
+      "tok",
+      "mtp"
+    ],
+    [
+      "ex",
+      "fp8"
+    ],
+    [
+      "mtp",
+      "fp8"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "hrs",
+      "label": "GPU hours"
+    },
+    {
+      "id": "active",
+      "label": "Active params"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Cost",
+      "icon": "flag",
+      "title": "Frontier models are costly",
+      "active": [
+        "tok"
+      ],
+      "warn": [
+        "tok"
+      ],
+      "flows": [],
+      "caption": "Dense models pay for every parameter; MoE needs balance and fast networks.",
+      "explain": [
+        "Auxiliary balancing losses hurt quality.",
+        "InfiniBand is 3.2× slower than NVLink."
+      ],
+      "counters": {
+        "hrs": "…",
+        "active": "…"
+      }
+    },
+    {
+      "name": "Route",
+      "icon": "call_split",
+      "title": "Step 1 · Fine-grained MoE with bias balancing",
+      "show": [
+        "r",
+        "ex"
+      ],
+      "active": [
+        "tok",
+        "r",
+        "ex"
+      ],
+      "flows": [
+        {
+          "from": "tok",
+          "to": "r",
+          "label": "scores",
+          "delay": 0.0
+        },
+        {
+          "from": "r",
+          "to": "ex",
+          "label": "top-k, few nodes",
+          "delay": 0.6
+        }
+      ],
+      "caption": "A bias per expert steers routing toward underloaded experts.",
+      "explain": [
+        "Only 37B of 671B parameters active per token.",
+        "Routing limited to a few nodes."
+      ],
+      "counters": {
+        "hrs": "…",
+        "active": "37B"
+      }
+    },
+    {
+      "name": "MTP",
+      "icon": "fast_forward",
+      "title": "Step 2 · Multi-token prediction",
+      "show": [
+        "r",
+        "ex",
+        "mtp"
+      ],
+      "active": [
+        "tok",
+        "mtp"
+      ],
+      "flows": [
+        {
+          "from": "tok",
+          "to": "mtp",
+          "label": "next tokens",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Extra modules learn to predict further ahead during training.",
+      "explain": [
+        "At inference, the 2nd token is accepted 85–90% of the time.",
+        "1.8× tokens per second."
+      ],
+      "counters": {
+        "hrs": "…",
+        "active": "37B"
+      }
+    },
+    {
+      "name": "FP8",
+      "icon": "bolt",
+      "title": "Step 3 · FP8 training and DualPipe",
+      "show": [
+        "r",
+        "ex",
+        "mtp",
+        "fp8"
+      ],
+      "active": [
+        "ex",
+        "mtp",
+        "fp8"
+      ],
+      "flows": [
+        {
+          "from": "ex",
+          "to": "fp8",
+          "label": "compute",
+          "delay": 0.0
+        },
+        {
+          "from": "mtp",
+          "to": "fp8",
+          "label": "overlap",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Fine-grained FP8 scaling and a schedule that hides communication.",
+      "explain": [
+        "Loss within 0.25% of BF16.",
+        "180K GPU hours per trillion tokens."
+      ],
+      "counters": {
+        "hrs": "180K / T tokens",
+        "active": "37B"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "2.788M GPU hours, no rollbacks",
+      "show": [
+        "r",
+        "ex",
+        "mtp",
+        "fp8"
+      ],
+      "active": [
+        "tok",
+        "r",
+        "ex",
+        "mtp",
+        "fp8"
+      ],
+      "flows": [
+        {
+          "from": "fp8",
+          "to": "tok",
+          "label": "stable run",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "About $5.576M at $2 per GPU hour; strongest open model at release.",
+      "explain": [
+        "No irrecoverable loss spikes.",
+        "Over 86% win rate on Arena-Hard vs GPT-4-0314."
+      ],
+      "counters": {
+        "hrs": "2.788M",
+        "active": "37B"
+      }
+    }
+  ]
+}

@@ -1,0 +1,327 @@
+{
+ "title": "Build it: payments where every cent adds up",
+ "intro": "Checkout posts card numbers to your server, which calls the PSP once and updates a balance column. Each stage brings a money bug. Pick the fix.",
+ "outro": "A PSP-hosted payment page, a payment service with stored order status, idempotent retries, a double-entry ledger, and nightly reconciliation.",
+ "start": [
+  "buyer",
+  "pay",
+  "psp"
+ ],
+ "metrics": [
+  {
+   "id": "double",
+   "label": "Double charges"
+  },
+  {
+   "id": "lost",
+   "label": "Stuck payments"
+  },
+  {
+   "id": "pci",
+   "label": "Card data held"
+  },
+  {
+   "id": "mismatch",
+   "label": "Unexplained diffs"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "buyer",
+   "label": "Buyers",
+   "icon": "shopping_cart",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "pay",
+   "label": "Payment service",
+   "icon": "payments",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "exec",
+   "label": "Executor + order status",
+   "icon": "pending_actions",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "psp",
+   "label": "PSP",
+   "icon": "credit_card",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "hosted",
+   "label": "Hosted payment page",
+   "icon": "web",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "idem",
+   "label": "Idempotency keys + retries",
+   "icon": "key",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "ledger",
+   "label": "Double-entry ledger",
+   "icon": "menu_book",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "recon",
+   "label": "Nightly reconciliation",
+   "icon": "fact_check",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "buyer",
+   "pay"
+  ],
+  [
+   "pay",
+   "exec"
+  ],
+  [
+   "exec",
+   "psp"
+  ],
+  [
+   "hosted",
+   "psp"
+  ],
+  [
+   "idem",
+   "exec"
+  ],
+  [
+   "exec",
+   "ledger"
+  ],
+  [
+   "psp",
+   "recon"
+  ],
+  [
+   "recon",
+   "ledger"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Card numbers on your servers",
+   "fails": "hosted",
+   "alert": {
+    "name": "Security review: raw PANs in app logs"
+   },
+   "metrics": {
+    "double": "—",
+    "lost": "—",
+    "pci": "12 M cards",
+    "mismatch": "—"
+   },
+   "bad": [
+    "pci"
+   ],
+   "after": {
+    "pci": "0"
+   },
+   "question": "Checkout sends card numbers to your API, which forwards them to the PSP. They end up in logs and backups. What changes?",
+   "choices": [
+    {
+     "label": "Use the PSP's hosted payment page; you only keep tokens",
+     "sub": "Cards go straight to the PSP",
+     "why": "Your servers never see a card number, which cuts PCI scope and breach risk.",
+     "correct": true
+    },
+    {
+     "label": "Encrypt card numbers at rest",
+     "sub": "Protect them",
+     "why": "You still hold them and carry the full compliance load."
+    },
+    {
+     "label": "Mask them in logs",
+     "sub": "Scrub logs",
+     "why": "One forgotten log line or backup still leaks them."
+    }
+   ],
+   "adds": [
+    "hosted"
+   ]
+  },
+  {
+   "title": "Timeouts, then double charges",
+   "fails": "idem",
+   "alert": {
+    "name": "1 in 400 buyers charged twice"
+   },
+   "metrics": {
+    "double": "0.25%",
+    "lost": "—",
+    "pci": "0",
+    "mismatch": "—"
+   },
+   "bad": [
+    "double"
+   ],
+   "after": {
+    "double": "0"
+   },
+   "question": "A PSP call times out, so the service retries, but the first charge had gone through. How do you retry safely?",
+   "choices": [
+    {
+     "label": "Idempotency keys on every PSP call, with retries and backoff",
+     "sub": "Exactly once = retry + dedupe",
+     "why": "A retry with the same key returns the original result instead of charging again.",
+     "correct": true
+    },
+    {
+     "label": "Never retry",
+     "sub": "Fail on timeout",
+     "why": "Then payments that did go through look failed, and buyers are confused."
+    },
+    {
+     "label": "Refund duplicates daily",
+     "sub": "Clean up later",
+     "why": "Buyers see the double charge and call their bank."
+    }
+   ],
+   "adds": [
+    "idem"
+   ]
+  },
+  {
+   "title": "Crashed mid-payment",
+   "fails": "exec",
+   "alert": {
+    "name": "2,100 payments stuck: charged at PSP, \"pending\" here"
+   },
+   "metrics": {
+    "double": "0",
+    "lost": "2,100",
+    "pci": "0",
+    "mismatch": "—"
+   },
+   "bad": [
+    "lost"
+   ],
+   "after": {
+    "lost": "0"
+   },
+   "question": "A worker crashes after calling the PSP but before saving the result. Nobody knows which payments finished. What do you add?",
+   "choices": [
+    {
+     "label": "Persist each order's status (NOT_STARTED → EXECUTING → SUCCESS) and resume; webhooks + polling",
+     "sub": "State machine in the DB",
+     "why": "A restarted worker finds EXECUTING orders and asks the PSP, safely, with the same key. Webhooks confirm outcomes.",
+     "correct": true
+    },
+    {
+     "label": "Run payments in memory faster",
+     "sub": "Less time to crash",
+     "why": "Crashes still happen, and the state is still lost."
+    },
+    {
+     "label": "Mark stuck payments failed",
+     "sub": "Give up",
+     "why": "But the buyer was charged."
+    }
+   ],
+   "adds": [
+    "exec"
+   ]
+  },
+  {
+   "title": "Balances drift",
+   "fails": "ledger",
+   "alert": {
+    "name": "Seller balances off by $18,400 total; no one knows why"
+   },
+   "metrics": {
+    "double": "0",
+    "lost": "0",
+    "pci": "0",
+    "mismatch": "$18.4 K"
+   },
+   "bad": [
+    "mismatch"
+   ],
+   "after": {
+    "mismatch": "$0.9 K"
+   },
+   "question": "Balances are a single column updated in place. When they're wrong, there's no trail. How do you record money movements?",
+   "choices": [
+    {
+     "label": "An append-only double-entry ledger: every movement debits one account and credits another",
+     "sub": "Entries sum to zero",
+     "why": "Every cent is traceable, mistakes are fixed with reversing entries, and an imbalance shows up immediately.",
+     "correct": true
+    },
+    {
+     "label": "Log balance changes to a file",
+     "sub": "Audit log",
+     "why": "Logs aren't checked to balance and drift from the column."
+    },
+    {
+     "label": "Recompute balances weekly",
+     "sub": "From orders",
+     "why": "That's slow, and it still doesn't show where money went."
+    }
+   ],
+   "adds": [
+    "ledger"
+   ]
+  },
+  {
+   "title": "The PSP disagrees",
+   "fails": "recon",
+   "alert": {
+    "name": "Month-end: PSP settled $2.1 K more than our ledger"
+   },
+   "metrics": {
+    "double": "0",
+    "lost": "0",
+    "pci": "0",
+    "mismatch": "$2.1 K"
+   },
+   "bad": [
+    "mismatch"
+   ],
+   "after": {
+    "mismatch": "$0"
+   },
+   "question": "Some webhooks were never delivered, and a few refunds were made in the PSP dashboard. How do you catch it?",
+   "choices": [
+    {
+     "label": "Nightly reconciliation of PSP settlement files against the ledger",
+     "sub": "Compare and fix",
+     "why": "Most differences are fixed automatically, and the rest go to finance with the exact entries involved.",
+     "correct": true
+    },
+    {
+     "label": "Trust the webhooks",
+     "sub": "They usually work",
+     "why": "\"Usually\" isn't acceptable for money."
+    },
+    {
+     "label": "Reconcile once a year",
+     "sub": "At audit time",
+     "why": "A year of differences is very hard to untangle."
+    }
+   ],
+   "adds": [
+    "recon"
+   ]
+  }
+ ]
+}

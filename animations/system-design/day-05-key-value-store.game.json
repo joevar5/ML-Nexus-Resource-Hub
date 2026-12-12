@@ -1,0 +1,325 @@
+{
+ "title": "Build it: an always-writable key-value store",
+ "intro": "Start with one server and a coordinator. The data grows, nodes fail and the network splits. Pick what keeps carts writable and correct.",
+ "outro": "Partitioning on a ring, 3 replicas per key, quorum reads and writes, vector clocks for conflicts, and hinted handoff plus Merkle repair. That's a Dynamo-style store.",
+ "start": [
+  "client",
+  "coord",
+  "store"
+ ],
+ "metrics": [
+  {
+   "id": "data",
+   "label": "Data"
+  },
+  {
+   "id": "p99",
+   "label": "p99"
+  },
+  {
+   "id": "avail",
+   "label": "Writes accepted"
+  },
+  {
+   "id": "lost",
+   "label": "Lost updates"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "client",
+   "label": "Clients",
+   "icon": "shopping_cart",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "coord",
+   "label": "Coordinator",
+   "icon": "hub",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "store",
+   "label": "Storage nodes",
+   "icon": "storage",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "ring",
+   "label": "Partition ring",
+   "icon": "donut_large",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "quorum",
+   "label": "Quorum (W, R)",
+   "icon": "how_to_vote",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "repl",
+   "label": "N = 3 replicas",
+   "icon": "content_copy",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "repair",
+   "label": "Hints + Merkle repair",
+   "icon": "healing",
+   "x": 3,
+   "y": 1
+  },
+  {
+   "id": "versions",
+   "label": "Vector clocks",
+   "icon": "account_tree",
+   "x": 1,
+   "y": 2
+  }
+ ],
+ "edges": [
+  [
+   "client",
+   "coord"
+  ],
+  [
+   "coord",
+   "store"
+  ],
+  [
+   "store",
+   "ring"
+  ],
+  [
+   "quorum",
+   "coord"
+  ],
+  [
+   "store",
+   "repl"
+  ],
+  [
+   "repl",
+   "repair"
+  ],
+  [
+   "versions",
+   "quorum"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Too big for one box",
+   "fails": "ring",
+   "alert": {
+    "name": "Storage node 94% full"
+   },
+   "metrics": {
+    "data": "8 TB",
+    "p99": "6 ms",
+    "avail": "100%",
+    "lost": "0"
+   },
+   "bad": [
+    "data"
+   ],
+   "after": {
+    "data": "8 TB / 12 nodes"
+   },
+   "question": "Your data will reach 50 TB and one machine holds 8. How do you spread keys over many nodes so you can keep adding more?",
+   "choices": [
+    {
+     "label": "Consistent hashing with virtual nodes",
+     "sub": "Each key → next node clockwise",
+     "why": "Keys spread evenly, any node can find any key, and adding a node moves only its neighbours' keys.",
+     "correct": true
+    },
+    {
+     "label": "Range partitions by first letter",
+     "sub": "A–F on node 1 …",
+     "why": "Key ranges are uneven and drift (lots of keys start with `s`), so you'd be rebalancing by hand forever."
+    },
+    {
+     "label": "A bigger disk",
+     "sub": "Buy 64 TB",
+     "why": "It postpones the problem, and it's still one machine that fails as a unit."
+    }
+   ],
+   "adds": [
+    "ring"
+   ]
+  },
+  {
+   "title": "A node dies with its data",
+   "fails": "repl",
+   "alert": {
+    "name": "Node 7 lost: 1/12 of carts unreadable"
+   },
+   "metrics": {
+    "data": "30 TB",
+    "p99": "6 ms",
+    "avail": "92%",
+    "lost": "2.1 M carts"
+   },
+   "bad": [
+    "avail",
+    "lost"
+   ],
+   "after": {
+    "avail": "100%",
+    "lost": "0"
+   },
+   "question": "Each key lives on one node, so losing a node loses its keys. Carts must survive any single node, or a whole rack. What do you add?",
+   "choices": [
+    {
+     "label": "Nightly backups to object storage",
+     "sub": "Restore on failure",
+     "why": "Restores take hours and lose a day of carts."
+    },
+    {
+     "label": "Store each key on the next 3 distinct nodes",
+     "sub": "In different racks",
+     "why": "Any single node, or a whole rack, can fail and two copies remain. The coordinator writes to all three.",
+     "correct": true
+    },
+    {
+     "label": "RAID-10 disks on each node",
+     "sub": "Mirror locally",
+     "why": "That protects against a disk failing, not the node, its power supply or its rack."
+    }
+   ],
+   "adds": [
+    "repl"
+   ]
+  },
+  {
+   "title": "Stale carts",
+   "fails": "quorum",
+   "alert": {
+    "name": "Users see items they just removed"
+   },
+   "metrics": {
+    "data": "40 TB",
+    "p99": "5 ms",
+    "avail": "100%",
+    "lost": "0"
+   },
+   "bad": [
+    "lost"
+   ],
+   "after": {
+    "p99": "7 ms"
+   },
+   "question": "Writes return after 1 replica acks, and reads ask 1 replica, sometimes one that hasn't got the write yet. You want reads to see the latest acknowledged write without waiting for all 3. What setting?",
+   "choices": [
+    {
+     "label": "W = 3, R = 1",
+     "sub": "Wait for every replica",
+     "why": "Correct, but one slow or down replica now blocks every write, which breaks the always-writable goal."
+    },
+    {
+     "label": "W = 2, R = 2",
+     "sub": "R + W > N",
+     "why": "Every read set overlaps every write set, so reads see the latest acknowledged write, and one replica can be slow or down.",
+     "correct": true
+    },
+    {
+     "label": "W = 1, R = 1, read from the leader",
+     "sub": "Add a leader",
+     "why": "A single leader is exactly what you avoid in an AP design: if it's unreachable, writes stop."
+    }
+   ],
+   "adds": [
+    "quorum"
+   ]
+  },
+  {
+   "title": "Two versions of one cart",
+   "fails": "versions",
+   "alert": {
+    "name": "Partition healed: conflicting cart versions"
+   },
+   "metrics": {
+    "data": "45 TB",
+    "p99": "7 ms",
+    "avail": "100%",
+    "lost": "18 K items"
+   },
+   "bad": [
+    "lost"
+   ],
+   "after": {
+    "lost": "0"
+   },
+   "question": "During a partition, both sides accepted different changes to the same carts. Last-write-wins by timestamp silently dropped 18,000 added items. What do you do?",
+   "choices": [
+    {
+     "label": "Keep last-write-wins, sync clocks better",
+     "sub": "Tighter NTP",
+     "why": "Better clocks don't help: the writes really were concurrent, and LWW always drops one of them."
+    },
+    {
+     "label": "Vector clocks; return concurrent siblings for the cart to merge",
+     "sub": "Detect, then reconcile",
+     "why": "Clocks reveal true concurrency instead of guessing. The cart merges siblings (as a union) so no add is lost.",
+     "correct": true
+    },
+    {
+     "label": "Refuse writes during partitions",
+     "sub": "Become CP",
+     "why": "That stops conflicts by failing the core requirement: carts must always accept writes."
+    }
+   ],
+   "adds": [
+    "versions"
+   ]
+  },
+  {
+   "title": "Replicas drift apart",
+   "fails": "repair",
+   "alert": {
+    "name": "Node back after 15 min: 40 K keys out of date"
+   },
+   "metrics": {
+    "data": "50 TB",
+    "p99": "7 ms",
+    "avail": "100%",
+    "lost": "40 K stale"
+   },
+   "bad": [
+    "lost"
+   ],
+   "after": {
+    "lost": "0"
+   },
+   "question": "A node was unreachable for 15 minutes and came back, and another was replaced after its disk died. How do replicas catch up without copying everything?",
+   "choices": [
+    {
+     "label": "Copy the full dataset to the node",
+     "sub": "Rebuild from a peer",
+     "why": "That moves terabytes to fix a few thousand keys, and takes hours."
+    },
+    {
+     "label": "Hinted handoff, plus Merkle-tree anti-entropy",
+     "sub": "Replay, then compare hashes",
+     "why": "Stand-in nodes replay the writes they held as hints, and Merkle trees find the remaining differences by key range, so only those are copied.",
+     "correct": true
+    },
+    {
+     "label": "Wait for clients to rewrite their keys",
+     "sub": "Read repair only",
+     "why": "Read repair helps hot keys, but cold keys could stay wrong forever."
+    }
+   ],
+   "adds": [
+    "repair"
+   ]
+  }
+ ]
+}

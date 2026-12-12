@@ -1,0 +1,319 @@
+{
+ "title": "Build it: from one server to 10 million users",
+ "intro": "You start with one web server and one database. Each stage brings more users and a new failure. Add the part that fixes it.",
+ "outro": "A load balancer over stateless web servers, a shared session store, a cache, a replicated database and a CDN. That's the classic scaling path from today's lesson.",
+ "start": [
+  "users",
+  "web",
+  "db"
+ ],
+ "metrics": [
+  {
+   "id": "users",
+   "label": "Daily users"
+  },
+  {
+   "id": "rps",
+   "label": "Peak req / s"
+  },
+  {
+   "id": "p99",
+   "label": "Page p99"
+  },
+  {
+   "id": "uptime",
+   "label": "Uptime"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "users",
+   "label": "Users",
+   "icon": "devices",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "lb",
+   "label": "Load balancer",
+   "icon": "alt_route",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "web",
+   "label": "Web servers",
+   "icon": "dns",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "db",
+   "label": "Primary DB",
+   "icon": "database",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "cdn",
+   "label": "CDN",
+   "icon": "public",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "sessions",
+   "label": "Session store",
+   "icon": "key",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "cache",
+   "label": "Cache",
+   "icon": "memory",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "replica",
+   "label": "Read replicas",
+   "icon": "content_copy",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "users",
+   "lb"
+  ],
+  [
+   "lb",
+   "web"
+  ],
+  [
+   "web",
+   "db"
+  ],
+  [
+   "users",
+   "cdn"
+  ],
+  [
+   "sessions",
+   "web"
+  ],
+  [
+   "web",
+   "cache"
+  ],
+  [
+   "db",
+   "replica"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "One server, one outage",
+   "fails": "lb",
+   "alert": {
+    "name": "Site down for 20 minutes during a deploy"
+   },
+   "metrics": {
+    "users": "50 K",
+    "rps": "120",
+    "p99": "300 ms",
+    "uptime": "99.5%"
+   },
+   "bad": [
+    "uptime"
+   ],
+   "after": {
+    "uptime": "99.95%"
+   },
+   "question": "Every deploy or crash of your single web server takes the whole site down. Traffic is growing fast. What do you add?",
+   "choices": [
+    {
+     "label": "A bigger web server",
+     "sub": "Double the CPU and RAM",
+     "why": "It handles more traffic, but a deploy or crash still takes everything down, and there's a ceiling on how big a machine gets."
+    },
+    {
+     "label": "A load balancer and a second web server",
+     "sub": "Spread traffic over a pool",
+     "why": "With two or more servers behind a balancer, one can restart or fail while the others keep serving, and you add capacity by adding servers.",
+     "correct": true
+    },
+    {
+     "label": "A status page",
+     "sub": "Tell users when it's down",
+     "why": "Being honest is good, but it doesn't keep the site up."
+    }
+   ],
+   "adds": [
+    "lb"
+   ]
+  },
+  {
+   "title": "Logged out at random",
+   "fails": "sessions",
+   "alert": {
+    "name": "Support: users keep getting logged out"
+   },
+   "metrics": {
+    "users": "300 K",
+    "rps": "700",
+    "p99": "250 ms",
+    "uptime": "99.95%"
+   },
+   "bad": [],
+   "after": {},
+   "question": "Sessions live in each web server's memory. When the balancer sends a user to a different server, they appear logged out. What do you change?",
+   "choices": [
+    {
+     "label": "Sticky sessions on the balancer",
+     "sub": "Pin each user to one server",
+     "why": "It works until that server dies or is replaced, and load gets uneven. It also blocks autoscaling."
+    },
+    {
+     "label": "A shared session store",
+     "sub": "Sessions in Redis, servers stateless",
+     "why": "Any server can now answer any request, so servers can be added, removed and autoscaled freely.",
+     "correct": true
+    },
+    {
+     "label": "Longer cookie expiry",
+     "sub": "Keep users logged in longer",
+     "why": "The cookie only points to a session that lives in one server's memory, so another server still can't find it."
+    }
+   ],
+   "adds": [
+    "sessions"
+   ]
+  },
+  {
+   "title": "The database is hot",
+   "fails": "cache",
+   "alert": {
+    "name": "DB CPU at 92%, p99 climbing"
+   },
+   "metrics": {
+    "users": "2 M",
+    "rps": "4,600",
+    "p99": "900 ms",
+    "uptime": "99.9%"
+   },
+   "bad": [
+    "p99"
+   ],
+   "after": {
+    "p99": "120 ms"
+   },
+   "question": "90% of queries are reads, and the same few thousand popular recipes make up most of them. Pages must stay under 200 ms. What do you add first?",
+   "choices": [
+    {
+     "label": "Shard the database",
+     "sub": "Split recipes across 4 databases",
+     "why": "Sharding is a big, permanent step for a write or size problem. This is a read problem on a small hot set."
+    },
+    {
+     "label": "A cache in front of the database",
+     "sub": "Keep popular recipes in memory",
+     "why": "The hot set fits easily in memory. Cache-aside reads answer most requests in about a millisecond and cut database reads by ~10×.",
+     "correct": true
+    },
+    {
+     "label": "More web servers",
+     "sub": "Scale the stateless tier",
+     "why": "The web tier isn't the bottleneck. More servers would just send the database more queries."
+    }
+   ],
+   "adds": [
+    "cache"
+   ]
+  },
+  {
+   "title": "One database, one failure",
+   "fails": "replica",
+   "alert": {
+    "name": "Primary DB disk failure: 45 minutes of downtime"
+   },
+   "metrics": {
+    "users": "5 M",
+    "rps": "9,000",
+    "p99": "120 ms",
+    "uptime": "99.8%"
+   },
+   "bad": [
+    "uptime"
+   ],
+   "after": {
+    "uptime": "99.95%"
+   },
+   "question": "The single database is now the one thing whose failure takes the site down. Reads are still heavy on cache misses. What do you add?",
+   "choices": [
+    {
+     "label": "Nightly backups",
+     "sub": "Restore if it fails",
+     "why": "Backups protect data, but restoring takes hours and loses a day of writes. You need something that takes over in minutes."
+    },
+    {
+     "label": "Read replicas with failover",
+     "sub": "One primary, several replicas",
+     "why": "Replicas serve reads, and if the primary fails one is promoted in minutes. The only cost is a few seconds of writes that may not have replicated.",
+     "correct": true
+    },
+    {
+     "label": "A second primary taking writes",
+     "sub": "Two-way replication",
+     "why": "Multi-primary writes cause conflicts that the app has to resolve. That's a lot of complexity for a failover problem."
+    }
+   ],
+   "adds": [
+    "replica"
+   ]
+  },
+  {
+   "title": "Slow for users abroad",
+   "fails": "cdn",
+   "alert": {
+    "name": "Users in Asia: pages take 4 s"
+   },
+   "metrics": {
+    "users": "10 M",
+    "rps": "12,000",
+    "p99": "1.8 s (Asia)",
+    "uptime": "99.95%"
+   },
+   "bad": [
+    "p99"
+   ],
+   "after": {
+    "p99": "180 ms"
+   },
+   "question": "The app is now worldwide. Most bytes are recipe photos served from your one region, and your bandwidth bill doubled. What do you add?",
+   "choices": [
+    {
+     "label": "A CDN for photos and static files",
+     "sub": "Cache them near users",
+     "why": "Photos are static and heavy. Edge locations serve them close to each user, cutting latency and most of your bandwidth.",
+     "correct": true
+    },
+    {
+     "label": "Bigger web servers in your region",
+     "sub": "More CPU per server",
+     "why": "The delay is distance and bytes, not CPU. Users abroad still cross the world for every photo."
+    },
+    {
+     "label": "Compress the database",
+     "sub": "Smaller rows",
+     "why": "The database isn't involved in sending photos."
+    }
+   ],
+   "adds": [
+    "cdn"
+   ]
+  }
+ ]
+}

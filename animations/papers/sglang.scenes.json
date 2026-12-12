@@ -1,0 +1,251 @@
+{
+  "title": "SGLang: reuse KV caches across calls",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "prog",
+      "label": "LM program",
+      "sub": "agents · few-shot · chat",
+      "icon": "code",
+      "x": 130,
+      "y": 130,
+      "color": "slate",
+      "kind": "person"
+    },
+    {
+      "id": "sched",
+      "label": "Scheduler",
+      "sub": "longest prefix first",
+      "icon": "sort",
+      "x": 460,
+      "y": 130,
+      "color": "sky"
+    },
+    {
+      "id": "tree",
+      "label": "Radix tree",
+      "sub": "tokens → KV pages",
+      "icon": "account_tree",
+      "x": 460,
+      "y": 370,
+      "color": "lime",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "kv",
+      "label": "GPU KV cache",
+      "sub": "kept after requests",
+      "icon": "grid_view",
+      "x": 800,
+      "y": 370,
+      "color": "violet",
+      "kind": "db"
+    },
+    {
+      "id": "fsm",
+      "label": "Compressed FSM",
+      "sub": "JSON / regex",
+      "icon": "schema",
+      "x": 800,
+      "y": 130,
+      "color": "peach",
+      "kind": "tool",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "prog",
+      "sched"
+    ],
+    [
+      "sched",
+      "tree"
+    ],
+    [
+      "tree",
+      "kv"
+    ],
+    [
+      "sched",
+      "fsm"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "hit",
+      "label": "Cache hit rate"
+    },
+    {
+      "id": "tput",
+      "label": "Throughput"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Recompute",
+      "icon": "flag",
+      "title": "Every call re-prefills the same context",
+      "active": [
+        "prog",
+        "sched",
+        "kv"
+      ],
+      "warn": [
+        "kv"
+      ],
+      "flows": [
+        {
+          "from": "prog",
+          "to": "sched",
+          "label": "same prefix again",
+          "kind": "err",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Few-shot examples, chat history and agent context are prefilled again on each call.",
+      "explain": [
+        "KV caches were freed when a request finished.",
+        "Reuse, if any, needed manual setup."
+      ],
+      "counters": {
+        "hit": "0%",
+        "tput": "1×"
+      }
+    },
+    {
+      "name": "Keep",
+      "icon": "account_tree",
+      "title": "Step 1 · Keep KV in a radix tree",
+      "show": [
+        "tree"
+      ],
+      "active": [
+        "tree",
+        "kv"
+      ],
+      "flows": [
+        {
+          "from": "tree",
+          "to": "kv",
+          "label": "points to pages",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Finished requests leave their KV cache behind, indexed by token sequence.",
+      "explain": [
+        "LRU eviction from the leaves frees space.",
+        "Nodes used by running requests are protected."
+      ],
+      "counters": {
+        "hit": "rising",
+        "tput": "…"
+      }
+    },
+    {
+      "name": "Match",
+      "icon": "search",
+      "title": "Step 2 · Match the longest prefix",
+      "show": [
+        "tree"
+      ],
+      "active": [
+        "sched",
+        "tree",
+        "kv"
+      ],
+      "flows": [
+        {
+          "from": "sched",
+          "to": "tree",
+          "label": "look up",
+          "delay": 0.0
+        },
+        {
+          "from": "tree",
+          "to": "sched",
+          "label": "cached prefix",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "A new request reuses the longest cached prefix and only prefills the rest.",
+      "explain": [
+        "Hit rates of 50–99% on their benchmarks.",
+        "Tree bookkeeping took under 0.3% of runtime."
+      ],
+      "counters": {
+        "hit": "50–99%",
+        "tput": "rising"
+      }
+    },
+    {
+      "name": "Schedule",
+      "icon": "sort",
+      "title": "Step 3 · Cache-aware scheduling and fast JSON",
+      "show": [
+        "tree",
+        "fsm"
+      ],
+      "active": [
+        "sched",
+        "fsm"
+      ],
+      "flows": [
+        {
+          "from": "sched",
+          "to": "fsm",
+          "label": "forced tokens at once",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Requests sharing prefixes run together; forced grammar tokens decode in one step.",
+      "explain": [
+        "Scheduling reached 96% of the optimal hit rate.",
+        "Compressed state machines skip token-by-token decoding."
+      ],
+      "counters": {
+        "hit": "~96% of optimal",
+        "tput": "rising"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "Up to 6.4× higher throughput",
+      "show": [
+        "tree",
+        "fsm"
+      ],
+      "active": [
+        "prog",
+        "sched",
+        "tree",
+        "kv",
+        "fsm"
+      ],
+      "flows": [
+        {
+          "from": "tree",
+          "to": "kv",
+          "label": "reuse",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "In production on Chatbot Arena: 74.1% hits for Vicuna-33B, 52.4% for LLaVA-Next-34B.",
+      "explain": [
+        "Works for agents, RAG, JSON, few-shot and multi-turn chat.",
+        "Now a widely used serving engine."
+      ],
+      "counters": {
+        "hit": "52–74% (prod)",
+        "tput": "up to 6.4×"
+      }
+    }
+  ]
+}

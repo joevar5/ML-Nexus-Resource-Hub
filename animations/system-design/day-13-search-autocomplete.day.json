@@ -1,0 +1,176 @@
+{
+ "minutes": 25,
+ "brief": {
+  "scenario": "A search box for **10 million** daily users should suggest the **top 5** most popular completions as people type, in under **100 ms**, in English and lowercase only. Popularity comes from historical query frequency, refreshed weekly. Today you design typeahead.",
+  "scope": [
+   [
+    "Match where?",
+    "Only at the **start** of the query (prefix)."
+   ],
+   [
+    "How many suggestions?",
+    "**5**, ranked by popularity."
+   ],
+   [
+    "How fast?",
+    "Within **100 ms** of a keystroke."
+   ],
+   [
+    "Real-time trends?",
+    "Not needed. A **weekly** rebuild is fine."
+   ],
+   [
+    "Scale?",
+    "**10M DAU**, ~10 searches a day, ~20 characters each."
+   ]
+  ],
+  "requirements": [
+   "Return top-5 completions for a prefix",
+   "Under 100 ms per keystroke",
+   "Sorted by historical popularity",
+   "Built from query logs, updated weekly",
+   "Scale to tens of thousands of QPS"
+  ],
+  "given": [
+   [
+    "Daily users",
+    "10 M"
+   ],
+   [
+    "Searches / user / day",
+    "10"
+   ],
+   [
+    "Keystroke requests / s",
+    "~24,000",
+    0
+   ],
+   [
+    "New query data / day",
+    "~0.4 GB",
+    1
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-13-search-autocomplete.scenes.json",
+  "sections": [
+   {
+    "title": "Estimates",
+    "steps": [
+     "Each search is ~20 characters, and each keystroke sends a request: `10M × 10 × 20 ÷ 86,400 ≈ 24,000` QPS, peak ~48,000.",
+     "About 20% of daily queries are new: `10M × 10 × 20 B × 20% ≈ 0.4 GB` of new data a day."
+    ]
+   },
+   {
+    "title": "Two services",
+    "body": [
+     "**Data gathering** turns query logs into a frequency table `(query, count)`. **Query service** returns the top 5 for a prefix. A naive version, `SELECT … WHERE query LIKE 'pre%' ORDER BY frequency DESC LIMIT 5`, is fine for small data and far too slow at scale."
+    ]
+   },
+   {
+    "title": "The trie",
+    "body": [
+     "A trie (prefix tree) has one node per character path. Store each query's frequency on its final node. To answer a prefix, walk to its node (O(p)), then search the whole subtree for the top k (expensive for short prefixes like `a`)."
+    ],
+    "steps": [
+     "**Cap prefix length**: people rarely type 50+ characters, so finding the node is O(1) in practice.",
+     "**Cache top-k at every node**: each node stores its 5 best completions, so a query becomes one node lookup. It trades memory for speed, which is worth it here."
+    ],
+    "after": "With both tricks, a lookup is roughly O(1): find the node, return its cached list."
+   },
+   {
+    "title": "Building it",
+    "steps": [
+     "**Analytics logs**: raw queries with timestamps, append only.",
+     "**Aggregators**: weekly jobs count query frequency (and could favour recent queries).",
+     "**Workers** build the trie and store it in a **trie DB**, either as a serialized document per snapshot or flattened into a key-value store (`prefix → top 5`).",
+     "A **trie cache** (distributed, in memory) serves reads and is refreshed with each weekly snapshot."
+    ]
+   },
+   {
+    "title": "Query path and optimisations",
+    "steps": [
+     "Use AJAX requests so the page doesn't reload.",
+     "**Browser cache**: suggestions for a prefix rarely change within an hour (`Cache-Control: max-age=3600`), so repeated keystrokes don't hit the server.",
+     "**Sample logs**: count 1 in N queries to cut data-gathering cost.",
+     "**Filter** hateful, violent or unsafe suggestions before they reach the trie (and support removals)."
+    ]
+   },
+   {
+    "title": "Scaling storage",
+    "body": [
+     "When the trie is too big for one server, shard by prefix, but the first letter alone is uneven (lots of words start with `s`, few with `x`). Use a **shard map** built from historical data so each shard gets a similar load, such as `s` alone on one shard and `u–z` together on another."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "10M users × 10 searches × 20 keystrokes each. Roughly how many requests a second?",
+   "ctx": "",
+   "choices": [
+    "About 2,400",
+    "About 24,000",
+    "About 240,000",
+    "About 2.4 M"
+   ],
+   "answer": 1,
+   "why": "`2×10⁹ ÷ 86,400 ≈ 23,000` a second on average, and double that at peak. Every keystroke is a request, unless the browser caches it."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why cache the top-5 completions on every trie node?",
+   "ctx": "",
+   "choices": [
+    "It reduces memory",
+    "A lookup becomes \"find node, return its list\" instead of searching a big subtree",
+    "Tries need it to be valid",
+    "It sorts queries alphabetically"
+   ],
+   "answer": 1,
+   "why": "Short prefixes like `s` have enormous subtrees. Precomputing top-k per node trades memory for a near-constant-time answer."
+  },
+  {
+   "kind": "What breaks",
+   "q": "You shard the trie by first letter: a–z, 26 shards. What goes wrong?",
+   "ctx": "",
+   "choices": [
+    "Nothing, it's perfectly balanced",
+    "Very uneven load: `s` and `c` shards are hot while `x` and `z` sit idle",
+    "Queries can't span shards",
+    "Tries can't be sharded"
+   ],
+   "answer": 1,
+   "why": "Letter frequency is skewed. Use a shard map built from real traffic so each shard carries a similar load."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Suggestions for a prefix only change weekly. What cheap trick removes many requests?",
+   "ctx": "",
+   "choices": [
+    "Bigger servers",
+    "Browser caching of suggestion responses for about an hour",
+    "Longer prefixes",
+    "Websockets"
+   ],
+   "answer": 1,
+   "why": "When a user backspaces and retypes, or searches the same thing again, the browser already has the answer."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why rebuild the trie weekly from logs instead of updating it on every query?",
+   "ctx": "",
+   "choices": [
+    "Tries are read-only by design",
+    "Updating top-k lists up the tree on every search would be a heavy write load on a read-optimised structure",
+    "Logs are only kept weekly",
+    "It's required for sharding"
+   ],
+   "answer": 1,
+   "why": "Each search would update counts and top-k lists for every prefix of it. Batch rebuilding keeps the serving path read-only and fast."
+  }
+ ],
+ "build": "system-design/day-13-search-autocomplete.game.json"
+}

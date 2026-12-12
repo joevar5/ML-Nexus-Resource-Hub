@@ -1,0 +1,221 @@
+{
+  "title": "Chinchilla: scale model and data together",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "c",
+      "label": "Compute budget",
+      "sub": "FLOPs ≈ 6ND",
+      "icon": "bolt",
+      "x": 130,
+      "y": 250,
+      "color": "peach",
+      "kind": "tool"
+    },
+    {
+      "id": "gop",
+      "label": "Gopher",
+      "sub": "280B · 300B tokens",
+      "icon": "neurology",
+      "x": 460,
+      "y": 130,
+      "color": "rose"
+    },
+    {
+      "id": "iso",
+      "label": "IsoFLOP curves",
+      "sub": "400+ models",
+      "icon": "monitoring",
+      "x": 460,
+      "y": 370,
+      "color": "sky",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "chin",
+      "label": "Chinchilla",
+      "sub": "70B · 1.4T tokens",
+      "icon": "neurology",
+      "x": 800,
+      "y": 250,
+      "color": "lime",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "c",
+      "gop"
+    ],
+    [
+      "c",
+      "iso"
+    ],
+    [
+      "iso",
+      "chin"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "ratio",
+      "label": "Tokens per parameter"
+    },
+    {
+      "id": "mmlu",
+      "label": "MMLU 5-shot"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Undertrained",
+      "icon": "flag",
+      "title": "Models grew, data stayed at ~300B tokens",
+      "active": [
+        "c",
+        "gop"
+      ],
+      "warn": [
+        "gop"
+      ],
+      "flows": [
+        {
+          "from": "c",
+          "to": "gop",
+          "label": "same compute",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Gopher had 280B parameters but only 300B training tokens.",
+      "explain": [
+        "GPT-3 and Jurassic-1 also used about 300B.",
+        "Earlier laws said grow the model faster than data."
+      ],
+      "counters": {
+        "ratio": "~1",
+        "mmlu": "60.0%"
+      }
+    },
+    {
+      "name": "Sweep",
+      "icon": "monitoring",
+      "title": "Step 1 · Train 400+ models",
+      "show": [
+        "iso"
+      ],
+      "active": [
+        "c",
+        "iso"
+      ],
+      "flows": [
+        {
+          "from": "c",
+          "to": "iso",
+          "label": "vary N and D",
+          "delay": 0.0
+        }
+      ],
+      "caption": "From 70M to over 16B parameters on 5 to 500B tokens.",
+      "explain": [
+        "IsoFLOP curves find the best size per budget.",
+        "Three methods to cross-check."
+      ],
+      "counters": {
+        "ratio": "…",
+        "mmlu": "…"
+      }
+    },
+    {
+      "name": "Equal",
+      "icon": "balance",
+      "title": "Step 2 · Model and data scale equally",
+      "show": [
+        "iso"
+      ],
+      "active": [
+        "iso"
+      ],
+      "flows": [],
+      "caption": "All three methods agree: double the model, double the data.",
+      "explain": [
+        "Most big models were undertrained.",
+        "For Gopher's budget, 40–70B is optimal."
+      ],
+      "counters": {
+        "ratio": "~20",
+        "mmlu": "…"
+      }
+    },
+    {
+      "name": "Test",
+      "icon": "science",
+      "title": "Step 3 · Train Chinchilla",
+      "show": [
+        "iso",
+        "chin"
+      ],
+      "active": [
+        "iso",
+        "chin"
+      ],
+      "flows": [
+        {
+          "from": "iso",
+          "to": "chin",
+          "label": "70B on 1.4T",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Same compute as Gopher, 4× smaller model, 4× more data.",
+      "explain": [
+        "About 20 tokens per parameter.",
+        "Smaller model, cheaper to serve."
+      ],
+      "counters": {
+        "ratio": "20",
+        "mmlu": "…"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "Smaller model, better everywhere",
+      "show": [
+        "iso",
+        "chin"
+      ],
+      "active": [
+        "c",
+        "gop",
+        "iso",
+        "chin"
+      ],
+      "dim": [
+        "gop"
+      ],
+      "flows": [
+        {
+          "from": "chin",
+          "to": "gop",
+          "label": "beats",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Chinchilla beat Gopher, GPT-3, Jurassic-1 and MT-NLG 530B; MMLU 67.6%.",
+      "explain": [
+        "Better on 51 of 57 MMLU subjects.",
+        "Much lower inference cost."
+      ],
+      "counters": {
+        "ratio": "20",
+        "mmlu": "67.6%"
+      }
+    }
+  ]
+}

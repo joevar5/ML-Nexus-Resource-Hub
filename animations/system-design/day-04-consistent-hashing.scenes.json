@@ -1,0 +1,263 @@
+{
+ "title": "Consistent hashing on a ring",
+ "note": "A ring of 2³² positions; servers and keys share it.",
+ "parts": [
+  {
+   "id": "key",
+   "label": "Key",
+   "sub": "session:81f2",
+   "icon": "key",
+   "x": 110,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "ring",
+   "label": "Hash ring",
+   "sub": "0 … 2³²−1",
+   "icon": "donut_large",
+   "x": 360,
+   "y": 230,
+   "color": "violet"
+  },
+  {
+   "id": "a",
+   "label": "Cache A",
+   "sub": "arc 0–90°",
+   "icon": "memory",
+   "x": 640,
+   "y": 70,
+   "color": "sky"
+  },
+  {
+   "id": "b",
+   "label": "Cache B",
+   "sub": "arc 90–200°",
+   "icon": "memory",
+   "x": 640,
+   "y": 240,
+   "color": "sky"
+  },
+  {
+   "id": "c",
+   "label": "Cache C",
+   "sub": "arc 200–360°",
+   "icon": "memory",
+   "x": 640,
+   "y": 410,
+   "color": "sky"
+  },
+  {
+   "id": "d",
+   "label": "Cache D (new)",
+   "sub": "takes part of B",
+   "icon": "add_circle",
+   "x": 880,
+   "y": 240,
+   "color": "lime",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "key",
+   "ring"
+  ],
+  [
+   "ring",
+   "a"
+  ],
+  [
+   "ring",
+   "b"
+  ],
+  [
+   "ring",
+   "c"
+  ],
+  [
+   "b",
+   "d"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "moved",
+   "label": "Keys moved"
+  },
+  {
+   "id": "spread",
+   "label": "Load spread"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Modulo",
+   "icon": "calculate",
+   "title": "hash % N: change N and almost everything moves",
+   "active": [
+    "b",
+    "c",
+    "key",
+    "ring"
+   ],
+   "warn": [
+    "ring"
+   ],
+   "flows": [
+    {
+     "from": "key",
+     "to": "ring",
+     "label": "hash % 4 = 2",
+     "delay": 0,
+     "kind": "err"
+    },
+    {
+     "from": "ring",
+     "to": "b",
+     "label": "was B",
+     "delay": 0.6,
+     "kind": "err"
+    },
+    {
+     "from": "ring",
+     "to": "c",
+     "label": "now C",
+     "delay": 1.2,
+     "kind": "err"
+    }
+   ],
+   "caption": "From 4 to 5 servers, ~80% of keys change server.",
+   "explain": [
+    "Every moved key is a cache miss."
+   ],
+   "counters": {
+    "moved": "~80%",
+    "spread": "even"
+   }
+  },
+  {
+   "name": "Ring",
+   "icon": "donut_large",
+   "title": "Keys go to the next server clockwise",
+   "active": [
+    "b",
+    "key",
+    "ring"
+   ],
+   "flows": [
+    {
+     "from": "key",
+     "to": "ring",
+     "label": "hash → 130°",
+     "delay": 0
+    },
+    {
+     "from": "ring",
+     "to": "b",
+     "label": "next clockwise",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Servers and keys hash onto the same circle.",
+   "explain": [
+    "Lookup is a binary search over server points."
+   ],
+   "counters": {
+    "moved": "—",
+    "spread": "uneven"
+   }
+  },
+  {
+   "name": "Add D",
+   "icon": "add_circle",
+   "title": "A new server only takes from its neighbour",
+   "active": [
+    "b",
+    "d"
+   ],
+   "flows": [
+    {
+     "from": "b",
+     "to": "d",
+     "label": "keys 160–200°",
+     "delay": 0,
+     "kind": "obs"
+    }
+   ],
+   "tags": [
+    {
+     "on": "a",
+     "text": "untouched",
+     "kind": "ok"
+    },
+    {
+     "on": "c",
+     "text": "untouched",
+     "kind": "ok"
+    }
+   ],
+   "caption": "Only keys between D and the server before it move.",
+   "explain": [
+    "About 1/N of keys move; the rest stay."
+   ],
+   "counters": {
+    "moved": "~20%",
+    "spread": "uneven"
+   },
+   "show": [
+    "d"
+   ]
+  },
+  {
+   "name": "Virtual nodes",
+   "icon": "scatter_plot",
+   "title": "150 points per server even out the arcs",
+   "show": [
+    "d"
+   ],
+   "active": [
+    "a",
+    "b",
+    "c",
+    "ring"
+   ],
+   "flows": [
+    {
+     "from": "ring",
+     "to": "a",
+     "label": "many small arcs",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "ring",
+     "to": "b",
+     "label": "many small arcs",
+     "delay": 0.3,
+     "kind": "ok"
+    },
+    {
+     "from": "ring",
+     "to": "c",
+     "label": "many small arcs",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Each server owns many small slices, so load is within a few %.",
+   "explain": [
+    "A leaving server spreads its keys over many neighbours."
+   ],
+   "counters": {
+    "moved": "~20%",
+    "spread": "±5%"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

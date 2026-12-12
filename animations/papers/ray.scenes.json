@@ -1,0 +1,246 @@
+{
+  "title": "Ray: tasks, actors and a global control store",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "drv",
+      "label": "Driver",
+      "sub": "tasks + actors",
+      "icon": "code",
+      "x": 130,
+      "y": 250,
+      "color": "slate",
+      "kind": "person"
+    },
+    {
+      "id": "ls",
+      "label": "Local scheduler",
+      "sub": "per node",
+      "icon": "schedule",
+      "x": 460,
+      "y": 250,
+      "color": "sky",
+      "kind": "tool"
+    },
+    {
+      "id": "gs",
+      "label": "Global scheduler",
+      "sub": "when overloaded",
+      "icon": "hub",
+      "x": 460,
+      "y": 70,
+      "color": "peach",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "gcs",
+      "label": "Global Control Store",
+      "sub": "sharded · lineage",
+      "icon": "database",
+      "x": 800,
+      "y": 70,
+      "color": "violet",
+      "kind": "db",
+      "hidden": true
+    },
+    {
+      "id": "os",
+      "label": "Object store",
+      "sub": "shared memory",
+      "icon": "inventory_2",
+      "x": 800,
+      "y": 400,
+      "color": "lime",
+      "kind": "db",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "drv",
+      "ls"
+    ],
+    [
+      "ls",
+      "gs"
+    ],
+    [
+      "gs",
+      "gcs"
+    ],
+    [
+      "ls",
+      "os"
+    ],
+    [
+      "ls",
+      "gcs"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "tps",
+      "label": "Tasks per second"
+    },
+    {
+      "id": "state",
+      "label": "Control state"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Mixed work",
+      "icon": "flag",
+      "title": "AI apps mix tiny tasks and long-lived state",
+      "active": [
+        "drv"
+      ],
+      "warn": [
+        "drv"
+      ],
+      "flows": [],
+      "caption": "Simulations spawn millions of millisecond tasks; simulators and models hold state.",
+      "explain": [
+        "Central schedulers add ~5 ms per round.",
+        "Separate systems need glue."
+      ],
+      "counters": {
+        "tps": "limited",
+        "state": "scattered"
+      }
+    },
+    {
+      "name": "API",
+      "icon": "code",
+      "title": "Step 1 · Tasks and actors with futures",
+      "active": [
+        "drv",
+        "ls"
+      ],
+      "flows": [
+        {
+          "from": "drv",
+          "to": "ls",
+          "label": "f.remote()",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Remote functions and classes return futures that later calls can depend on.",
+      "explain": [
+        "Dynamic task graphs built as the program runs.",
+        "Actors run methods in order."
+      ],
+      "counters": {
+        "tps": "…",
+        "state": "…"
+      }
+    },
+    {
+      "name": "GCS",
+      "icon": "database",
+      "title": "Step 2 · All control state in one store",
+      "show": [
+        "gcs"
+      ],
+      "active": [
+        "ls",
+        "gcs"
+      ],
+      "flows": [
+        {
+          "from": "ls",
+          "to": "gcs",
+          "label": "tasks, objects, lineage",
+          "delay": 0.0
+        }
+      ],
+      "caption": "A sharded key-value store holds every task, object and actor record.",
+      "explain": [
+        "Schedulers and stores become stateless.",
+        "Under 30 ms delay through reconfigurations."
+      ],
+      "counters": {
+        "tps": "…",
+        "state": "centralized, sharded"
+      }
+    },
+    {
+      "name": "Schedule",
+      "icon": "schedule",
+      "title": "Step 3 · Local first, global if needed",
+      "show": [
+        "gs",
+        "gcs",
+        "os"
+      ],
+      "active": [
+        "ls",
+        "gs",
+        "os"
+      ],
+      "flows": [
+        {
+          "from": "ls",
+          "to": "os",
+          "label": "run locally",
+          "delay": 0.0
+        },
+        {
+          "from": "ls",
+          "to": "gs",
+          "label": "overloaded",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Most tasks run on their node; only overflow goes to the global scheduler.",
+      "explain": [
+        "Results go to the shared-memory object store.",
+        "Over 15 GB/s writes from one client."
+      ],
+      "counters": {
+        "tps": "rising",
+        "state": "centralized, sharded"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "Over 1.8M tasks per second",
+      "show": [
+        "gs",
+        "gcs",
+        "os"
+      ],
+      "active": [
+        "drv",
+        "ls",
+        "gs",
+        "gcs",
+        "os"
+      ],
+      "flows": [
+        {
+          "from": "gcs",
+          "to": "ls",
+          "label": "lineage replay",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Faster than specialized RL systems; allreduce 1.5–2× faster than OpenMPI.",
+      "explain": [
+        "Fault tolerance through lineage.",
+        "Now runs RLHF and batch inference at scale."
+      ],
+      "counters": {
+        "tps": "1.8M",
+        "state": "fault-tolerant"
+      }
+    }
+  ]
+}

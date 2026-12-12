@@ -1,0 +1,180 @@
+{
+ "title": "A win moves you up",
+ "note": "25M players in one sorted set.",
+ "parts": [
+  {
+   "id": "srv",
+   "label": "Game server",
+   "sub": "match ended",
+   "icon": "videogame_asset",
+   "x": 110,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "lb",
+   "label": "Leaderboard service",
+   "sub": "trusted",
+   "icon": "leaderboard",
+   "x": 380,
+   "y": 230,
+   "color": "violet"
+  },
+  {
+   "id": "z",
+   "label": "Sorted set",
+   "sub": "board_2026_12",
+   "icon": "format_list_numbered",
+   "x": 660,
+   "y": 120,
+   "color": "lime",
+   "kind": "db"
+  },
+  {
+   "id": "db",
+   "label": "Wins DB",
+   "sub": "source of truth",
+   "icon": "database",
+   "x": 660,
+   "y": 380,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "app",
+   "label": "Alice's app",
+   "sub": "leaderboard tab",
+   "icon": "smartphone",
+   "x": 900,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  }
+ ],
+ "links": [
+  [
+   "srv",
+   "lb"
+  ],
+  [
+   "lb",
+   "z"
+  ],
+  [
+   "lb",
+   "db"
+  ],
+  [
+   "z",
+   "app"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "score",
+   "label": "Alice's score"
+  },
+  {
+   "id": "rank",
+   "label": "Alice's rank"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Win",
+   "icon": "emoji_events",
+   "title": "The game server reports the win",
+   "active": [
+    "db",
+    "lb",
+    "srv"
+   ],
+   "flows": [
+    {
+     "from": "srv",
+     "to": "lb",
+     "label": "alice won",
+     "delay": 0
+    },
+    {
+     "from": "lb",
+     "to": "db",
+     "label": "insert win",
+     "delay": 0.6,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Clients never send their own scores.",
+   "explain": [
+    "The DB lets you rebuild the board."
+   ],
+   "counters": {
+    "score": "1,240",
+    "rank": "#4,812"
+   }
+  },
+  {
+   "name": "Update",
+   "icon": "add",
+   "title": "ZINCRBY: O(log n)",
+   "active": [
+    "lb",
+    "z"
+   ],
+   "flows": [
+    {
+     "from": "lb",
+     "to": "z",
+     "label": "ZINCRBY +10 alice",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "A skip list keeps everyone ordered by score.",
+   "explain": [
+    "~650 MB for 25M players."
+   ],
+   "counters": {
+    "score": "1,250",
+    "rank": "#4,812"
+   }
+  },
+  {
+   "name": "Read",
+   "icon": "format_list_numbered",
+   "title": "Rank and neighbours, instantly",
+   "active": [
+    "app",
+    "z"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "z",
+     "label": "ZREVRANK alice",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "z",
+     "to": "app",
+     "label": "#4,790",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Top 10 is a ZREVRANGE 0 9.",
+   "explain": [
+    "Next month uses a new key."
+   ],
+   "counters": {
+    "score": "1,250",
+    "rank": "#4,790"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

@@ -1,0 +1,231 @@
+{
+  "title": "QLoRA: Efficient Finetuning of Quantized LLMs",
+  "team": "University of Washington · Dettmers et al.",
+  "date": "May 2023",
+  "read": "~35 min",
+  "link": "https://arxiv.org/abs/2305.14314",
+  "hook": "How do you fine-tune a 65B model on one 48 GB GPU without losing 16-bit quality?",
+  "learn": [
+    "Back-propagating through a **frozen 4-bit model** into **LoRA adapters**",
+    "**NF4**: a 4-bit data type matched to normally distributed weights",
+    "**Double quantization** of the quantization constants",
+    "**Paged optimizers** that survive memory spikes"
+  ],
+  "about": [
+    "Full 16-bit fine-tuning of a 65B model needs more than 780 GB of GPU memory. LoRA reduced trainable parameters but still kept the base model in 16-bit.",
+    "QLoRA stores the frozen base model in 4-bit NF4, dequantizes it on the fly for each layer's computation, and trains only small LoRA adapters in 16-bit. Double quantization and paged optimizers save the rest, so a 65B model fine-tunes on a single 48 GB GPU and matches 16-bit fine-tuning."
+  ],
+  "problem": {
+    "text": [
+      "**Fine-tuning big models is expensive:** 16-bit full fine-tuning of LLaMA-65B needs over 780 GB.",
+      "**LoRA alone isn't enough:** the base model still sits in 16-bit.",
+      "**Quantized training usually loses quality,** and memory spikes during checkpointing cause out-of-memory errors."
+    ],
+    "numbers": [
+      [
+        "780 GB",
+        "16-bit fine-tuning of 65B"
+      ],
+      [
+        "48 GB",
+        "one GPU"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/qlora.scenes.json",
+    "steps": [
+      "**Quantize the base model to 4-bit NF4,** a data type whose levels match normally distributed weights. Blocks of 64 get their own scale.",
+      "**Double-quantize the scales** to 8-bit in blocks of 256, saving about 0.37 bits per parameter (about 3 GB for 65B).",
+      "**Add LoRA adapters to every linear layer,** which they found necessary to match full fine-tuning.",
+      "**Train in BF16:** dequantize each 4-bit weight block on the fly, and back-propagate only into the adapters.",
+      "**Page optimizer states** to CPU memory during spikes with unified memory, avoiding out-of-memory errors."
+    ]
+  },
+  "predict": [
+    {
+      "q": "How close did Guanaco 65B get to ChatGPT on the Vicuna benchmark?",
+      "options": [
+        "80%",
+        "99.3%",
+        "120%"
+      ],
+      "answer": 1,
+      "why": "99.3%, after 24 hours of fine-tuning on a single GPU."
+    },
+    {
+      "q": "Which LoRA setting mattered most to match 16-bit fine-tuning?",
+      "options": [
+        "A large rank r",
+        "Adapters on all linear layers",
+        "A high learning rate"
+      ],
+      "answer": 1,
+      "why": "Adapters on every linear layer of each block. The rank mattered little."
+    }
+  ],
+  "math": {
+    "intro": "Rough GPU memory for fine-tuning: frozen weights plus a small share of trainable LoRA parameters with Adam. From the paper's setup.",
+    "formula": "QLoRA ≈ params × 0.5 B (NF4) + LoRA × 16 B      full 16-bit ≈ params × 12 B (the paper's 780 GB for 65B)",
+    "legend": "LoRA share as a fraction of model parameters; 16 bytes per trainable parameter for mixed-precision Adam. Activations are extra.",
+    "inputs": [
+      {
+        "id": "P",
+        "label": "Model size",
+        "unit": "B params",
+        "min": 1,
+        "max": 70,
+        "step": 1,
+        "value": 65
+      },
+      {
+        "id": "L",
+        "label": "LoRA share",
+        "unit": "%",
+        "min": 0.1,
+        "max": 2,
+        "step": 0.1,
+        "value": 0.2
+      },
+      {
+        "id": "G",
+        "label": "GPU",
+        "options": [
+          "RTX 4090 · 24 GB",
+          "A6000 · 48 GB",
+          "A100/H100 · 80 GB"
+        ],
+        "value": 1
+      }
+    ],
+    "values": {
+      "mem": "[24, 48, 80][G]",
+      "q": "P * 0.5 + P * L / 100 * 16"
+    },
+    "bars": [
+      {
+        "label": "Full 16-bit fine-tune",
+        "expr": "P * 12",
+        "unit": "GB"
+      },
+      {
+        "label": "LoRA on 16-bit base",
+        "expr": "P * 2 + P * L / 100 * 16",
+        "unit": "GB"
+      },
+      {
+        "label": "QLoRA (NF4 base)",
+        "expr": "q",
+        "unit": "GB"
+      }
+    ],
+    "limit": {
+      "label": "GPU memory",
+      "expr": "mem"
+    },
+    "verdict": [
+      {
+        "when": "q <= mem",
+        "text": "QLoRA needs about **{b2} GB** before activations, which fits. Full fine-tuning would need **{b0} GB**."
+      },
+      {
+        "when": "true",
+        "text": "Even QLoRA needs about **{b2} GB** here. Use a smaller model or a bigger GPU."
+      }
+    ],
+    "note": "Simplified: ignores double-quantization savings, scales and activations. The paper fit 65B on 48 GB and 33B on 24 GB with paged optimizers."
+  },
+  "takeaways": [
+    "**Freeze in 4-bit, train in 16-bit.** Gradients flow through the quantized model into small adapters.",
+    "**Pick the data type for the data.** NF4 beat 4-bit float because weights are roughly normal.",
+    "**Put adapters everywhere.** Coverage mattered more than rank.",
+    "**Small, high-quality data wins.** A small curated dataset produced a state-of-the-art chatbot."
+  ],
+  "numbers": [
+    [
+      "780 → 48 GB",
+      "memory to fine-tune 65B"
+    ],
+    [
+      "99.3%",
+      "of ChatGPT on Vicuna"
+    ],
+    [
+      "0.37",
+      "bits per param saved by double quant"
+    ],
+    [
+      "1,000+",
+      "models fine-tuned"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Use QLoRA (PEFT + bitsandbytes, Unsloth, Axolotl) to fine-tune large models on one GPU.",
+      "Put LoRA on all linear layers; tune data quality before rank.",
+      "For serving, merge adapters into a 16-bit model or serve the 4-bit base with adapters."
+    ],
+    "tradeoffs": [
+      "Slower per step than 16-bit LoRA due to dequantization.",
+      "Merging into a quantized base can need care to avoid quality loss."
+    ],
+    "avoid": [
+      "When you have the memory for 16-bit LoRA and want the fastest training."
+    ],
+    "today": {
+      "where": "Hugging Face PEFT with bitsandbytes NF4, Unsloth, Axolotl, torchtune",
+      "rows": [
+        {
+          "what": "Base model",
+          "paper": "4-bit NF4, frozen",
+          "now": "Still the default \"fine-tune on one GPU\" recipe"
+        },
+        {
+          "what": "Adapters",
+          "paper": "LoRA on all linear layers",
+          "now": "Also DoRA and other LoRA variants"
+        },
+        {
+          "what": "Serving",
+          "paper": "Guanaco research models",
+          "now": "Multi-LoRA serving in vLLM and SGLang"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "What is trained in QLoRA?",
+      "options": [
+        "All 4-bit weights",
+        "Only small LoRA adapters; the 4-bit base stays frozen",
+        "Only the embeddings",
+        "Nothing"
+      ],
+      "answer": 1,
+      "why": "Gradients pass through the frozen quantized model into the adapters."
+    },
+    {
+      "q": "Why NF4 instead of a plain 4-bit float?",
+      "options": [
+        "It is faster",
+        "Its levels match the normal distribution of pretrained weights",
+        "It has more bits",
+        "It avoids scales"
+      ],
+      "answer": 1,
+      "why": "Information-theoretically optimal for normally distributed values."
+    },
+    {
+      "q": "Your QLoRA fine-tune underperforms 16-bit. Which LoRA change first?",
+      "options": [
+        "Raise the rank to 1024",
+        "Apply adapters to all linear layers",
+        "Lower the learning rate",
+        "Use fewer adapters"
+      ],
+      "answer": 1,
+      "why": "The paper found adapter coverage was the critical hyperparameter."
+    }
+  ]
+}

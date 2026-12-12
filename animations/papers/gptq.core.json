@@ -1,0 +1,232 @@
+{
+  "title": "GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers",
+  "team": "IST Austria & ETH Zurich · Frantar et al.",
+  "date": "Oct 2022",
+  "read": "~30 min",
+  "link": "https://arxiv.org/abs/2210.17323",
+  "hook": "How do you squeeze a 175B model to 3–4 bits in four GPU hours without losing accuracy?",
+  "learn": [
+    "**Layer-wise quantization**: match each layer's output on a little calibration data",
+    "Using **second-order (Hessian) information** to correct errors as you go",
+    "The three tricks that make it fast: **any order, lazy batches, Cholesky**",
+    "Why weight-only 3/4-bit cuts **decode latency**"
+  ],
+  "about": [
+    "Rounding each weight to the nearest 4-bit value (RTN) works for small models but falls apart on large ones. Earlier accurate methods solved this weight by weight with second-order information, which was far too slow for billions of parameters.",
+    "GPTQ quantizes one layer at a time, column by column, and updates the remaining unquantized weights to compensate for each rounding error using the inverse Hessian from a small calibration set. Reformulated for GPUs, it handles a 175B model in about four GPU hours."
+  ],
+  "problem": {
+    "text": [
+      "**Huge models need many GPUs:** GPT3-175B is 326 GB in FP16, five 80 GB A100s just to hold it.",
+      "**Simple rounding breaks:** RTN at 4-bit drops OPT-175B by 2.2 perplexity points, worse than a full-precision 13B model.",
+      "**Accurate methods don't scale:** weight-by-weight second-order methods take far too long on billions of parameters."
+    ],
+    "numbers": [
+      [
+        "326 GB",
+        "GPT3-175B in FP16"
+      ],
+      [
+        "5 × 80 GB",
+        "A100s for FP16 inference"
+      ],
+      [
+        "2.2",
+        "perplexity lost by RTN at 4-bit"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/gptq.scenes.json",
+    "steps": [
+      "**Calibrate per layer.** Run a small sample through the model and quantize each linear layer to match its original output.",
+      "**Quantize column by column.** Round one column, then update the not-yet-quantized columns to cancel its error using the inverse Hessian.",
+      "**Use the same order for every row.** That shares the Hessian work across rows instead of per weight.",
+      "**Batch updates lazily** in blocks of columns to make GPU work compute-bound, and use a **Cholesky** form for numerical stability.",
+      "**Serve with custom kernels** that read 3/4-bit weights and dequantize on the fly."
+    ]
+  },
+  "predict": [
+    {
+      "q": "At 4-bit on OPT-175B, how much perplexity did GPTQ lose?",
+      "options": [
+        "2.2",
+        "0.03",
+        "1.0"
+      ],
+      "answer": 1,
+      "why": "Only 0.03, versus 2.2 for round-to-nearest."
+    },
+    {
+      "q": "What end-to-end speedup over FP16 did they see on A100 GPUs?",
+      "options": [
+        "1.1×",
+        "~3.25×",
+        "10×"
+      ],
+      "answer": 1,
+      "why": "Around 3.25× on A100 and 4.5× on the cheaper A6000, from reading fewer bytes."
+    }
+  ],
+  "math": {
+    "intro": "Weight memory at a given bit-width: parameters × bits ÷ 8. Embeddings and the output layer often stay in FP16 and come on top.",
+    "formula": "weights (GB) = params (B) × bits ÷ 8",
+    "legend": "GB here is 10⁹ bytes; the paper counts GiB (326 GB for GPT3-175B in FP16).",
+    "inputs": [
+      {
+        "id": "P",
+        "label": "Model size",
+        "unit": "B params",
+        "min": 1,
+        "max": 405,
+        "step": 1,
+        "value": 175
+      },
+      {
+        "id": "b",
+        "label": "Bits per weight",
+        "unit": "bits",
+        "min": 2,
+        "max": 16,
+        "step": 1,
+        "value": 4
+      },
+      {
+        "id": "G",
+        "label": "GPU",
+        "options": [
+          "RTX 4090 · 24 GB",
+          "A6000 · 48 GB",
+          "A100/H100 · 80 GB",
+          "H200 · 141 GB"
+        ],
+        "value": 2
+      }
+    ],
+    "values": {
+      "mem": "[24, 48, 80, 141][G]",
+      "w": "P * b / 8",
+      "gpus": "Math.ceil(w / mem)"
+    },
+    "bars": [
+      {
+        "label": "FP16 weights",
+        "expr": "P * 2",
+        "unit": "GB"
+      },
+      {
+        "label": "Quantized weights",
+        "expr": "w",
+        "unit": "GB"
+      }
+    ],
+    "limit": {
+      "label": "GPU memory",
+      "expr": "mem"
+    },
+    "verdict": [
+      {
+        "when": "w <= mem",
+        "text": "Quantized weights take **{b1} GB** and fit on one GPU (before KV cache and activations)."
+      },
+      {
+        "when": "true",
+        "text": "**{b1} GB** of weights: you need about **{gpus}** of these GPUs, or fewer bits."
+      }
+    ],
+    "note": "Weights only. KV cache, activations and per-group scales add more. The paper fit 3-bit OPT-175B in about 63 GB on one 80 GB A100."
+  },
+  "takeaways": [
+    "**Fix errors as you go.** Updating remaining weights after each rounding is what keeps accuracy.",
+    "**Make it GPU-shaped.** Same order, lazy batching and Cholesky turned a slow method into hours.",
+    "**Weight-only quantization speeds decoding** because decoding is limited by reading weights.",
+    "**3-bit 175B on one GPU.** About 63 GB, where FP16 needed five A100s and LLM.int8() three."
+  ],
+  "numbers": [
+    [
+      "~4",
+      "GPU hours for 175B"
+    ],
+    [
+      "0.03",
+      "perplexity lost at 4-bit"
+    ],
+    [
+      "3.25× / 4.5×",
+      "speedup on A100 / A6000"
+    ],
+    [
+      "230 → 71 ms",
+      "per token, A100"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Use GPTQ (or AWQ) 4-bit checkpoints to serve a model on fewer or smaller GPUs; most engines load them directly.",
+      "Calibrate on data like your traffic (code, chat, a language) if quality drops on your domain.",
+      "Benchmark at your batch size: weight-only quantization helps most at small batches."
+    ],
+    "tradeoffs": [
+      "Some accuracy loss at 3-bit; check your own evals.",
+      "Dequantization overhead can reduce gains at large batch sizes."
+    ],
+    "avoid": [
+      "Compute-bound, high-batch serving on GPUs with FP8: weight-only int4 helps less there."
+    ],
+    "today": {
+      "where": "GPTQ checkpoints on Hugging Face; supported in vLLM, TensorRT-LLM, llm-compressor and others",
+      "rows": [
+        {
+          "what": "Bits",
+          "paper": "3 and 4 bits per weight",
+          "now": "4-bit weight-only is a standard serving option"
+        },
+        {
+          "what": "Kernels",
+          "paper": "Custom batch-1 kernels",
+          "now": "Marlin and Machete-style mixed-precision kernels for batched serving"
+        },
+        {
+          "what": "Alternatives",
+          "paper": "RTN as baseline",
+          "now": "AWQ, rotation methods (QuaRot, SpinQuant), and FP4 formats"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "What does GPTQ do after rounding a column?",
+      "options": [
+        "Moves to the next layer",
+        "Updates the remaining unquantized weights to compensate, using the inverse Hessian",
+        "Retrains the model",
+        "Rounds again"
+      ],
+      "answer": 1,
+      "why": "Error compensation is what makes it accurate."
+    },
+    {
+      "q": "Why does 4-bit weight-only quantization speed up token generation?",
+      "options": [
+        "Fewer arithmetic operations",
+        "Decoding is memory-bound, so reading 4× fewer bytes is faster",
+        "It skips layers",
+        "It uses a smaller vocabulary"
+      ],
+      "answer": 1,
+      "why": "Each decode step reads all weights; fewer bytes means less time."
+    },
+    {
+      "q": "Quality drops on your legal-text domain after GPTQ. First thing to try?",
+      "options": [
+        "Use 2-bit",
+        "Calibrate on in-domain text",
+        "Turn off the KV cache",
+        "Increase temperature"
+      ],
+      "answer": 1,
+      "why": "The calibration set shapes the Hessian; domain data can recover quality."
+    }
+  ]
+}

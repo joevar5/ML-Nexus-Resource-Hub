@@ -1,0 +1,213 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "Your company wants its own S3-like object storage: buckets of objects accessed over a REST API, from a few KB to several GB, with **100 PB** of data in the first year and **six nines** (99.9999%) of durability. Today you design how objects are stored, located and kept safe.",
+  "scope": [
+   [
+    "Features?",
+    "Buckets; upload, download, list objects; versioning."
+   ],
+   [
+    "Object sizes?",
+    "From KB to GB; 20% small (< 1 MB), 60% medium, 20% large."
+   ],
+   [
+    "Data?",
+    "**100 PB** in year one."
+   ],
+   [
+    "Durability?",
+    "**99.9999%**."
+   ],
+   [
+    "Availability?",
+    "**99.99%**."
+   ]
+  ],
+  "requirements": [
+   "Store and fetch objects by bucket + key",
+   "Six nines of durability",
+   "Efficient for both tiny and huge objects",
+   "Versioning",
+   "List objects by prefix",
+   "Lower cost than three full copies where possible"
+  ],
+  "given": [
+   [
+    "Data, year 1",
+    "100 PB"
+   ],
+   [
+    "Durability",
+    "99.9999%"
+   ],
+   [
+    "Objects (est.)",
+    "~0.68 B",
+    0
+   ],
+   [
+    "Overhead: 3 copies",
+    "200%"
+   ],
+   [
+    "Overhead: 8+4 EC",
+    "50%",
+    3
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-24-object-storage.scenes.json",
+  "sections": [
+   {
+    "title": "Block vs file vs object",
+    "table": [
+     [
+      "Storage",
+      "Unit",
+      "Good for"
+     ],
+     [
+      "Block",
+      "Raw blocks",
+      "VMs, databases"
+     ],
+     [
+      "File",
+      "Files in folders",
+      "Shared drives"
+     ],
+     [
+      "Object",
+      "Immutable objects in a flat namespace",
+      "Huge scale, cheap, over HTTP; replace, don't edit"
+     ]
+    ],
+    "after": "Objects are **immutable**: you replace them, never edit in place. Buckets are flat; \"folders\" are just key prefixes."
+   },
+   {
+    "title": "Split data from metadata",
+    "steps": [
+     "**API service**: stateless; authenticates and routes requests.",
+     "**Metadata service**: bucket and object metadata (name, size, version, location), sharded DB.",
+     "**Data store**: stores the bytes, addressed by an internal UUID. Like a file system's inodes vs. data blocks."
+    ]
+   },
+   {
+    "title": "Data store internals",
+    "steps": [
+     "A **placement service** keeps a virtual cluster map (data centres, racks, nodes) and picks nodes so replicas land in different failure domains. It tracks node health by heartbeat.",
+     "**Data nodes** store the bytes. A write goes to a primary that replicates to others.",
+     "Small objects waste space as separate files, so **append many objects into one large file** and record `(file, offset, size)` for each object in a local lookup DB."
+    ]
+   },
+   {
+    "title": "Durability",
+    "table": [
+     [
+      "Method",
+      "Overhead",
+      "Survives",
+      "Read cost"
+     ],
+     [
+      "3 replicas",
+      "200%",
+      "2 node losses",
+      "Fast: read any copy"
+     ],
+     [
+      "Erasure coding 8+4",
+      "50%",
+      "Any 4 of 12 chunks lost",
+      "Slower: reconstruct on failure"
+     ]
+    ],
+    "after": "Spread copies or chunks across racks and AZs so one failure can't take out several. Store a **checksum** with each object to catch silent corruption (bit rot) and repair from a good copy."
+   },
+   {
+    "title": "Metadata at scale",
+    "body": [
+     "Objects table: `bucket_id, object_name, object_version, object_id`. Shard by **hash(bucket_id, object_name)** so lookups go to one shard. Listing by prefix then has to query every shard and merge, which is slow, so keep a separate denormalised listing table if listing matters."
+    ]
+   },
+   {
+    "title": "Versioning, big uploads, GC",
+    "steps": [
+     "**Versioning**: each upload with the same key adds a new version row; delete adds a **delete marker**.",
+     "**Multipart upload**: split large objects into parts, upload them in parallel, retry failed parts, then the service assembles them.",
+     "**Garbage collection**: deleted or orphaned objects are marked, and compaction later rewrites data files without them."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Trade-off",
+   "q": "Why separate the metadata service from the data store?",
+   "ctx": "",
+   "choices": [
+    "Metadata is bigger",
+    "Metadata needs small, consistent, queryable records; bytes need cheap, durable bulk storage, so each scales its own way",
+    "HTTP requires it",
+    "For encryption"
+   ],
+   "answer": 1,
+   "why": "Like inodes and data blocks: small mutable records and huge immutable blobs have very different storage needs."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why pack many small objects into one large file?",
+   "ctx": "",
+   "choices": [
+    "Small files can't be stored",
+    "Millions of tiny files waste blocks and exhaust inodes; appending to big files with an offset index is efficient",
+    "To compress them",
+    "To enable versioning"
+   ],
+   "answer": 1,
+   "why": "File systems handle millions of small files badly. One large append-only file plus `(offset, size)` lookups avoids that."
+  },
+  {
+   "kind": "Estimate",
+   "q": "Storing 100 PB as 3 full replicas vs 8+4 erasure coding. Raw capacity needed?",
+   "ctx": "",
+   "choices": [
+    "300 PB vs 150 PB",
+    "300 PB vs 112 PB",
+    "200 PB vs 100 PB",
+    "300 PB vs 400 PB"
+   ],
+   "answer": 0,
+   "why": "3 replicas = 3×. 8+4 EC stores 12 chunks per 8 of data = 1.5×, so 150 PB. That's half the disks, at the cost of slower reconstruction."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A disk silently flips bits in a stored chunk. How is it detected?",
+   "ctx": "",
+   "choices": [
+    "It isn't",
+    "A checksum stored with each object/chunk is verified on read (and by background scrubbing), then repaired from another copy",
+    "The client notices",
+    "RAID fixes it"
+   ],
+   "answer": 1,
+   "why": "Checksums turn silent corruption into a detected error, and replicas or parity repair it."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why shard object metadata by hash(bucket, name)?",
+   "ctx": "",
+   "choices": [
+    "Names are random",
+    "Each GET/PUT goes to exactly one shard and load spreads evenly",
+    "It makes listing faster",
+    "Buckets must stay together"
+   ],
+   "answer": 1,
+   "why": "Point lookups are the common case. The cost is that prefix listing must ask every shard."
+  }
+ ],
+ "build": "system-design/day-24-object-storage.game.json"
+}

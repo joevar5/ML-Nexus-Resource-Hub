@@ -1,0 +1,329 @@
+{
+ "title": "Build it: a stock exchange matching engine",
+ "intro": "Orders go through a web API, a message broker and a database-backed matcher. Each stage adds speed, fairness or failure demands. Pick the fix.",
+ "outro": "A gateway with in-memory risk checks, a sequencer, a single-threaded deterministic matching engine on a shared-memory event store, multicast market data, and a hot-warm standby.",
+ "start": [
+  "broker",
+  "gw",
+  "db"
+ ],
+ "metrics": [
+  {
+   "id": "p99",
+   "label": "Order p99"
+  },
+  {
+   "id": "jitter",
+   "label": "Latency jitter"
+  },
+  {
+   "id": "unfair",
+   "label": "Order disputes"
+  },
+  {
+   "id": "down",
+   "label": "Failover time"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "broker",
+   "label": "Brokers",
+   "icon": "account_balance",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "gw",
+   "label": "Gateway + risk check",
+   "icon": "security",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "seq",
+   "label": "Sequencer",
+   "icon": "pin",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "me",
+   "label": "Matching engine (1 thread)",
+   "icon": "swap_horiz",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "mdp",
+   "label": "Market data (multicast)",
+   "icon": "cell_tower",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "db",
+   "label": "Order DB",
+   "icon": "database",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "mmap",
+   "label": "Shared-memory event store",
+   "icon": "memory",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "standby",
+   "label": "Warm standby engine",
+   "icon": "backup",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "broker",
+   "gw"
+  ],
+  [
+   "gw",
+   "seq"
+  ],
+  [
+   "seq",
+   "me"
+  ],
+  [
+   "mdp",
+   "broker"
+  ],
+  [
+   "gw",
+   "db"
+  ],
+  [
+   "seq",
+   "mmap"
+  ],
+  [
+   "me",
+   "standby"
+  ],
+  [
+   "mmap",
+   "mdp"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Matching in the database",
+   "fails": "me",
+   "alert": {
+    "name": "Matching via SQL: 40 ms per order"
+   },
+   "metrics": {
+    "p99": "40 ms",
+    "jitter": "±30 ms",
+    "unfair": "—",
+    "down": "—"
+   },
+   "bad": [
+    "p99"
+   ],
+   "after": {
+    "p99": "2 ms"
+   },
+   "question": "Each order is matched by querying the order DB for the best opposite price. It's far too slow. What does matching need?",
+   "choices": [
+    {
+     "label": "An in-memory order book per symbol: price levels with FIFO queues, O(1) add/cancel/match",
+     "sub": "Matching engine",
+     "why": "Matching becomes a few pointer operations in memory. The DB only records results.",
+     "correct": true
+    },
+    {
+     "label": "Index the orders table by price",
+     "sub": "Faster queries",
+     "why": "It's still a disk-backed query and lock per order."
+    },
+    {
+     "label": "Match in batches every second",
+     "sub": "Call auction",
+     "why": "Continuous trading needs matching as orders arrive."
+    }
+   ],
+   "adds": [
+    "me"
+   ]
+  },
+  {
+   "title": "\"My order was first!\"",
+   "fails": "seq",
+   "alert": {
+    "name": "Broker complaint: equal-price orders filled out of order"
+   },
+   "metrics": {
+    "p99": "2 ms",
+    "jitter": "±1.5 ms",
+    "unfair": "14 / day",
+    "down": "—"
+   },
+   "bad": [
+    "unfair"
+   ],
+   "after": {
+    "unfair": "0"
+   },
+   "question": "Several threads feed the engine, so arrival order isn't well defined and fills can't be replayed. What do you add?",
+   "choices": [
+    {
+     "label": "A sequencer that stamps every order; the engine processes them one by one, deterministically",
+     "sub": "One order, one sequence number",
+     "why": "Arrival order is a fact, matching is reproducible, and every fill can be replayed and audited.",
+     "correct": true
+    },
+    {
+     "label": "Timestamps from each broker",
+     "sub": "Client time",
+     "why": "Brokers' clocks differ and can be gamed."
+    },
+    {
+     "label": "Lock the order book",
+     "sub": "Mutex",
+     "why": "It's still not clear who arrived first, and locks add latency."
+    }
+   ],
+   "adds": [
+    "seq"
+   ]
+  },
+  {
+   "title": "Jitter from the network",
+   "fails": "mmap",
+   "alert": {
+    "name": "p99 fine, p99.9 at 18 ms: broker hops and GC"
+   },
+   "metrics": {
+    "p99": "2 ms",
+    "jitter": "±12 ms",
+    "unfair": "0",
+    "down": "—"
+   },
+   "bad": [
+    "jitter",
+    "p99"
+   ],
+   "after": {
+    "jitter": "±20 µs",
+    "p99": "80 µs"
+   },
+   "question": "Components talk through a network message broker, with garbage collection and context switches in between. How do you cut tail latency?",
+   "choices": [
+    {
+     "label": "Critical path on one server: an mmap'd event store, single threads pinned to cores",
+     "sub": "No network, no locks",
+     "why": "Messages are passed through shared memory in microseconds, and pinned threads avoid context switches.",
+     "correct": true
+    },
+    {
+     "label": "A faster message broker",
+     "sub": "Tune Kafka",
+     "why": "It still adds network hops and disk syncs."
+    },
+    {
+     "label": "More servers",
+     "sub": "Scale out",
+     "why": "Matching for a symbol is sequential, so more servers just add hops."
+    }
+   ],
+   "adds": [
+    "mmap"
+   ]
+  },
+  {
+   "title": "Some brokers see prices first",
+   "fails": "mdp",
+   "alert": {
+    "name": "Market data reaches brokers up to 4 ms apart"
+   },
+   "metrics": {
+    "p99": "80 µs",
+    "jitter": "±20 µs",
+    "unfair": "market data skew",
+    "down": "—"
+   },
+   "bad": [
+    "unfair"
+   ],
+   "after": {
+    "unfair": "0"
+   },
+   "question": "Market data is sent to each broker over separate TCP connections, one after another. Brokers at the end of the list are disadvantaged. What changes?",
+   "choices": [
+    {
+     "label": "Multicast market data so all subscribers get it at the same time",
+     "sub": "Fair delivery",
+     "why": "One send reaches every subscriber at once, so no broker is first by position in a list.",
+     "correct": true
+    },
+    {
+     "label": "Randomize the send order",
+     "sub": "Spread the advantage",
+     "why": "Someone is still first on every message."
+    },
+    {
+     "label": "Let brokers poll",
+     "sub": "Pull",
+     "why": "Fast pollers win, and polls add load."
+    }
+   ],
+   "adds": [
+    "mdp"
+   ]
+  },
+  {
+   "title": "The engine crashes at 10:31",
+   "fails": "standby",
+   "alert": {
+    "name": "Trading halted 14 minutes for recovery"
+   },
+   "metrics": {
+    "p99": "80 µs",
+    "jitter": "±20 µs",
+    "unfair": "0",
+    "down": "14 min"
+   },
+   "bad": [
+    "down"
+   ],
+   "after": {
+    "down": "< 1 s"
+   },
+   "question": "When the matching engine dies, rebuilding its order books takes many minutes. How do you fail over fast?",
+   "choices": [
+    {
+     "label": "A warm standby fed the same sequenced events; it takes over at the last sequence number",
+     "sub": "Hot-warm",
+     "why": "The engine is deterministic, so the standby's books are identical and it can take over almost instantly.",
+     "correct": true
+    },
+    {
+     "label": "Restart and reload orders from the DB",
+     "sub": "Cold restart",
+     "why": "That's the 14-minute halt."
+    },
+    {
+     "label": "Two active engines splitting orders",
+     "sub": "Active-active",
+     "why": "Two books for one symbol would match differently, which breaks price-time priority."
+    }
+   ],
+   "adds": [
+    "standby"
+   ]
+  }
+ ]
+}

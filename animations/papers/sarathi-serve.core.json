@@ -1,0 +1,156 @@
+{
+  "title": "Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve",
+  "team": "Microsoft & Georgia Tech · Agrawal et al.",
+  "date": "Mar 2024",
+  "read": "~30 min",
+  "link": "https://arxiv.org/abs/2403.02310",
+  "hook": "How do you admit new prompts into a running batch without freezing everyone else's stream?",
+  "learn": [
+    "The **generation stall**: a long prefill pausing all running decodes",
+    "**Chunked prefill**: split prompts into near-equal chunks",
+    "**Stall-free batching**: decodes first, then prefill chunks up to a token budget",
+    "Why uniform batches also shrink **pipeline bubbles**"
+  ],
+  "about": [
+    "Prefill iterations are slow but use the GPU fully; decode iterations are fast but use it poorly, so batching decodes raises throughput. Schedulers like vLLM's prioritized new prefills to grow the batch, which paused every ongoing decode while a long prompt ran.",
+    "Sarathi-Serve splits each prompt into chunks and builds every iteration from all running decodes plus prefill chunks up to a fixed token budget. New requests join without stalling anyone, and similar-sized iterations also reduce bubbles in pipeline parallelism."
+  ],
+  "problem": {
+    "text": [
+      "**Generation stalls:** prefill-prioritizing schedulers pause running decodes while a new prompt is processed, causing latency spikes.",
+      "**Decode-prioritizing schedulers waste throughput:** they finish decodes before admitting prompts, so batches stay small.",
+      "**Uneven iterations create bubbles:** with pipeline parallelism, mixing long prefills and short decodes leaves stages idle."
+    ],
+    "numbers": [
+      [
+        "high",
+        "prefill latency per iteration"
+      ],
+      [
+        "low",
+        "decode GPU utilization"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/sarathi-serve.scenes.json",
+    "steps": [
+      "**Pick a token budget** per iteration from the latency target (lower budget, tighter time between tokens).",
+      "**Schedule decodes first.** Every iteration includes all running decode tokens, so no stream ever pauses.",
+      "**Fill the rest with prefill chunks.** Split new prompts into chunks and add them until the token budget is used.",
+      "**Repeat until the prompt is done,** then the request joins the decodes.",
+      "**Keep iterations uniform** so pipeline stages see similar work and bubbles stay small."
+    ]
+  },
+  "predict": [
+    {
+      "q": "For Mistral-7B on one A100, how much more serving capacity than vLLM under latency targets?",
+      "options": [
+        "1.2×",
+        "2.6×",
+        "10×"
+      ],
+      "answer": 1,
+      "why": "2.6×, and up to 3.7× for Yi-34B on two A100s."
+    },
+    {
+      "q": "With pipeline parallelism on Falcon-180B, the end-to-end capacity gain was up to…",
+      "options": [
+        "1.5×",
+        "5.6×",
+        "20×"
+      ],
+      "answer": 1,
+      "why": "Up to 5.6×, partly from smaller pipeline bubbles with uniform batches."
+    }
+  ],
+  "takeaways": [
+    "**Never pause decodes.** Users feel stalls in the stream, not average throughput.",
+    "**Chunk prefills to share the batch.** Large prompts can join without blocking anyone.",
+    "**The token budget is the knob.** It trades time-between-tokens latency for throughput.",
+    "**Uniform iterations help pipelines.** Even batches mean fewer idle stages."
+  ],
+  "numbers": [
+    [
+      "2.6×",
+      "capacity, Mistral-7B on 1 A100"
+    ],
+    [
+      "3.7×",
+      "capacity, Yi-34B on 2 A100s"
+    ],
+    [
+      "5.6×",
+      "capacity, Falcon-180B with pipeline parallelism"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Turn on **chunked prefill** in your engine (vLLM `--enable-chunked-prefill`, default in recent versions) and tune `--max-num-batched-tokens` as the token budget.",
+      "Lower the token budget if p99 time between tokens is too high; raise it if throughput matters more.",
+      "Watch p99 TBT during bursts of long prompts: that's where stalls show up."
+    ],
+    "tradeoffs": [
+      "Chunking re-reads the KV cache of earlier chunks, a small overhead.",
+      "A low token budget lowers peak throughput."
+    ],
+    "avoid": [
+      "Offline batch jobs with no latency targets, where large prefill batches are fine."
+    ],
+    "today": {
+      "where": "vLLM (chunked prefill on by default in recent versions), SGLang, TensorRT-LLM",
+      "rows": [
+        {
+          "what": "Scheduling",
+          "paper": "Stall-free batching with a token budget",
+          "now": "The standard continuous-batching policy in major engines"
+        },
+        {
+          "what": "Alternative",
+          "paper": "Mixed batches on one GPU",
+          "now": "Disaggregated prefill/decode for the largest deployments"
+        },
+        {
+          "what": "Knob",
+          "paper": "Token budget",
+          "now": "`max-num-batched-tokens` and similar settings"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "What causes a generation stall?",
+      "options": [
+        "Slow tokenizer",
+        "A new long prefill pausing all running decodes",
+        "KV cache eviction",
+        "Network delay"
+      ],
+      "answer": 1,
+      "why": "Prefill-first schedulers run the whole prompt before resuming decodes."
+    },
+    {
+      "q": "How does stall-free batching build an iteration?",
+      "options": [
+        "Only prefills",
+        "All running decodes first, then prefill chunks up to the token budget",
+        "Random requests",
+        "One request at a time"
+      ],
+      "answer": 1,
+      "why": "Decodes always proceed; leftover budget goes to new prompts."
+    },
+    {
+      "q": "p99 time between tokens is too high under bursts. Which knob do you turn?",
+      "options": [
+        "Raise the token budget",
+        "Lower the token budget per iteration",
+        "Disable the KV cache",
+        "Use FP32"
+      ],
+      "answer": 1,
+      "why": "A smaller budget makes each iteration shorter, so decode tokens come out more steadily."
+    }
+  ]
+}

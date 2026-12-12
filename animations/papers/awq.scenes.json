@@ -1,0 +1,246 @@
+{
+  "title": "AWQ: protect the 1% that matters",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "act",
+      "label": "Activations",
+      "sub": "find big channels",
+      "icon": "insights",
+      "x": 130,
+      "y": 130,
+      "color": "sky",
+      "kind": "db"
+    },
+    {
+      "id": "w",
+      "label": "Weights",
+      "sub": "all channels",
+      "icon": "grid_on",
+      "x": 130,
+      "y": 370,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "sal",
+      "label": "Salient 1%",
+      "sub": "by activation size",
+      "icon": "star",
+      "x": 460,
+      "y": 250,
+      "color": "peach",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "sc",
+      "label": "Scale up s",
+      "sub": "act ÷ s",
+      "icon": "tune",
+      "x": 800,
+      "y": 130,
+      "color": "violet",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "q",
+      "label": "INT4 weights",
+      "sub": "one data type",
+      "icon": "compress",
+      "x": 800,
+      "y": 370,
+      "color": "lime",
+      "kind": "db",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "act",
+      "sal"
+    ],
+    [
+      "w",
+      "sal"
+    ],
+    [
+      "sal",
+      "sc"
+    ],
+    [
+      "sc",
+      "q"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "ppl",
+      "label": "OPT-6.7B ppl (3-bit)"
+    },
+    {
+      "id": "bits",
+      "label": "Bits per weight"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "RTN",
+      "icon": "flag",
+      "title": "Rounding everything equally hurts",
+      "active": [
+        "w"
+      ],
+      "warn": [
+        "w"
+      ],
+      "flows": [],
+      "caption": "Round-to-nearest 3-bit sends OPT-6.7B perplexity from 10.86 to 23.54.",
+      "explain": [
+        "Edge devices need 4-bit or less.",
+        "Mixed precision is hard on hardware."
+      ],
+      "counters": {
+        "ppl": "23.54",
+        "bits": "3"
+      }
+    },
+    {
+      "name": "Find",
+      "icon": "star",
+      "title": "Step 1 · Find salient channels from activations",
+      "show": [
+        "sal"
+      ],
+      "active": [
+        "act",
+        "w",
+        "sal"
+      ],
+      "flows": [
+        {
+          "from": "act",
+          "to": "sal",
+          "label": "large inputs",
+          "delay": 0.0
+        },
+        {
+          "from": "w",
+          "to": "sal",
+          "label": "matching channels",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Keeping the 1% picked by activation size in FP16 brings perplexity to 11.39.",
+      "explain": [
+        "Picking by weight size works about as well as random.",
+        "This proves which weights matter."
+      ],
+      "counters": {
+        "ppl": "11.39 (1% FP16)",
+        "bits": "mixed"
+      }
+    },
+    {
+      "name": "Scale",
+      "icon": "tune",
+      "title": "Step 2 · Scale them instead of keeping FP16",
+      "show": [
+        "sal",
+        "sc"
+      ],
+      "active": [
+        "sal",
+        "sc"
+      ],
+      "flows": [
+        {
+          "from": "sal",
+          "to": "sc",
+          "label": "search s",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Multiply salient weights by s, divide the activation by s: same output, smaller relative error.",
+      "explain": [
+        "Scales searched offline on calibration data.",
+        "No backpropagation."
+      ],
+      "counters": {
+        "ppl": "…",
+        "bits": "…"
+      }
+    },
+    {
+      "name": "Quantize",
+      "icon": "compress",
+      "title": "Step 3 · Everything in 4-bit",
+      "show": [
+        "sal",
+        "sc",
+        "q"
+      ],
+      "active": [
+        "sc",
+        "q"
+      ],
+      "flows": [
+        {
+          "from": "sc",
+          "to": "q",
+          "label": "group-wise INT4",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "All weights use one low-bit type, so kernels stay simple.",
+      "explain": [
+        "Matches the 1% FP16 approach without mixed precision.",
+        "Generalizes to new domains."
+      ],
+      "counters": {
+        "ppl": "≈ 1% FP16",
+        "bits": "4"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "Over 3× faster on devices",
+      "show": [
+        "sal",
+        "sc",
+        "q"
+      ],
+      "active": [
+        "act",
+        "w",
+        "sal",
+        "sc",
+        "q"
+      ],
+      "flows": [
+        {
+          "from": "q",
+          "to": "act",
+          "label": "TinyChat",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "TinyChat runs Llama-2-70B on a 64 GB Jetson Orin and 13B at 30 tokens/s on an 8 GB laptop GPU.",
+      "explain": [
+        "More than 3× over Hugging Face FP16.",
+        "Widely used 4-bit format."
+      ],
+      "counters": {
+        "ppl": "near FP16",
+        "bits": "4"
+      }
+    }
+  ]
+}

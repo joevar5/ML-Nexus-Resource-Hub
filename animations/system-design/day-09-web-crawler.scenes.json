@@ -1,0 +1,223 @@
+{
+ "title": "Inside one crawl loop",
+ "note": "About 400 pages a second on average.",
+ "parts": [
+  {
+   "id": "frontier",
+   "label": "URL frontier",
+   "sub": "per-host queues",
+   "icon": "queue",
+   "x": 110,
+   "y": 230,
+   "color": "violet"
+  },
+  {
+   "id": "dl",
+   "label": "Downloader",
+   "sub": "HTTP fetch",
+   "icon": "download",
+   "x": 340,
+   "y": 230,
+   "color": "sky"
+  },
+  {
+   "id": "dns",
+   "label": "DNS cache",
+   "sub": "host → IP",
+   "icon": "travel_explore",
+   "x": 340,
+   "y": 60,
+   "color": "teal",
+   "kind": "tool"
+  },
+  {
+   "id": "parse",
+   "label": "Parser",
+   "sub": "validate + dedupe",
+   "icon": "code",
+   "x": 580,
+   "y": 230,
+   "color": "sky"
+  },
+  {
+   "id": "store",
+   "label": "Content store",
+   "sub": "object storage",
+   "icon": "database",
+   "x": 820,
+   "y": 410,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "links",
+   "label": "Link extractor",
+   "sub": "new URLs",
+   "icon": "link",
+   "x": 820,
+   "y": 230,
+   "color": "sky"
+  },
+  {
+   "id": "seen",
+   "label": "URL seen?",
+   "sub": "Bloom filter",
+   "icon": "fingerprint",
+   "x": 580,
+   "y": 60,
+   "color": "lime",
+   "kind": "tool"
+  }
+ ],
+ "links": [
+  [
+   "frontier",
+   "dl"
+  ],
+  [
+   "dl",
+   "dns"
+  ],
+  [
+   "dl",
+   "parse"
+  ],
+  [
+   "parse",
+   "store"
+  ],
+  [
+   "parse",
+   "links"
+  ],
+  [
+   "links",
+   "seen"
+  ],
+  [
+   "seen",
+   "frontier"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "rate",
+   "label": "Pages / s"
+  },
+  {
+   "id": "frontier",
+   "label": "Frontier size"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Fetch",
+   "icon": "download",
+   "title": "Take a URL, resolve, download",
+   "active": [
+    "dl",
+    "dns",
+    "frontier",
+    "parse"
+   ],
+   "flows": [
+    {
+     "from": "frontier",
+     "to": "dl",
+     "label": "example.com/a",
+     "delay": 0
+    },
+    {
+     "from": "dl",
+     "to": "dns",
+     "label": "resolve",
+     "delay": 0.5,
+     "kind": "obs"
+    },
+    {
+     "from": "dl",
+     "to": "parse",
+     "label": "HTML",
+     "delay": 1.1
+    }
+   ],
+   "caption": "One worker per host queue keeps it polite.",
+   "explain": [
+    "DNS comes from cache, not a 100 ms lookup."
+   ],
+   "counters": {
+    "rate": "400",
+    "frontier": "2.1 B"
+   }
+  },
+  {
+   "name": "Store",
+   "icon": "inventory_2",
+   "title": "Parse, dedupe and store",
+   "active": [
+    "parse",
+    "store"
+   ],
+   "flows": [
+    {
+     "from": "parse",
+     "to": "store",
+     "label": "new content only",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Pages with identical content are stored once.",
+   "explain": [
+    "About 30% of the web is duplicate."
+   ],
+   "counters": {
+    "rate": "400",
+    "frontier": "2.1 B"
+   }
+  },
+  {
+   "name": "Links",
+   "icon": "link",
+   "title": "Extract links, drop known ones",
+   "active": [
+    "frontier",
+    "links",
+    "parse",
+    "seen"
+   ],
+   "flows": [
+    {
+     "from": "parse",
+     "to": "links",
+     "label": "87 links",
+     "delay": 0
+    },
+    {
+     "from": "links",
+     "to": "seen",
+     "label": "check",
+     "delay": 0.6
+    },
+    {
+     "from": "seen",
+     "to": "frontier",
+     "label": "12 new",
+     "delay": 1.2,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Only unseen, allowed URLs go back to the frontier.",
+   "explain": [
+    "The Bloom filter answers in memory."
+   ],
+   "counters": {
+    "rate": "400",
+    "frontier": "2.1 B + 12"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

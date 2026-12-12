@@ -1,0 +1,197 @@
+{
+ "minutes": 35,
+ "brief": {
+  "scenario": "You're designing the core of an electronic stock exchange: brokers send buy and sell orders, a matching engine pairs them, and market data streams out. It handles **100 symbols**, **1 billion** orders a day, and needs **millisecond-level** latency at peak with **fairness**: the same order sequence must always produce the same results.",
+  "scope": [
+   [
+    "Securities?",
+    "Stocks only."
+   ],
+   [
+    "Order types?",
+    "**Limit orders** (buy/sell at a price); place and cancel."
+   ],
+   [
+    "Volume?",
+    "**1B** orders a day; 100 symbols."
+   ],
+   [
+    "Trading hours?",
+    "**6.5 hours** a day."
+   ],
+   [
+    "Latency?",
+    "Low milliseconds p99, and predictable."
+   ]
+  ],
+  "requirements": [
+   "Accept and cancel limit orders",
+   "Match orders by price-time priority",
+   "Publish market data (order book, trades) in real time",
+   "Risk checks before orders reach the book",
+   "Deterministic, replayable matching",
+   "High availability without losing orders"
+  ],
+  "given": [
+   [
+    "Orders / day",
+    "1 B"
+   ],
+   [
+    "Trading hours",
+    "6.5 h"
+   ],
+   [
+    "Average QPS",
+    "~43 K",
+    0
+   ],
+   [
+    "Peak QPS (5×)",
+    "~215 K",
+    0
+   ],
+   [
+    "Symbols",
+    "100"
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-28-stock-exchange.scenes.json",
+  "sections": [
+   {
+    "title": "Estimates",
+    "body": [
+     "`1B ÷ (6.5 × 3,600) ≈ 43,000` orders a second on average, and much more at the open and close (say 5×, ~215K). Throughput is manageable; **latency and its variance** are the real challenge."
+    ]
+   },
+   {
+    "title": "Three flows",
+    "table": [
+     [
+      "Flow",
+      "Path",
+      "Latency need"
+     ],
+     [
+      "Trading (critical)",
+      "Broker → gateway → risk check → matching engine → execution",
+      "Lowest possible"
+     ],
+     [
+      "Market data",
+      "Matching engine → market data publisher → brokers",
+      "Low, fair to all"
+     ],
+     [
+      "Reporting",
+      "Trades → reporter → DB",
+      "Not critical"
+     ]
+    ]
+   },
+   {
+    "title": "Order book and matching",
+    "steps": [
+     "Each symbol has an **order book**: buy orders by price descending, sell orders by price ascending.",
+     "Within a price level, orders queue by **arrival time** (price-time priority / FIFO).",
+     "A new buy at or above the best ask matches immediately, otherwise it rests in the book.",
+     "Data structure: per price level, a doubly linked list of orders, plus a map from order ID to node, so add/cancel/match are **O(1)**."
+    ]
+   },
+   {
+    "title": "Determinism",
+    "body": [
+     "The matching engine is a single-threaded **state machine**: given the same ordered input, it always produces the same output. A **sequencer** stamps every inbound order and outbound fill with a sequence number. That makes the system replayable, auditable and easy to fail over: replay the sequence on a standby."
+    ]
+   },
+   {
+    "title": "Making it fast",
+    "steps": [
+     "Put the whole critical path on **one server**: no network hops between components.",
+     "Communicate through an **mmap'd shared-memory event store** (a ring buffer) instead of a message broker over the network.",
+     "Run each component as a single thread **pinned to a CPU core**: no context switches, no locks.",
+     "Avoid garbage collection pauses and syscalls on the hot path. The result: tail latency in microseconds."
+    ]
+   },
+   {
+    "title": "Resilience and fairness",
+    "steps": [
+     "**Hot-warm** matching engines: the standby processes the same sequenced events but doesn't emit; on failure it takes over.",
+     "Replicate the event log across machines (Raft) to survive a whole-server failure.",
+     "**Fairness**: market data goes out to all subscribers at the same time (multicast), and colocation is offered equally.",
+     "Risk checks (position limits, wallet balance) are fast, in-memory, and before matching."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "1 billion orders over a 6.5-hour trading day. Average orders per second?",
+   "ctx": "",
+   "choices": [
+    "About 4,300",
+    "About 43,000",
+    "About 430,000",
+    "About 4.3 M"
+   ],
+   "answer": 1,
+   "why": "`10⁹ ÷ 23,400 s ≈ 43,000` a second, with peaks several times higher at the open and close."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why is the matching engine single-threaded?",
+   "ctx": "",
+   "choices": [
+    "Old hardware",
+    "It makes matching deterministic and lock-free: the same input order always gives the same fills",
+    "Multithreading is illegal",
+    "It saves memory"
+   ],
+   "answer": 1,
+   "why": "Determinism enables replay, audit and failover. Single-threaded with no locks is also very fast."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Two buy orders at the same price: which one fills first?",
+   "ctx": "",
+   "choices": [
+    "The larger",
+    "The one that arrived first (price-time priority)",
+    "Random",
+    "The broker's choice"
+   ],
+   "answer": 1,
+   "why": "Price first, then time. The sequencer's numbering defines arrival order."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why put the critical path on one server with shared-memory messaging?",
+   "ctx": "",
+   "choices": [
+    "It's cheaper",
+    "Network hops and brokers add milliseconds and jitter; shared memory and pinned threads cut latency to microseconds",
+    "For security only",
+    "Kafka doesn't support stocks"
+   ],
+   "answer": 1,
+   "why": "Every network hop adds latency and variance. Keeping it on one box removes them."
+  },
+  {
+   "kind": "What breaks",
+   "q": "The primary matching engine crashes mid-session. How do you fail over without losing orders?",
+   "ctx": "",
+   "choices": [
+    "Restart it from scratch",
+    "A warm standby has processed the same sequenced events and takes over at the last sequence number",
+    "Ask brokers to resend everything",
+    "Halt trading for the day"
+   ],
+   "answer": 1,
+   "why": "Because the engine is deterministic, a standby fed the same sequence has identical state and can take over instantly."
+  }
+ ],
+ "build": "system-design/day-28-stock-exchange.game.json"
+}

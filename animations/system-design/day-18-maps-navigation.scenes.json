@@ -1,0 +1,235 @@
+{
+ "title": "Navigation with live traffic",
+ "note": "Updates batched every 15 s.",
+ "parts": [
+  {
+   "id": "phone",
+   "label": "Driver",
+   "sub": "navigating",
+   "icon": "smartphone",
+   "x": 110,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "cdn",
+   "label": "Tile CDN",
+   "sub": "vector tiles",
+   "icon": "public",
+   "x": 360,
+   "y": 100,
+   "color": "teal"
+  },
+  {
+   "id": "nav",
+   "label": "Route planner",
+   "sub": "shortest path",
+   "icon": "route",
+   "x": 360,
+   "y": 230,
+   "color": "violet"
+  },
+  {
+   "id": "kafka",
+   "label": "Location stream",
+   "sub": "Kafka",
+   "icon": "stream",
+   "x": 360,
+   "y": 410,
+   "color": "sky"
+  },
+  {
+   "id": "traffic",
+   "label": "Traffic",
+   "sub": "live speeds",
+   "icon": "traffic",
+   "x": 640,
+   "y": 410,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "eta",
+   "label": "ETA service",
+   "sub": "ML model",
+   "icon": "schedule",
+   "x": 640,
+   "y": 230,
+   "color": "sky"
+  }
+ ],
+ "links": [
+  [
+   "phone",
+   "cdn"
+  ],
+  [
+   "phone",
+   "nav"
+  ],
+  [
+   "phone",
+   "kafka"
+  ],
+  [
+   "kafka",
+   "traffic"
+  ],
+  [
+   "traffic",
+   "eta"
+  ],
+  [
+   "nav",
+   "eta"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "eta",
+   "label": "ETA"
+  },
+  {
+   "id": "route",
+   "label": "Route"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Map",
+   "icon": "map",
+   "title": "Tiles come from the CDN",
+   "active": [
+    "cdn",
+    "phone"
+   ],
+   "flows": [
+    {
+     "from": "phone",
+     "to": "cdn",
+     "label": "tile 12/655/1583",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Same URL for everyone in that area.",
+   "explain": [
+    "Vector tiles: small and smooth zoom."
+   ],
+   "counters": {
+    "eta": "—",
+    "route": "—"
+   }
+  },
+  {
+   "name": "Route",
+   "icon": "route",
+   "title": "Plan a route over routing tiles",
+   "active": [
+    "eta",
+    "nav",
+    "phone"
+   ],
+   "flows": [
+    {
+     "from": "phone",
+     "to": "nav",
+     "label": "A → B",
+     "delay": 0
+    },
+    {
+     "from": "nav",
+     "to": "eta",
+     "label": "candidate routes",
+     "delay": 0.6
+    },
+    {
+     "from": "nav",
+     "to": "phone",
+     "label": "3 routes",
+     "delay": 1.2,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Highways in the middle, local roads at the ends.",
+   "explain": [
+    "The ranker applies user options."
+   ],
+   "counters": {
+    "eta": "34 min",
+    "route": "via A2"
+   }
+  },
+  {
+   "name": "Traffic",
+   "icon": "traffic",
+   "title": "Location updates become live traffic",
+   "active": [
+    "kafka",
+    "phone",
+    "traffic"
+   ],
+   "flows": [
+    {
+     "from": "phone",
+     "to": "kafka",
+     "label": "15 s batch",
+     "delay": 0
+    },
+    {
+     "from": "kafka",
+     "to": "traffic",
+     "label": "speeds",
+     "delay": 0.6,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Millions of drivers measure every road.",
+   "explain": [
+    "Same stream feeds analytics."
+   ],
+   "counters": {
+    "eta": "34 min",
+    "route": "via A2"
+   }
+  },
+  {
+   "name": "Reroute",
+   "icon": "alt_route",
+   "title": "A jam ahead: recompute and push",
+   "active": [
+    "eta",
+    "phone",
+    "traffic"
+   ],
+   "flows": [
+    {
+     "from": "traffic",
+     "to": "eta",
+     "label": "A2 slowed",
+     "delay": 0,
+     "kind": "err"
+    },
+    {
+     "from": "eta",
+     "to": "phone",
+     "label": "faster route",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Only drivers crossing the affected tiles are recomputed.",
+   "explain": [
+    "Pushed over WebSocket."
+   ],
+   "counters": {
+    "eta": "36 min",
+    "route": "via B9"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

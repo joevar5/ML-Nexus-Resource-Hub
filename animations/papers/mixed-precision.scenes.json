@@ -1,0 +1,268 @@
+{
+  "title": "Mixed precision: FP16 compute, FP32 master weights",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "master",
+      "label": "FP32 master weights",
+      "sub": "precise updates",
+      "icon": "database",
+      "x": 140,
+      "y": 130,
+      "color": "sky",
+      "kind": "db"
+    },
+    {
+      "id": "fp16",
+      "label": "FP16 copy",
+      "sub": "forward + backward",
+      "icon": "memory",
+      "x": 460,
+      "y": 130,
+      "color": "lime"
+    },
+    {
+      "id": "loss",
+      "label": "Loss × S",
+      "sub": "loss scaling",
+      "icon": "functions",
+      "x": 800,
+      "y": 130,
+      "color": "violet",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "grads",
+      "label": "FP16 gradients",
+      "sub": "scaled up",
+      "icon": "trending_down",
+      "x": 460,
+      "y": 370,
+      "color": "peach",
+      "kind": "db"
+    },
+    {
+      "id": "opt",
+      "label": "Optimizer",
+      "sub": "unscale, check, update",
+      "icon": "tune",
+      "x": 140,
+      "y": 370,
+      "color": "slate",
+      "kind": "tool"
+    }
+  ],
+  "links": [
+    [
+      "master",
+      "fp16"
+    ],
+    [
+      "fp16",
+      "loss"
+    ],
+    [
+      "loss",
+      "grads"
+    ],
+    [
+      "fp16",
+      "grads"
+    ],
+    [
+      "grads",
+      "opt"
+    ],
+    [
+      "opt",
+      "master"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "acc",
+      "label": "Accuracy vs FP32"
+    },
+    {
+      "id": "mem",
+      "label": "Activation memory"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Naive FP16",
+      "icon": "flag",
+      "title": "Everything in FP16 loses accuracy",
+      "active": [
+        "fp16",
+        "grads",
+        "opt"
+      ],
+      "warn": [
+        "grads"
+      ],
+      "flows": [
+        {
+          "from": "fp16",
+          "to": "grads",
+          "label": "tiny grads → 0",
+          "kind": "err",
+          "delay": 0.0
+        },
+        {
+          "from": "opt",
+          "to": "fp16",
+          "label": "update rounds away",
+          "kind": "err",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Small gradients underflow and small updates disappear when rounded to FP16.",
+      "explain": [
+        "About 5% of gradients in one network fell below FP16's range.",
+        "Updating FP16 weights directly cost 80% relative accuracy."
+      ],
+      "counters": {
+        "acc": "worse",
+        "mem": "½"
+      }
+    },
+    {
+      "name": "Master",
+      "icon": "database",
+      "title": "Step 1 · An FP32 master copy",
+      "active": [
+        "master",
+        "fp16"
+      ],
+      "flows": [
+        {
+          "from": "master",
+          "to": "fp16",
+          "label": "cast to FP16",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Compute runs on an FP16 copy; updates land on FP32 weights.",
+      "explain": [
+        "Updates far smaller than the weight are no longer lost.",
+        "Costs 50% more weight memory than FP32 alone."
+      ],
+      "counters": {
+        "acc": "closer",
+        "mem": "½"
+      }
+    },
+    {
+      "name": "Scale",
+      "icon": "functions",
+      "title": "Step 2 · Scale the loss",
+      "show": [
+        "loss"
+      ],
+      "active": [
+        "fp16",
+        "loss",
+        "grads"
+      ],
+      "flows": [
+        {
+          "from": "fp16",
+          "to": "loss",
+          "label": "loss",
+          "delay": 0.0
+        },
+        {
+          "from": "loss",
+          "to": "grads",
+          "label": "backprop × S",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Multiplying the loss by S shifts every gradient up into FP16's range.",
+      "explain": [
+        "Factors of 8 to 32K worked; many networks needed none.",
+        "Without it, the SSD detector diverged."
+      ],
+      "counters": {
+        "acc": "closer",
+        "mem": "½"
+      }
+    },
+    {
+      "name": "Update",
+      "icon": "tune",
+      "title": "Step 3 · Unscale and update in FP32",
+      "show": [
+        "loss"
+      ],
+      "active": [
+        "grads",
+        "opt",
+        "master"
+      ],
+      "flows": [
+        {
+          "from": "grads",
+          "to": "opt",
+          "label": "÷ S, check inf",
+          "delay": 0.0
+        },
+        {
+          "from": "opt",
+          "to": "master",
+          "label": "FP32 update",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Gradients are divided by S, checked for overflow, then applied to the master weights.",
+      "explain": [
+        "Steps with inf or NaN gradients are skipped.",
+        "Dot products accumulate in FP32 throughout."
+      ],
+      "counters": {
+        "acc": "matches",
+        "mem": "½"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "FP32 accuracy at FP16 cost",
+      "show": [
+        "loss"
+      ],
+      "active": [
+        "master",
+        "fp16",
+        "loss",
+        "grads",
+        "opt"
+      ],
+      "flows": [
+        {
+          "from": "opt",
+          "to": "master",
+          "label": "no retuning",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "CNNs, detectors, speech, translation and language models matched FP32 without new hyperparameters.",
+      "explain": [
+        "Activations and gradients take half the memory.",
+        "Tensor Core ops ran 2–6× faster than FP32."
+      ],
+      "counters": {
+        "acc": "matches",
+        "mem": "½"
+      }
+    }
+  ]
+}

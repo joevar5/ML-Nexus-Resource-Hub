@@ -1,0 +1,253 @@
+{
+  "title": "FlashAttention-3: overlap everything on Hopper",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description.",
+  "parts": [
+    {
+      "id": "hbm",
+      "label": "HBM",
+      "sub": "K, V blocks",
+      "icon": "database",
+      "x": 130,
+      "y": 130,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "prod",
+      "label": "Producer warps",
+      "sub": "TMA loads",
+      "icon": "download",
+      "x": 430,
+      "y": 130,
+      "color": "sky",
+      "kind": "tool"
+    },
+    {
+      "id": "mm",
+      "label": "Consumer: matmul",
+      "sub": "WGMMA Tensor Cores",
+      "icon": "memory",
+      "x": 760,
+      "y": 130,
+      "color": "lime"
+    },
+    {
+      "id": "sm",
+      "label": "Consumer: softmax",
+      "sub": "exp on special units",
+      "icon": "functions",
+      "x": 760,
+      "y": 370,
+      "color": "violet",
+      "hidden": true
+    },
+    {
+      "id": "fp8",
+      "label": "FP8 path",
+      "sub": "block scales + Hadamard",
+      "icon": "compress",
+      "x": 430,
+      "y": 370,
+      "color": "peach",
+      "kind": "tool",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "hbm",
+      "prod"
+    ],
+    [
+      "prod",
+      "mm"
+    ],
+    [
+      "mm",
+      "sm"
+    ],
+    [
+      "fp8",
+      "mm"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "tflops",
+      "label": "FP16 forward"
+    },
+    {
+      "id": "util",
+      "label": "Utilization"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "FA2 on H100",
+      "icon": "flag",
+      "title": "Ampere-era kernel, Hopper hardware",
+      "active": [
+        "hbm",
+        "mm"
+      ],
+      "warn": [
+        "mm"
+      ],
+      "flows": [
+        {
+          "from": "hbm",
+          "to": "mm",
+          "label": "load, then compute",
+          "kind": "err",
+          "delay": 0.0
+        }
+      ],
+      "caption": "FlashAttention-2 ran at about 35% utilization on H100.",
+      "explain": [
+        "Loads and compute take turns instead of overlapping.",
+        "exp runs at 3.9 TFLOPS vs 989 for matmul."
+      ],
+      "counters": {
+        "tflops": "~350",
+        "util": "~35%"
+      }
+    },
+    {
+      "name": "Specialize",
+      "icon": "download",
+      "title": "Step 1 · Producer and consumer warps",
+      "active": [
+        "hbm",
+        "prod",
+        "mm"
+      ],
+      "flows": [
+        {
+          "from": "hbm",
+          "to": "prod",
+          "label": "TMA async",
+          "delay": 0.0
+        },
+        {
+          "from": "prod",
+          "to": "mm",
+          "label": "next block ready",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Producers load the next K, V block while consumers compute the current one.",
+      "explain": [
+        "TMA copies run without tying up compute warps.",
+        "Shared memory acts as a circular buffer."
+      ],
+      "counters": {
+        "tflops": "rising",
+        "util": "rising"
+      }
+    },
+    {
+      "name": "Ping-pong",
+      "icon": "sync_alt",
+      "title": "Step 2 · Overlap softmax with matmuls",
+      "show": [
+        "sm"
+      ],
+      "active": [
+        "mm",
+        "sm"
+      ],
+      "flows": [
+        {
+          "from": "mm",
+          "to": "sm",
+          "label": "group A: softmax",
+          "delay": 0.0
+        },
+        {
+          "from": "sm",
+          "to": "mm",
+          "label": "group B: matmul",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "While one warpgroup computes exponentials, the other uses the Tensor Cores.",
+      "explain": [
+        "Ping-pong alone took FP16 forward from 570 to 620–640 TFLOPS.",
+        "Softmax of one block also overlaps the next block's matmul."
+      ],
+      "counters": {
+        "tflops": "620–640",
+        "util": "rising"
+      }
+    },
+    {
+      "name": "FP8",
+      "icon": "compress",
+      "title": "Step 3 · FP8 with outlier control",
+      "show": [
+        "sm",
+        "fp8"
+      ],
+      "active": [
+        "fp8",
+        "mm"
+      ],
+      "flows": [
+        {
+          "from": "fp8",
+          "to": "mm",
+          "label": "2× Tensor Core rate",
+          "delay": 0.0
+        }
+      ],
+      "caption": "Per-block scales and a Hadamard transform keep FP8 error low.",
+      "explain": [
+        "FP8 WGMMA has twice FP16's per-SM throughput.",
+        "2.6× lower error than baseline FP8 attention."
+      ],
+      "counters": {
+        "tflops": "~1.2 PFLOPs FP8",
+        "util": "—"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "1.5–2.0× faster than FlashAttention-2",
+      "show": [
+        "sm",
+        "fp8"
+      ],
+      "active": [
+        "hbm",
+        "prod",
+        "mm",
+        "sm",
+        "fp8"
+      ],
+      "flows": [
+        {
+          "from": "mm",
+          "to": "sm",
+          "label": "740 TFLOPs/s",
+          "kind": "obs",
+          "delay": 0.0
+        }
+      ],
+      "caption": "FP16 forward up to 740 TFLOPs/s (75%), FP8 close to 1.2 PFLOPs/s.",
+      "explain": [
+        "Backward is 1.5–1.75× faster too.",
+        "Accuracy holds in FP8."
+      ],
+      "counters": {
+        "tflops": "740",
+        "util": "75%"
+      }
+    }
+  ]
+}

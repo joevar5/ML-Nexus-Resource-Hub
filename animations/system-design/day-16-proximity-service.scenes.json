@@ -1,0 +1,177 @@
+{
+ "title": "Searching with geohashes",
+ "note": "Precision 6 cells ≈ 1.2 × 0.6 km.",
+ "parts": [
+  {
+   "id": "user",
+   "label": "User",
+   "sub": "radius 1 km",
+   "icon": "smartphone",
+   "x": 110,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "lbs",
+   "label": "Location service",
+   "sub": "pick precision",
+   "icon": "my_location",
+   "x": 360,
+   "y": 230,
+   "color": "violet"
+  },
+  {
+   "id": "cell",
+   "label": "Cell 9q8yyk",
+   "sub": "user's cell",
+   "icon": "grid_on",
+   "x": 620,
+   "y": 120,
+   "color": "lime"
+  },
+  {
+   "id": "nbrs",
+   "label": "8 neighbours",
+   "sub": "edges covered",
+   "icon": "apps",
+   "x": 620,
+   "y": 360,
+   "color": "lime"
+  },
+  {
+   "id": "biz",
+   "label": "Business DB",
+   "sub": "details",
+   "icon": "database",
+   "x": 870,
+   "y": 230,
+   "color": "peach",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "user",
+   "lbs"
+  ],
+  [
+   "lbs",
+   "cell"
+  ],
+  [
+   "lbs",
+   "nbrs"
+  ],
+  [
+   "lbs",
+   "biz"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "found",
+   "label": "Found"
+  },
+  {
+   "id": "lat",
+   "label": "Latency"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Hash",
+   "icon": "tag",
+   "title": "Encode the location as a geohash",
+   "active": [
+    "lbs",
+    "user"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "lbs",
+     "label": "37.77, -122.42 · 1 km",
+     "delay": 0
+    }
+   ],
+   "caption": "Nearby points share a prefix.",
+   "explain": [
+    "Radius 1 km → precision 6."
+   ],
+   "counters": {
+    "found": "—",
+    "lat": "—"
+   }
+  },
+  {
+   "name": "Cells",
+   "icon": "apps",
+   "title": "Look up the cell and its 8 neighbours",
+   "active": [
+    "cell",
+    "lbs",
+    "nbrs"
+   ],
+   "flows": [
+    {
+     "from": "lbs",
+     "to": "cell",
+     "label": "prefix 9q8yyk",
+     "delay": 0
+    },
+    {
+     "from": "lbs",
+     "to": "nbrs",
+     "label": "8 prefixes",
+     "delay": 0.5,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Covers businesses just across a cell boundary.",
+   "explain": [
+    "Each lookup hits the geohash cache."
+   ],
+   "counters": {
+    "found": "64 IDs",
+    "lat": "8 ms"
+   }
+  },
+  {
+   "name": "Filter",
+   "icon": "filter_alt",
+   "title": "Load details, filter by distance, sort",
+   "active": [
+    "biz",
+    "lbs",
+    "user"
+   ],
+   "flows": [
+    {
+     "from": "lbs",
+     "to": "biz",
+     "label": "64 IDs",
+     "delay": 0
+    },
+    {
+     "from": "lbs",
+     "to": "user",
+     "label": "nearest 20",
+     "delay": 0.8,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Too few? Drop a character and search wider.",
+   "explain": [
+    "Read replicas serve the details."
+   ],
+   "counters": {
+    "found": "20 shown",
+    "lat": "25 ms"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

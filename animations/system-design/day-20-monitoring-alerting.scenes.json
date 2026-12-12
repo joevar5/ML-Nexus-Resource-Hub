@@ -1,0 +1,200 @@
+{
+ "title": "A metric's journey",
+ "note": "100K servers, ~1M samples a second.",
+ "parts": [
+  {
+   "id": "host",
+   "label": "Server",
+   "sub": "cpu, mem, rps",
+   "icon": "dns",
+   "x": 110,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "col",
+   "label": "Collector",
+   "sub": "scrape every 10 s",
+   "icon": "download",
+   "x": 340,
+   "y": 230,
+   "color": "sky"
+  },
+  {
+   "id": "kafka",
+   "label": "Kafka",
+   "sub": "buffer",
+   "icon": "stream",
+   "x": 580,
+   "y": 230,
+   "color": "violet"
+  },
+  {
+   "id": "tsdb",
+   "label": "Time-series DB",
+   "sub": "compressed",
+   "icon": "monitoring",
+   "x": 820,
+   "y": 230,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "alert",
+   "label": "Alert manager",
+   "sub": "rules",
+   "icon": "notifications_active",
+   "x": 820,
+   "y": 410,
+   "color": "teal",
+   "kind": "tool"
+  },
+  {
+   "id": "oncall",
+   "label": "On-call",
+   "sub": "PagerDuty",
+   "icon": "person",
+   "x": 580,
+   "y": 410,
+   "color": "slate",
+   "kind": "person"
+  }
+ ],
+ "links": [
+  [
+   "host",
+   "col"
+  ],
+  [
+   "col",
+   "kafka"
+  ],
+  [
+   "kafka",
+   "tsdb"
+  ],
+  [
+   "tsdb",
+   "alert"
+  ],
+  [
+   "alert",
+   "oncall"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "pts",
+   "label": "Points / s"
+  },
+  {
+   "id": "state",
+   "label": "Alert"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Collect",
+   "icon": "download",
+   "title": "Collectors scrape targets found by service discovery",
+   "active": [
+    "col",
+    "host",
+    "kafka"
+   ],
+   "flows": [
+    {
+     "from": "col",
+     "to": "host",
+     "label": "GET /metrics",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "host",
+     "to": "col",
+     "label": "100 series",
+     "delay": 0.6
+    },
+    {
+     "from": "col",
+     "to": "kafka",
+     "label": "batch",
+     "delay": 1.2
+    }
+   ],
+   "caption": "A failed scrape is itself a signal.",
+   "explain": [
+    "Kafka absorbs spikes and outages."
+   ],
+   "counters": {
+    "pts": "1 M",
+    "state": "ok"
+   }
+  },
+  {
+   "name": "Store",
+   "icon": "monitoring",
+   "title": "Compress into the TSDB; roll up old data",
+   "active": [
+    "kafka",
+    "tsdb"
+   ],
+   "flows": [
+    {
+     "from": "kafka",
+     "to": "tsdb",
+     "label": "append",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Delta-of-delta: a timestamp in a few bits.",
+   "explain": [
+    "Raw 7 d · 1 min 30 d · 1 h 1 yr."
+   ],
+   "counters": {
+    "pts": "1 M",
+    "state": "ok"
+   }
+  },
+  {
+   "name": "Alert",
+   "icon": "notifications_active",
+   "title": "Rule fires for 5 minutes: page once",
+   "active": [
+    "alert",
+    "oncall",
+    "tsdb"
+   ],
+   "flows": [
+    {
+     "from": "tsdb",
+     "to": "alert",
+     "label": "cpu > 90% for 5m",
+     "delay": 0,
+     "kind": "err"
+    },
+    {
+     "from": "alert",
+     "to": "oncall",
+     "label": "1 grouped page",
+     "delay": 0.7,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Deduped and routed to the owning team.",
+   "explain": [
+    "Brief spikes under 5 min don't page."
+   ],
+   "counters": {
+    "pts": "1 M",
+    "state": "firing"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

@@ -1,0 +1,320 @@
+{
+ "title": "Build it: an S3-like object store",
+ "intro": "One storage server keeps every object as a file. Each stage adds data, failures or cost pressure. Pick the fix.",
+ "outro": "A stateless API, a sharded metadata service, a placement service across failure domains, packed data files, erasure coding with checksums, and multipart uploads.",
+ "start": [
+  "client",
+  "api",
+  "server"
+ ],
+ "metrics": [
+  {
+   "id": "data",
+   "label": "Data stored"
+  },
+  {
+   "id": "durab",
+   "label": "Durability"
+  },
+  {
+   "id": "cost",
+   "label": "Raw capacity"
+  },
+  {
+   "id": "put",
+   "label": "Large PUT success"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "client",
+   "label": "Clients",
+   "icon": "devices",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "api",
+   "label": "API service",
+   "icon": "api",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "meta",
+   "label": "Metadata service (sharded)",
+   "icon": "database",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "place",
+   "label": "Placement service",
+   "icon": "account_tree",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "multi",
+   "label": "Multipart upload",
+   "icon": "call_split",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "server",
+   "label": "Storage server",
+   "icon": "dns",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "nodes",
+   "label": "Data nodes (packed files)",
+   "icon": "storage",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "ec",
+   "label": "Erasure coding + checksums",
+   "icon": "shield",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "client",
+   "api"
+  ],
+  [
+   "api",
+   "meta"
+  ],
+  [
+   "place",
+   "nodes"
+  ],
+  [
+   "multi",
+   "api"
+  ],
+  [
+   "api",
+   "server"
+  ],
+  [
+   "api",
+   "nodes"
+  ],
+  [
+   "nodes",
+   "ec"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Metadata and bytes tangled together",
+   "fails": "meta",
+   "alert": {
+    "name": "Listing a bucket scans 40 M files on disk"
+   },
+   "metrics": {
+    "data": "2 PB",
+    "durab": "99%",
+    "cost": "1×",
+    "put": "—"
+   },
+   "bad": [],
+   "after": {},
+   "question": "Object names, sizes and versions are file attributes on one server. Lookups and listings walk the disk. What do you split out?",
+   "choices": [
+    {
+     "label": "A metadata service (sharded DB) separate from the data store",
+     "sub": "Like inodes vs blocks",
+     "why": "Lookups hit a database, bytes are addressed by an internal ID, and each part scales independently.",
+     "correct": true
+    },
+    {
+     "label": "A faster file system",
+     "sub": "Better disk",
+     "why": "It's still walking millions of files to answer a query."
+    },
+    {
+     "label": "Cache the directory listing",
+     "sub": "In memory",
+     "why": "It's stale after every upload."
+    }
+   ],
+   "adds": [
+    "meta"
+   ]
+  },
+  {
+   "title": "One server, one copy",
+   "fails": "place",
+   "alert": {
+    "name": "Storage server failure: 2 PB unavailable"
+   },
+   "metrics": {
+    "data": "20 PB",
+    "durab": "99%",
+    "cost": "1×",
+    "put": "—"
+   },
+   "bad": [
+    "durab"
+   ],
+   "after": {
+    "durab": "99.9999%",
+    "cost": "3×"
+   },
+   "question": "Everything lives on one machine. Durability must reach six nines. What do you add?",
+   "choices": [
+    {
+     "label": "Data nodes with replicas placed across racks and AZs by a placement service",
+     "sub": "Failure domains",
+     "why": "Three copies in different racks survive node and rack losses, and the placement service tracks health by heartbeat.",
+     "correct": true
+    },
+    {
+     "label": "RAID on the server",
+     "sub": "Mirrored disks",
+     "why": "That survives a disk, not the server, the rack or the building."
+    },
+    {
+     "label": "Nightly backups",
+     "sub": "Copy offsite",
+     "why": "You lose up to a day of uploads."
+    }
+   ],
+   "adds": [
+    "place"
+   ]
+  },
+  {
+   "title": "Billions of tiny files",
+   "fails": "nodes",
+   "alert": {
+    "name": "Data nodes out of inodes at 30% disk use"
+   },
+   "metrics": {
+    "data": "40 PB",
+    "durab": "99.9999%",
+    "cost": "3×",
+    "put": "—"
+   },
+   "bad": [
+    "data"
+   ],
+   "after": {
+    "data": "60 PB"
+   },
+   "question": "20% of objects are under 1 MB, each a separate file. File systems choke on billions of small files. What changes?",
+   "choices": [
+    {
+     "label": "Append objects into large data files; index (file, offset, size)",
+     "sub": "Pack small objects",
+     "why": "Few, big, append-only files are what disks and file systems handle best.",
+     "correct": true
+    },
+    {
+     "label": "A bigger inode table",
+     "sub": "Tune the FS",
+     "why": "It moves the limit a little, but metadata overhead per file remains."
+    },
+    {
+     "label": "Reject objects under 1 MB",
+     "sub": "Policy",
+     "why": "Small objects are a fifth of the workload."
+    }
+   ],
+   "adds": [
+    "nodes"
+   ]
+  },
+  {
+   "title": "Three copies cost too much",
+   "fails": "ec",
+   "alert": {
+    "name": "Projected 300 PB raw for 100 PB of data"
+   },
+   "metrics": {
+    "data": "100 PB",
+    "durab": "99.9999%",
+    "cost": "3×",
+    "put": "—"
+   },
+   "bad": [
+    "cost"
+   ],
+   "after": {
+    "cost": "1.5×"
+   },
+   "question": "Three full replicas triple the disk bill. Most data is read rarely. How do you cut it while keeping durability?",
+   "choices": [
+    {
+     "label": "Erasure coding (8+4) across failure domains, with checksums",
+     "sub": "Parity instead of copies",
+     "why": "Any 4 of 12 chunks can be lost, overhead is 50% instead of 200%, and checksums catch silent corruption.",
+     "correct": true
+    },
+    {
+     "label": "Two replicas",
+     "sub": "Fewer copies",
+     "why": "That falls below six nines."
+    },
+    {
+     "label": "Compress everything",
+     "sub": "Smaller data",
+     "why": "Most objects (media, archives) are already compressed."
+    }
+   ],
+   "adds": [
+    "ec"
+   ]
+  },
+  {
+   "title": "Huge uploads keep failing",
+   "fails": "multi",
+   "alert": {
+    "name": "20 GB uploads: 35% fail and restart from zero"
+   },
+   "metrics": {
+    "data": "100 PB",
+    "durab": "99.9999%",
+    "cost": "1.5×",
+    "put": "65%"
+   },
+   "bad": [
+    "put"
+   ],
+   "after": {
+    "put": "99.9%"
+   },
+   "question": "A single PUT for a 20 GB file fails on any network blip. How do you make big uploads reliable?",
+   "choices": [
+    {
+     "label": "Multipart upload: parts uploaded in parallel, retried individually, then assembled",
+     "sub": "Split it",
+     "why": "A failed 100 MB part is retried alone, and parallel parts upload faster.",
+     "correct": true
+    },
+    {
+     "label": "Longer timeouts",
+     "sub": "Wait it out",
+     "why": "Long transfers still fail and restart from zero."
+    },
+    {
+     "label": "Limit objects to 5 GB",
+     "sub": "Smaller files",
+     "why": "Video and backups are bigger than that."
+    }
+   ],
+   "adds": [
+    "multi"
+   ]
+  }
+ ]
+}

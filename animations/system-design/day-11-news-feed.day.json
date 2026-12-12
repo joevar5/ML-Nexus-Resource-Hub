@@ -1,0 +1,239 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "A social app with **10 million** daily users lets people post text and photos and follow each other. The home feed shows friends' posts in reverse chronological order. Users have up to **5,000** friends, but a few celebrity accounts have **20 million** followers. Today you design feed publishing and feed retrieval.",
+  "scope": [
+   [
+    "Mobile or web?",
+    "Both."
+   ],
+   [
+    "What's in a post?",
+    "Text, images and video."
+   ],
+   [
+    "Feed order?",
+    "Reverse chronological to start."
+   ],
+   [
+    "How many friends?",
+    "Up to **5,000** per user; some accounts are followed by millions."
+   ],
+   [
+    "Scale?",
+    "**10M DAU**, each opening the feed ~10 times a day and posting ~2 times."
+   ]
+  ],
+  "requirements": [
+   "Publish a post and have it appear in friends' feeds",
+   "Load the feed quickly (~200 ms)",
+   "Handle celebrity accounts without melting",
+   "Media served from a CDN",
+   "Feed stays roughly fresh: seconds, not hours"
+  ],
+  "given": [
+   [
+    "Daily users",
+    "10 M"
+   ],
+   [
+    "Feed reads / day",
+    "~100 M"
+   ],
+   [
+    "Feed reads / s",
+    "~1,200",
+    0
+   ],
+   [
+    "Posts / s",
+    "~230",
+    1
+   ],
+   [
+    "Celebrity followers",
+    "20 M"
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-11-news-feed.scenes.json",
+  "sections": [
+   {
+    "title": "Two flows",
+    "body": [
+     "**Feed publishing**: the user posts, the post is stored, and it's pushed into friends' feeds. **Feed building**: the user opens the app and gets their feed from a precomputed list."
+    ],
+    "table": [
+     [
+      "API",
+      "Purpose"
+     ],
+     [
+      "POST /v1/me/feed  {content, auth_token}",
+      "Publish a post"
+     ],
+     [
+      "GET /v1/me/feed",
+      "Fetch the news feed"
+     ]
+    ]
+   },
+   {
+    "title": "Fan-out on write (push)",
+    "body": [
+     "When a user posts, write the post ID into every friend's feed cache immediately."
+    ],
+    "table": [
+     [
+      "",
+      "Fan-out on write",
+      "Fan-out on read"
+     ],
+     [
+      "When",
+      "At post time",
+      "When someone opens the feed"
+     ],
+     [
+      "Read speed",
+      "Fast: feed is precomputed",
+      "Slow: gather posts on demand"
+     ],
+     [
+      "Problem",
+      "Celebrities: millions of writes per post",
+      "Every feed open does heavy work"
+     ],
+     [
+      "Wasted work",
+      "Feeds for inactive users",
+      "None"
+     ]
+    ]
+   },
+   {
+    "title": "The hybrid",
+    "body": [
+     "Use **push** for most users, since their posts fan out to a few hundred friends cheaply. Use **pull** for celebrities: their posts aren't fanned out, and followers merge them in when they load the feed. Skip fan-out to inactive users too."
+    ]
+   },
+   {
+    "title": "Publishing in detail",
+    "steps": [
+     "Web servers authenticate the user and apply rate limits (spam protection).",
+     "The post service stores the post (DB + cache).",
+     "The fan-out service gets friend IDs from the **graph database** and filters by mute settings and privacy.",
+     "Fan-out jobs go into a **message queue**, and workers write `(post_id, user_id)` into each friend's feed cache.",
+     "The notification service tells friends about the new post."
+    ]
+   },
+   {
+    "title": "Retrieval in detail",
+    "steps": [
+     "The client asks for the feed. A load balancer sends it to a web server.",
+     "The news feed service reads the list of **post IDs** from the feed cache (only IDs, to save memory).",
+     "It hydrates them with user and post objects from the **user cache** and **post cache**, and merges in recent celebrity posts (pull).",
+     "The response is JSON, and images and video come from the **CDN**."
+    ]
+   },
+   {
+    "title": "Cache layers",
+    "table": [
+     [
+      "Layer",
+      "Holds"
+     ],
+     [
+      "News feed",
+      "Post IDs per user (cap at ~a few hundred)"
+     ],
+     [
+      "Content",
+      "Post bodies; hot posts in a separate cache"
+     ],
+     [
+      "Social graph",
+      "Followers and following"
+     ],
+     [
+      "Action",
+      "Likes, replies, shares"
+     ],
+     [
+      "Counters",
+      "Like and reply counts, follower counts"
+     ]
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Trade-off",
+   "q": "Fan-out on write is great for most users. Why not for a celebrity with 20 million followers?",
+   "ctx": "",
+   "choices": [
+    "Their posts are too long",
+    "One post would trigger 20 million feed writes, which is slow and expensive and mostly for inactive followers",
+    "Celebrities can't use queues",
+    "Their followers use the web, not mobile"
+   ],
+   "answer": 1,
+   "why": "Pushing to 20M feeds per post is a huge write spike. Pull their posts at read time and merge them in instead."
+  },
+  {
+   "kind": "Estimate",
+   "q": "10M daily users open the feed 10 times a day. Average feed reads per second?",
+   "ctx": "",
+   "choices": [
+    "About 120",
+    "About 1,200",
+    "About 12,000",
+    "About 120,000"
+   ],
+   "answer": 1,
+   "why": "`10M × 10 = 100M` a day, and `÷ 86,400 ≈ 1,160` a second on average. That's why feeds are precomputed and cached."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why does the feed cache store post IDs rather than full posts?",
+   "ctx": "",
+   "choices": [
+    "IDs are easier to sort",
+    "It saves memory: hydrate with the post and user caches at read time, so each post body is stored once",
+    "Full posts can't be cached",
+    "To hide content from other users"
+   ],
+   "answer": 1,
+   "why": "A post appears in thousands of feeds. Storing it once and referencing it by ID keeps feed lists small and edits consistent."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A user posts and it shows in some friends' feeds after 2 s and others' after 4 minutes. Likely cause?",
+   "ctx": "",
+   "choices": [
+    "The CDN is slow",
+    "The fan-out queue has a backlog and workers are behind",
+    "The post was too large",
+    "The graph database dropped edges"
+   ],
+   "answer": 1,
+   "why": "Asynchronous fan-out lags when workers fall behind a burst. Monitor queue depth and autoscale the workers."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why skip fan-out for users who haven't logged in for 30 days?",
+   "ctx": "",
+   "choices": [
+    "They can't receive posts",
+    "Writing to feeds nobody reads wastes storage and work; build their feed on demand when they return",
+    "It's against privacy rules",
+    "Their feed cache is full"
+   ],
+   "answer": 1,
+   "why": "Push is a bet that the feed will be read soon. For dormant users, pull on return is cheaper."
+  }
+ ],
+ "build": "system-design/day-11-news-feed.game.json"
+}

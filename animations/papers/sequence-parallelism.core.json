@@ -1,0 +1,243 @@
+{
+  "title": "Reducing Activation Recomputation in Large Transformer Models",
+  "team": "NVIDIA · Korthikanti et al.",
+  "date": "May 2022",
+  "read": "~30 min",
+  "link": "https://arxiv.org/abs/2205.05198",
+  "hook": "Why recompute a whole layer when only the attention softmax is expensive to store?",
+  "learn": [
+    "How to **count activation memory** per transformer layer",
+    "**Sequence parallelism**: shard the parts tensor parallelism leaves replicated",
+    "**Selective recomputation**: recompute only cheap-to-redo, memory-heavy ops",
+    "Why it raised large-model throughput by about 30%"
+  ],
+  "about": [
+    "Activations, the intermediate results kept for the backward pass, are often the biggest memory cost in large-model training. The usual fix, recomputing the whole layer in backward, costs about a third more compute.",
+    "This paper derives exactly how much memory each part of a layer needs, then removes most of it with two simple techniques: sequence parallelism for layer norm and dropout, and selective recomputation of only the attention scores. Together they make full recomputation mostly unnecessary."
+  ],
+  "problem": {
+    "text": [
+      "**Activations dominate:** for the 22B–1T models studied, baseline memory exceeded the 80 GB of an A100.",
+      "**Tensor parallelism leaves parts replicated:** layer norm and dropout activations are copied on every tensor-parallel GPU.",
+      "**Full recomputation is expensive:** it added 39% to forward+backward time per layer in their measurements.",
+      "**Attention scores grow with s²:** the 5as/h term dominates for long sequences."
+    ],
+    "numbers": [
+      [
+        "> 80 GB",
+        "baseline activation memory"
+      ],
+      [
+        "39%",
+        "overhead of full recomputation"
+      ],
+      [
+        "5as/h",
+        "the attention-score term"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/sequence-parallelism.scenes.json",
+    "steps": [
+      "**Count the bytes.** Per layer, activations need sbh(34 + 5as/h) bytes in 16-bit, where s is sequence length, b micro-batch, h hidden size and a heads.",
+      "**Tensor parallelism splits most of it:** sbh(10 + 24/t + 5as/ht). The 10 is layer norm and dropout, still replicated on every GPU.",
+      "**Sequence parallelism shards the rest.** Split layer norm and dropout along the sequence dimension. Swap all-reduces for reduce-scatter and all-gather, so communication stays the same. Memory falls to (sbh/t)(34 + 5as/h).",
+      "**Recompute selectively.** Don't store the attention score, softmax and dropout outputs (the 5as/h term); recompute them in backward. They are large but cheap to recompute.",
+      "**Combine:** with both, memory is sbh·34/t, about 5× less than tensor parallelism alone, with little extra compute."
+    ]
+  },
+  "predict": [
+    {
+      "q": "Selective recomputation added how much to forward+backward time, against 39% for full recomputation?",
+      "options": [
+        "7%",
+        "25%",
+        "33%"
+      ],
+      "answer": 0,
+      "why": "7% vs 39%: it skips only the cheap attention ops."
+    },
+    {
+      "q": "How much did end-to-end throughput rise for a 175B GPT-3-style model?",
+      "options": [
+        "About 5%",
+        "About 30%",
+        "About 2×"
+      ],
+      "answer": 1,
+      "why": "Iteration time fell from 18.13 s to 13.75 s, about 31.8% higher throughput."
+    }
+  ],
+  "math": {
+    "intro": "Activation memory per transformer layer from the paper's formulas, in 16-bit. Defaults are GPT-3 175B: h = 12288, a = 96, s = 2048, b = 1, t = 8.",
+    "formula": "none: sbh(34 + 5as/h)   TP: sbh(10 + 24/t + 5as/ht)   TP+SP: (sbh/t)(34 + 5as/h)   TP+SP+selective: 34·sbh/t",
+    "legend": "s = sequence length, b = micro-batch, h = hidden size, a = attention heads, t = tensor-parallel size.",
+    "inputs": [
+      {
+        "id": "s",
+        "label": "Sequence length s",
+        "unit": "",
+        "min": 512,
+        "max": 32768,
+        "step": 512,
+        "value": 2048
+      },
+      {
+        "id": "b",
+        "label": "Micro-batch b",
+        "unit": "",
+        "min": 1,
+        "max": 16,
+        "step": 1,
+        "value": 1
+      },
+      {
+        "id": "H",
+        "label": "Model",
+        "options": [
+          "GPT-3 175B · h 12288 · a 96",
+          "22B · h 6144 · a 64",
+          "1T · h 25600 · a 160"
+        ],
+        "value": 0
+      },
+      {
+        "id": "t",
+        "label": "Tensor parallel t",
+        "unit": "",
+        "min": 1,
+        "max": 8,
+        "step": 1,
+        "value": 8
+      }
+    ],
+    "values": {
+      "h": "[12288, 6144, 25600][H]",
+      "a": "[96, 64, 160][H]",
+      "k": "s * b * h / 2 ** 30"
+    },
+    "bars": [
+      {
+        "label": "No parallelism",
+        "expr": "k * (34 + 5 * a * s / h)",
+        "unit": "GB"
+      },
+      {
+        "label": "Tensor parallel",
+        "expr": "k * (10 + 24 / t + 5 * a * s / (h * t))",
+        "unit": "GB"
+      },
+      {
+        "label": "+ sequence parallel",
+        "expr": "k / t * (34 + 5 * a * s / h)",
+        "unit": "GB"
+      },
+      {
+        "label": "+ selective recompute",
+        "expr": "34 * k / t",
+        "unit": "GB"
+      }
+    ],
+    "verdict": [
+      {
+        "when": "true",
+        "text": "Per layer: **{b1} GB** with tensor parallelism alone, **{b3} GB** with both techniques. Multiply by the layers each GPU holds."
+      }
+    ],
+    "note": "Per layer and per GPU. Totals also depend on pipeline stages and how many micro-batches are in flight."
+  },
+  "takeaways": [
+    "**Count before you recompute.** A per-op memory formula shows exactly what is worth dropping.",
+    "**Shard what's left replicated.** Sequence parallelism splits layer norm and dropout at no extra communication volume.",
+    "**Recompute only cheap ops.** Attention scores are memory-heavy but compute-light, so recomputing them is nearly free.",
+    "**Memory savings become speed.** Avoiding full recomputation raised throughput 29–32% across 22B to 1T models."
+  ],
+  "numbers": [
+    [
+      "5×",
+      "less activation memory"
+    ],
+    [
+      "7% vs 39%",
+      "recompute overhead, selective vs full"
+    ],
+    [
+      "18.13 → 13.75 s",
+      "iteration, 175B model"
+    ],
+    [
+      "56%",
+      "model FLOPs utilization, 530B and 1T"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Turn on **sequence parallelism** whenever you use tensor parallelism (Megatron `--sequence-parallel`).",
+      "Prefer **selective** activation checkpointing over full checkpointing; fused attention kernels like FlashAttention already avoid storing the s² scores.",
+      "Use the formula to size micro-batch and sequence length before a run, not after an OOM."
+    ],
+    "tradeoffs": [
+      "Extra reduce-scatter and all-gather kernels replace all-reduces.",
+      "Selective recomputation still costs a little compute."
+    ],
+    "avoid": [
+      "Small models or short sequences where activations already fit."
+    ],
+    "today": {
+      "where": "Megatron-Core (`--sequence-parallel`, selective recompute), NeMo, PyTorch activation checkpointing APIs",
+      "rows": [
+        {
+          "what": "Attention scores",
+          "paper": "Recomputed selectively",
+          "now": "Fused FlashAttention kernels never store them at all"
+        },
+        {
+          "what": "Long context",
+          "paper": "Sequence parallelism for layer norm and dropout",
+          "now": "Context parallelism also splits attention itself across GPUs"
+        },
+        {
+          "what": "Checkpointing",
+          "paper": "Selective by op",
+          "now": "Selective and offloaded checkpointing are standard options"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "What does sequence parallelism shard that tensor parallelism doesn't?",
+      "options": [
+        "The weights",
+        "Layer norm and dropout activations",
+        "The optimizer state",
+        "The vocabulary"
+      ],
+      "answer": 1,
+      "why": "Tensor parallelism leaves those replicated on every GPU (the \"10\" in the formula); sequence parallelism splits them along the sequence."
+    },
+    {
+      "q": "Why recompute the attention scores but keep the rest?",
+      "options": [
+        "They are the most accurate",
+        "They take a lot of memory but little compute to redo",
+        "They are not needed in backward",
+        "Recomputing them is required"
+      ],
+      "answer": 1,
+      "why": "The 5as/h term grows with sequence length but costs few FLOPs, so dropping it is cheap."
+    },
+    {
+      "q": "Does sequence parallelism add communication volume?",
+      "options": [
+        "Yes, double",
+        "No: reduce-scatter + all-gather move the same data as the all-reduce they replace",
+        "Yes, 1.5×",
+        "It removes all communication"
+      ],
+      "answer": 1,
+      "why": "An all-reduce is a reduce-scatter followed by an all-gather, so splitting it changes where the data goes, not how much."
+    }
+  ]
+}

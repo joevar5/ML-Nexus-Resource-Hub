@@ -1,0 +1,222 @@
+{
+ "title": "An email's journey",
+ "note": "~115K sends a second.",
+ "parts": [
+  {
+   "id": "ana",
+   "label": "Ana",
+   "sub": "clicks Send",
+   "icon": "person",
+   "x": 100,
+   "y": 120,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "web",
+   "label": "Web server",
+   "sub": "checks",
+   "icon": "dns",
+   "x": 300,
+   "y": 120,
+   "color": "sky"
+  },
+  {
+   "id": "q",
+   "label": "Outgoing queue",
+   "sub": "Kafka",
+   "icon": "outbox",
+   "x": 520,
+   "y": 120,
+   "color": "violet"
+  },
+  {
+   "id": "remote",
+   "label": "Recipient server",
+   "sub": "via MX",
+   "icon": "public",
+   "x": 760,
+   "y": 120,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "in",
+   "label": "Inbound SMTP",
+   "sub": "spam + virus",
+   "icon": "move_to_inbox",
+   "x": 760,
+   "y": 380,
+   "color": "teal",
+   "kind": "tool"
+  },
+  {
+   "id": "store",
+   "label": "Mail store",
+   "sub": "by user",
+   "icon": "database",
+   "x": 520,
+   "y": 380,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "bo",
+   "label": "Bo",
+   "sub": "online",
+   "icon": "smartphone",
+   "x": 300,
+   "y": 380,
+   "color": "slate",
+   "kind": "person"
+  }
+ ],
+ "links": [
+  [
+   "ana",
+   "web"
+  ],
+  [
+   "web",
+   "q"
+  ],
+  [
+   "q",
+   "remote"
+  ],
+  [
+   "remote",
+   "in"
+  ],
+  [
+   "in",
+   "store"
+  ],
+  [
+   "store",
+   "bo"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "status",
+   "label": "Status"
+  },
+  {
+   "id": "retries",
+   "label": "Retries"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Queue",
+   "icon": "outbox",
+   "title": "Accepted and queued",
+   "active": [
+    "ana",
+    "q",
+    "web"
+   ],
+   "flows": [
+    {
+     "from": "ana",
+     "to": "web",
+     "label": "send",
+     "delay": 0
+    },
+    {
+     "from": "web",
+     "to": "q",
+     "label": "enqueue",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Ana's request returns in milliseconds.",
+   "explain": [
+    "A Sent copy is stored too."
+   ],
+   "counters": {
+    "status": "queued",
+    "retries": "0"
+   }
+  },
+  {
+   "name": "Deliver",
+   "icon": "send",
+   "title": "An SMTP worker delivers via MX lookup",
+   "active": [
+    "q",
+    "remote"
+   ],
+   "flows": [
+    {
+     "from": "q",
+     "to": "remote",
+     "label": "SMTP",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "q",
+     "to": "remote",
+     "label": "retry +2 min",
+     "delay": 0.8,
+     "kind": "err"
+    }
+   ],
+   "caption": "Slow or busy servers get retries with backoff.",
+   "explain": [
+    "SPF/DKIM signed for deliverability."
+   ],
+   "counters": {
+    "status": "delivering",
+    "retries": "1"
+   }
+  },
+  {
+   "name": "Receive",
+   "icon": "move_to_inbox",
+   "title": "Filtered, stored, pushed",
+   "active": [
+    "bo",
+    "in",
+    "remote",
+    "store"
+   ],
+   "flows": [
+    {
+     "from": "remote",
+     "to": "in",
+     "label": "message",
+     "delay": 0
+    },
+    {
+     "from": "in",
+     "to": "store",
+     "label": "clean",
+     "delay": 0.5,
+     "kind": "ok"
+    },
+    {
+     "from": "store",
+     "to": "bo",
+     "label": "WebSocket push",
+     "delay": 1.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Attachments go to object storage first.",
+   "explain": [
+    "Bo is online, so it's pushed."
+   ],
+   "counters": {
+    "status": "delivered",
+    "retries": "1"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

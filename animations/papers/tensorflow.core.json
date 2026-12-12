@@ -1,0 +1,153 @@
+{
+  "title": "TensorFlow: A system for large-scale machine learning",
+  "team": "Google Brain · Abadi et al.",
+  "date": "May 2016",
+  "read": "~35 min",
+  "link": "https://arxiv.org/abs/1605.08695",
+  "hook": "What if the parameter server weren't a special system, just part of the program?",
+  "learn": [
+    "**Dataflow graphs** with **mutable state** (variables) and queues",
+    "Placing graph nodes across **CPUs, GPUs and TPUs** on many machines",
+    "Building **parameter servers** from ordinary graph operations",
+    "**Synchronous training with backup workers** to beat stragglers"
+  ],
+  "about": [
+    "Earlier systems like DistBelief built parameter servers into the system: shared parameters lived on special servers with fixed update rules. Trying a new optimizer or training scheme meant changing the system itself.",
+    "TensorFlow represents the whole computation, including state and the operations that update it, as one dataflow graph. The runtime partitions the graph across devices and machines and inserts send/receive operations between them, so users can write their own update rules, sharding and synchronization."
+  ],
+  "problem": {
+    "text": [
+      "**Fixed parameter servers:** update rules were built into the system and hard to change.",
+      "**New hardware:** models needed to run on CPUs, GPUs and new accelerators (TPUs).",
+      "**Stragglers:** in synchronous training, the slowest worker sets every step's time.",
+      "**Training and serving** used different systems."
+    ],
+    "numbers": [
+      [
+        "6 TFLOPS",
+        "peak of one Titan X GPU"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/tensorflow.scenes.json",
+    "steps": [
+      "**Write the model as a dataflow graph** of operations on tensors, including **variables** that hold state across steps.",
+      "**Partition the graph across devices.** Each operation is placed on a device; send/receive pairs connect partitions.",
+      "**Build parameter servers from the graph:** shard variables onto \"PS\" tasks and update them with ordinary operations.",
+      "**Train synchronously** by aggregating gradients each step, and add **backup workers** so the step uses the first gradients to arrive.",
+      "**Run partial subgraphs** concurrently for training, evaluation and serving from one program."
+    ]
+  },
+  "predict": [
+    {
+      "q": "Backup workers in synchronous training improved throughput by up to…",
+      "options": [
+        "2%",
+        "15%",
+        "3×"
+      ],
+      "answer": 1,
+      "why": "Up to 15%. Adding 3 backup workers gave the best normalized speedup, 9.5%."
+    },
+    {
+      "q": "Single-machine speed against Torch on standard convnets?",
+      "options": [
+        "3× slower",
+        "Within 6%",
+        "2× faster"
+      ],
+      "answer": 1,
+      "why": "Within 6% of the latest Torch, and faster than Caffe."
+    }
+  ],
+  "takeaways": [
+    "**State belongs in the graph.** Making variables ordinary operations made training schemes programmable.",
+    "**Let the runtime place work.** One graph runs on CPUs, GPUs and TPUs across machines.",
+    "**Synchronous plus backups beats asynchronous.** Backups trim straggler tails without stale gradients.",
+    "**One system for research and production** served many Google services."
+  ],
+  "numbers": [
+    [
+      "15%",
+      "throughput gain from backup workers"
+    ],
+    [
+      "6%",
+      "gap to Torch on one machine"
+    ],
+    [
+      "9.5%",
+      "best normalized speedup (3 backups)"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Use synchronous data parallelism, and handle stragglers with timeouts, backup workers or elastic training.",
+      "Shard large embedding tables across servers and read only the rows you need.",
+      "Keep training and serving graphs consistent (export a saved model, not code)."
+    ],
+    "tradeoffs": [
+      "Static graphs are harder to debug than eager code.",
+      "Graph-building APIs added complexity for users."
+    ],
+    "avoid": [
+      "Building new parameter-server designs for dense models: all-reduce and sharded data parallelism replaced them."
+    ],
+    "today": {
+      "where": "TensorFlow and Keras in production at many companies; its ideas live on in XLA, JAX and TPUs",
+      "rows": [
+        {
+          "what": "Programming",
+          "paper": "Static dataflow graph",
+          "now": "Eager by default; compiled graphs via tf.function, XLA, torch.compile and JAX jit"
+        },
+        {
+          "what": "Distribution",
+          "paper": "Parameter servers as graph tasks",
+          "now": "All-reduce, FSDP and GSPMD sharding"
+        },
+        {
+          "what": "Hardware",
+          "paper": "CPUs, GPUs, first TPUs",
+          "now": "Many accelerator generations through XLA"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "How does TensorFlow implement a parameter server?",
+      "options": [
+        "As a separate service",
+        "As variables placed on PS tasks and updated by ordinary graph operations",
+        "In the GPU driver",
+        "It doesn't support one"
+      ],
+      "answer": 1,
+      "why": "State and update rules are part of the user's graph, so they can be changed."
+    },
+    {
+      "q": "What do backup workers do?",
+      "options": [
+        "Store checkpoints",
+        "Let each synchronous step proceed with the first gradients to arrive, ignoring stragglers",
+        "Serve predictions",
+        "Replace failed GPUs"
+      ],
+      "answer": 1,
+      "why": "Extra workers mean the step doesn't wait for the slowest one."
+    },
+    {
+      "q": "Why do synchronous steps degrade above the 90th percentile?",
+      "options": [
+        "Bad data",
+        "Stragglers dominate the tail when every step waits for all workers",
+        "GPU overheating",
+        "Network encryption"
+      ],
+      "answer": 1,
+      "why": "One slow worker delays the whole step."
+    }
+  ]
+}

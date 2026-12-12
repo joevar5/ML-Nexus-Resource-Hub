@@ -1,0 +1,185 @@
+{
+ "title": "Trie lookup with cached top-5",
+ "note": "Frequencies are illustrative.",
+ "parts": [
+  {
+   "id": "user",
+   "label": "User types",
+   "sub": "\"tr\"",
+   "icon": "keyboard",
+   "x": 110,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "api",
+   "label": "Query service",
+   "sub": "prefix lookup",
+   "icon": "dns",
+   "x": 340,
+   "y": 230,
+   "color": "sky"
+  },
+  {
+   "id": "t",
+   "label": "Node \"t\"",
+   "sub": "top: tree, true, try…",
+   "icon": "account_tree",
+   "x": 600,
+   "y": 80,
+   "color": "violet"
+  },
+  {
+   "id": "tr",
+   "label": "Node \"tr\"",
+   "sub": "top: tree 35, true 29, try 21…",
+   "icon": "account_tree",
+   "x": 600,
+   "y": 260,
+   "color": "lime"
+  },
+  {
+   "id": "logs",
+   "label": "Query logs",
+   "sub": "weekly rebuild",
+   "icon": "event_repeat",
+   "x": 860,
+   "y": 410,
+   "color": "peach",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "user",
+   "api"
+  ],
+  [
+   "api",
+   "t"
+  ],
+  [
+   "t",
+   "tr"
+  ],
+  [
+   "logs",
+   "tr"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "cost",
+   "label": "Work per keystroke"
+  },
+  {
+   "id": "lat",
+   "label": "Latency"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Walk",
+   "icon": "account_tree",
+   "title": "Walk to the prefix node",
+   "active": [
+    "api",
+    "t",
+    "tr",
+    "user"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "api",
+     "label": "GET ?q=tr",
+     "delay": 0
+    },
+    {
+     "from": "api",
+     "to": "t",
+     "label": "t",
+     "delay": 0.5
+    },
+    {
+     "from": "t",
+     "to": "tr",
+     "label": "r",
+     "delay": 1.0
+    }
+   ],
+   "caption": "Prefix length is capped, so this is a few hops.",
+   "explain": [
+    "O(p): p is the prefix length."
+   ],
+   "counters": {
+    "cost": "p hops",
+    "lat": "—"
+   }
+  },
+  {
+   "name": "Answer",
+   "icon": "list",
+   "title": "The node already holds its top 5",
+   "active": [
+    "api",
+    "tr",
+    "user"
+   ],
+   "flows": [
+    {
+     "from": "tr",
+     "to": "api",
+     "label": "tree, true, try, trip, track",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "api",
+     "to": "user",
+     "label": "suggestions",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "No subtree search at request time.",
+   "explain": [
+    "Memory for speed: worth it here."
+   ],
+   "counters": {
+    "cost": "1 node",
+    "lat": "~20 ms"
+   }
+  },
+  {
+   "name": "Rebuild",
+   "icon": "event_repeat",
+   "title": "Weekly: logs → counts → new trie",
+   "active": [
+    "logs",
+    "tr"
+   ],
+   "flows": [
+    {
+     "from": "logs",
+     "to": "tr",
+     "label": "new counts",
+     "delay": 0,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Serving trie stays read-only; swap snapshots.",
+   "explain": [
+    "Browser caches answers for an hour."
+   ],
+   "counters": {
+    "cost": "1 node",
+    "lat": "~20 ms"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

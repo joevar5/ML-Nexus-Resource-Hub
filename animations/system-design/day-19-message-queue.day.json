@@ -1,0 +1,228 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "Your company wants its own distributed message queue, Kafka-style, for event streaming: producers write messages, many consumer groups read them, messages are kept for **2 weeks**, throughput reaches **millions of messages a second**, and you can choose delivery guarantees per use case. Today you design it.",
+  "scope": [
+   [
+    "Message size?",
+    "Text, a few **KB**; max ~1 MB."
+   ],
+   [
+    "Re-read old messages?",
+    "Yes, consumers can replay; keep messages **2 weeks**."
+   ],
+   [
+    "Ordering?",
+    "In the order produced, per partition."
+   ],
+   [
+    "Delivery semantics?",
+    "Configurable: at-most-once, at-least-once, exactly-once."
+   ],
+   [
+    "Throughput?",
+    "High for logs, low latency for traditional queueing."
+   ]
+  ],
+  "requirements": [
+   "Producers send; multiple consumers groups read",
+   "Messages persisted and replayable for 2 weeks",
+   "Ordered per partition",
+   "Configurable delivery guarantees",
+   "Scale throughput by adding brokers and partitions",
+   "Survive broker failures"
+  ],
+  "given": [
+   [
+    "Retention",
+    "2 weeks"
+   ],
+   [
+    "Message size",
+    "~1 KB"
+   ],
+   [
+    "Throughput target",
+    "1 M msg / s"
+   ],
+   [
+    "Daily data at 1M/s",
+    "~86 TB",
+    0
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/day-19-message-queue.scenes.json",
+  "sections": [
+   {
+    "title": "Models",
+    "body": [
+     "**Point-to-point**: each message is consumed by one consumer. **Publish-subscribe**: each message goes to every subscriber. Topics with **consumer groups** support both: within a group each message goes to one consumer, and each group gets every message."
+    ]
+   },
+   {
+    "title": "Topics, partitions, brokers",
+    "steps": [
+     "A **topic** is split into **partitions**, append-only logs spread across **brokers**.",
+     "Messages with the same **key** go to the same partition (hash of key), so they're ordered.",
+     "Each message has an **offset**, its position in the partition.",
+     "Within a group, one partition is read by **one consumer** at a time, so the number of partitions caps the group's parallelism."
+    ]
+   },
+   {
+    "title": "Storage: the write-ahead log",
+    "body": [
+     "Store each partition as **segment files** on disk: append-only, rotated when full, deleted after retention. Sequential disk I/O is very fast (hundreds of MB/s), and the OS page cache serves recent reads. No database needed: \"a queue is a log\"."
+    ]
+   },
+   {
+    "title": "Batching",
+    "body": [
+     "Producers batch messages per partition, and brokers write and send batches. Bigger batches mean higher throughput but more latency, so tune it per use case."
+    ]
+   },
+   {
+    "title": "Push or pull?",
+    "table": [
+     [
+      "",
+      "Push",
+      "Pull"
+     ],
+     [
+      "Who controls rate",
+      "Broker",
+      "Consumer"
+     ],
+     [
+      "Slow consumer",
+      "Overwhelmed",
+      "Falls behind safely"
+     ],
+     [
+      "Batching",
+      "Hard",
+      "Natural"
+     ],
+     [
+      "Idle cost",
+      "None",
+      "Long polling avoids busy loops"
+     ]
+    ],
+    "after": "Most streaming systems pull. Consumers track **offsets** and commit them, so they can replay or resume."
+   },
+   {
+    "title": "Replication",
+    "body": [
+     "Each partition has a **leader** and followers on other brokers. Producers write to the leader, and followers in the **in-sync replica set (ISR)** copy it."
+    ],
+    "table": [
+     [
+      "ACK setting",
+      "Producer waits for",
+      "Trade-off"
+     ],
+     [
+      "ack=0",
+      "Nothing",
+      "Fastest; messages can be lost"
+     ],
+     [
+      "ack=1",
+      "Leader only",
+      "Lost if the leader dies before followers copy"
+     ],
+     [
+      "ack=all",
+      "All ISRs",
+      "Slowest; safest"
+     ]
+    ]
+   },
+   {
+    "title": "Delivery semantics",
+    "steps": [
+     "**At-most-once**: commit the offset before processing, ack=0. May lose, never duplicates. Fine for metrics.",
+     "**At-least-once**: process then commit, ack=1 or all. No loss, possible duplicates, so make consumers idempotent.",
+     "**Exactly-once**: idempotent producers plus transactions (or dedup on the consumer). Costly, so only use it where needed, such as payments."
+    ]
+   },
+   {
+    "title": "Coordination and scaling",
+    "body": [
+     "Metadata (topics, partitions, leaders, consumer group membership) lives in a coordination service (ZooKeeper, or Raft in KRaft mode). When consumers join or leave, a **coordinator rebalances** partitions across the group. Scale by adding brokers and partitions. Adding partitions changes key placement, and removing them needs care to drain."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Trade-off",
+   "q": "A consumer group has 8 consumers reading a topic with 4 partitions. How many consumers are busy?",
+   "ctx": "",
+   "choices": [
+    "8",
+    "4",
+    "2",
+    "1"
+   ],
+   "answer": 1,
+   "why": "Within a group each partition goes to one consumer, so 4 partitions keep 4 busy and 4 idle. Add partitions to add parallelism."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why is an append-only log on disk fast enough for millions of messages a second?",
+   "ctx": "",
+   "choices": [
+    "It's stored in RAM only",
+    "Sequential writes and reads, batching and the OS page cache make disk throughput very high",
+    "Disks are faster than RAM",
+    "It uses a database index"
+   ],
+   "answer": 1,
+   "why": "Random I/O is slow, but sequential I/O is fast. Appending segments and reading recent data from the page cache keeps it quick."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Payments events must never be lost. Which producer setting?",
+   "ctx": "",
+   "choices": [
+    "ack=0",
+    "ack=1",
+    "ack=all (all in-sync replicas)",
+    "No acks, retry forever"
+   ],
+   "answer": 2,
+   "why": "ack=all waits until every in-sync replica has the message, so it survives a leader failure. It's slower, which is fine for money."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A consumer processes a message, then crashes before committing its offset. With at-least-once, what happens?",
+   "ctx": "",
+   "choices": [
+    "The message is lost",
+    "It's redelivered and processed again, so the consumer must be idempotent",
+    "The partition stops",
+    "The offset is committed automatically"
+   ],
+   "answer": 1,
+   "why": "At-least-once trades duplicates for no loss. Dedupe by message ID or make the operation idempotent."
+  },
+  {
+   "kind": "Estimate",
+   "q": "1 million 1 KB messages a second. How much data a day, before replication?",
+   "ctx": "",
+   "choices": [
+    "About 8.6 GB",
+    "About 86 GB",
+    "About 86 TB",
+    "About 860 TB"
+   ],
+   "answer": 2,
+   "why": "`10⁶ × 1 KB × 86,400 ≈ 86 TB` a day, so 2 weeks with 3 replicas is ~3.6 PB. Retention and replication drive the disk budget."
+  }
+ ],
+ "build": "system-design/day-19-message-queue.game.json"
+}

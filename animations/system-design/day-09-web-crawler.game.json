@@ -1,0 +1,310 @@
+{
+ "title": "Build it: a polite crawler for a billion pages",
+ "intro": "Your crawler starts as one downloader reading a FIFO queue. Each stage brings more scale or a hostile web. Pick the fix.",
+ "outro": "Politeness and priority queues in the frontier, URL and content dedup, cached DNS, trap filters and a store for 30 PB. That's a production crawler.",
+ "start": [
+  "seeds",
+  "dl",
+  "store"
+ ],
+ "metrics": [
+  {
+   "id": "rate",
+   "label": "Pages / s"
+  },
+  {
+   "id": "dupes",
+   "label": "Duplicate work"
+  },
+  {
+   "id": "complaints",
+   "label": "Site complaints"
+  },
+  {
+   "id": "stuck",
+   "label": "Stuck workers"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "seeds",
+   "label": "Seed URLs",
+   "icon": "flag",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "frontier",
+   "label": "URL frontier",
+   "icon": "queue",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "dl",
+   "label": "Downloaders",
+   "icon": "download",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "store",
+   "label": "Content store",
+   "icon": "database",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "dns",
+   "label": "DNS cache",
+   "icon": "travel_explore",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "seen",
+   "label": "URL + content seen",
+   "icon": "fingerprint",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "filter",
+   "label": "Trap + robots filter",
+   "icon": "filter_alt",
+   "x": 0,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "seeds",
+   "frontier"
+  ],
+  [
+   "frontier",
+   "dl"
+  ],
+  [
+   "dl",
+   "store"
+  ],
+  [
+   "dl",
+   "dns"
+  ],
+  [
+   "seen",
+   "frontier"
+  ],
+  [
+   "filter",
+   "seen"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Blocked by a big site",
+   "fails": "frontier",
+   "alert": {
+    "name": "A major site banned our crawler's IP range"
+   },
+   "metrics": {
+    "rate": "150",
+    "dupes": "35%",
+    "complaints": "14 / week",
+    "stuck": "2%"
+   },
+   "bad": [
+    "complaints"
+   ],
+   "after": {
+    "complaints": "0"
+   },
+   "question": "URLs come from a FIFO queue, so a page with hundreds of same-site links sends hundreds of parallel requests to one host. Important pages also wait behind junk. What do you build?",
+   "choices": [
+    {
+     "label": "A URL frontier: per-host queues with delays, plus priority front queues",
+     "sub": "Politeness + priority",
+     "why": "One worker per host queue with a delay keeps each site at a gentle rate, and priority queues fetch important pages first.",
+     "correct": true
+    },
+    {
+     "label": "Shuffle the FIFO queue",
+     "sub": "Randomise order",
+     "why": "That helps politeness a little by luck, but there's no guarantee per host and no priority."
+    },
+    {
+     "label": "Use more IP addresses",
+     "sub": "Rotate IPs",
+     "why": "That's evading the block, not being polite. Sites will ban you again, and fairly."
+    }
+   ],
+   "adds": [
+    "frontier"
+   ]
+  },
+  {
+   "title": "Crawling the same thing twice",
+   "fails": "seen",
+   "alert": {
+    "name": "35% of downloads are pages we already have"
+   },
+   "metrics": {
+    "rate": "400",
+    "dupes": "35%",
+    "complaints": "0",
+    "stuck": "2%"
+   },
+   "bad": [
+    "dupes"
+   ],
+   "after": {
+    "dupes": "2%"
+   },
+   "question": "Many links point to URLs already crawled, and many different URLs serve identical content (mirrors, tracking parameters). How do you skip both?",
+   "choices": [
+    {
+     "label": "Check each URL against the content store",
+     "sub": "SQL lookup",
+     "why": "Billions of lookups a day against a huge store is far too slow on the hot path."
+    },
+    {
+     "label": "A Bloom filter of URL fingerprints, plus a hash of each page's content",
+     "sub": "URL seen + content seen",
+     "why": "Both checks run in memory: known URLs never re-enter the frontier, and duplicate content isn't stored twice.",
+     "correct": true
+    },
+    {
+     "label": "Only crawl each domain once",
+     "sub": "One pass per site",
+     "why": "Then you'd miss new and changed pages entirely."
+    }
+   ],
+   "adds": [
+    "seen"
+   ]
+  },
+  {
+   "title": "Threads waiting on DNS",
+   "fails": "dns",
+   "alert": {
+    "name": "Downloader threads idle 40% of the time"
+   },
+   "metrics": {
+    "rate": "400",
+    "dupes": "2%",
+    "complaints": "0",
+    "stuck": "40%"
+   },
+   "bad": [
+    "stuck",
+    "rate"
+   ],
+   "after": {
+    "stuck": "3%",
+    "rate": "800"
+   },
+   "question": "Profiling shows every fetch waits 10–200 ms on a synchronous DNS lookup, and the same hosts are resolved over and over. What do you add?",
+   "choices": [
+    {
+     "label": "A local DNS cache, refreshed in the background",
+     "sub": "Resolve once, reuse",
+     "why": "Most lookups become memory hits, so downloaders spend their time downloading.",
+     "correct": true
+    },
+    {
+     "label": "Twice as many threads",
+     "sub": "Hide the wait",
+     "why": "More threads waiting on DNS just means more waiting, and more load on the resolver."
+    },
+    {
+     "label": "Skip DNS by guessing IPs",
+     "sub": "Fixed IP list",
+     "why": "IPs change, and you'd fetch the wrong servers."
+    }
+   ],
+   "adds": [
+    "dns"
+   ]
+  },
+  {
+   "title": "Lost in a maze",
+   "fails": "filter",
+   "alert": {
+    "name": "One host produced 90 million unique URLs"
+   },
+   "metrics": {
+    "rate": "800",
+    "dupes": "2%",
+    "complaints": "1",
+    "stuck": "3%"
+   },
+   "bad": [
+    "rate"
+   ],
+   "after": {
+    "rate": "800 useful"
+   },
+   "question": "A calendar site generates infinite unique URLs, and another site's robots.txt asks crawlers to skip /private, which we ignored. What filter do you add before the frontier?",
+   "choices": [
+    {
+     "label": "robots.txt rules plus URL length, depth and pattern limits per host",
+     "sub": "Respect + trap guard",
+     "why": "Obeying robots.txt keeps you welcome, and depth, length and per-host caps stop endless URL spaces.",
+     "correct": true
+    },
+    {
+     "label": "Crawl it all and dedupe content later",
+     "sub": "Storage is cheap",
+     "why": "Infinite URLs means infinite work: the trap uses up the crawl budget before dedup ever runs."
+    },
+    {
+     "label": "Only crawl domains on an allow-list",
+     "sub": "Pre-approved sites",
+     "why": "A search engine needs the open web. This would hide most of it."
+    }
+   ],
+   "adds": [
+    "filter"
+   ]
+  },
+  {
+   "title": "Thirty petabytes",
+   "fails": "store",
+   "alert": {
+    "name": "Content store filling a cluster every 6 weeks"
+   },
+   "metrics": {
+    "rate": "800",
+    "dupes": "2%",
+    "complaints": "0",
+    "stuck": "3%"
+   },
+   "bad": [],
+   "after": {},
+   "question": "Pages pile up at ~500 TB a month for five years. Most are read rarely; recent ones are read for indexing. Where do they go?",
+   "choices": [
+    {
+     "label": "A relational database",
+     "sub": "One row per page",
+     "why": "Petabytes of blobs in an RDBMS is costly and hard to scale."
+    },
+    {
+     "label": "Distributed object storage, compressed, with recent pages in a fast tier",
+     "sub": "Tiered blobs",
+     "why": "Object storage scales to petabytes cheaply. Compress HTML (often 5–10×) and keep the fresh set close to the indexers.",
+     "correct": true
+    },
+    {
+     "label": "Downloaders' local disks",
+     "sub": "Store where fetched",
+     "why": "A dead machine loses its pages, and indexers can't find them."
+    }
+   ],
+   "adds": [
+    "store"
+   ]
+  }
+ ]
+}
