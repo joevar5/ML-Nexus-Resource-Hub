@@ -92,6 +92,12 @@
     ]
    },
    {
+    "title": "Card schemes and slow payments",
+    "body": [
+     "**Card schemes** (Visa, Mastercard and others) route card operations between banks; the PSP talks to them for you. Some payments take **hours or days**: manual risk review, or extra checks like 3D Secure. The PSP returns **pending**, the client shows a status page, and the PSP’s **webhook** reports the final outcome."
+    ]
+   },
+   {
     "title": "Hosted payment page",
     "body": [
      "Don't let card numbers touch your servers. The PSP serves a **hosted payment page** (or iframe/SDK). The client gets a token for your payment ID and submits card details directly to the PSP. You avoid most PCI DSS scope and store only tokens."
@@ -124,6 +130,74 @@
     "title": "Reconciliation",
     "body": [
      "Messages get lost and systems disagree. Every night, compare the PSP's **settlement file** with your ledger and wallet. Most mismatches are fixed automatically, and the rest go to finance for manual review. This is the final safety net."
+    ]
+   },
+   {
+    "title": "Sync or async between services",
+    "table": [
+     [
+      "",
+      "Synchronous (HTTP)",
+      "Asynchronous (queue)"
+     ],
+     [
+      "Performance",
+      "One slow service slows the chain",
+      "Each service at its own pace"
+     ],
+     [
+      "Failure isolation",
+      "A PSP outage blocks the client",
+      "Messages wait in the queue"
+     ],
+     [
+      "Coupling",
+      "Caller must know the receiver",
+      "Loosely coupled"
+     ],
+     [
+      "Spikes",
+      "Hard to absorb",
+      "The queue buffers them"
+     ]
+    ],
+    "after": "Async comes in two forms: **single receiver** (a shared queue, one consumer per message) and **multiple receivers** (Kafka, where analytics, billing and accounting each read the same payment events)."
+   },
+   {
+    "title": "Security checklist",
+    "table": [
+     [
+      "Threat",
+      "Defence"
+     ],
+     [
+      "Eavesdropping / tampering",
+      "HTTPS everywhere, encryption and integrity monitoring"
+     ],
+     [
+      "Man-in-the-middle",
+      "TLS with certificate pinning"
+     ],
+     [
+      "Data loss",
+      "Cross-region replication and snapshots"
+     ],
+     [
+      "DDoS",
+      "Rate limiting and firewalls"
+     ],
+     [
+      "Card theft",
+      "Tokenization: store tokens, not card numbers"
+     ],
+     [
+      "Compliance",
+      "PCI DSS"
+     ],
+     [
+      "Fraud",
+      "Address and CVV checks, behaviour analysis"
+     ]
     ]
    }
   ]

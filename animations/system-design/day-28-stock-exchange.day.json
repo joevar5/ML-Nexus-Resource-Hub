@@ -67,6 +67,39 @@
     ]
    },
    {
+    "title": "Exchange vocabulary",
+    "table": [
+     [
+      "Term",
+      "Meaning"
+     ],
+     [
+      "Limit order",
+      "Buy or sell at a set price or better; may wait in the book"
+     ],
+     [
+      "Market order",
+      "Execute now at the best available price; guarantees execution, not price"
+     ],
+     [
+      "L1 / L2 / L3 data",
+      "L1: best bid and ask. L2: several price levels of depth. L3: every order at each level"
+     ],
+     [
+      "Candlestick",
+      "Open, high, low and close for an interval (1 min … 1 month)"
+     ],
+     [
+      "FIX",
+      "The vendor-neutral protocol brokers use to send orders and receive executions"
+     ],
+     [
+      "Broker / institutional client",
+      "Retail apps route through brokers; institutions trade huge volumes, often via algorithms"
+     ]
+    ]
+   },
+   {
     "title": "Three flows",
     "table": [
      [
@@ -92,12 +125,28 @@
     ]
    },
    {
+    "title": "Order manager and event sourcing",
+    "steps": [
+     "The **order manager** sends each new order to risk checks (e.g. under $1M a day) and checks the **wallet** has funds (Day 27).",
+     "It forwards a slimmed-down order to the sequencer, and later turns executions back into order state changes for the client.",
+     "Its state comes from **event sourcing**: every order event is stored in sequence, so state can be rebuilt by replaying the event store, the same idea as Day 27."
+    ]
+   },
+   {
     "title": "Order book and matching",
     "steps": [
      "Each symbol has an **order book**: buy orders by price descending, sell orders by price ascending.",
      "Within a price level, orders queue by **arrival time** (price-time priority / FIFO).",
      "A new buy at or above the best ask matches immediately, otherwise it rests in the book.",
      "Data structure: per price level, a doubly linked list of orders, plus a map from order ID to node, so add/cancel/match are **O(1)**."
+    ]
+   },
+   {
+    "title": "Matching rules and security",
+    "steps": [
+     "**FIFO** (price-time) is the common rule: best price first, then earliest order. Some markets use **pro-rata**, where orders at a price level fill in proportion to their size.",
+     "The matcher checks each event’s **sequence ID** and rejects out-of-order or invalid orders before matching.",
+     "**DDoS defence**: isolate public services from the trading path, cache read-only market data, use cacheable URLs, allow-list and rate-limit API callers."
     ]
    },
    {

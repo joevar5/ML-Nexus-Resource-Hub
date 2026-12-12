@@ -96,6 +96,12 @@
     "after": "Inside the system you control the APIs. Only the edges speak SMTP to the rest of the internet."
    },
    {
+    "title": "Traditional mail servers",
+    "body": [
+     "Classic mail servers stored each mailbox as files on local disk (**Maildir**: one file per message). That works for thousands of users, but disk I/O becomes the bottleneck at scale, a disk failure loses mail, and nothing is replicated. Attachments travel inside the message as **MIME** parts (base64), which is why they’re split out to object storage."
+    ]
+   },
+   {
     "title": "Sending flow",
     "steps": [
      "The client calls the web API to send.",
@@ -130,6 +136,12 @@
     "title": "Deliverability",
     "body": [
      "Your outbound mail must not land in spam. Use **dedicated IPs** warmed up slowly, separate marketing mail from user mail, ban spammers fast, and publish **SPF, DKIM and DMARC**. Handle bounces and complaint feedback loops quickly."
+    ]
+   },
+   {
+    "title": "Availability across regions",
+    "body": [
+     "Replicate mail data across several data centres. A user’s mail is mostly read by that user, so they’re served from the nearest data centre, and another region takes over if theirs fails."
     ]
    }
   ]

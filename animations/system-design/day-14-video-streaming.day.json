@@ -120,6 +120,9 @@
      "Upload to **regional upload centres** close to users.",
      "**Pre-signed URLs**: the API hands out a short-lived URL so the client uploads straight to object storage without going through your servers, and only authorised uploads succeed.",
      "Process in parallel: a queue between each stage, so downloading, encoding and uploading never wait on each other."
+    ],
+    "body": [
+     "Put **message queues** between modules (download → encode) so each one runs at its own pace and work is never blocked waiting for the previous step."
     ]
    },
    {
@@ -135,6 +138,58 @@
      "Encode less-popular videos **on demand** and only in a few resolutions.",
      "Partner with ISPs or place edge boxes inside them for regional hits.",
      "Some content is regional, so don't push it to every edge."
+    ]
+   },
+   {
+    "title": "Error handling",
+    "body": [
+     "Split errors into **recoverable** (retry a failed transcode a few times) and **non-recoverable** (a malformed video: stop and return an error)."
+    ],
+    "table": [
+     [
+      "Component fails",
+      "What to do"
+     ],
+     [
+      "Upload",
+      "Retry a few times"
+     ],
+     [
+      "Splitting by GOP",
+      "If an old client can’t split, the server splits instead"
+     ],
+     [
+      "Transcoding",
+      "Retry"
+     ],
+     [
+      "Preprocessor",
+      "Regenerate the DAG"
+     ],
+     [
+      "DAG scheduler",
+      "Reschedule the task"
+     ],
+     [
+      "Resource manager queue",
+      "Fail over to a replica"
+     ],
+     [
+      "Task worker",
+      "Retry the task on another worker"
+     ],
+     [
+      "API server",
+      "Stateless: send requests to another"
+     ],
+     [
+      "Metadata cache",
+      "Replicated: read another node, replace the dead one"
+     ],
+     [
+      "Metadata DB",
+      "Primary down: promote a replica. Replica down: use another"
+     ]
     ]
    }
   ]

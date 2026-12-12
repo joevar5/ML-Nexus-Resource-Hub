@@ -127,6 +127,16 @@
     "body": [
      "Users with thousands of friends are capped by the friend limit, and their load is spread over many WebSocket servers. **Nearby random people** (not friends) can use one pub/sub channel per **geohash** cell: subscribe to your cell and its neighbours."
     ]
+   },
+   {
+    "title": "Pieces and numbers",
+    "steps": [
+     "A **load balancer** sits in front of the stateless REST API servers (friends, profiles) and the stateful WebSocket servers.",
+     "Pub/sub memory: ~100M users × ~100 friends subscribed × ~20 bytes per subscriber ≈ 200 GB across the cluster.",
+     "Pub/sub CPU: ~14M location pushes a second at ~100K per server ≈ 140 servers. CPU, not memory, decides the cluster size.",
+     "**Adding or removing a friend**: the client tells its WebSocket handler, which subscribes to or unsubscribes from that friend’s channel.",
+     "**Alternative**: Erlang/OTP processes, one per user, can replace Redis pub/sub if the team knows Erlang."
+    ]
    }
   ]
  },

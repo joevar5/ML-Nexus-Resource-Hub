@@ -120,6 +120,15 @@
     "body": [
      "Only authenticated services with app keys may send. Track events (`pending → sent → delivered → opened → clicked`) into analytics to measure engagement. Monitor queue depth: a growing queue means you need more workers, or a provider is struggling."
     ]
+   },
+   {
+    "title": "Inside a notification server",
+    "steps": [
+     "Expose APIs to internal services, authenticated (AppKey/AppSecret) so only trusted callers can send.",
+     "Validate the request (email address, phone number) and drop malformed ones early.",
+     "Read user info, device tokens and notification settings, mostly from a **cache** in front of the database (templates are cached too).",
+     "Put the event on the queue for its channel, so a slow SMS provider never blocks push or email."
+    ]
    }
   ]
  },

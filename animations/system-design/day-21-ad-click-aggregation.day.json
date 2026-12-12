@@ -83,6 +83,24 @@
     "after": "Keep **both**: raw for replays and audits (in cold storage after a while), and aggregates for queries. The write-heavy, time-ordered data fits Cassandra or another columnar time-series store."
    },
    {
+    "title": "Data model and APIs",
+    "table": [
+     [
+      "API",
+      "Returns"
+     ],
+     [
+      "GET /v1/ads/{ad_id}/aggregated_count?from&to&filter",
+      "Click count for an ad over a time range"
+     ],
+     [
+      "GET /v1/ads/popular_ads?count&window&filter",
+      "Top N ads in the last M minutes"
+     ]
+    ],
+    "after": "Aggregated rows look like `(ad_id, click_minute, filter_id, count)`. Filters (country, device, IP) are precomputed as extra dimensions — a **star schema** — so filtered queries stay fast without scanning raw data."
+   },
+   {
     "title": "The pipeline",
     "steps": [
      "Log watchers push click events into a **message queue** (Kafka).",
@@ -107,6 +125,12 @@
     ]
    },
    {
+    "title": "Fault tolerance",
+    "body": [
+     "Aggregation keeps its windows in memory, so a crashed node loses them. Periodically **snapshot** each aggregator’s state together with the Kafka offset it reached. On failure, a new node loads the latest snapshot and replays events from that offset, rebuilding exactly the state it lost."
+    ]
+   },
+   {
     "title": "Scaling",
     "steps": [
      "Partition Kafka by `ad_id` so one ad's clicks land on one aggregation node. Pre-allocate enough partitions, because adding them later reshuffles keys.",
@@ -118,7 +142,8 @@
    {
     "title": "Correctness checks",
     "body": [
-     "**Reconciliation**: a nightly batch job recounts the raw events and compares with the streaming aggregates. Differences are investigated and fixed. **Recalculation**: replay raw data through a separate aggregation job to fix bugs without disrupting live traffic. (Some teams use a single streaming path for both, the Kappa architecture.)"
+     "**Reconciliation**: a nightly batch job recounts the raw events and compares with the streaming aggregates. Differences are investigated and fixed. **Recalculation**: replay raw data through a separate aggregation job to fix bugs without disrupting live traffic. (Some teams use a single streaming path for both, the Kappa architecture.)",
+     "Watch the pipeline continuously too: end-to-end latency, Kafka consumer lag, and CPU/memory on aggregation nodes."
     ]
    }
   ]

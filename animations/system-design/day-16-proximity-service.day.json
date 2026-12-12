@@ -115,6 +115,18 @@
       "Hilbert curve on a sphere",
       "Precise regions, geofencing; more complex"
      ]
+    ],
+    "body": [
+     "Other options exist: **Cartesian tiers** and **R-trees** are used in some databases. In interviews, geohash or quadtree is usually enough, with S2 as the advanced option."
+    ]
+   },
+   {
+    "title": "How a geohash is built",
+    "steps": [
+     "Split the world in half by longitude: west = 0, east = 1. Then split by latitude: south = 0, north = 1.",
+     "Keep alternating, halving the box each time, appending one bit per split.",
+     "Group the bits in fives and write each as a base-32 character: `9q8yy…`.",
+     "Each extra character makes cells ~32× smaller. The same prefix means the same cell, so nearby points share prefixes — except across boundaries (search the neighbours), and two points can be close but share no prefix at all (at the equator or the prime meridian)."
     ]
    },
    {

@@ -319,6 +319,7 @@ function checkDays(file, d) {
 function checkDay(file, d) {
     if (!d.brief?.scenario || !d.brief?.scope?.length || !d.brief?.requirements?.length || !d.brief?.given?.length) say(file, 'brief needs scenario, scope, requirements and given');
     if (!d.learn?.sections?.length) say(file, 'learn.sections must be a non-empty list');
+    (d.learn?.sections || []).forEach((s, i) => { if (s.check && !(Array.isArray(s.check) && s.check.length === 2 && s.check.every(x => typeof x === 'string' && x.trim()))) say(file, `learn.sections[${i}].check must be [question, answer]`); });
     if (d.learn?.scenes && !fs.existsSync(path.join(ANIM, d.learn.scenes))) say(file, `learn.scenes: animations/${d.learn.scenes} does not exist`);
     if (d.build && !fs.existsSync(path.join(ANIM, d.build))) say(file, `build: animations/${d.build} does not exist`);
     if (d.quiz?.length !== 5) say(file, 'quiz needs exactly 5 questions');

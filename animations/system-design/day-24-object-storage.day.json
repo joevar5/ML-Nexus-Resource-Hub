@@ -103,6 +103,15 @@
     ]
    },
    {
+    "title": "Routing and file layout",
+    "steps": [
+     "A **data routing service** asks the placement service for the right data nodes, then reads from or writes to them. It’s stateless and scales out.",
+     "Small objects are appended to an active **read-write file**. When it reaches a size limit (a few GB), it’s sealed as **read-only** and a new one starts.",
+     "Each node keeps an object lookup table `(object_id, file_name, start_offset, size)` in a local embedded DB (RocksDB or SQLite).",
+     "**Consistency vs speed**: ack the write after all replicas store it (strong, slower) or after the primary only (faster, risk of loss)."
+    ]
+   },
+   {
     "title": "Durability",
     "table": [
      [

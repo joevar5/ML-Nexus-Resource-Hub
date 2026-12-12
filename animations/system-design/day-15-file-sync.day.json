@@ -90,6 +90,14 @@
     "after": "Every call is authenticated over HTTPS. Resumable uploads first get an upload URL, then send data, and resume after an interruption."
    },
    {
+    "title": "Moving beyond one server",
+    "steps": [
+     "Start simple: one server, a database and a local `/drive` folder. Disks fill up fast.",
+     "Shard the data by user ID, then move files to **object storage** (S3) replicated across regions for durability.",
+     "Add a load balancer and more API servers, put metadata in its own replicated database, and keep blocks in object storage."
+    ]
+   },
+   {
     "title": "Blocks, not files",
     "body": [
      "Split each file into **blocks** (e.g. 4 MB), hash each block, and store blocks in object storage. A file is just an ordered list of block hashes."
@@ -117,6 +125,15 @@
     ]
    },
    {
+    "title": "Download flow",
+    "steps": [
+     "Another device gets a change notice (long polling) or finds changes on reconnect.",
+     "It asks the API servers for the new metadata: the block list for the new version.",
+     "It downloads only the blocks it doesn’t already have from block servers, which fetch them from object storage.",
+     "It rebuilds the file locally."
+    ]
+   },
+   {
     "title": "Sync conflicts",
     "body": [
      "If two devices edit the same file at once, the **first version processed wins**. The other device gets a conflict: both copies are kept (`report (Ana's laptop conflict).docx`), and the user chooses."
@@ -125,7 +142,8 @@
    {
     "title": "Notifications and history",
     "body": [
-     "Devices learn about changes through **long polling**: a connection held open until something changes, then the client fetches updates. (Changes are rare and one-way, so WebSocket isn't needed.) Revision history can grow without limit, so cap versions per file, and dedupe saves the most space."
+     "Devices learn about changes through **long polling**: a connection held open until something changes, then the client fetches updates. (Changes are rare and one-way, so WebSocket isn't needed.) Revision history can grow without limit, so cap versions per file, and dedupe saves the most space.",
+     "If a device is offline, changes queue in an **offline backup queue** so it catches up when it reconnects. Blocks nobody reads for months move to **cold storage**, which costs far less."
     ]
    },
    {

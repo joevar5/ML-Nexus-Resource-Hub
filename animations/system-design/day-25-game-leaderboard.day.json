@@ -124,6 +124,15 @@
     "body": [
      "At 500M players, shard. **Fixed partitions by score range** make the top 10 easy (the highest shard), but a player's rank is their rank in their shard plus the counts of every higher shard. **Hash partitions** spread load evenly, but the top 10 needs scatter-gather across all shards, and exact ranks get expensive. Many games show \"top 10%\" approximations at that size."
     ]
+   },
+   {
+    "title": "Ties, recovery and other stacks",
+    "steps": [
+     "**Ties**: store `user_id → time of last win` in a Redis hash. Equal scores rank the earlier achiever higher.",
+     "**Disaster recovery**: Redis lost? Replay the wins table, calling ZINCRBY once per win, to rebuild the board.",
+     "**Serverless option**: on AWS, API Gateway plus Lambda functions (fetch top 10, fetch rank, update score) with managed Redis, so you run no servers.",
+     "**NoSQL option** (DynamoDB): partition key `game#month`, sort key score. One month = one hot partition, so add **write sharding** (`user_id % N` in the key) and read the top N with scatter-gather. Exact ranks get expensive, so show percentiles instead."
+    ]
    }
   ]
  },

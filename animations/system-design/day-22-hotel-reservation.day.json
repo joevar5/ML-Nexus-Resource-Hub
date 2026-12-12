@@ -69,6 +69,15 @@
     "after": "The write load is tiny. The hard part is **correctness under concurrency**, not throughput."
    },
    {
+    "title": "Services and APIs",
+    "steps": [
+     "A public **API gateway** handles auth, rate limiting and routing.",
+     "Behind it: hotel service (mostly static, cacheable), rate service (prices per date), reservation service, payment service, and an internal-only hotel management service for staff.",
+     "Key APIs: `GET /v1/hotels/{id}`, `GET /v1/rooms/{id}`, `POST /v1/reservations` with `{hotelID, roomTypeID, startDate, endDate, reservationID}`, `DELETE /v1/reservations/{id}`.",
+     "The same design fits flights and movie tickets: inventory per (item, date), plus idempotency and concurrency control."
+    ]
+   },
+   {
     "title": "Data model",
     "body": [
      "Bookings are by room type and date, so keep an inventory row per (hotel, room type, date):"
@@ -139,6 +148,12 @@
      "Shard by **hotel_id**: every query for a booking touches one hotel, so it stays on one shard.",
      "Cache inventory in Redis for **reads** (search pages), but the DB stays the source of truth, and the final check runs in the DB.",
      "If reservation and payment live in different services, keeping them consistent needs **sagas** or 2PC. Many designs keep reservation + inventory in one DB to avoid that."
+    ]
+   },
+   {
+    "title": "Microservices and consistency",
+    "body": [
+     "Pure microservices give each service its own database, but a booking updates both inventory and the reservation. Across databases that needs **two-phase commit** (blocking, slow) or a **saga** of local transactions with compensations (eventually consistent, more complex). A pragmatic choice: keep reservation and inventory in **one** relational database so one ACID transaction covers both."
     ]
    }
   ]

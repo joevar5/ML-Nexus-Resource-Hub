@@ -94,6 +94,16 @@
     ]
    },
    {
+    "title": "TC/C in detail",
+    "steps": [
+     "**Phase status table**: the coordinator records each transfer’s ID, the Try result per account and the second-phase status, in the same DB as the sender’s wallet, so a crash can resume.",
+     "**Try = deduct first**: Try takes $1 from A; C is credited only in Confirm. Never credit first, or a cancelled transfer could leave money someone already spent.",
+     "**Unbalanced state**: between phases, A has been debited but C not credited, so the total is briefly off. That’s expected and visible in the status table.",
+     "**Out-of-order**: a Cancel can arrive before its Try (network delays). Record an out-of-order flag so the late Try is refused.",
+     "Every operation is **idempotent**: retries carry the transfer ID and are applied once."
+    ]
+   },
+   {
     "title": "Option 3: event sourcing",
     "steps": [
      "Keep **commands** (\"transfer $1 A→B\") in an append-only queue, in order.",
@@ -113,7 +123,8 @@
    {
     "title": "Reliability and cross-partition transfers",
     "body": [
-     "One node's local file is a single point of failure, so replicate the event log with **Raft** across 3+ nodes: a majority must persist each event, and a follower takes over if the leader dies. Transfers between partitions use **TC/C or a saga** over the event-sourced partitions. Reads use **CQRS**: separate read models built from the event stream serve queries."
+     "One node's local file is a single point of failure, so replicate the event log with **Raft** across 3+ nodes: a majority must persist each event, and a follower takes over if the leader dies. Transfers between partitions use **TC/C or a saga** over the event-sourced partitions. Reads use **CQRS**: separate read models built from the event stream serve queries.",
+     "Read models can **pull** (clients poll the read side) or get updates **pushed** as events are applied; push gives fresher balances to apps."
     ]
    }
   ]

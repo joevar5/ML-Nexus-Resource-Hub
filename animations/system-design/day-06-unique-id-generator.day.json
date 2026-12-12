@@ -147,6 +147,12 @@
     "body": [
      "Snowflake trusts the machine clock. Sync clocks with **NTP**, and if the clock ever moves backwards, refuse to issue IDs (or wait) until it passes the last timestamp used. Otherwise you could hand out duplicates. IDs from different machines are only ordered to within clock skew (a few ms), which is fine for \"roughly sorted\"."
     ]
+   },
+   {
+    "title": "Tune the layout",
+    "body": [
+     "The 41/5/5/12 split isn’t sacred. A system that creates few IDs but must run for decades can move bits from the sequence to the timestamp. One with many machines but low traffic can widen the machine ID. Decide from your peak IDs per millisecond per machine and the lifetime you need. ID generators are also critical infrastructure, so run them highly available."
+    ]
    }
   ]
  },

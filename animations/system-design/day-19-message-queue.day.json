@@ -71,6 +71,52 @@
     ]
    },
    {
+    "title": "What a message looks like",
+    "table": [
+     [
+      "Field",
+      "Type",
+      "Use"
+     ],
+     [
+      "key",
+      "bytes",
+      "Picks the partition (hash); optional"
+     ],
+     [
+      "value",
+      "bytes",
+      "The payload"
+     ],
+     [
+      "topic / partition",
+      "string / int",
+      "Where it lives"
+     ],
+     [
+      "offset",
+      "long",
+      "Position in the partition"
+     ],
+     [
+      "timestamp",
+      "long",
+      "When it was stored"
+     ],
+     [
+      "size",
+      "int",
+      "Bytes"
+     ],
+     [
+      "crc",
+      "int",
+      "Checksum to detect corruption"
+     ]
+    ],
+    "after": "Producers, brokers and consumers agree on this exact format, so a message moves from network to disk to consumer **without being copied or rewritten** (zero-copy). Batches can be compressed end to end."
+   },
+   {
     "title": "Storage: the write-ahead log",
     "body": [
      "Store each partition as **segment files** on disk: append-only, rotated when full, deleted after retention. Sequential disk I/O is very fast (hundreds of MB/s), and the OS page cache serves recent reads. No database needed: \"a queue is a log\"."
@@ -150,9 +196,26 @@
     ]
    },
    {
+    "title": "State, metadata and coordination",
+    "steps": [
+     "**Consumer state**: each group’s committed offset per partition. Read and written often, small, must be durable: a key-value store or an internal compacted topic.",
+     "**Metadata**: topic configs and partition placement. Rarely changes, must be consistent.",
+     "**Coordination service** (ZooKeeper, etcd): service discovery of live brokers and election of one active **controller** that assigns partitions."
+    ]
+   },
+   {
     "title": "Coordination and scaling",
     "body": [
      "Metadata (topics, partitions, leaders, consumer group membership) lives in a coordination service (ZooKeeper, or Raft in KRaft mode). When consumers join or leave, a **coordinator rebalances** partitions across the group. Scale by adding brokers and partitions. Adding partitions changes key placement, and removing them needs care to drain."
+    ]
+   },
+   {
+    "title": "Advanced features",
+    "steps": [
+     "**Filtering by tags**: consumers subscribe to a topic plus tags, and the broker filters, so they don’t fetch messages they’d throw away.",
+     "**Delayed and scheduled messages**: e.g. \"close this order if unpaid in 30 min\". The broker parks them in temporary storage and moves them into the topic when time is up.",
+     "**Retry consumption**: a failed message goes to a retry topic and, after several failures, to a **dead-letter queue**, so it doesn’t block the partition.",
+     "**Archiving**: old segments go to cheap storage (HDFS, object storage) so consumers can replay beyond the retention window."
     ]
    }
   ]

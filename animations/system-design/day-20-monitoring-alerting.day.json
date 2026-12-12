@@ -142,6 +142,15 @@
     "body": [
      "Use a proven dashboard tool (Grafana) rather than building your own: zoom, compare, templated panels. The hard part is making queries fast, which downsampling and caching solve."
     ]
+   },
+   {
+    "title": "Odds and ends",
+    "steps": [
+     "**Cardinality**: every distinct label combination is a separate series. A label like `user_id` explodes the series count and the bill, so keep labels to bounded sets (host, region, endpoint).",
+     "**Alternative to Kafka**: some teams run a large in-memory TSDB (Facebook’s Gorilla) that stays writable when other parts fail, avoiding Kafka’s operational load.",
+     "**Cache layer**: cache recent query results so dashboards don’t hit the TSDB for the same panels again and again.",
+     "**Alert delivery**: notifications are retried until they’re acknowledged, with alert state kept in a store so restarts don’t lose or repeat alerts."
+    ]
    }
   ]
  },

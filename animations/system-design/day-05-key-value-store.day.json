@@ -124,6 +124,35 @@
     ]
    },
    {
+    "title": "Consistency models",
+    "body": [
+     "How quickly must every reader see a write? Quorums let you choose, but name the model you’re aiming for:"
+    ],
+    "table": [
+     [
+      "Model",
+      "Promise",
+      "Cost"
+     ],
+     [
+      "Strong",
+      "Every read returns the latest write",
+      "Replicas must agree before answering; slower and less available"
+     ],
+     [
+      "Weak",
+      "A read may not see a recent write",
+      "Fast, but surprising"
+     ],
+     [
+      "Eventual",
+      "If writes stop, all replicas converge",
+      "Fast and available; conflicts must be resolved (versioning)"
+     ]
+    ],
+    "after": "Dynamo-style stores (Dynamo, Cassandra) choose **eventual consistency** for availability, then use versioning (vector clocks) to resolve the conflicting values that can result."
+   },
+   {
     "title": "Versioning and conflicts",
     "body": [
      "In an AP store two replicas can accept different writes for the same key. **Vector clocks** (a `[node, counter]` list kept with each value) show whether one version descends from the other or whether they're concurrent siblings. Siblings go back to the client to merge, for example by taking the union of two carts.",
