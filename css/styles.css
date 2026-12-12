@@ -3168,6 +3168,14 @@ html.dark .cp-formula { background: #141414; border: 1px solid #262626; }
 .pp-top { display: grid; gap: 16px; margin-bottom: 28px; }
 .pp-paths { padding: 18px; border: 1px solid var(--line); border-radius: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); column-gap: 28px; }
 .pp-paths h3 { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 0 0 12px; font: 700 12px 'JetBrains Mono', monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.pp-path { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 6px; padding: 8px 0; border-top: 1px dashed var(--line); }
-.pp-path > b { width: 100%; font-size: 13px; }
-.pp-path > i { font-style: normal; color: var(--muted); }
+/* each path is a numbered vertical stepper; a step is done (green) when its row is ticked or its quiz is finished */
+.pp-path { display: grid; grid-template-columns: 1fr auto; align-content: start; gap: 8px 6px; padding: 12px 0 14px; border-top: 1px dashed var(--line); }
+.pp-path > b { font-size: 13px; }
+.pp-count { font: 500 11px 'JetBrains Mono', monospace; color: var(--muted); align-self: center; }
+.pp-steps { grid-column: 1 / -1; list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pp-step { position: relative; display: flex; align-items: center; gap: 10px; }
+.pp-step:not(:last-child)::after { content: ''; position: absolute; left: 11px; top: 26px; bottom: -8px; width: 2px; background: var(--line); }
+.pp-dot { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; font: 700 11px 'JetBrains Mono', monospace; color: var(--muted); background: var(--bg, #fff); }
+.pp-step:is(.is-read, .is-done) .pp-dot { font-size: 0; border-color: var(--ok); background: var(--ok-soft); }
+.pp-step:is(.is-read, .is-done) .pp-dot::before { content: '✓'; font-size: 12px; color: var(--ok); }
+.pp-step:is(.is-read, .is-done):not(:last-child)::after { background: var(--ok); }

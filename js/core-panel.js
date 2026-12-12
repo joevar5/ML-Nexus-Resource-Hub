@@ -170,6 +170,7 @@
         if (score() === d.quiz.length) {
             const m = doneMap(); m[id] = Date.now(); localStorage.setItem(DONE_KEY, JSON.stringify(m));
             document.querySelectorAll(`[data-card-core="${CSS.escape(id)}"]`).forEach(c => c.classList.add('is-done'));
+            document.dispatchEvent(new CustomEvent('core-done', { detail: id }));
         }
     }
 

@@ -988,6 +988,11 @@ function renderPapersView() {
         document.getElementById('papers-count-read').textContent = read.size;
         view.querySelector('.pp-bar span').style.width = `${(read.size / total) * 100}%`;
         view.querySelector('.pp-progress small').textContent = `${read.size} / ${total} read · saved in this browser`;
+        view.querySelectorAll('.pp-path').forEach(p => { // a step is done if its row is ticked or its panel quiz is finished
+            const steps = [...p.querySelectorAll('.pp-step')];
+            steps.forEach(st => st.classList.toggle('is-read', read.has(st.dataset.ppId)));
+            p.querySelector('.pp-count').textContent = `${steps.filter(st => st.matches('.is-read, .is-done')).length} / ${steps.length} done`;
+        });
     };
     if (view.dataset.rendered) return update();
     view.dataset.rendered = '1';
@@ -1013,7 +1018,8 @@ function renderPapersView() {
         : `<button type="button" class="cp-chip" data-pp-jump="${id}">${escapeHtml(p.title)}</button>`); };
     const top = `<div class="pp-top projects-fade-item">
             <section class="pp-paths" aria-label="Reading paths"><h3><span class="material-symbols-outlined">account_tree</span>Reading paths</h3>
-                ${PAPER_PATHS.map(([name, ids]) => `<div class="pp-path"><b>${escapeHtml(name)}</b>${ids.map(chip).filter(Boolean).join('<i aria-hidden="true">→</i>')}</div>`).join('')}
+                ${PAPER_PATHS.map(([name, ids]) => `<div class="pp-path"><b>${escapeHtml(name)}</b><small class="pp-count"></small>
+                    <ol class="pp-steps">${ids.filter(paperRef).map((id, i) => `<li class="pp-step" data-pp-id="${id}"${paperRef(id).core ? ` data-card-core="${paperRef(id).core}"` : ''}><span class="pp-dot" aria-hidden="true">${i + 1}</span>${chip(id)}</li>`).join('')}</ol></div>`).join('')}
             </section>
         </div>`;
     document.getElementById('papers-sections').innerHTML =
@@ -1033,6 +1039,7 @@ function renderPapersView() {
         li.scrollIntoView({ behavior: scrollMotion(), block: 'center' });
         li.classList.remove('is-flash'); void li.offsetWidth; li.classList.add('is-flash');
     });
+    document.addEventListener('core-done', update);
     document.getElementById('papers-count-total').textContent = total;
     document.getElementById('papers-count-domains').textContent = paperDomains.length;
     update();
