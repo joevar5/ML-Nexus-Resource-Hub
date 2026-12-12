@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Deep Dives (trace UI)</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0d10;--panel:#12151a;--line:#232830;--soft:#1a1e24;--ink:#e8eaed;--mute:#8b929c;--acc:#ffb224;--acc2:#ffcf70;--ok:#10b981;--warn:#f87171;--sky:#7dd3fc;--vio:#c4b5fd}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,sans-serif}
+.mono{font-family:'JetBrains Mono',monospace}
+.ms{font-family:'Material Symbols Outlined';font-size:18px;vertical-align:-4px}
+.bar{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;padding:10px 24px;border-bottom:1px solid var(--line);background:rgba(11,13,16,.9);backdrop-filter:blur(8px)}
+.bar b{font-weight:800;margin-right:auto}.bar b i{color:var(--acc);font-style:normal}
+.tab{background:none;border:1px solid var(--line);color:var(--mute);padding:6px 12px;border-radius:999px;font:600 12px Inter;cursor:pointer}
+.tab.on{background:var(--acc);border-color:var(--acc);color:#111}
+.note{font:500 11px 'JetBrains Mono';color:var(--mute);padding:6px 24px;border-bottom:1px dashed var(--line)}
+section[hidden]{display:none}
+
+/* ── Screen A: the stack map ── */
+.hero{max-width:1180px;margin:40px auto 24px;padding:0 24px}
+.eyebrow{font:700 11px 'JetBrains Mono';letter-spacing:.05em;color:var(--acc)}
+.hero h1{font-size:44px;letter-spacing:-.02em;margin:8px 0}
+.hero p{color:var(--mute);max-width:640px}
+.stack{max-width:1180px;margin:0 auto 60px;padding:0 24px;display:grid;gap:10px}
+.layer{display:grid;grid-template-columns:220px 1fr;border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:hidden;position:relative}
+.lh .n::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:6px}
+.lh{padding:18px 18px 18px 22px;border-right:1px solid var(--line)}
+.lh .n{font:700 11px 'JetBrains Mono';color:var(--c)}
+.lh h2{font-size:16px;margin:4px 0 2px}
+.lh p{font-size:13px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:10px;padding:16px;align-content:center}
+.topic{display:flex;gap:10px;align-items:center;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--soft);cursor:pointer;min-width:220px;transition:.15s}
+.topic:hover{border-color:var(--c);transform:translateY(-2px)}
+.topic .ms{color:var(--c);font-size:22px}
+.topic b{display:block;font-size:13px}
+.topic small{font:500 12px 'JetBrains Mono';color:var(--mute)}
+.topic.soon{opacity:.45;cursor:default}.topic.soon:hover{transform:none;border-color:var(--line)}
+.topic .st{margin-left:auto;font:700 10px 'JetBrains Mono';padding:2px 6px;border-radius:4px;background:#2a2f37;color:var(--mute)}
+.topic .st.live{background:var(--acc);color:#111}
+.arrow{justify-self:center;color:#3a414b;font:600 11px 'JetBrains Mono'}
+
+/* ── Screen B: the trace reader ── */
+.tr-head{max-width:1400px;margin:28px auto 16px;padding:0 24px;display:flex;gap:24px;align-items:flex-end;flex-wrap:wrap}
+.tr-head h1{font-size:32px;letter-spacing:-.02em}
+.tr-head p{color:var(--mute);font-size:14px}
+.meta{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.pill{font:600 11px 'JetBrains Mono';border:1px solid var(--line);padding:5px 10px;border-radius:999px;color:var(--mute)}
+.pill.acc{color:var(--acc);border-color:#5a4316}
+.zoom{max-width:1400px;margin:0 auto 12px;padding:0 24px;display:flex;gap:6px;align-items:center}
+.zoom span{font:600 11px 'JetBrains Mono';color:var(--mute);margin-right:6px}
+.zb{background:var(--panel);border:1px solid var(--line);color:var(--mute);padding:6px 12px;border-radius:8px;font:600 12px Inter;cursor:pointer}
+.zb.on{color:var(--ink);border-color:var(--acc);box-shadow:inset 0 -2px 0 var(--acc)}
+.trace{max-width:1400px;margin:0 auto;padding:0 24px 24px;display:grid;grid-template-columns:270px 1fr 420px;gap:14px;min-height:560px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.rail{padding:14px 0;overflow:auto}
+.rail h4,.code h4,.inst h4{font:700 11px 'JetBrains Mono';letter-spacing:.05em;color:var(--mute);padding:0 16px 10px}
+.step{display:grid;grid-template-columns:28px 1fr;gap:10px;padding:10px 16px;cursor:pointer;border-left:2px solid transparent;position:relative}
+.step:hover{background:var(--soft)}
+.step.on{background:#1c1a14;border-left-color:var(--acc)}
+.step .dot{width:24px;height:24px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font:700 11px 'JetBrains Mono';color:var(--mute)}
+.step.on .dot{background:var(--acc);color:#111;border-color:var(--acc)}
+.step.done .dot{background:#0f2a22;color:var(--ok);border-color:#1d4d3e}
+.step b{font-size:13px;display:block}
+.step small{font:500 12px 'JetBrains Mono';color:var(--mute);word-break:break-all}
+.stage{position:relative;overflow:hidden;background:radial-gradient(circle at 1px 1px,#1d222a 1px,transparent 0) 0 0/22px 22px,var(--panel)}
+.stage svg{width:100%;height:100%;display:block}
+.node rect{fill:#161a20;stroke:#2c323b;stroke-width:1.2;transition:.25s}
+.node text{fill:var(--mute);font:600 12px Inter;transition:.25s}
+.node .s{font:500 10px 'JetBrains Mono';fill:#5d646e}
+.node.on rect{fill:#2a2110;stroke:var(--acc);stroke-width:2}
+.node.on text{fill:var(--ink)}
+.node.dim{opacity:.35}
+.box{fill:none;stroke:#2c323b;stroke-dasharray:4 4}
+.boxl{fill:#5d646e;font:700 10px 'JetBrains Mono';letter-spacing:.05em}
+.edge{stroke:#2f3640;stroke-width:1.5;fill:none}
+.edge.on{stroke:var(--acc);stroke-dasharray:6 6;animation:dash 0.8s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-12}}
+.blk{transition:fill .3s}
+.cap{position:absolute;left:16px;right:16px;bottom:14px;background:#0d0f12;border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:13px}
+.cap b{color:var(--acc)}
+.code{padding:14px 0 0;display:flex;flex-direction:column}
+.file{font:600 11px 'JetBrains Mono';color:var(--sky);padding:0 16px 8px;display:flex;gap:6px;align-items:center}
+pre{font:500 12.5px/1.7 'JetBrains Mono';margin:0 10px;padding:10px 0;background:#0d0f12;border-radius:10px;border:1px solid var(--line);overflow:auto}
+pre .ln{display:block;padding:0 12px 0 8px;border-left:2px solid transparent;white-space:pre}
+pre .ln i{color:#4b525c;font-style:normal;display:inline-block;width:26px}
+pre .ln.hl{background:#2a2110;border-left-color:var(--acc)}
+.k{color:var(--vio)}.f{color:var(--acc2)}.c{color:#5d646e}.n{color:var(--sky)}
+.why{margin:12px 16px;padding:12px 14px;border-radius:10px;background:var(--soft);font-size:13px}
+.why b{color:var(--acc)}
+.check{margin:0 16px 16px;padding:12px 14px;border:1px dashed #3a414b;border-radius:10px;font-size:13px}
+.check p{margin-bottom:8px}
+.opt{display:block;width:100%;text-align:left;margin-top:6px;background:#0d0f12;border:1px solid var(--line);color:var(--ink);padding:7px 10px;border-radius:8px;font:13px Inter;cursor:pointer}
+.opt.right{border-color:var(--ok);color:var(--ok)}.opt.wrong{border-color:var(--warn);color:var(--warn)}
+.navb{display:flex;justify-content:space-between;padding:0 16px 16px;margin-top:auto}
+.btn{background:var(--acc);color:#111;border:0;padding:8px 14px;border-radius:8px;font:700 13px Inter;cursor:pointer}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--mute)}
+
+/* instrument panel */
+.inst{max-width:1400px;margin:0 auto 60px;padding:0 24px}
+.inst .card{padding:18px 0 18px;display:grid;grid-template-columns:340px 1fr 260px;gap:0}
+.ctl{padding:0 20px;border-right:1px solid var(--line)}
+.ctl label{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin:12px 0 4px}
+.ctl label b{font:600 12px 'JetBrains Mono';color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.viz{padding:0 20px}
+.steps{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.srow{display:grid;grid-template-columns:62px 1fr;gap:8px;align-items:center;font:600 11px 'JetBrains Mono';color:var(--mute)}
+.sbar{height:22px;border-radius:5px;background:#0d0f12;display:flex;overflow:hidden;border:1px solid var(--line)}
+.sbar span{display:block;height:100%}
+.legend{display:flex;gap:14px;margin-top:10px;font:500 11px 'JetBrains Mono';color:var(--mute)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.out{padding:0 20px;border-left:1px solid var(--line)}
+.big{font:800 40px 'JetBrains Mono';color:var(--acc);line-height:1.1}
+.out p{font-size:12px;color:var(--mute);margin-bottom:12px}
+.ann{max-width:1400px;margin:0 auto 18px;padding:0 24px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.ann div{border:1px dashed #5a4316;border-radius:10px;padding:10px 12px;font-size:12px;color:var(--acc2)}
+.ann b{color:var(--acc)}
+@media (max-width:1100px){.trace{grid-template-columns:1fr}.inst .card{grid-template-columns:1fr}.ctl,.out{border:0}.layer{grid-template-columns:1fr}.lh{border-right:0;border-bottom:1px solid var(--line)}.ann{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="bar"><b>Infra<i>Dojo</i> · Deep Dives mockup</b>
+  <button class="tab on" data-s="a">1 · Index: the stack map</button>
+  <button class="tab" data-s="b">2 · A deep dive: the code trace</button>
+</div>
+<div class="note">MOCKUP ONLY. Not wired into the site. Click a live topic on the stack map, or switch screens above.</div>
+
+<!-- ═══ Screen A ═══ -->
+<section id="a">
+  <div class="hero">
+    <h1>Deep Dives</h1>
+    <p>The ML stack from silicon up. Each layer is a system you can open and trace through its real code path, one function at a time.</p>
+  </div>
+  <div class="stack" id="stack"></div>
+</section>
+
+<!-- ═══ Screen B ═══ -->
+<section id="b" hidden>
+  <div class="tr-head">
+    <div>
+      <h1>Inside the vLLM V1 engine</h1>
+      <p>Follow one request from <span class="mono">curl</span> to the next token through the real call path.</p>
+    </div>
+    <div class="meta">
+      <span class="pill acc">Layer 03 · Inference engines</span><span class="pill">vLLM V1 · Aug 2025</span><span class="pill">6 stops · ~12 min</span>
+      <span class="pill">read before: PagedAttention ↗</span><span class="pill">source ↗</span>
+    </div>
+  </div>
+  <div class="ann">
+    <div><b>① Trace rail.</b> The request's path as real functions and files, not tabs. You walk it top to bottom.</div>
+    <div><b>② Zoom levels.</b> The same diagram at System → Process → Function detail. The current stop lights up and data flows along the edges.</div>
+    <div><b>③ Code + checkpoint.</b> A simplified excerpt of the actual code, the lines that matter highlighted, and one question per stop instead of a quiz at the end.</div>
+  </div>
+  <div class="zoom"><span>ZOOM</span>
+    <button class="zb" data-z="0">System</button><button class="zb on" data-z="1">Process</button><button class="zb" data-z="2">Function</button>
+  </div>
+  <div class="trace">
+    <div class="card rail"><h4>① REQUEST TRACE</h4><div id="rail"></div></div>
+    <div class="card stage"><svg id="svg" viewBox="0 0 640 520"></svg><div class="cap" id="cap"></div></div>
+    <div class="card code">
+      <h4>③ THE CODE</h4>
+      <div class="file"><span class="ms">description</span><span id="file"></span></div>
+      <pre id="pre"></pre>
+      <div class="why" id="why"></div>
+      <div class="check" id="check"></div>
+      <div class="navb"><button class="btn ghost" id="prev">← Prev stop</button><button class="btn" id="next">Next stop →</button></div>
+    </div>
+  </div>
+  <div class="inst">
+    <div class="card">
+      <div class="ctl"><h4 style="padding:0 0 4px">④ INSTRUMENT · ONE SCHEDULER STEP</h4>
+        <label>Token budget <b id="vB"></b></label><input type="range" id="B" min="256" max="8192" step="256" value="2048">
+        <label>Running decodes <b id="vD"></b></label><input type="range" id="D" min="0" max="1024" step="8" value="128">
+        <label>New prompt <b id="vP"></b></label><input type="range" id="P" min="16" max="16384" step="16" value="8000">
+        <label>Prefix cached <b id="vC"></b></label><input type="range" id="C" min="0" max="16384" step="16" value="6000">
+      </div>
+      <div class="viz"><h4 style="padding:0 0 4px">EACH ENGINE STEP, FILLED</h4><div class="steps" id="steps"></div>
+        <div class="legend"><span><i style="background:var(--vio)"></i>decode tokens</span><span><i style="background:var(--acc)"></i>prompt chunk</span><span><i style="background:#2f6b57"></i>skipped: prefix cache hit</span></div>
+      </div>
+      <div class="out"><div class="big" id="oSteps"></div><p>steps until the first token</p><div class="big" style="color:var(--ok)" id="oBlocks"></div><p>KV blocks reused from the cache</p><p id="oTxt"></p></div>
+    </div>
+  </div>
+</section>
+
+<script>
+// ── Screen switching
+const show = s => { document.querySelectorAll('section').forEach(x => x.hidden = x.id !== s); document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.s === s)); scrollTo(0, 0); };
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => show(t.dataset.s));
+
+// ── Stack map
+const L = [
+  ['06', 'Core concepts', 'Design ideas, each shown in a real system', '#94a3b8', 'school', [['Raft inside etcd', 'consensus'], ['LSM vs B-tree', 'storage engines'], ['Quorums, R + W > N', 'replication'], ['Sagas vs 2PC', 'transactions']]],
+  ['05', 'Systems under ML', 'What every ML platform sits on', '#7dd3fc', 'database', [['Kafka 4.0 share groups', 'streaming'], ['Redis 8 I/O threads', 'caching'], ['Postgres 18 async I/O', 'storage'], ['Kubernetes DRA', 'scheduling']], true],
+  ['04', 'Cluster serving', 'Routing and caching across many engines', '#c4b5fd', 'hub', [['NVIDIA Dynamo', 'KV-aware routing'], ['Mooncake / LMCache', 'tiered KV cache'], ['llm-d', 'inference gateway']]],
+  ['03', 'Inference engines', 'One server turning requests into tokens', '#ffb224', 'memory', [['vLLM V1 engine', 'scheduler · KV blocks', 'live'], ['SGLang', 'RadixAttention'], ['TensorRT-LLM', 'in-flight batching']]],
+  ['02', 'Training runtime', 'Many GPUs acting as one', '#34d399', 'device_hub', [['FSDP2 + DTensor', 'sharding'], ['NCCL', 'ring vs tree'], ['DeepEP', 'MoE all-to-all'], ['Async checkpoints', 'fault tolerance']]],
+  ['01', 'Kernels & compilers', 'Code that actually runs on the GPU', '#f9a8d4', 'bolt', [['torch.compile', 'Dynamo → Inductor'], ['Triton', 'tiling a matmul'], ['FlashInfer', 'attention kernels']]],
+];
+document.getElementById('stack').innerHTML = L.map(([n, t, d, c, ic, ts, done], i) => `
+  <div class="layer" style="--c:${c}"><div class="lh"><div class="n">LAYER ${n}</div><h2>${t}</h2><p>${d}</p></div>
+  <div class="chips">${ts.map(([a, b, live]) => `<div class="topic ${live || done ? '' : 'soon'}" ${live ? 'data-open' : ''}><span class="ms">${ic}</span><div><b>${a}</b><small>${b}</small></div><span class="st ${live ? 'live' : ''}">${live ? 'OPEN' : done ? 'READY' : 'SOON'}</span></div>`).join('')}</div></div>
+  ${i < L.length - 1 ? '<div class="arrow">▲ runs on ▼</div>' : ''}`).join('');
+document.querySelectorAll('[data-open]').forEach(e => e.onclick = () => show('b'));
+
+// ── Trace data (simplified from the vLLM "Anatomy" post, Sep 2025)
+const S = [
+  { t: 'Request arrives', f: 'entrypoints/openai/api_server.py', on: ['api'], e: ['c-api'], z: 0,
+    code: [['<span class="c"># API server process: CPU work lives here</span>'], ['<span class="k">async def</span> <span class="f">create_completion</span>(req):', 1], ['    ids = <span class="k">await</span> tokenizer.<span class="f">encode</span>(req.prompt)', 1], ['    <span class="k">async for</span> out <span class="k">in</span> engine.<span class="f">generate</span>(ids, params):'], ['        <span class="k">yield</span> detokenize(out)']],
+    cap: 'Tokenizing and streaming run in the <b>API server process</b>, off the GPU loop.',
+    why: '<b>Why a separate process?</b> A Llama-8B step on an H100 is ~5 ms. Any CPU work in the same loop shows up as idle GPU.',
+    q: ['What would happen if tokenizing ran inside the engine loop?', ['Nothing, it is fast', 'The GPU waits between steps', 'Prefix caching breaks'], 1] },
+  { t: 'Handed to EngineCore', f: 'v1/engine/core.py', on: ['core'], e: ['api-core'], z: 1,
+    code: [['<span class="k">class</span> <span class="n">EngineCore</span>:'], ['    <span class="k">def</span> <span class="f">step</span>(self):', 1], ['        sched = self.scheduler.<span class="f">schedule</span>()', 1], ['        out = self.executor.<span class="f">execute_model</span>(sched)', 1], ['        <span class="k">return</span> self.scheduler.<span class="f">update_from_output</span>(out)']],
+    cap: 'Token ids cross a <b>ZeroMQ</b> socket. EngineCore only ever does three things: schedule, execute, update.',
+    why: '<b>The busy loop.</b> Everything else (tokenizing, streaming, multimodal preprocessing) overlaps with this.',
+    q: ['Which process runs the scheduler?', ['The API server', 'EngineCore', 'Each GPU worker'], 1] },
+  { t: 'Scheduler picks tokens', f: 'v1/core/sched/scheduler.py', on: ['sched'], e: ['core-sched'], z: 2,
+    code: [['budget = max_num_batched_tokens'], ['<span class="k">for</span> req <span class="k">in</span> self.running:   <span class="c"># decodes first</span>', 1], ['    n = req.num_new_tokens; budget -= n'], ['<span class="k">for</span> req <span class="k">in</span> self.waiting:   <span class="c"># then prompts</span>', 1], ['    n = <span class="f">min</span>(req.remaining, budget)   <span class="c"># chunked prefill</span>', 1], ['    plan[req.id] = n']],
+    cap: 'The output is just <b>{request_id: num_tokens}</b> under a fixed budget.',
+    why: '<b>No prefill/decode phases.</b> A long prompt that does not fit is simply cut. Chunked prefill falls out for free.',
+    q: ['Budget 2048, 300 decodes running, 5000-token prompt. Prompt tokens this step?', ['0', '1748', '2048'], 1] },
+  { t: 'KV blocks allocated', f: 'v1/core/kv_cache_manager.py', on: ['kvm', 'kv'], e: ['sched-kvm', 'kvm-kv'], z: 2,
+    code: [['<span class="k">def</span> <span class="f">allocate_slots</span>(req, num_new):'], ['    hit = self.<span class="f">find_longest_cache_hit</span>(req.block_hashes)', 1], ['    need = <span class="f">ceil</span>((num_new - hit) / <span class="n">16</span>)', 1], ['    <span class="k">if</span> need > self.free_block_queue.size:'], ['        <span class="k">return None</span>   <span class="c"># → preempt + recompute</span>', 1], ['    self.req_to_blocks[req.id] += pop(need)']],
+    cap: 'Blocks of <b>16 tokens</b> come off the free queue. Cached prefix blocks are reused by hash.',
+    why: '<b>Hash chain.</b> Each full block hashes (previous hash, its tokens). Partial blocks are never cached.',
+    q: ['Two prompts share a 40-token prefix. Tokens reused?', ['40', '32', '16'], 1] },
+  { t: 'Forward pass on GPU', f: 'v1/worker/gpu_model_runner.py', on: ['gpu', 'kv'], e: ['core-gpu', 'gpu-kv'], z: 1,
+    code: [['self.input_batch.<span class="f">apply_diff</span>(sched)   <span class="c"># persistent batch</span>', 1], ['ids, pos, slot_mapping = self.<span class="f">prepare_inputs</span>()'], ['<span class="k">if</span> self.cuda_graph_for(n_tokens):', 1], ['    hidden = graph.<span class="f">replay</span>()', 1], ['<span class="k">else</span>: hidden = self.model(ids, pos)'], ['tokens = self.sampler(logits_of_last(hidden))']],
+    cap: 'All sequences become <b>one flattened sequence</b>; a pre-captured CUDA graph replays the step.',
+    why: '<b>Diffs, not rebuilds.</b> Input tensors persist across steps and only changes are applied, which keeps CPU time near zero.',
+    q: ['Why replay a CUDA graph?', ['To skip per-kernel launch overhead', 'To save KV memory', 'To batch more requests'], 0] },
+  { t: 'Token streams back', f: 'v1/engine/output_processor.py', on: ['api', 'client'], e: ['core-api', 'c-api'], z: 0,
+    code: [['<span class="k">for</span> req, tok <span class="k">in</span> outputs:'], ['    req.append(tok)'], ['    <span class="k">if</span> <span class="f">stopped</span>(req):   <span class="c"># EOS, max_tokens, stop string</span>', 1], ['        kv.<span class="f">free</span>(req)   <span class="c"># blocks back to the pool</span>', 1], ['    stream(req.id, detokenize(tok))']],
+    cap: 'Finished requests return their blocks. Same kernels as V0, <b>up to 1.7× the throughput</b>.',
+    why: '<b>Where the 1.7× came from:</b> cutting CPU overhead across the stack, not faster GPU kernels.',
+    q: ['V1 prefix caching at a 0% hit rate costs about…', ['20%', '5%', 'under 1%'], 2] },
+];
+
+// ── Diagram: nodes per zoom level (System shows fewer, Function shows internals)
+const N = { client: [40, 40, 'Client', 'curl /v1/completions', 0], api: [40, 180, 'API server', 'tokenize · stream', 0], core: [260, 180, 'EngineCore', 'busy loop', 0],
+  sched: [260, 330, 'Scheduler', 'token budget', 2], kvm: [460, 330, 'KV cache mgr', 'free_block_queue', 2], gpu: [460, 180, 'GPU worker', 'model runner', 0], kv: [460, 40, 'KV cache', '16-token blocks', 1] };
+const E = { 'c-api': ['client', 'api'], 'api-core': ['api', 'core'], 'core-api': ['core', 'api'], 'core-sched': ['core', 'sched'], 'sched-kvm': ['sched', 'kvm'], 'kvm-kv': ['kvm', 'kv'], 'core-gpu': ['core', 'gpu'], 'gpu-kv': ['gpu', 'kv'] };
+let cur = 0, zoom = 1;
+const W = 140, H = 56, mid = id => [N[id][0] + W / 2, N[id][1] + H / 2];
+function draw() {
+  const s = S[cur], vis = id => N[id][4] <= zoom || s.on.includes(id);
+  let g = zoom >= 1 ? `<rect class="box" x="230" y="150" width="390" height="260" rx="14"/><text class="boxl" x="244" y="170">ENGINECORE PROCESS</text>` : '';
+  g += Object.entries(E).filter(([k, [a, b]]) => vis(a) && vis(b) && k !== 'core-api').map(([k, [a, b]]) => { const [x1, y1] = mid(a), [x2, y2] = mid(b); const on = s.e.includes(k) || (k === 'api-core' && s.e.includes('core-api')); return `<path class="edge ${on ? 'on' : ''}" d="M${x1} ${y1} L${x2} ${y2}"/>`; }).join('');
+  g += Object.entries(N).filter(([id]) => vis(id)).map(([id, [x, y, l, sub]]) => `<g class="node ${s.on.includes(id) ? 'on' : 'dim'}"><rect x="${x}" y="${y}" width="${W}" height="${H}" rx="10"/><text x="${x + 12}" y="${y + 24}">${l}</text><text class="s" x="${x + 12}" y="${y + 42}">${sub}</text></g>`).join('');
+  if (vis('kv')) for (let i = 0; i < 16; i++) { const lit = i < 2 + cur; g += `<rect class="blk" x="${462 + (i % 8) * 17}" y="${104 + Math.floor(i / 8) * 13}" width="14" height="10" rx="2" fill="${lit ? (i < 2 ? '#2f6b57' : '#ffb224') : '#1d222a'}"/>`; }
+  document.getElementById('svg').innerHTML = g;
+  document.getElementById('cap').innerHTML = s.cap;
+  document.getElementById('file').textContent = 'vllm/' + s.f + '  (simplified)';
+  document.getElementById('pre').innerHTML = s.code.map(([c, h], i) => `<span class="ln ${h ? 'hl' : ''}"><i>${i + 1}</i>${c}</span>`).join('');
+  document.getElementById('why').innerHTML = s.why;
+  document.getElementById('check').innerHTML = `<p><b>Checkpoint.</b> ${s.q[0]}</p>` + s.q[1].map((o, i) => `<button class="opt" data-i="${i}">${o}</button>`).join('');
+  document.querySelectorAll('.opt').forEach(b => b.onclick = () => b.classList.add(+b.dataset.i === s.q[2] ? 'right' : 'wrong'));
+  document.getElementById('rail').innerHTML = S.map((x, i) => `<div class="step ${i === cur ? 'on' : i < cur ? 'done' : ''}" data-i="${i}"><span class="dot">${i < cur ? '✓' : i + 1}</span><div><b>${x.t}</b><small>${x.f}</small></div></div>`).join('');
+  document.querySelectorAll('.step').forEach(e => e.onclick = () => { cur = +e.dataset.i; zoom = S[cur].z; syncZoom(); draw(); });
+}
+const syncZoom = () => document.querySelectorAll('.zb').forEach(b => b.classList.toggle('on', +b.dataset.z === zoom));
+document.querySelectorAll('.zb').forEach(b => b.onclick = () => { zoom = +b.dataset.z; syncZoom(); draw(); });
+document.getElementById('next').onclick = () => { if (cur < S.length - 1) { cur++; zoom = S[cur].z; syncZoom(); draw(); } };
+document.getElementById('prev').onclick = () => { if (cur > 0) { cur--; zoom = S[cur].z; syncZoom(); draw(); } };
+draw();
+
+// ── Instrument: each step drawn as a bar of the token budget
+const $ = id => document.getElementById(id);
+function inst() {
+  const B = +$('B').value, D = +$('D').value, P = +$('P').value, C = +$('C').value;
+  ['B', 'D', 'P', 'C'].forEach(k => $('v' + k).textContent = (+$(k).value).toLocaleString());
+  const room = Math.max(0, B - D), cached = Math.floor(Math.min(C, P - 1) / 16) * 16;
+  let left = P - cached, rows = '', n = 0;
+  if (room > 0) while (left > 0 && n < 12) {
+    const take = Math.min(left, room), skip = n === 0 ? cached : 0;
+    rows += `<div class="srow"><span>step ${++n}</span><div class="sbar"><span style="width:${Math.min(D, B) / B * 100}%;background:var(--vio)"></span><span style="width:${take / B * 100}%;background:var(--acc)"></span></div></div>`;
+    left -= take;
+  }
+  const total = room > 0 ? Math.ceil((P - cached) / room) : 0;
+  $('steps').innerHTML = (cached ? `<div class="srow"><span>cached</span><div class="sbar"><span style="width:${Math.min(100, cached / B * 100)}%;background:#2f6b57"></span></div></div>` : '') + (rows || '<div class="srow"><span>—</span><div class="sbar"></div></div>') + (total > 12 ? `<div class="srow"><span>…</span><span>+${total - 12} more steps</span></div>` : '');
+  $('oSteps').textContent = room > 0 ? total : '∞';
+  $('oBlocks').textContent = (cached / 16).toLocaleString();
+  $('oTxt').textContent = room > 0 ? `Without the cache: ${Math.ceil(P / room)} steps.` : 'Decodes use the whole budget, so the prompt waits.';
+}
+['B', 'D', 'P', 'C'].forEach(k => $(k).oninput = inst); inst();
+</script>
+</body>
+</html>
