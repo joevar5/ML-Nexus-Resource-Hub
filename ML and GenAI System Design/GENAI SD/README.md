@@ -21,7 +21,15 @@ knows:
 
 ---
 
-## 1. Case studies
+## 1. Start here
+
+<ol class="step-list">
+  <li><a href="0.%20Foundations/GenAI%20System%20Design%20Framework.md"><b>GenAI System Design Framework</b><span>Seven steps for LLM systems: the approach ladder, data, evals, latency, cost and guardrails.</span></a></li>
+</ol>
+
+---
+
+## 2. Case studies
 
 Each page ends with a **Design it** game: grow the system from a demo to full scale and pick the part that fixes each break.
 
@@ -36,4 +44,4 @@ Each page ends with a **Design it** game: grow the system from a demo to full sc
 
 More GenAI designs are in progress and will be listed here when they're finished.
 
-New to system design? Start with the **[ML System Design Framework](../MLSD/0.%20Foundations/ML%20System%20Design%20Framework.md)**: both tracks use its seven steps.
+New to system design? Read the **[GenAI System Design Framework](0.%20Foundations/GenAI%20System%20Design%20Framework.md)** first. It adapts the seven steps of the **[ML System Design Framework](../MLSD/0.%20Foundations/ML%20System%20Design%20Framework.md)** to LLM systems.

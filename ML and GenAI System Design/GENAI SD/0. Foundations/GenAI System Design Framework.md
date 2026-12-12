@@ -5,6 +5,7 @@ highlight: Seven steps
 art: pipeline
 level: Intermediate
 read: 12
+scenes: system-design/genai-system-design-framework.scenes.json
 knows:
   - how an LLM generates text from a prompt
   - text embeddings and cosine similarity
@@ -13,7 +14,7 @@ knows:
 
 # GenAI System Design Framework
 
-**Why this page.** A classic model gives you a number you can check. An LLM gives you **text**, and text can be wrong while sounding right, slow to arrive, expensive per request, or unsafe. This framework keeps the seven steps of the [ML System Design Framework](../../MLSD/0.%20Foundations/ML%20System%20Design%20Framework.md) and rewrites each one for those four problems. The RAG and Gmail Smart Compose case studies in this track both follow it.
+**Why this page.** A classic model gives you a number you can check. An LLM gives you **text**, and text can be wrong while sounding right, slow to arrive, expensive per request, or unsafe. This framework keeps the seven steps of the [ML System Design Framework](../../MLSD/0.%20Foundations/ML%20System%20Design%20Framework.md) and rewrites each one for those four problems. The RAG and Gmail Smart Compose case studies in this track both follow it. The animation follows one example, an assistant that answers questions about a company wiki, through all seven.
 
 It combines the GenAI interview frameworks from ByteByteGo, DesignGurus, System Design Handbook and MyEngineeringPath with production lessons from Eugene Yan and the "What We Learned from a Year of Building with LLMs" authors. Where they agree, that's what's here.
 

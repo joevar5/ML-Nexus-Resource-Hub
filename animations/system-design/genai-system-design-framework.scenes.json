@@ -1,0 +1,993 @@
+{
+ "title": "GenAI System Design Framework",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "ask",
+   "label": "Product ask",
+   "sub": "\"chat with our wiki\"",
+   "icon": "campaign",
+   "x": 110,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "you",
+   "label": "You",
+   "sub": "the ML engineer",
+   "icon": "person",
+   "x": 360,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "pm",
+   "label": "Product manager",
+   "sub": "owns the goal",
+   "icon": "person",
+   "x": 110,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "prompt",
+   "label": "Prompting",
+   "sub": "instructions + examples",
+   "icon": "edit_note",
+   "x": 110,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "rag",
+   "label": "RAG",
+   "sub": "retrieve, then answer",
+   "icon": "travel_explore",
+   "x": 360,
+   "y": 200,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "ft",
+   "label": "Finetuning",
+   "sub": "only if style or skill is off",
+   "icon": "tune",
+   "x": 610,
+   "y": 200,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "pdfs",
+   "label": "Wiki + forum PDFs",
+   "sub": "5M pages",
+   "icon": "picture_as_pdf",
+   "x": 110,
+   "y": 200,
+   "color": "slate",
+   "hidden": true
+  },
+  {
+   "id": "parse",
+   "label": "Parser",
+   "sub": "text · tables · images",
+   "icon": "document_scanner",
+   "x": 360,
+   "y": 200,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "chunk",
+   "label": "Chunker",
+   "sub": "500 chars, 200 overlap",
+   "icon": "content_cut",
+   "x": 610,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "index",
+   "label": "Hybrid index",
+   "sub": "vectors + keywords",
+   "icon": "database",
+   "x": 870,
+   "y": 200,
+   "color": "lime",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "q",
+   "label": "Question",
+   "sub": "\"travel limit?\"",
+   "icon": "person",
+   "x": 110,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "ctx",
+   "label": "Top chunks",
+   "sub": "a few, not hundreds",
+   "icon": "filter_alt",
+   "x": 360,
+   "y": 200,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "tpl",
+   "label": "Prompt template",
+   "sub": "rules + context",
+   "icon": "description",
+   "x": 610,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "llm",
+   "label": "LLM",
+   "sub": "low temperature",
+   "icon": "neurology",
+   "x": 870,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "gold",
+   "label": "Golden set",
+   "sub": "real questions + answers",
+   "icon": "checklist",
+   "x": 110,
+   "y": 200,
+   "color": "slate",
+   "hidden": true
+  },
+  {
+   "id": "rchk",
+   "label": "Retrieval check",
+   "sub": "right chunks back?",
+   "icon": "fact_check",
+   "x": 360,
+   "y": 200,
+   "color": "sky",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "judge",
+   "label": "Answer check",
+   "sub": "faithful · relevant",
+   "icon": "gavel",
+   "x": 610,
+   "y": 200,
+   "color": "violet",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "users",
+   "label": "Real users",
+   "sub": "live traffic",
+   "icon": "groups",
+   "x": 870,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "req",
+   "label": "Employee",
+   "sub": "asks a question",
+   "icon": "person",
+   "x": 110,
+   "y": 200,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "ret",
+   "label": "Retriever",
+   "sub": "40M → top chunks",
+   "icon": "travel_explore",
+   "x": 360,
+   "y": 200,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "gen",
+   "label": "LLM",
+   "sub": "writes + cites",
+   "icon": "neurology",
+   "x": 610,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "ans",
+   "label": "Answer",
+   "sub": "streamed, with sources",
+   "icon": "chat",
+   "x": 870,
+   "y": 200,
+   "color": "lime",
+   "hidden": true,
+   "kind": "chip"
+  },
+  {
+   "id": "cache",
+   "label": "Semantic cache",
+   "sub": "same question, same answer",
+   "icon": "bolt",
+   "x": 110,
+   "y": 410,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "vidx",
+   "label": "Hybrid index",
+   "sub": "40M chunks",
+   "icon": "database",
+   "x": 360,
+   "y": 410,
+   "color": "peach",
+   "hidden": true
+  },
+  {
+   "id": "fb",
+   "label": "Fallback",
+   "sub": "\"I don't know\" + links",
+   "icon": "shield",
+   "x": 610,
+   "y": 410,
+   "color": "slate",
+   "hidden": true
+  },
+  {
+   "id": "gin",
+   "label": "Input guard",
+   "sub": "injection · PII",
+   "icon": "security",
+   "x": 110,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "live",
+   "label": "Assistant",
+   "sub": "in production",
+   "icon": "smart_toy",
+   "x": 360,
+   "y": 200,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "mon",
+   "label": "Monitoring",
+   "sub": "quality + cost",
+   "icon": "monitoring",
+   "x": 610,
+   "y": 200,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "loop",
+   "label": "Eval set grows",
+   "sub": "bad answers → tests",
+   "icon": "autorenew",
+   "x": 870,
+   "y": 200,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "gout",
+   "label": "Output guard",
+   "sub": "cited? safe?",
+   "icon": "verified_user",
+   "x": 360,
+   "y": 410,
+   "color": "slate",
+   "hidden": true,
+   "kind": "tool"
+  }
+ ],
+ "links": [
+  [
+   "ask",
+   "you"
+  ],
+  [
+   "pm",
+   "you"
+  ],
+  [
+   "prompt",
+   "rag"
+  ],
+  [
+   "rag",
+   "ft"
+  ],
+  [
+   "pdfs",
+   "parse"
+  ],
+  [
+   "parse",
+   "chunk"
+  ],
+  [
+   "chunk",
+   "index"
+  ],
+  [
+   "q",
+   "ctx"
+  ],
+  [
+   "ctx",
+   "tpl"
+  ],
+  [
+   "tpl",
+   "llm"
+  ],
+  [
+   "gold",
+   "rchk"
+  ],
+  [
+   "rchk",
+   "judge"
+  ],
+  [
+   "judge",
+   "users"
+  ],
+  [
+   "req",
+   "ret"
+  ],
+  [
+   "ret",
+   "gen"
+  ],
+  [
+   "gen",
+   "ans"
+  ],
+  [
+   "req",
+   "cache"
+  ],
+  [
+   "vidx",
+   "ret"
+  ],
+  [
+   "gen",
+   "fb"
+  ],
+  [
+   "gin",
+   "live"
+  ],
+  [
+   "live",
+   "mon"
+  ],
+  [
+   "mon",
+   "loop"
+  ],
+  [
+   "loop",
+   "live"
+  ],
+  [
+   "live",
+   "gout"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "step",
+   "label": "Step"
+  },
+  {
+   "id": "appr",
+   "label": "Approach"
+  },
+  {
+   "id": "scale",
+   "label": "Scale"
+  },
+  {
+   "id": "lat",
+   "label": "Latency"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "GenAI System Design Framework: seven steps",
+   "show": [
+    "ask",
+    "you"
+   ],
+   "active": [
+    "ask",
+    "you"
+   ],
+   "flows": [
+    {
+     "from": "ask",
+     "to": "you",
+     "label": "build this",
+     "delay": 0,
+     "dur": 3
+    }
+   ],
+   "caption": "One fuzzy ask. Seven steps turn it into an LLM system you can trust.",
+   "explain": [
+    "Every scene designs one system: an **assistant that answers questions about the company wiki**, with sources. The numbers come from the **RAG** case study.",
+    "Watch the counters fill in: by step 7 you know the approach, the scale and the latency budget, and every part has a reason."
+   ],
+   "counters": {
+    "step": "0/7",
+    "appr": "—",
+    "scale": "—",
+    "lat": "—"
+   }
+  },
+  {
+   "name": "Step 1",
+   "icon": "help",
+   "title": "Step 1 · Clarify Requirements and Numbers",
+   "show": [
+    "pm",
+    "you"
+   ],
+   "active": [
+    "pm",
+    "you"
+   ],
+   "flows": [
+    {
+     "from": "you",
+     "to": "pm",
+     "label": "how many pages?",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "pm",
+     "to": "you",
+     "label": "5M, +20%/yr",
+     "delay": 0.9,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "you",
+     "to": "pm",
+     "label": "cite sources?",
+     "delay": 1.8,
+     "dur": 3
+    },
+    {
+     "from": "pm",
+     "to": "you",
+     "label": "yes, always",
+     "delay": 2.7,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "you",
+     "to": "pm",
+     "label": "latency?",
+     "delay": 3.6,
+     "dur": 3
+    },
+    {
+     "from": "pm",
+     "to": "you",
+     "label": "a few seconds",
+     "delay": 4.5,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Ask the GenAI questions too: how wrong is too wrong, how fresh, how fast.",
+   "explain": [
+    "Cover the usual areas (**goal, users, scale**), then the ones only an LLM system needs: **cost of a wrong answer, freshness, latency, privacy, budget**.",
+    "\"Must cite sources\" and \"5M pages that keep changing\" already point to one approach. You'll see which in step 2."
+   ],
+   "counters": {
+    "step": "1/7",
+    "appr": "—",
+    "scale": "5M pages",
+    "lat": "a few s"
+   },
+   "callouts": [
+    {
+     "on": "you",
+     "title": "Requirements",
+     "code": "Data      wiki + forum PDFs\nScale     5M pages, +20% a year\nAnswers   must cite their source\nLatency   a few seconds is fine\nScope     English, no follow-ups yet",
+     "width": 340,
+     "dy": 329,
+     "dx": -170
+    }
+   ]
+  },
+  {
+   "name": "Step 2",
+   "icon": "target",
+   "title": "Step 2 · Frame the Problem and Pick the Approach",
+   "show": [
+    "prompt",
+    "rag",
+    "ft"
+   ],
+   "active": [
+    "prompt",
+    "rag",
+    "ft"
+   ],
+   "flows": [
+    {
+     "from": "prompt",
+     "to": "rag",
+     "label": "doesn't know our wiki",
+     "delay": 0,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "rag",
+     "to": "ft",
+     "label": "only if still short",
+     "delay": 1.2,
+     "dur": 3
+    }
+   ],
+   "caption": "Climb the ladder: prompting, then RAG, then finetuning. Stop at the first rung that works.",
+   "explain": [
+    "**Prompting alone fails**: the model has never seen your wiki, so it guesses. **RAG** fetches the right pages and puts them in the prompt, and gives you sources for free.",
+    "**Finetuning** is the next rung, used only if answers have the right facts but the wrong style. Updating an index is far cheaper than retraining."
+   ],
+   "counters": {
+    "step": "2/7",
+    "appr": "RAG",
+    "scale": "5M pages",
+    "lat": "a few s"
+   },
+   "tags": [
+    {
+     "on": "prompt",
+     "text": "no company facts",
+     "kind": "err"
+    },
+    {
+     "on": "rag",
+     "text": "chosen",
+     "kind": "ok"
+    }
+   ],
+   "callouts": [
+    {
+     "on": "rag",
+     "title": "Inputs and outputs",
+     "code": "Input   question + wiki pages\nOutput  answer with citations\nType    generative, grounded by retrieval",
+     "width": 330,
+     "dy": 291,
+     "dx": -165
+    }
+   ]
+  },
+  {
+   "name": "Step 3",
+   "icon": "database",
+   "title": "Step 3 · Prepare the Data",
+   "show": [
+    "pdfs",
+    "parse",
+    "chunk",
+    "index"
+   ],
+   "active": [
+    "pdfs",
+    "parse",
+    "chunk",
+    "index"
+   ],
+   "flows": [
+    {
+     "from": "pdfs",
+     "to": "parse",
+     "label": "extract",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "parse",
+     "to": "chunk",
+     "label": "clean text",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "chunk",
+     "to": "index",
+     "label": "embed + index",
+     "delay": 2,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Messy PDFs in, a searchable index out. Bad chunks mean bad answers.",
+   "explain": [
+    "**Parse** text, tables and diagrams out of PDFs with mixed layouts. **Chunk** into small overlapping pieces so one fact lives in one chunk.",
+    "**Index** both ways: vectors find meaning, keywords find exact names and codes that vectors miss. Add metadata like source and date for filters."
+   ],
+   "counters": {
+    "step": "3/7",
+    "appr": "RAG",
+    "scale": "~40M chunks",
+    "lat": "a few s"
+   },
+   "callouts": [
+    {
+     "on": "chunk",
+     "title": "Scale math",
+     "code": "1,500 chars per page\n500-char chunks, 200 overlap\n→ 5 text + 3 image chunks a page\n5M × 8 ≈ 40M chunks",
+     "width": 320,
+     "dy": 338,
+     "dx": -160
+    }
+   ]
+  },
+  {
+   "name": "Step 4",
+   "icon": "model_training",
+   "title": "Step 4 · Build the Model Layer",
+   "show": [
+    "q",
+    "ctx",
+    "tpl",
+    "llm"
+   ],
+   "active": [
+    "q",
+    "ctx",
+    "tpl",
+    "llm"
+   ],
+   "flows": [
+    {
+     "from": "q",
+     "to": "ctx",
+     "label": "search",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "ctx",
+     "to": "tpl",
+     "label": "fill context",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "tpl",
+     "to": "llm",
+     "label": "one clear job",
+     "delay": 2,
+     "dur": 3
+    }
+   ],
+   "caption": "Pick the model, then design the prompt like code.",
+   "explain": [
+    "Choose on **quality, speed, cost, context window and privacy**. Start with a hosted model; self-host when traffic is high and steady or data can't leave.",
+    "The prompt does the heavy lifting: answer **only from the context**, cite each source, and say **\"I don't know\"** instead of guessing. Low temperature keeps facts steady."
+   ],
+   "counters": {
+    "step": "4/7",
+    "appr": "RAG + prompt",
+    "scale": "~40M chunks",
+    "lat": "a few s"
+   },
+   "callouts": [
+    {
+     "on": "tpl",
+     "title": "Prompt template",
+     "code": "Answer using ONLY the context.\nCite each fact as [doc id].\nIf it's not there, say \"I don't know\".\n\nContext: {top chunks}\nQuestion: {question}",
+     "width": 340,
+     "dy": 357,
+     "dx": -170
+    }
+   ]
+  },
+  {
+   "name": "Step 5",
+   "icon": "fact_check",
+   "title": "Step 5 · Evaluate",
+   "show": [
+    "gold",
+    "rchk",
+    "judge",
+    "users"
+   ],
+   "active": [
+    "gold",
+    "rchk",
+    "judge",
+    "users"
+   ],
+   "flows": [
+    {
+     "from": "gold",
+     "to": "rchk",
+     "label": "run each question",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "rchk",
+     "to": "judge",
+     "label": "right chunks?",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "judge",
+     "to": "users",
+     "label": "passes the bar",
+     "delay": 2,
+     "dur": 3
+    },
+    {
+     "from": "users",
+     "to": "judge",
+     "label": "thumbs up/down",
+     "delay": 3,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Build the test set before you tune. Check retrieval and answers separately.",
+   "explain": [
+    "A **golden set** of real questions with good answers runs on every change. Check retrieval first (did the right chunks come back?), then the answer.",
+    "An LLM can grade **faithfulness** at scale, but it favours the first and the longer answer: swap the order and compare similar lengths. Real users decide the launch."
+   ],
+   "counters": {
+    "step": "5/7",
+    "appr": "RAG",
+    "scale": "~40M chunks",
+    "lat": "a few s"
+   },
+   "callouts": [
+    {
+     "on": "judge",
+     "title": "Metrics",
+     "code": "retrieval  hit rate · MRR · nDCG\nanswer     faithful · relevant\nonline     thumbs · escalations · cost",
+     "width": 330,
+     "dy": 319,
+     "dx": -165
+    }
+   ]
+  },
+  {
+   "name": "Step 6",
+   "icon": "rocket_launch",
+   "title": "Step 6 · Serve: Latency, Cost and Failures",
+   "show": [
+    "req",
+    "ret",
+    "gen",
+    "ans",
+    "cache",
+    "vidx",
+    "fb"
+   ],
+   "active": [
+    "req",
+    "ret",
+    "gen",
+    "ans",
+    "cache",
+    "vidx",
+    "fb"
+   ],
+   "flows": [
+    {
+     "from": "req",
+     "to": "cache",
+     "label": "seen it?",
+     "delay": 0,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "req",
+     "to": "ret",
+     "label": "question",
+     "delay": 0.6,
+     "dur": 3
+    },
+    {
+     "from": "vidx",
+     "to": "ret",
+     "label": "ANN + keyword",
+     "delay": 1.2,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "ret",
+     "to": "gen",
+     "label": "top chunks",
+     "delay": 2,
+     "dur": 3
+    },
+    {
+     "from": "gen",
+     "to": "ans",
+     "label": "stream tokens",
+     "delay": 2.8,
+     "dur": 3
+    },
+    {
+     "from": "gen",
+     "to": "fb",
+     "label": "timeout",
+     "delay": 3.6,
+     "dur": 3,
+     "kind": "err"
+    }
+   ],
+   "caption": "Stream the answer, cache repeats, and give every model call a fallback.",
+   "explain": [
+    "**Stream** tokens so words appear right away. A **semantic cache** answers repeated questions without calling the model, cutting cost and latency.",
+    "Every arrow into a model gets a **timeout, a fallback and a cost**. If generation fails or nothing relevant comes back, say so and link the closest pages."
+   ],
+   "counters": {
+    "step": "6/7",
+    "appr": "RAG",
+    "scale": "40M → top chunks",
+    "lat": "a few s"
+   },
+   "tags": [
+    {
+     "on": "ans",
+     "text": "first words fast",
+     "kind": "ok"
+    }
+   ]
+  },
+  {
+   "name": "Step 7",
+   "icon": "monitoring",
+   "title": "Step 7 · Guard, Monitor and Improve",
+   "show": [
+    "gin",
+    "live",
+    "mon",
+    "loop",
+    "gout"
+   ],
+   "active": [
+    "gin",
+    "live",
+    "mon",
+    "loop",
+    "gout"
+   ],
+   "flows": [
+    {
+     "from": "gin",
+     "to": "live",
+     "label": "clean question",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "live",
+     "to": "gout",
+     "label": "check answer",
+     "delay": 0.9,
+     "dur": 3
+    },
+    {
+     "from": "live",
+     "to": "mon",
+     "label": "faithfulness · p95",
+     "delay": 1.8,
+     "dur": 3
+    },
+    {
+     "from": "mon",
+     "to": "loop",
+     "label": "bad answers",
+     "delay": 2.7,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "loop",
+     "to": "live",
+     "label": "better prompt",
+     "delay": 3.6,
+     "dur": 3
+    }
+   ],
+   "caption": "Guard both doors, watch quality, and turn bad answers into tests.",
+   "explain": [
+    "**Input guard** blocks prompt injection and strips personal data. **Output guard** checks the answer is cited and safe before anyone sees it.",
+    "Watch **quality and cost**, not just uptime. New kinds of questions or changed pages are drift: bad answers become new golden-set cases."
+   ],
+   "counters": {
+    "step": "7/7",
+    "appr": "RAG",
+    "scale": "5M pages, +20%/yr",
+    "lat": "a few s"
+   },
+   "warn": [
+    "mon"
+   ],
+   "tags": [
+    {
+     "on": "mon",
+     "text": "new question types",
+     "kind": "err"
+    }
+   ],
+   "callouts": [
+    {
+     "on": "mon",
+     "title": "What to watch",
+     "code": "ops      p95 latency · errors · $/day\nquality  faithfulness · thumbs down\ndrift    new questions · changed pages",
+     "width": 320,
+     "dy": 319,
+     "dx": -160
+    }
+   ]
+  }
+ ]
+}

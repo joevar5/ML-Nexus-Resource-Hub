@@ -589,8 +589,9 @@ function renderCodingToolGrid(gridEl, tools) {
         return;
     }
     // bento: when the last row would be one short, the first card takes two columns
-    const featured = tools.length % 3 === 2;
-    gridEl.innerHTML = tools.map((t, i) => codingToolCardHtml(t, i, featured && i === 0)).join('');
+    // A Foundations framework card is always featured (wide + dark), like the ML framework card.
+    const wide = tools.length % 3 === 2, framework = tools[0].tags?.[0] === 'Foundations';
+    gridEl.innerHTML = tools.map((t, i) => codingToolCardHtml(t, i, i === 0 && (wide || framework))).join('');
 }
 
 const CODING_FLAP_WORDS = ['CUDA kernels', 'LLM coding', 'Agent loops', 'RAG + evals', 'DSA', 'Low-level design'];
