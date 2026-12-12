@@ -130,7 +130,7 @@
 
     <!-- Custom CSS variables & Premium Styles -->
     <!-- Bump ?v= whenever styles.css / lesson-ui.js / app.js change, so browsers drop their cached copy -->
-    <link rel="stylesheet" href="css/styles.css?v=20261212-core4">
+    <link rel="stylesheet" href="css/styles.css?v=20261212-nav3">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
     <link rel="stylesheet" href="css/arena.css?v=20261209-gradic">
     <link rel="stylesheet" href="css/deck.css?v=20261208-8">
@@ -184,12 +184,9 @@
         <!-- Primary nav: dropdown menus in the reference's style -->
         <nav class="top-nav hidden lg:flex items-center gap-1" aria-label="Primary">
             <div class="nav-menu">
-                <button type="button" class="nav-link" aria-haspopup="true">Learn <span class="material-symbols-outlined">expand_more</span></button>
-                <div class="nav-dropdown nav-mega" id="learn-menu" role="menu" aria-label="Learn"></div>
+                <button type="button" class="nav-link" aria-haspopup="true">Explore <span class="material-symbols-outlined">expand_more</span></button>
+                <div class="nav-dropdown nav-mega" id="learn-menu" role="menu" aria-label="Explore"></div>
             </div>
-            <a class="nav-link" href="#coding">Coding</a>
-            <a class="nav-link" href="#projects">Projects</a>
-            <a class="nav-link" href="#papers">Papers</a>
             <a class="nav-link" href="#about">About</a>
         </nav>
 
@@ -235,20 +232,36 @@
                     <span class="font-label text-sm truncate">AI Infrastructure Engineer</span>
                 </div>
             </button>
-            <button onclick="navigateToCategory('ML & GenAI System Design')"
-                class="cat-btn w-full flex items-center justify-between p-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors text-left"
-                data-category="ML & GenAI System Design">
-                <div class="flex items-center gap-2 overflow-hidden flex-1">
-                    <span class="material-symbols-outlined text-xl flex-shrink-0">schema</span>
-                    <span class="font-label text-sm truncate">ML & GenAI System Design</span>
-                </div>
-            </button>
             <button onclick="navigateToCategory('GenAI Atlas')"
                 class="cat-btn w-full flex items-center justify-between p-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors text-left"
                 data-category="GenAI Atlas">
                 <div class="flex items-center gap-2 overflow-hidden flex-1">
                     <span class="material-symbols-outlined text-xl flex-shrink-0">auto_awesome</span>
                     <span class="font-label text-sm truncate">GenAI Atlas</span>
+                </div>
+            </button>
+            <button onclick="navigateToCategory('Deep Dives')"
+                class="cat-btn w-full flex items-center justify-between p-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors text-left"
+                data-category="Deep Dives">
+                <div class="flex items-center gap-2 overflow-hidden flex-1">
+                    <span class="material-symbols-outlined text-xl flex-shrink-0">layers</span>
+                    <span class="font-label text-sm truncate">Deep Dives</span>
+                </div>
+            </button>
+            <button onclick="navigateToCategory('System Design')"
+                class="cat-btn w-full flex items-center justify-between p-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors text-left"
+                data-category="System Design">
+                <div class="flex items-center gap-2 overflow-hidden flex-1">
+                    <span class="material-symbols-outlined text-xl flex-shrink-0">lan</span>
+                    <span class="font-label text-sm truncate">System Design</span>
+                </div>
+            </button>
+            <button onclick="navigateToCategory('ML & GenAI System Design')"
+                class="cat-btn w-full flex items-center justify-between p-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors text-left"
+                data-category="ML & GenAI System Design">
+                <div class="flex items-center gap-2 overflow-hidden flex-1">
+                    <span class="material-symbols-outlined text-xl flex-shrink-0">schema</span>
+                    <span class="font-label text-sm truncate">ML & GenAI System Design</span>
                 </div>
             </button>
             <button onclick="navigateToCategory('Coding')"
@@ -325,6 +338,9 @@
 
     <!-- Main Content Canvas -->
     <main class="flex-1 ml-0 md:ml-[280px]">
+
+        <!-- Section jump bar for card views (built by setJumpBar in app.js; hidden elsewhere) -->
+        <nav id="jump-bar" class="jump-bar" aria-label="Jump to section" hidden></nav>
 
         <!-- 1. Homepage / Dashboard View -->
         <div id="home-view">
@@ -955,6 +971,48 @@
             </div>
         </div>
 
+
+        <!-- 10. System Design View (cards from SECTION_VIEWS['system-design'] in app.js) -->
+        <div id="system-design-view" style="display: none;">
+            <div class="max-w-6xl mx-auto px-8 py-12">
+                <div class="projects-fade-item mb-6 max-w-2xl" style="animation-delay: 0.06s;">
+                    <span class="font-label text-xs uppercase tracking-[0.2em] text-tertiary font-semibold mb-4 block">Design Room</span>
+                    <h2 class="text-3xl font-headline font-bold text-on-background mb-3">System Design</h2>
+                    <p class="text-base font-body text-on-surface-variant leading-relaxed">The classic system design questions, each taught through a real system that shipped it: the constraint, the design, and the numbers behind it.</p>
+                    <div class="ct-stats">
+                        <div class="ct-now"><span class="ct-flap-label">Now designing</span><div class="ct-flap" id="system-design-flap" aria-live="off"></div></div><div><b data-stat="cards">0</b><span>cards</span></div><div><b data-stat="cores">0</b><span>walkthroughs</span></div><div><b data-stat="sections">0</b><span>sections</span></div></div>
+                </div>
+                <div class="sv-sections"></div>
+            </div>
+        </div>
+
+        <!-- 11. ML &amp; GenAI System Design View (cards from SECTION_VIEWS['ml-design'] in app.js) -->
+        <div id="ml-design-view" style="display: none;">
+            <div class="max-w-6xl mx-auto px-8 py-12">
+                <div class="projects-fade-item mb-6 max-w-2xl" style="animation-delay: 0.06s;">
+                    <span class="font-label text-xs uppercase tracking-[0.2em] text-tertiary font-semibold mb-4 block">Design Room</span>
+                    <h2 class="text-3xl font-headline font-bold text-on-background mb-3">ML &amp; GenAI System Design</h2>
+                    <p class="text-base font-body text-on-surface-variant leading-relaxed">Every ML and GenAI design lesson in one place, plus real-world cases from teams that run these systems in production.</p>
+                    <div class="ct-stats">
+                        <div class="ct-now"><span class="ct-flap-label">Now designing</span><div class="ct-flap" id="ml-design-flap" aria-live="off"></div></div><div><b data-stat="cards">0</b><span>cards</span></div><div><b data-stat="cores">0</b><span>walkthroughs</span></div><div><b data-stat="sections">0</b><span>sections</span></div></div>
+                </div>
+                <div class="sv-sections"></div>
+            </div>
+        </div>
+
+        <!-- 12. Deep Dives View (cards from SECTION_VIEWS['deep-dives'] in app.js) -->
+        <div id="deep-dives-view" style="display: none;">
+            <div class="max-w-6xl mx-auto px-8 py-12">
+                <div class="projects-fade-item mb-6 max-w-2xl" style="animation-delay: 0.06s;">
+                    <span class="font-label text-xs uppercase tracking-[0.2em] text-tertiary font-semibold mb-4 block">Under the Hood</span>
+                    <h2 class="text-3xl font-headline font-bold text-on-background mb-3">Deep Dives</h2>
+                    <p class="text-base font-body text-on-surface-variant leading-relaxed">How the systems under every ML platform work inside: Kafka, Redis, Postgres, the Kubernetes scheduler, gRPC and vector databases.</p>
+                    <div class="ct-stats">
+                        <div class="ct-now"><span class="ct-flap-label">Now opening</span><div class="ct-flap" id="deep-dives-flap" aria-live="off"></div></div><div><b data-stat="cards">0</b><span>cards</span></div><div><b data-stat="cores">0</b><span>walkthroughs</span></div><div><b data-stat="sections">0</b><span>sections</span></div></div>
+                </div>
+                <div class="sv-sections"></div>
+            </div>
+        </div>
     </main>
 
     <!-- Scroll to Top floating button -->
@@ -992,7 +1050,7 @@
     <script src="js/interview.js?v=20261212-shorturl" defer></script>
     <script src="js/lesson-ui.js?v=20261212-core" defer></script>
     <script src="js/core-panel.js?v=20261212-core3" defer></script>
-    <script src="js/app.js?v=20261212-core5" defer></script>
+    <script src="js/app.js?v=20261212-nav3" defer></script>
 
     <!-- Magnifying Glass Lens -->
     <div id="mag-lens" class="mag-lens"></div>

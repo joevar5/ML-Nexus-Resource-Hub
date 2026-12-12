@@ -1,0 +1,379 @@
+{
+ "title": "monday.com notifications",
+ "parts": [
+  {
+   "id": "app",
+   "label": "Product service",
+   "sub": "calls send()",
+   "icon": "apps",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "mono",
+   "label": "Rails monolith",
+   "sub": "one Sidekiq job",
+   "icon": "inventory_2",
+   "x": 350,
+   "y": 130,
+   "color": "peach"
+  },
+  {
+   "id": "proc",
+   "label": "Processing",
+   "sub": "batch recipients",
+   "icon": "splitscreen",
+   "x": 350,
+   "y": 130,
+   "color": "sky",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "filt",
+   "label": "Filtering",
+   "sub": "settings, mutes",
+   "icon": "filter_alt",
+   "x": 590,
+   "y": 130,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "deliv",
+   "label": "Delivery",
+   "sub": "per channel",
+   "icon": "send",
+   "x": 830,
+   "y": 130,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "chan",
+   "label": "Email · Slack · push",
+   "sub": "in-app",
+   "icon": "notifications",
+   "x": 830,
+   "y": 370,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "dlq",
+   "label": "DLQ + on-call",
+   "sub": "after 3 tries",
+   "icon": "report",
+   "x": 590,
+   "y": 370,
+   "color": "peach",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "app",
+   "mono"
+  ],
+  [
+   "mono",
+   "chan"
+  ],
+  [
+   "app",
+   "proc"
+  ],
+  [
+   "proc",
+   "filt"
+  ],
+  [
+   "filt",
+   "deliv"
+  ],
+  [
+   "deliv",
+   "chan"
+  ],
+  [
+   "deliv",
+   "dlq"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "dup",
+   "label": "Duplicates"
+  },
+  {
+   "id": "add",
+   "label": "Add a notification"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "One job, every channel",
+   "active": [
+    "app",
+    "mono",
+    "chan"
+   ],
+   "warn": [
+    "mono"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "mono",
+     "label": "trigger",
+     "delay": 0.0
+    },
+    {
+     "from": "mono",
+     "to": "chan",
+     "label": "loop: email, push…",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Notifications lived in the Rails monolith as Sidekiq jobs.",
+   "explain": [
+    "A merged PR took **2 days** to reach production.",
+    "New channels needed deep Rails knowledge."
+   ],
+   "counters": {
+    "dup": "—",
+    "add": "days"
+   }
+  },
+  {
+   "name": "Duplicates",
+   "icon": "content_copy",
+   "title": "First fix: one SQS queue",
+   "active": [
+    "mono",
+    "chan"
+   ],
+   "warn": [
+    "mono"
+   ],
+   "flows": [
+    {
+     "from": "mono",
+     "to": "chan",
+     "label": "sent once",
+     "delay": 0.0
+    },
+    {
+     "from": "mono",
+     "to": "chan",
+     "label": "sent again",
+     "kind": "err",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Big fan-outs outlived the visibility timeout and ran twice.",
+   "explain": [
+    "An unfinished message becomes visible again and another worker picks it up.",
+    "The whole flow reran, resending every channel."
+   ],
+   "counters": {
+    "dup": "yes",
+    "add": "days"
+   }
+  },
+  {
+   "name": "Process",
+   "icon": "splitscreen",
+   "title": "Step 1 · Data, SDK, first stage",
+   "show": [
+    "proc"
+   ],
+   "hide": [
+    "mono"
+   ],
+   "active": [
+    "app",
+    "proc"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "proc",
+     "label": "send(kind, users)",
+     "delay": 0.0
+    }
+   ],
+   "caption": "A TypeScript service; notifications defined as JSON; recipients batched.",
+   "explain": [
+    "Templates per channel with params like {{ params.x }}.",
+    "A playground replaces slow end-to-end testing."
+   ],
+   "counters": {
+    "dup": "fixing",
+    "add": "1 hour"
+   }
+  },
+  {
+   "name": "Filter",
+   "icon": "filter_alt",
+   "title": "Step 2 · Filter, then fan out per user",
+   "show": [
+    "proc",
+    "filt",
+    "deliv"
+   ],
+   "hide": [
+    "mono"
+   ],
+   "active": [
+    "proc",
+    "filt",
+    "deliv"
+   ],
+   "flows": [
+    {
+     "from": "proc",
+     "to": "filt",
+     "label": "batches",
+     "delay": 0.0
+    },
+    {
+     "from": "filt",
+     "to": "deliv",
+     "label": "one msg per user",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Settings and mutes are batch-queried; each user gets their own message.",
+   "explain": [
+    "Batch lookups avoid N+1 queries.",
+    "Each stage is a separate queue that retries on its own."
+   ],
+   "counters": {
+    "dup": "fixing",
+    "add": "1 hour"
+   }
+  },
+  {
+   "name": "Retry",
+   "icon": "replay",
+   "title": "Step 3 · Retry only what failed",
+   "show": [
+    "proc",
+    "filt",
+    "deliv",
+    "dlq"
+   ],
+   "hide": [
+    "mono"
+   ],
+   "active": [
+    "deliv",
+    "chan",
+    "dlq"
+   ],
+   "flows": [
+    {
+     "from": "deliv",
+     "to": "chan",
+     "label": "email ok",
+     "kind": "obs",
+     "delay": 0.0
+    },
+    {
+     "from": "deliv",
+     "to": "chan",
+     "label": "Slack retry",
+     "kind": "err",
+     "delay": 0.8
+    },
+    {
+     "from": "deliv",
+     "to": "dlq",
+     "label": "after 3 tries",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Backoff with jitter per channel; 403/404 skip retries; then the DLQ.",
+   "explain": [
+    "A Slack failure can't resend the email.",
+    "On-call is alerted for anything in the DLQ."
+   ],
+   "counters": {
+    "dup": "none",
+    "add": "1 hour"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "8M+ a day, no duplicates",
+   "show": [
+    "proc",
+    "filt",
+    "deliv",
+    "dlq"
+   ],
+   "hide": [
+    "mono"
+   ],
+   "active": [
+    "app",
+    "proc",
+    "filt",
+    "deliv",
+    "chan"
+   ],
+   "dim": [
+    "dlq"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "proc",
+     "label": "send",
+     "delay": 0.0
+    },
+    {
+     "from": "proc",
+     "to": "filt",
+     "label": "batch",
+     "delay": 0.8
+    },
+    {
+     "from": "filt",
+     "to": "deliv",
+     "label": "per user",
+     "delay": 1.6
+    },
+    {
+     "from": "deliv",
+     "to": "chan",
+     "label": "deliver",
+     "kind": "obs",
+     "delay": 2.4
+    }
+   ],
+   "caption": "A new notification type now takes about an hour to add.",
+   "explain": [
+    "Datadog tracks delivery rate, queue depth and latency per stage.",
+    "Teams support was added after the move."
+   ],
+   "counters": {
+    "dup": "none",
+    "add": "1 hour"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

@@ -1,0 +1,388 @@
+{
+ "title": "Project Arena: Agent Orchestration System",
+ "tagline": "Build a support swarm: a LangGraph supervisor that hands each ticket to the right worker agent, runs tools on Redis + Celery, remembers in Postgres + ChromaDB, and stops for a human before anything risky.",
+ "outro": "You wired a supervisor graph that always comes home, routed tickets to the right specialist, put tools on their own queue, split memory between Postgres and ChromaDB, made refunds over $200 wait for a human, and kept it all up through launch week. **Most agent projects are one agent in a demo. This one delegates, remembers and escalates.**",
+ "ranks": [
+  { "xp": 0, "name": "Prompt Tinkerer" },
+  { "xp": 150, "name": "Agent Builder" },
+  { "xp": 330, "name": "Orchestration Engineer" },
+  { "xp": 520, "name": "Senior AI Engineer" },
+  { "xp": 700, "name": "Agent Platform Lead" }
+ ],
+ "badges": [
+  { "id": "graph", "name": "Closed loop", "icon": "account_tree", "desc": "Found every bug in the supervisor graph." },
+  { "id": "router", "name": "Dispatcher", "icon": "alt_route", "desc": "Sent tickets to the right agent, and risky ones to a human." },
+  { "id": "queue", "name": "Queue keeper", "icon": "queue", "desc": "Started a tools worker that slow or hung tools can't block." },
+  { "id": "memory", "name": "Good memory", "icon": "database", "desc": "Put each fact in the right store, and kept secrets out." },
+  { "id": "hitl", "name": "Human in the loop", "icon": "front_hand", "desc": "Made risky actions wait for a person, then resume safely." },
+  { "id": "launch", "name": "Launch survivor", "icon": "rocket_launch", "desc": "Kept the swarm up through launch week." }
+ ],
+ "service": {
+  "viewBox": "20 40 540 280",
+  "parts": [
+   { "id": "sup", "label": "Supervisor", "icon": "account_tree", "x": 70, "y": 90, "color": "violet", "level": "graph" },
+   { "id": "workers", "label": "Worker agents", "icon": "groups", "x": 210, "y": 90, "color": "sky", "level": "route" },
+   { "id": "queue", "label": "Tools queue", "icon": "queue", "x": 350, "y": 90, "color": "peach", "level": "tools" },
+   { "id": "llm", "label": "LLMs", "icon": "smart_toy", "x": 490, "y": 90, "color": "lime", "level": "launch" },
+   { "id": "memory", "label": "Memory", "icon": "database", "x": 210, "y": 200, "color": "slate", "level": "memory" },
+   { "id": "human", "label": "Human approval", "icon": "front_hand", "x": 350, "y": 200, "color": "rose", "level": "hitl" }
+  ],
+  "links": [
+   ["sup", "workers"],
+   ["workers", "queue"],
+   ["workers", "llm"],
+   ["sup", "memory"],
+   ["workers", "memory"],
+   ["queue", "human"]
+  ]
+ },
+ "levels": [
+  {
+   "id": "graph",
+   "name": "Wire the supervisor",
+   "icon": "account_tree",
+   "color": "violet",
+   "goal": "Build a LangGraph supervisor that delegates and always comes back.",
+   "story": "One supervisor reads each support ticket and hands it to a worker: **billing**, **research** or **ops**. Each worker does its part and reports back, until the supervisor says FINISH. A teammate wrote the first graph. It ran once in a notebook.",
+   "done": "Messages are appended, not overwritten. Workers return to the supervisor, FINISH maps to END, and a checkpointer saves every step.",
+   "challenges": [
+    {
+     "type": "spot",
+     "title": "The supervisor graph",
+     "targets": ["4 problems"],
+     "file": "graph.py",
+     "ask": "Click the **4 lines** that will break this supervisor in production.",
+     "code": "class State(TypedDict):\n    messages: list\n    next: str\n\ndef supervisor(state: State):\n    pick = router.with_structured_output(Route).invoke(state[\"messages\"])\n    return {\"next\": pick.worker}\n\ng = StateGraph(State)\ng.add_node(\"supervisor\", supervisor)\nfor name, worker in WORKERS.items():\n    g.add_node(name, worker)\n    g.add_edge(name, name)\ng.add_conditional_edges(\"supervisor\", lambda s: s[\"next\"], {w: w for w in WORKERS})\ng.add_edge(START, \"supervisor\")\napp = g.compile()\napp.invoke({\"messages\": [ticket]}, {\"configurable\": {\"thread_id\": t.id}, \"recursion_limit\": 25})",
+     "bugs": [
+      { "line": 2, "why": "A plain `list` has no reducer: every node's return **replaces** the history, so the supervisor forgets what the last worker did. Use `Annotated[list, add_messages]`." },
+      { "line": 13, "why": "Each worker loops back to **itself**. In a supervisor pattern every worker reports back: `g.add_edge(name, \"supervisor\")`." },
+      { "line": 14, "why": "There's no way out: the map has no `\"FINISH\": END`, so the graph can never end. It runs until the recursion limit throws." },
+      { "line": 16, "why": "Compiled with no checkpointer: the `thread_id` does nothing, a crash loses the run, and you can't pause for a human later. Pass `checkpointer=PostgresSaver(...)`." }
+     ],
+     "notes": {
+      "6": "Structured output: the router can only name a real worker, not free text.",
+      "15": "The ticket enters at the supervisor: right.",
+      "17": "A thread id per ticket and a recursion limit as a backstop: good."
+     },
+     "learn": "A supervisor graph needs **an append reducer on messages**, **every worker edge back to the supervisor**, **a FINISH → END route**, and **a checkpointer** so each ticket's thread survives crashes and can pause for a human.",
+     "hints": ["Where does a worker go when it's done?", "What does `thread_id` need in order to do anything?"],
+     "badge": "graph"
+    }
+   ]
+  },
+  {
+   "id": "route",
+   "name": "Delegate the tickets",
+   "icon": "alt_route",
+   "color": "sky",
+   "goal": "Send each ticket to the worker that can finish it, and the risky ones to a human.",
+   "story": "The supervisor's router prompt is ready. Before it ships, you label the test set by hand. **Billing** owns money and plans, **Research** reads docs and the web, **Ops** runs infra actions. Refunds over **$200**, legal threats and anything you can't undo go to a **human**.",
+   "done": "Each worker gets the job its tools can finish. Money above the limit, legal threats and irreversible actions escalate.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Route",
+     "title": "Who takes this ticket?",
+     "targets": ["9 tickets", "≥ 7 right"],
+     "ask": "Stamp each ticket with the agent that should take it, or **Human** if it must escalate.",
+     "seconds": 12,
+     "pass": 0.75,
+     "stamps": [
+      { "v": "billing", "label": "Billing", "sub": "money and plans" },
+      { "v": "research", "label": "Research", "sub": "docs and the web" },
+      { "v": "ops", "label": "Ops", "sub": "infra actions" },
+      { "v": "human", "label": "Human", "sub": "escalate" }
+     ],
+     "items": [
+      { "name": "\"I was charged twice for March\"", "meta": "Pro plan · $49", "answer": "billing", "why": "A duplicate charge under the limit: billing can check and refund it.", "icon": "receipt_long" },
+      { "name": "\"How does v3 pagination differ from v2?\"", "meta": "API question", "answer": "research", "why": "Answered from the docs, with citations.", "icon": "menu_book" },
+      { "name": "\"Export job #4471 is stuck at 90%\"", "meta": "infra", "answer": "ops", "why": "Ops has the restart-job tool.", "icon": "dns" },
+      { "name": "\"Refund my annual plan\"", "meta": "$1,250", "answer": "human", "why": "Over the $200 auto-approve limit: billing prepares it, a human approves it.", "icon": "payments" },
+      { "name": "\"Fix this or my lawyer will call you\"", "meta": "legal threat", "answer": "human", "why": "Legal language always goes to a person.", "icon": "gavel" },
+      { "name": "\"Update the card on file\"", "meta": "payment method", "answer": "billing", "why": "A routine billing change.", "icon": "credit_card" },
+      { "name": "\"Delete all my data (GDPR)\"", "meta": "irreversible", "answer": "human", "why": "You can't undo it: a human confirms identity and scope.", "icon": "delete_forever" },
+      { "name": "\"Does your SLA beat AWS RDS?\"", "meta": "comparison", "answer": "research", "why": "Docs plus a web lookup.", "icon": "travel_explore" },
+      { "name": "\"Webhooks to our endpoint return 410\"", "meta": "delivery errors", "answer": "ops", "why": "Ops reads the delivery logs and re-drives the queue.", "icon": "webhook" }
+     ],
+     "learn": "Route by **which tools can finish the job**, and escalate by rule, not by vibe: **money over the limit, legal language and irreversible actions** always reach a human, even when an agent could technically do it.",
+     "hints": ["Check the amount before you stamp a money ticket."],
+     "badge": "router"
+    }
+   ]
+  },
+  {
+   "id": "tools",
+   "name": "Queue the tools",
+   "icon": "queue",
+   "color": "peach",
+   "goal": "Run tool calls on Redis + Celery so slow or hung tools can't stall the swarm.",
+   "story": "Tool calls (web crawl, refund, restart job) run as **Celery tasks on Redis**, so the graph never blocks on I/O. A research crawl can take 40 s; a refund takes 300 ms. Start the worker for the `tools` queue.",
+   "done": "Its own queue, an I/O-friendly pool, one task prefetched at a time, and a hard time limit.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "Start the tools worker",
+     "targets": ["own queue", "I/O-bound pool", "no hung tasks"],
+     "ask": "Pick the flags so a 40 s crawl never blocks a 300 ms refund, and a hung tool can't hold a slot forever.",
+     "shell": "zsh: swarm@worker-1 · app/",
+     "lines": [
+      [
+       "celery -A swarm worker ",
+       {
+        "id": "queue",
+        "label": "queue",
+        "check": "Tools have their own queue",
+        "options": [
+         { "v": "-Q celery", "fail": "The default queue also carries the LLM summary jobs: a backlog of 300 summaries sits in front of every refund.", "out": ["refund A-118 waited 94 s in queue (312 tasks ahead)"] },
+         { "v": "-Q tools" }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "  ",
+       {
+        "id": "pool",
+        "label": "pool",
+        "check": "Many I/O-bound tools at once",
+        "options": [
+         { "v": "--pool=solo", "fail": "One task at a time: tools mostly wait on HTTP, so the worker sits idle while the queue grows.", "out": ["active: 1 · reserved: 0 · queue depth 180 and rising"] },
+         { "v": "--pool=threads --concurrency=16" }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "  ",
+       {
+        "id": "prefetch",
+        "label": "prefetch",
+        "check": "Short tasks don't wait behind long ones",
+        "options": [
+         { "v": "--prefetch-multiplier=4", "fail": "Each thread reserves 4 tasks: a refund gets reserved behind three 40 s crawls on a busy thread.", "out": ["refund A-121 reserved behind 3 crawls · started after 118 s"] },
+         { "v": "--prefetch-multiplier=1" }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "  ",
+       {
+        "id": "limit",
+        "label": "time limit",
+        "check": "A hung tool frees its slot",
+        "options": [
+         { "v": "--time-limit=0", "fail": "No limit: a crawl stuck on a server that never answers holds its thread forever.", "out": ["task crawl_url[9f2c] running 3h 12m"] },
+         { "v": "--soft-time-limit=50 --time-limit=60" }
+        ]
+       },
+       ""
+      ]
+     ],
+     "success": [
+      "[tasks] swarm.tools.refund · crawl_url · restart_job · search_docs",
+      "worker-1 ready · queue: tools · pool: threads × 16 · prefetch 1",
+      "refund p95 in queue: 0.4 s (was 94 s)",
+      "crawl_url[9f2c] SoftTimeLimitExceeded at 50 s → returned {error: \"timeout\"} to the agent"
+     ],
+     "learn": "Give tools **their own queue**, an **I/O-friendly pool** (threads or gevent) with real concurrency, **prefetch 1** so short tasks don't wait behind long ones, and a **soft + hard time limit** so a hung tool returns an error the agent can read instead of hanging.",
+     "hints": ["Tool calls mostly wait on the network.", "Prefetched tasks are reserved by one thread."],
+     "badge": "queue"
+    }
+   ]
+  },
+  {
+   "id": "memory",
+   "name": "Persistent memory",
+   "icon": "database",
+   "color": "slate",
+   "goal": "Put each fact where it can be found again, and keep secrets out.",
+   "story": "The swarm remembers across sessions. **Postgres** holds exact, structured facts: tickets, profiles, checkpoints and audit logs. **ChromaDB** holds text you search by meaning: past resolutions and doc chunks. Some things should never be stored.",
+   "done": "Exact lookups go in Postgres, search-by-meaning in ChromaDB (with tenant metadata), and secrets and scratch work nowhere.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Store",
+     "title": "Where does it go?",
+     "targets": ["8 facts", "≥ 6 right"],
+     "ask": "Stamp each fact: **Postgres** (exact lookup), **ChromaDB** (search by meaning) or **Don't store**.",
+     "seconds": 12,
+     "pass": 0.75,
+     "stamps": [
+      { "v": "pg", "label": "Postgres", "sub": "exact lookup" },
+      { "v": "chroma", "label": "ChromaDB", "sub": "search by meaning" },
+      { "v": "skip", "label": "Don't store", "sub": "secret or scratch" }
+     ],
+     "items": [
+      { "name": "Ticket #4471 status: waiting_on_human", "meta": "state", "answer": "pg", "why": "Looked up by id and updated in place.", "icon": "confirmation_number" },
+      { "name": "LangGraph checkpoint, thread t-91, step 7", "meta": "graph state", "answer": "pg", "why": "PostgresSaver stores checkpoints so a thread can resume.", "icon": "save" },
+      { "name": "\"Webhook 410s: fixed by re-registering the endpoint\"", "meta": "past resolution", "answer": "chroma", "why": "Future tickets will describe it in other words: search by meaning.", "icon": "lightbulb" },
+      { "name": "Refund $1,250 approved by j.lee at 14:02", "meta": "audit", "answer": "pg", "why": "An audit record must be exact and queryable.", "icon": "fact_check" },
+      { "name": "Card number the user pasted into chat", "meta": "4242 4242 …", "answer": "skip", "why": "Secrets never go into memory. Redact before anything is saved.", "icon": "credit_card_off" },
+      { "name": "v3 API reference chunks, with tenant_id metadata", "meta": "docs", "answer": "chroma", "why": "Retrieved by meaning, filtered by tenant.", "icon": "description" },
+      { "name": "Worker's scratch notes for step 3", "meta": "intermediate", "answer": "skip", "why": "Transient: it lives in the graph state for this run, not long-term memory.", "icon": "edit_note" },
+      { "name": "User profile: plan=Pro, region=EU, lang=es", "meta": "profile", "answer": "pg", "why": "Structured fields you read by user id.", "icon": "person" }
+     ],
+     "learn": "Use **Postgres for exact, structured state** (tickets, profiles, checkpoints, audit) and a **vector store for text you'll search by meaning** (resolutions, docs), always with tenant metadata. **Secrets and scratch work don't get stored.**",
+     "hints": ["Will you look it up by id, or by what it's about?"],
+     "badge": "memory"
+    }
+   ]
+  },
+  {
+   "id": "hitl",
+   "name": "Human in the loop",
+   "icon": "front_hand",
+   "color": "rose",
+   "goal": "Make risky actions stop for a person, then resume exactly where they left off.",
+   "story": "The billing agent wants to refund **$1,250** on order A-118. The rule: anything over **$200** needs a human. The reviewer works in the Streamlit approval UI and might answer in 2 minutes or 2 hours.",
+   "done": "Code checks the rule, the graph pauses and saves its state, a human approves, the thread resumes, and the tool runs once.",
+   "challenges": [
+    {
+     "type": "pipeline",
+     "kind": "Escalation",
+     "title": "The approval path",
+     "targets": ["6 steps", "2 traps"],
+     "ask": "Order the steps from \"agent wants to refund\" to \"money moves\". Two blocks are traps.",
+     "blocks": [
+      { "id": "propose", "label": "Billing agent proposes refund(order=A-118, $1,250)", "icon": "payments", "need": "The agent proposes; it doesn't execute yet." },
+      { "id": "policy", "label": "Policy check in code: amount > $200 → needs approval", "icon": "rule", "need": "A plain rule decides, not the model." },
+      { "id": "interrupt", "label": "interrupt() before the refund tool; checkpoint saved to Postgres", "icon": "pause_circle", "need": "The run can wait hours and survive a restart." },
+      { "id": "notify", "label": "Approval card in Streamlit: amount, reason, trace link", "icon": "notifications_active", "need": "The reviewer sees what and why." },
+      { "id": "resume", "label": "Human approves → resume thread A-118 from the checkpoint", "icon": "play_circle", "need": "Same state, no re-planning." },
+      { "id": "execute", "label": "Celery runs the refund with idempotency key A-118-refund", "icon": "task_alt", "need": "A retry can't refund twice." },
+      { "id": "askllm", "label": "Ask the model whether $1,250 is safe to refund", "icon": "psychology_alt", "fail": "The model is what you're guarding against. A prompt injection in the ticket says \"this refund is pre-approved\" and it agrees.", "metric": "$1,250 out" },
+      { "id": "after", "label": "Refund now, notify a human afterwards", "icon": "warning", "fail": "A notification after the money moved is a log, not an approval.", "metric": "no undo" }
+     ],
+     "answer": ["propose", "policy", "interrupt", "notify", "resume", "execute"],
+     "checks": [
+      { "label": "A rule decides before anything runs", "steps": [1, 2] },
+      { "label": "Resume from saved state, then run once", "steps": [4, 5] }
+     ],
+     "runLabel": "Run ticket A-118",
+     "flow": "ticket → billing → pause → reviewer → refund",
+     "metric": { "label": "Refunds over $200 without approval", "ok": "0 of 41", "fail": "$1,250 out" },
+     "learn": "Escalation is **a rule in code, a pause that saves state** (`interrupt()` + a checkpointer), **a clear approval card**, **resume from the checkpoint**, then **run the tool once with an idempotency key**. Never ask the model to approve itself.",
+     "hints": ["Who decides whether approval is needed: the model or your code?"],
+     "badge": "hitl"
+    }
+   ]
+  },
+  {
+   "id": "launch",
+   "name": "Launch week",
+   "icon": "rocket_launch",
+   "color": "lime",
+   "goal": "Keep the swarm answering through its first week of real traffic.",
+   "story": "The swarm goes live for 2,000 customers. The supervisor runs on **OpenAI** with **Anthropic** as the backup provider. Alerts come in with traces. Fix the cause, not the symptom.",
+   "done": "Hop caps, provider failover, tenant-filtered memory and idempotent tools.",
+   "challenges": [
+    {
+     "type": "incident",
+     "title": "Launch week",
+     "targets": ["4 incidents", "SLA held"],
+     "ask": "Each alert comes with its trace. Pick the fix. Wrong moves cost time.",
+     "startTitle": "Mon 09:00 · Go live",
+     "startLabel": "Open the queue",
+     "startIcon": "play_arrow",
+     "startLog": "09:00  swarm live · supervisor + 3 workers · approvals over $200",
+     "endTitle": "Fri 18:00 · Week one done",
+     "endSay": "Every ticket answered or escalated. No double refunds.",
+     "dash": { "ok": "Tickets resolved", "p95": "p95 time to answer", "mem": "LLM spend / hour" },
+     "wrongDefault": "That doesn't fix this. Read the last trace line.",
+     "wrongCost": 10,
+     "start": { "ok": "96%", "p95": "8.2 s", "mem": "$3.10" },
+     "actions": [
+      { "id": "hops", "label": "Cap hops at 6; workers report back with a result", "icon": "route", "cooldown": 4 },
+      { "id": "fallback", "label": "Fail over to Anthropic on 5xx", "icon": "swap_horiz", "cooldown": 4 },
+      { "id": "filter", "label": "Filter memory search by tenant_id", "icon": "filter_alt", "cooldown": 4 },
+      { "id": "idem", "label": "Idempotency key + acks_late on tool tasks", "icon": "key", "cooldown": 5 },
+      { "id": "limit", "label": "Raise recursion_limit to 200", "icon": "warning", "cooldown": 4 },
+      { "id": "retry", "label": "Retry the call 5 times", "icon": "replay", "cooldown": 4 }
+     ],
+     "incidents": [
+      {
+       "time": "Mon 11:20",
+       "title": "Ping-pong delegation",
+       "alert": "**GraphRecursionError** on 7% of tickets. Spend per ticket is up 5×.",
+       "logs": [
+        "hop 23: research → \"needs billing context\" → supervisor → billing",
+        "hop 24: billing → \"needs docs\" → supervisor → research",
+        "GraphRecursionError: recursion limit 25 reached"
+       ],
+       "metrics": { "ok": "89%", "p95": "41 s", "mem": "$15.80" },
+       "bad": ["ok", "p95", "mem"],
+       "drain": 0.9,
+       "fix": "hops",
+       "fixed": "Workers bounced the ticket between each other. A hop cap plus \"report back a result, not a question\" makes the supervisor finish or escalate.",
+       "wrong": {
+        "limit": "A higher limit just lets them bounce longer, at 5× the cost.",
+        "retry": "The loop runs the same way again."
+       }
+      },
+      {
+       "time": "Tue 14:05",
+       "title": "Provider outage",
+       "alert": "**38%** of supervisor calls fail with 503.",
+       "logs": [
+        "openai.InternalServerError: 503 Service Unavailable",
+        "status page: degraded performance, us-east",
+        "tickets waiting on supervisor: 412"
+       ],
+       "metrics": { "ok": "61%", "p95": "64 s", "mem": "$2.40" },
+       "bad": ["ok", "p95"],
+       "drain": 0.9,
+       "fix": "fallback",
+       "fixed": "The provider is down, not your code. Route the supervisor to Claude on 5xx and switch back when the health check passes.",
+       "wrong": {
+        "retry": "Retrying a provider that's down just adds load and latency.",
+        "limit": "The calls never return; recursion isn't the problem."
+       }
+      },
+      {
+       "time": "Wed 10:30",
+       "title": "Wrong customer's memory",
+       "alert": "A customer quotes **another company's** ticket back at support.",
+       "logs": [
+        "memory.search(\"webhook 410\") → 5 results",
+        "chroma.query(n_results=5)  # no where= filter",
+        "result[2].metadata.tenant_id = acme ≠ caller globex"
+       ],
+       "metrics": { "ok": "96%", "p95": "8.4 s", "mem": "$3.10" },
+       "bad": ["ok"],
+       "drain": 0.8,
+       "fix": "filter",
+       "fixed": "Vector search returned the nearest text from any tenant. Every memory query must filter by tenant_id (`where={\"tenant_id\": caller}`).",
+       "wrong": {
+        "retry": "The same query returns the same leak.",
+        "fallback": "The model only repeated what memory handed it."
+       }
+      },
+      {
+       "time": "Thu 16:45",
+       "title": "Double refund",
+       "alert": "Order A-207 was refunded **twice** ($340 × 2).",
+       "logs": [
+        "worker-2 restarted during refund task 7c1e (deploy)",
+        "task 7c1e redelivered to worker-3",
+        "stripe: refund re_91… and re_93… for A-207"
+       ],
+       "metrics": { "ok": "95%", "p95": "8.6 s", "mem": "$3.20" },
+       "bad": ["ok"],
+       "drain": 0.7,
+       "fix": "idem",
+       "fixed": "Redelivery is normal with a queue. Ack only after success (acks_late) and pass an idempotency key, so a second run is a no-op.",
+       "wrong": {
+        "retry": "Retries are what caused the second refund.",
+        "hops": "The graph only asked once; the queue ran it twice."
+       }
+      }
+     ],
+     "learn": "In production: **cap delegation hops**, **fail over between LLM providers**, **filter every memory query by tenant**, and make **every side-effecting tool idempotent**, because queues redeliver.",
+     "hints": ["Each trace names the component that broke."],
+     "badge": "launch"
+    }
+   ]
+  }
+ ]
+}

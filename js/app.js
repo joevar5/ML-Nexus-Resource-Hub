@@ -368,16 +368,21 @@ function updateReaderDoneBtn() {
 // category opens to instead of loading a markdown file — used for card/UI-driven sections
 // that aren't backed by content files at all.
 const categories = [
-    { name: 'AI Infrastructure Engineer', dir: 'AI Infrastructure Engineer', icon: 'memory', blurb: 'The core path: Docker and Kubernetes to multi-GPU serving' },
-    { name: 'ML & GenAI System Design', dir: 'ML and GenAI System Design', icon: 'schema', labels: { 'GENAI SD': 'GenAI System Design', MLSD: 'ML System Design' }, blurb: 'Design real ML and LLM systems, end to end' },
+    { name: 'AI Infrastructure Engineer', dir: 'AI Infrastructure Engineer', icon: 'memory', group: 'Learn', blurb: 'The core path: Docker and Kubernetes to multi-GPU serving' },
     // Only the Agents track (30-Day Agentic AI Interview Prep Path) is published so far —
     // visibleFolders restricts the sidebar tree to that one subfolder until the rest unlocks.
-    { name: 'GenAI Atlas', dir: 'GenAI Atlas', icon: 'auto_awesome', visibleFolders: ['Agents'], blurb: 'Agents, RAG and LLM engineering lessons' },
-    { name: 'Coding', dir: 'Coding', icon: 'code', customView: 'coding' },
-    { name: 'The Build Lab', dir: 'ML and GenAI Projects', icon: 'terminal', customView: 'projects', blurb: 'Hands-on projects you build and ship' },
-    { name: 'Engineering Blog Dissections', dir: 'Engineering Blog Dissections', icon: 'article', customView: 'dissections', blurb: 'How real teams built ML infra in production' },
-    { name: 'Research Papers', dir: 'Research Papers', icon: 'menu_book', customView: 'papers', blurb: 'The papers ML infrastructure is built on' }
+    { name: 'GenAI Atlas', dir: 'GenAI Atlas', icon: 'auto_awesome', group: 'Learn', visibleFolders: ['Agents'], blurb: 'Agents, RAG and LLM engineering lessons' },
+    { name: 'Deep Dives', dir: 'Deep Dives', icon: 'layers', group: 'Learn', customView: 'deep-dives', blurb: 'How Kafka, Redis, Postgres and friends work inside' },
+    { name: 'System Design', dir: 'System Design', icon: 'lan', group: 'Design', customView: 'system-design', blurb: 'Classic designs: rate limiters, feeds, chat, payments' },
+    // cardView (not customView): the folder's lessons still open in the reader with their tree
+    // and Quick Revise scope; only the category's landing page is the #ml-design card index.
+    { name: 'ML & GenAI System Design', dir: 'ML and GenAI System Design', icon: 'schema', group: 'Design', cardView: 'ml-design', labels: { 'GENAI SD': 'GenAI System Design', MLSD: 'ML System Design' }, blurb: 'Design real ML and LLM systems, end to end' },
+    { name: 'Engineering Blog Dissections', dir: 'Engineering Blog Dissections', icon: 'article', group: 'Read', customView: 'dissections', blurb: 'How real teams built ML infra in production' },
+    { name: 'Research Papers', dir: 'Research Papers', icon: 'menu_book', group: 'Read', customView: 'papers', blurb: 'The papers ML infrastructure is built on' },
+    { name: 'Coding', dir: 'Coding', icon: 'code', group: 'Practice', customView: 'coding', blurb: 'Platforms to practise ML and interview coding' },
+    { name: 'The Build Lab', dir: 'ML and GenAI Projects', icon: 'terminal', group: 'Practice', customView: 'projects', blurb: 'Hands-on projects you build and ship' }
 ];
+const MENU_GROUPS = ['Learn', 'Design', 'Read', 'Practice'];
 
 // Card data for the hand-built Projects view (#projects). Edit this array to add/remove cards —
 // no markdown files involved, so layout and behavior stay fully under UI control.
@@ -555,9 +560,10 @@ function coreCardHtml(t, i, featured) {
 // Build a coding-tool card from its data object (see mlCodingTools / genericCodingTools).
 function codingToolCardHtml(t, i, featured) {
     if (t.core) return coreCardHtml(t, i, featured);
-    const host = new URL(t.link).hostname.replace(/^www\./, '');
+    const inSite = t.link.startsWith('#');
+    const host = inSite ? 'InfraDojo lesson' : new URL(t.link).hostname.replace(/^www\./, '');
     return `
-        <a href="${t.link}" target="_blank" rel="noopener noreferrer" class="ct-card projects-fade-item${featured ? ' ct-featured' : ''}" style="animation-delay: ${0.2 + i * 0.08}s;">
+        <a href="${t.link}"${inSite ? '' : ' target="_blank" rel="noopener noreferrer"'} class="ct-card projects-fade-item${featured ? ' ct-featured' : ''}" style="animation-delay: ${0.2 + i * 0.08}s;">
             <span class="ct-glow" aria-hidden="true"></span>
             <span class="ct-top">
                 <span class="ct-icon material-symbols-outlined">${t.icon || 'code'}</span>
@@ -568,7 +574,7 @@ function codingToolCardHtml(t, i, featured) {
             <span class="ct-tags">${(t.tags || []).map(x => `<span>${escapeHtml(x)}</span>`).join('')}</span>
             <span class="ct-foot">
                 <span class="ct-host">${escapeHtml(host)}</span>
-                <span class="ct-cta"><span class="ct-roll"><span>${t.cta || 'Visit'}</span><span aria-hidden="true">${t.cta || 'Visit'}</span></span><span class="material-symbols-outlined">arrow_outward</span></span>
+                <span class="ct-cta"><span class="ct-roll"><span>${t.cta || 'Visit'}</span><span aria-hidden="true">${t.cta || 'Visit'}</span></span><span class="material-symbols-outlined">${inSite ? 'arrow_forward' : 'arrow_outward'}</span></span>
             </span>
         </a>`;
 }
@@ -990,6 +996,145 @@ function renderPapersView() {
     initCardFx(view, 'papers-flap', PAPERS_FLAP_WORDS);
 }
 
+// ── Section card views: #system-design, #ml-design, #deep-dives ──
+// Each section: { title, blurb, items } or { title, blurb, dir } (dir: lessons indexed from structure.json).
+// Items use the dissection card shape; core + peek add a "Learn the core" panel (animations/<core>.core.json).
+const SECTION_VIEWS = {
+    'system-design': {
+        cat: 'System Design',
+        sections: [
+            {
+                title: 'Foundations',
+                blurb: 'The habits every design leans on: timeouts, retries with backoff and jitter, and keeping one slow call from taking down the rest.',
+                items: [
+                    { title: 'Timeouts, retries and backoff with jitter', team: 'AWS', description: 'Why retries amplify outages, how backoff with jitter spreads the load, and where timeouts should sit.', icon: 'timer', tags: ['AWS', 'Reliability', 'Foundations'], link: 'https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/' }
+                ]
+            },
+            {
+                title: 'Case studies',
+                blurb: 'Six classic interview designs, each told through a real system that shipped it.',
+                items: [
+                    { title: 'High-performance rate limiting', team: 'Databricks', description: 'Moving counting out of Redis and into the rate-limit servers to cut tail latency.', icon: 'speed', tags: ['Databricks', '2025', 'Rate limiter'], link: 'https://www.databricks.com/blog/high-performance-ratelimiting-databricks' },
+                    { title: 'Serving the For You feed', team: 'Bluesky', description: 'A personalised feed for tens of thousands of people served from very little hardware.', icon: 'dynamic_feed', tags: ['Bluesky', '2026', 'News feed'], link: 'https://atproto.com/blog/serving-the-for-you-feed' },
+                    { title: 'How Discord indexes trillions of messages', team: 'Discord', description: 'Rebuilding chat search when the original Elasticsearch layout stopped keeping up.', icon: 'forum', tags: ['Discord', 'Chat', 'Search'], link: 'https://discord.com/blog/how-discord-indexes-trillions-of-messages' },
+                    { title: 'How we scaled notifications with fanout', team: 'Patreon', description: 'Two-stage fanout so one post can notify a huge audience without timing out.', icon: 'notifications', tags: ['Patreon', '2025', 'Notifications'], link: 'https://patreon.com/engineering/posts/how-we-scaled-162544709' },
+                    { title: "Zero sum by design: Uber's payments platform", team: 'Uber', description: 'Double-entry money movement where every credit has a matching debit.', icon: 'payments', tags: ['Uber', '2026', 'Payments'], link: 'https://www.uber.com/blog/ubers-payments-platform/' },
+                    { title: 'Designing a URL shortener on AWS', team: 'AWS Builder Center', description: 'A serverless shortener: short codes, a fast redirect path and click analytics kept off it.', icon: 'link', tags: ['AWS', '2025', 'URL shortener'], link: 'https://builder.aws.com/content/3KD1UsBUeiXwm00yoGNWXo1Ptoq/designing-a-url-shortener-in-aws-part-the-architecture' }
+                ]
+            }
+        ]
+    },
+    'ml-design': {
+        cat: 'ML & GenAI System Design',
+        sections: [
+            { title: 'ML system design lessons', blurb: 'The course lessons: a framework, then full designs from problem framing to monitoring.', dir: 'ML and GenAI System Design/MLSD' },
+            { title: 'GenAI system design lessons', blurb: 'Designing systems around LLMs: data, model, retrieval and evaluation.', dir: 'ML and GenAI System Design/GENAI SD' },
+            {
+                title: 'Real-world cases',
+                blurb: 'The same designs as production teams shipped them, with the numbers they reported.',
+                items: [
+                    { title: 'Home feed multi-objective optimization', team: 'Pinterest', description: 'The last stage of a ranking funnel: balancing engagement, diversity and freshness.', icon: 'view_quilt', tags: ['Pinterest', '2025', 'Feed ranking'], link: 'https://medium.com/pinterest-engineering' },
+                    { title: 'Real-time fraud detection platform', team: 'Monzo', description: 'Rules plus models, three kinds of features, and safeguards on every action.', icon: 'gpp_maybe', tags: ['Monzo', '2025', 'Fraud'], link: 'https://www.infoq.com/news/2025/11/monzo-real-time-fraud-detection' },
+                    { title: 'Adaptive Ranking Model for ads', team: 'Meta', description: 'Serving LLM-scale ranking models for ads inside a strict latency budget.', icon: 'ads_click', tags: ['Meta', '2026', 'Ads CTR'], link: 'https://engineering.fb.com/2026/03/31/ml-applications/meta-adaptive-ranking-model-bending-the-inference-scaling-curve-to-serve-llm-scale-models-for-ads/' },
+                    { title: 'RAG for customer support in many locales', team: 'Ring / AWS', description: 'One retrieval system serving support answers across regions and languages.', icon: 'travel_explore', tags: ['AWS', '2026', 'RAG'], link: 'https://aws.amazon.com/blogs/machine-learning/' },
+                    { title: 'Rebuilding AI infrastructure around an LLM gateway', team: 'WRITER', description: 'Replacing hard-coded model integrations with one gateway driven by configuration.', icon: 'router', tags: ['WRITER', '2025', 'LLM gateway'], link: 'https://writer.com/engineering/rebuilding-ai-infrastructure-scale-llm-gateway' }
+                ]
+            }
+        ]
+    },
+    'deep-dives': {
+        cat: 'Deep Dives',
+        sections: [
+            {
+                title: 'Data and messaging',
+                blurb: 'The storage and streaming systems most ML platforms sit on, and what changed inside them in 2025.',
+                items: [
+                    { title: 'Kafka 4.0: KRaft by default and queues', team: 'Apache Kafka', description: 'ZooKeeper is gone, and share groups add queue-style consumption to topics.', icon: 'stream', tags: ['Kafka', '2025', 'Streaming'], link: 'https://kafka.apache.org/blog/2025/03/18/apache-kafka-4.0.0-release-announcement/' },
+                    { title: 'Redis 8: new I/O threads and vector sets', team: 'Redis', description: 'How the single-threaded core now offloads socket work, and a new HNSW data type.', icon: 'bolt', tags: ['Redis', '2025', 'Caching'], link: 'https://redis.io/blog/redis-8-ga/' },
+                    { title: 'PostgreSQL 18 asynchronous I/O', team: 'credativ', description: 'Keeping many reads in flight: io_method, workers and io_uring.', icon: 'database', tags: ['Postgres', '2025', 'Storage'], link: 'https://www.credativ.de/en/blog/postgresql-en/postgresql-18-asynchronous-disk-i-o-deep-dive-into-implementation/' },
+                    { title: 'Object-storage-first vector search', team: 'turbopuffer', description: 'Stateless nodes, an NVMe cache and an index built to need few round-trips.', icon: 'scatter_plot', tags: ['turbopuffer', '2025', 'Vector DB'], link: 'https://turbopuffer.com/blog/ann-v3' }
+                ]
+            },
+            {
+                title: 'Scheduling and RPC',
+                blurb: 'How work gets placed on machines, and how services talk once it is there.',
+                items: [
+                    { title: 'Dynamic Resource Allocation is GA', team: 'Kubernetes', description: 'Asking the scheduler for GPUs by their properties, not by a device count.', icon: 'deployed_code', tags: ['Kubernetes', '2025', 'Scheduler'], link: 'https://kubernetes.io/blog/2025/09/01/kubernetes-v1-34-dra-updates/' },
+                    { title: 'Intelligent Kubernetes load balancing for gRPC', team: 'Databricks', description: 'Why HTTP/2 connections defeat L4 balancing, and client-side balancing with xDS.', icon: 'swap_calls', tags: ['Databricks', 'gRPC', 'Load balancing'], link: 'https://www.databricks.com/blog/intelligent-kubernetes-load-balancing-databricks' }
+                ]
+            }
+        ]
+    }
+};
+
+// Cards of a section: hand-written items, or every published lesson under `dir` (README files skipped)
+function sectionItems(sec) {
+    if (sec.items) return sec.items;
+    const files = [];
+    const walk = (nodes, folder) => nodes.forEach(n => n.type === 'directory' ? walk(n.children || [], n.name.replace(/^\d+\.\s*/, ''))
+        : (!/readme\.md$/i.test(n.path) && files.push({ ...n, folder })));
+    const parts = sec.dir.split('/');
+    let node = { children: filesTree };
+    for (const p of parts) node = node?.children?.find(n => n.name === p);
+    walk(node?.children || [], '');
+    return files.map(f => ({
+        title: f.name.replace(/\s+System Design$/, ''),
+        description: f.folder === 'Foundations' ? 'The step-by-step framework every design lesson here follows.'
+            : `${f.folder || 'GenAI'}: a full design, from framing the problem to running it in production.`,
+        icon: 'schema', tags: [f.folder || 'GenAI', 'Lesson'].filter(Boolean),
+        link: '#' + toHash(f.path), cta: 'Open lesson'
+    }));
+}
+
+function renderSectionView(key) {
+    const view = document.getElementById(key + '-view');
+    if (view.dataset.rendered) return;
+    view.dataset.rendered = '1';
+    const secs = SECTION_VIEWS[key].sections, lists = secs.map(sectionItems), all = lists.flat();
+    view.querySelector('.sv-sections').innerHTML = secs.map((d, i) =>
+        cardSectionHtml(i, d.title, d.blurb, lists[i].length, `<div class="ct-grid"></div>`)).join('');
+    view.querySelectorAll('.ct-grid').forEach((grid, i) => renderCodingToolGrid(grid, lists[i].map(p => ({ cta: 'Read', ...p }))));
+    view.querySelector('[data-stat="cards"]').textContent = all.length;
+    view.querySelector('[data-stat="cores"]').textContent = all.filter(p => p.core).length;
+    view.querySelector('[data-stat="sections"]').textContent = secs.length;
+    initCardFx(view, key + '-flap', all.map(p => p.tags?.at(-1)).filter((t, i, a) => t && a.indexOf(t) === i).slice(0, 6));
+}
+
+const scrollMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+
+// Sticky section jump bar for card views: one chip per .ct-section heading, highlighted by scroll-spy.
+let jumpSpy = null;
+function setJumpBar(view) {
+    const bar = document.getElementById('jump-bar');
+    jumpSpy?.disconnect();
+    const secs = view ? [...view.querySelectorAll('.ct-section')] : [];
+    bar.hidden = secs.length < 2;
+    if (bar.hidden) { bar.innerHTML = ''; return; }
+    bar.innerHTML = `<div class="jb-track">${secs.map((s, i) =>
+        `<button type="button" class="jb-chip" data-i="${i}"><span>${String(i + 1).padStart(2, '0')}</span>${escapeHtml(s.querySelector('.ct-title')?.textContent || `Section ${i + 1}`)}</button>`).join('')}</div>`;
+    const chips = [...bar.querySelectorAll('.jb-chip')], track = bar.firstElementChild;
+    const mark = i => chips.forEach((c, j) => {
+        c.classList.toggle('is-active', i === j);
+        if (i === j) { c.setAttribute('aria-current', 'true'); track.scrollTo({ left: c.offsetLeft - track.offsetLeft - 16, behavior: scrollMotion() }); }
+        else c.removeAttribute('aria-current');
+    });
+    bar.onclick = e => {
+        const c = e.target.closest('.jb-chip');
+        if (c) secs[c.dataset.i].scrollIntoView({ behavior: scrollMotion() });
+    };
+    // Current = the last section whose top has passed ~35% of the screen (the first one before that).
+    // The observer only says when a section crosses that line; the rects decide which one is current.
+    let cur = -1;
+    const spy = () => {
+        const line = innerHeight * 0.35;
+        const i = Math.max(0, secs.findLastIndex(s => s.getBoundingClientRect().top <= line));
+        if (i !== cur) { cur = i; mark(i); }
+    };
+    jumpSpy = new IntersectionObserver(spy, { rootMargin: '0px 0px -65% 0px' });
+    secs.forEach(s => jumpSpy.observe(s));
+    spy();
+}
+
 // Display one hand-built card view (Coding, Blog Dissections, Research Papers) and highlight its sidebar entry
 function showCardView(viewId, catName, render, section) {
     currentFilePath = '';
@@ -1000,9 +1145,8 @@ function showCardView(viewId, catName, render, section) {
     document.getElementById('search-view').style.display = 'none';
     document.getElementById('error-view').style.display = 'none';
     document.getElementById('author-view').style.display = 'none';
-    ['projects-view', 'coding-view', 'dissections-view', 'papers-view'].forEach(id => {
-        document.getElementById(id).style.display = id === viewId ? 'block' : 'none';
-    });
+    document.getElementById('projects-view').style.display = 'none';
+    hideCardViews(viewId);
     document.getElementById('sidebar-tree-container').style.display = 'none';
 
     document.querySelectorAll('.tree-file').forEach(el => {
@@ -1023,12 +1167,25 @@ function showCardView(viewId, catName, render, section) {
 
     document.getElementById('progress-bar').style.width = '0%';
     // `section` (from #dissections/2, #papers/1) jumps to that group instead of the top
-    const target = section != null && document.getElementById(viewId).querySelectorAll('.ct-section')[section];
-    if (target) target.scrollIntoView({ behavior: 'smooth' });
-    else window.scrollTo({ top: 0, behavior: 'smooth' });
+    const view = document.getElementById(viewId);
+    setJumpBar(view);
+    const target = section != null && view.querySelectorAll('.ct-section')[section];
+    if (target) target.scrollIntoView({ behavior: scrollMotion() });
+    else window.scrollTo({ top: 0, behavior: scrollMotion() });
 }
 
-function showCodingView() { showCardView('coding-view', 'Coding', renderCodingView); }
+
+// Every card view, keyed by its hash (#coding, #dissections/2 …). The element id is `<key>-view`.
+const CARD_VIEWS = {
+    coding: { cat: 'Coding', render: () => renderCodingView() },
+    dissections: { cat: 'Engineering Blog Dissections', render: () => renderDissectionsView() },
+    papers: { cat: 'Research Papers', render: () => renderPapersView() },
+    ...Object.fromEntries(Object.entries(SECTION_VIEWS).map(([k, v]) => [k, { cat: v.cat, render: () => renderSectionView(k) }]))
+};
+function hideCardViews(except) {
+    Object.keys(CARD_VIEWS).forEach(k => { const id = k + '-view'; document.getElementById(id).style.display = id === except ? 'block' : 'none'; });
+    if (!except) setJumpBar(null);
+}
 
 // Initialize App
 document.addEventListener('DOMContentLoaded', () => {
@@ -1137,7 +1294,7 @@ function setupEventListeners() {
         }
 
         // Scroll to top visibility
-        if (window.scrollY > 300) {
+        if (window.scrollY > window.innerHeight) {
             scrollTopBtn.classList.add('visible');
         } else {
             scrollTopBtn.classList.remove('visible');
@@ -1145,7 +1302,7 @@ function setupEventListeners() {
     });
 
     scrollTopBtn.addEventListener('click', () => {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: scrollMotion() });
     });
 
     // Intercept relative markdown link clicks to navigate within the SPA
@@ -1330,8 +1487,8 @@ function navigateToCategory(categoryName) {
         return;
     }
 
-    if (cat.customView) {
-        window.location.hash = cat.customView;
+    if (cat.customView || cat.cardView) {
+        window.location.hash = cat.customView || cat.cardView;
         return;
     }
 
@@ -1351,6 +1508,9 @@ function learnMenuParts(cat) {
     if (cat.customView === 'projects') return mlProjects.map(p => ({ label: p.title, hash: toHash(p.link) }));
     if (cat.customView === 'dissections') return dissectionSections.map((d, i) => ({ label: d.title, sub: `${d.posts.length} write-ups`, hash: `dissections/${i}` }));
     if (cat.customView === 'papers') return paperDomains.map((d, i) => ({ label: d.title, sub: `${d.papers.length} papers`, hash: `papers/${i}` }));
+    const view = cat.customView || cat.cardView, secs = SECTION_VIEWS[view]?.sections;
+    if (secs) return secs.map((d, i) => ({ label: d.title, sub: `${sectionItems(d).length} cards`, hash: `${view}/${i}` }));
+    if (view === 'coding') return [{ label: 'ML & GenAI coding', hash: 'coding' }, { label: 'Core interview skills', hash: 'coding' }];
     const node = filesTree.find(n => n.name === cat.dir);
     return (node?.children || []).filter(n => n.type === 'directory').map(n => {
         const [label, sub] = (cat.labels?.[n.name] || n.name).replace(/^\d+\.\s*/, '').split(' - ');
@@ -1364,20 +1524,19 @@ function learnMenuParts(cat) {
 function renderLearnMenu() {
     const menu = document.getElementById('learn-menu');
     if (!menu) return;
-    const learn = categories.filter(c => c.blurb);
+    // Explore: one heading per group (Learn / Design / Read / Practice); the blurb shows on the right
+    const learn = MENU_GROUPS.flatMap(g => categories.filter(c => c.group === g));
     const section = c => `<button type="button" role="menuitem" class="nm-section${c.locked ? ' is-soon' : ''}" data-i="${learn.indexOf(c)}">`
-        + `<span class="material-symbols-outlined">${c.locked ? 'lock' : c.icon}</span><span><strong>${c.name}</strong><small>${c.blurb}</small></span></button>`;
-    const soon = learn.filter(c => c.locked);
-    menu.innerHTML = `<div class="nm-left">${learn.filter(c => !c.locked).map(section).join('')}`
-        + (soon.length ? `<p class="nm-label">Coming soon</p>${soon.map(section).join('')}` : '')
-        + `</div><div class="nm-right"></div>`;
+        + `<span class="material-symbols-outlined">${c.locked ? 'lock' : c.icon}</span><span><strong>${c.name}</strong></span></button>`;
+    menu.innerHTML = `<div class="nm-left">${MENU_GROUPS.map(g => `<p class="nm-label">${g}</p>`
+        + learn.filter(c => c.group === g).map(section).join('')).join('')}</div><div class="nm-right"></div>`;
     const right = menu.querySelector('.nm-right');
 
     const show = btn => {
         const cat = learn[btn.dataset.i];
         menu.querySelectorAll('.nm-section').forEach(b => b.classList.toggle('is-active', b === btn));
         const parts = learnMenuParts(cat);
-        right.innerHTML = `<p class="nm-label">${cat.locked ? 'Coming soon' : 'Inside this path'}</p>`
+        right.innerHTML = `<p class="nm-blurb">${cat.blurb}</p><p class="nm-label">${cat.locked ? 'Coming soon' : 'Inside'}</p>`
             + (parts.length ? parts.map(p => `<button type="button" role="menuitem" class="nm-part${p.soon ? ' is-soon' : ''}"${p.hash ? ` data-hash="${p.hash}"` : ' aria-disabled="true"'}>`
                 + `<strong>${p.label}</strong>${p.sub ? `<small>${p.sub}</small>` : ''}${p.soon ? '<em>Soon</em>' : ''}</button>`).join('')
                 : `<p class="nm-empty">${cat.blurb}. We're writing it now.</p>`)
@@ -1861,19 +2020,10 @@ function handleRouting() {
         return;
     }
 
-    if (decodedPath === 'coding') {
-        showCodingView();
-        return;
-    }
-
     const [cardPath, cardSection] = decodedPath.split('/');
-    if (cardPath === 'dissections' && (!cardSection || /^\d+$/.test(cardSection))) {
-        showCardView('dissections-view', 'Engineering Blog Dissections', renderDissectionsView, cardSection);
-        return;
-    }
-
-    if (cardPath === 'papers' && (!cardSection || /^\d+$/.test(cardSection))) {
-        showCardView('papers-view', 'Research Papers', renderPapersView, cardSection);
+    const cv = CARD_VIEWS[cardPath];
+    if (cv && (!cardSection || /^\d+$/.test(cardSection))) {
+        showCardView(cardPath + '-view', cv.cat, cv.render, cardSection);
         return;
     }
 
@@ -1945,9 +2095,7 @@ function goHome() {
     document.getElementById('error-view').style.display = 'none';
     document.getElementById('author-view').style.display = 'none';
     document.getElementById('projects-view').style.display = 'none';
-    document.getElementById('coding-view').style.display = 'none';
-    document.getElementById('dissections-view').style.display = 'none';
-    document.getElementById('papers-view').style.display = 'none';
+    hideCardViews();
     document.getElementById('sidebar-tree-container').style.display = 'none';
 
     document.querySelectorAll('.tree-file').forEach(el => {
@@ -1977,9 +2125,7 @@ function showAuthorPage() {
     document.getElementById('error-view').style.display = 'none';
     document.getElementById('author-view').style.display = 'block';
     document.getElementById('projects-view').style.display = 'none';
-    document.getElementById('coding-view').style.display = 'none';
-    document.getElementById('dissections-view').style.display = 'none';
-    document.getElementById('papers-view').style.display = 'none';
+    hideCardViews();
     document.getElementById('sidebar-tree-container').style.display = 'none';
 
     // Reset files highlights
@@ -2204,9 +2350,7 @@ function showProjectsView() {
     document.getElementById('error-view').style.display = 'none';
     document.getElementById('author-view').style.display = 'none';
     document.getElementById('projects-view').style.display = 'block';
-    document.getElementById('coding-view').style.display = 'none';
-    document.getElementById('dissections-view').style.display = 'none';
-    document.getElementById('papers-view').style.display = 'none';
+    hideCardViews();
     document.getElementById('sidebar-tree-container').style.display = 'none';
 
     document.querySelectorAll('.tree-file').forEach(el => {
@@ -3208,9 +3352,7 @@ async function loadFile(filePath) {
     document.getElementById('error-view').style.display = 'none';
     document.getElementById('author-view').style.display = 'none';
     document.getElementById('projects-view').style.display = 'none';
-    document.getElementById('coding-view').style.display = 'none';
-    document.getElementById('dissections-view').style.display = 'none';
-    document.getElementById('papers-view').style.display = 'none';
+    hideCardViews();
     document.getElementById('sidebar-tree-container').style.display = 'block';
 
     // Reset About the Author link styles

@@ -1,0 +1,128 @@
+{
+  "title": "How Discord Indexes Trillions of Messages",
+  "team": "Discord",
+  "date": "Apr 2025",
+  "link": "https://discord.com/blog/how-discord-indexes-trillions-of-messages",
+  "hook": "What breaks when chat search grows from billions to trillions of messages?",
+  "learn": [
+    "Why a **Redis queue** dropped messages under load",
+    "Splitting giant clusters into **cells** of small clusters",
+    "A Rust **router** that batches per destination index",
+    "Special handling for **Big Freaking Guilds**"
+  ],
+  "about": [
+    "Discord's 2017 search ran on two large Elasticsearch clusters fed by a Redis queue. It worked until message volume and cluster size outgrew it.",
+    "This post covers the rebuild: Elasticsearch on Kubernetes, many small clusters, Pub/Sub, and a new sharding scheme."
+  ],
+  "problem": {
+    "text": [
+      "**Dropped messages:** the Redis indexing queue dropped messages once its CPU maxed out.",
+      "**Fragile batches:** a batch of 50 messages fanned out to many nodes; one failed node failed the whole batch (~40% of batches on a 100-node cluster).",
+      "**Huge clusters:** 200+ nodes made every bulk write slower and upgrades nearly impossible.",
+      "**Index limits:** Lucene caps an index at about 2 billion messages; big guilds hit it and indexing failed."
+    ],
+    "numbers": [
+      [
+        "200+",
+        "nodes per cluster"
+      ],
+      [
+        "~40%",
+        "batches failed by one dead node"
+      ],
+      [
+        "~2B",
+        "messages per index limit"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Run Elasticsearch on Kubernetes.** The ECK operator handles rolling restarts and upgrades automatically.",
+      "**Split into cells.** Many smaller clusters form a cell; each index targets ~200M messages and 50 GB.",
+      "**Replace Redis with Pub/Sub.** Google Cloud Pub/Sub guarantees delivery, so failures slow indexing instead of dropping messages.",
+      "**Route by destination.** A Rust router keys each message by cluster + index and gives each destination its own task that bulk-indexes.",
+      "**Shard DMs by user.** DMs go to a separate cell keyed by user_id, so you can search across all your DMs.",
+      "**Give big guilds their own cell.** Guilds near the limit get multi-shard indexes, filled by dual-writing and backfilling before traffic switches."
+    ],
+    "scenes": "system-design/discord-message-search.scenes.json"
+  },
+  "takeaways": [
+    "**A queue must never drop work;** slow is fine, lost is not.",
+    "**Smaller clusters mean smaller blast radius** and cheaper coordination.",
+    "**Batch by destination,** so one failure affects one target.",
+    "**More shards help only when coordination costs less than the query.**"
+  ],
+  "numbers": [
+    [
+      "2×",
+      "indexing throughput"
+    ],
+    [
+      "500 → <100 ms",
+      "median query latency"
+    ],
+    [
+      "1 s → <500 ms",
+      "p99 query latency"
+    ],
+    [
+      "40",
+      "Elasticsearch clusters"
+    ],
+    [
+      "200M / 50 GB",
+      "target per index"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Check what your queue does when it's **full or its host dies**: drop, block or spill?",
+      "Make bulk writes **per destination** so one bad node fails one batch.",
+      "Set a **size target per index or shard** and split before you hit hard limits.",
+      "Plan **dual-write + backfill** migrations for your biggest tenants."
+    ],
+    "tradeoffs": [
+      "DMs are stored twice (once per recipient), roughly doubling DM storage.",
+      "Many clusters mean more operational machinery."
+    ],
+    "avoid": [
+      "Multi-shard indexes for small tenants: coordination costs more than it saves."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why did one failed node break ~40% of batches?",
+      "options": [
+        "Batches were too large to send",
+        "Each 50-message batch fanned out to many nodes, and one failure failed the whole batch",
+        "Redis was down",
+        "The node held the master role"
+      ],
+      "answer": 1,
+      "why": "Mixing destinations in a batch ties every message to every node's health."
+    },
+    {
+      "q": "Why switch from Redis to Pub/Sub?",
+      "options": [
+        "Pub/Sub is cheaper",
+        "Guaranteed delivery: backlogs slow indexing instead of losing messages",
+        "Redis can't store JSON",
+        "For lower latency"
+      ],
+      "answer": 1,
+      "why": "Dropped messages meant missing search results; a durable queue only adds delay."
+    },
+    {
+      "q": "Why not give every guild a multi-shard index?",
+      "options": [
+        "Elasticsearch forbids it",
+        "Querying many shards costs coordination that only pays off for huge guilds",
+        "It uses less disk",
+        "Shards can't be replicated"
+      ],
+      "answer": 1,
+      "why": "Fan-out helps only when the index is big enough to outweigh the coordination."
+    }
+  ]
+}

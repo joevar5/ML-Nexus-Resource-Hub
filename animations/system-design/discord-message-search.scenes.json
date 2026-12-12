@@ -1,0 +1,362 @@
+{
+ "title": "Discord message search",
+ "parts": [
+  {
+   "id": "api",
+   "label": "New messages",
+   "sub": "guilds and DMs",
+   "icon": "forum",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "redis",
+   "label": "Redis queue",
+   "sub": "drops when full",
+   "icon": "database",
+   "x": 350,
+   "y": 130,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "pubsub",
+   "label": "Pub/Sub",
+   "sub": "guaranteed delivery",
+   "icon": "move_to_inbox",
+   "x": 350,
+   "y": 130,
+   "color": "teal",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "router",
+   "label": "Rust router",
+   "sub": "per destination",
+   "icon": "alt_route",
+   "x": 590,
+   "y": 130,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "big",
+   "label": "One big cluster",
+   "sub": "200+ nodes",
+   "icon": "dns",
+   "x": 830,
+   "y": 130,
+   "color": "peach"
+  },
+  {
+   "id": "cells",
+   "label": "Cells",
+   "sub": "many small clusters",
+   "icon": "grid_view",
+   "x": 590,
+   "y": 370,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "bfg",
+   "label": "BFG cell",
+   "sub": "multi-shard",
+   "icon": "groups",
+   "x": 830,
+   "y": 370,
+   "color": "lime",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "api",
+   "redis"
+  ],
+  [
+   "redis",
+   "big"
+  ],
+  [
+   "api",
+   "pubsub"
+  ],
+  [
+   "pubsub",
+   "router"
+  ],
+  [
+   "router",
+   "cells"
+  ],
+  [
+   "router",
+   "bfg"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lat",
+   "label": "Median query"
+  },
+  {
+   "id": "lost",
+   "label": "Messages lost"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Redis queue into giant clusters",
+   "active": [
+    "api",
+    "redis",
+    "big"
+   ],
+   "warn": [
+    "redis"
+   ],
+   "flows": [
+    {
+     "from": "api",
+     "to": "redis",
+     "label": "enqueue",
+     "delay": 0.0
+    },
+    {
+     "from": "redis",
+     "to": "big",
+     "label": "batch of 50",
+     "delay": 0.8
+    }
+   ],
+   "caption": "The 2017 design: lazy indexing through a Redis queue.",
+   "explain": [
+    "When Redis CPU maxed out, it started dropping messages.",
+    "Clusters grew past **200 nodes** with terabytes of data."
+   ],
+   "counters": {
+    "lat": "500 ms",
+    "lost": "some"
+   }
+  },
+  {
+   "name": "Fragile",
+   "icon": "warning",
+   "title": "One dead node fails whole batches",
+   "active": [
+    "redis",
+    "big"
+   ],
+   "warn": [
+    "big"
+   ],
+   "flows": [
+    {
+     "from": "redis",
+     "to": "big",
+     "label": "batch fails",
+     "kind": "err",
+     "delay": 0.0
+    },
+    {
+     "from": "big",
+     "to": "redis",
+     "label": "re-enqueue all",
+     "kind": "err",
+     "delay": 0.8
+    }
+   ],
+   "caption": "On a 100-node cluster, ~40% of batches touched the dead node.",
+   "explain": [
+    "Upgrades meant draining 200+ nodes; log4shell forced a full outage.",
+    "Big guilds hit Lucene's ~2 billion message limit."
+   ],
+   "counters": {
+    "lat": "500 ms",
+    "lost": "some"
+   }
+  },
+  {
+   "name": "Cells",
+   "icon": "grid_view",
+   "title": "Step 1 · Small clusters, durable queue",
+   "show": [
+    "pubsub",
+    "cells"
+   ],
+   "hide": [
+    "redis",
+    "big"
+   ],
+   "active": [
+    "api",
+    "pubsub",
+    "cells"
+   ],
+   "flows": [
+    {
+     "from": "api",
+     "to": "pubsub",
+     "label": "publish",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Pub/Sub replaces Redis; clusters split into cells on Kubernetes.",
+   "explain": [
+    "Each index targets **~200M messages / 50 GB**.",
+    "The ECK operator does rolling restarts with no service impact."
+   ],
+   "counters": {
+    "lat": "falling",
+    "lost": "0"
+   }
+  },
+  {
+   "name": "Route",
+   "icon": "alt_route",
+   "title": "Step 2 · Batch per destination",
+   "show": [
+    "pubsub",
+    "router",
+    "cells"
+   ],
+   "hide": [
+    "redis",
+    "big"
+   ],
+   "active": [
+    "pubsub",
+    "router",
+    "cells"
+   ],
+   "flows": [
+    {
+     "from": "pubsub",
+     "to": "router",
+     "label": "stream",
+     "delay": 0.0
+    },
+    {
+     "from": "router",
+     "to": "cells",
+     "label": "bulk per index",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Each cluster + index gets its own task that bulk-indexes.",
+   "explain": [
+    "A failure now affects one destination's batch, not every message.",
+    "DMs are sharded by user_id in their own cell for cross-DM search."
+   ],
+   "counters": {
+    "lat": "falling",
+    "lost": "0"
+   }
+  },
+  {
+   "name": "BFGs",
+   "icon": "groups",
+   "title": "Step 3 · Big Freaking Guilds",
+   "show": [
+    "pubsub",
+    "router",
+    "cells",
+    "bfg"
+   ],
+   "hide": [
+    "redis",
+    "big"
+   ],
+   "active": [
+    "router",
+    "bfg"
+   ],
+   "dim": [
+    "cells"
+   ],
+   "flows": [
+    {
+     "from": "router",
+     "to": "bfg",
+     "label": "dual-write",
+     "delay": 0.0
+    },
+    {
+     "from": "bfg",
+     "to": "router",
+     "label": "backfill done",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Huge guilds move to multi-shard indexes, then queries switch over.",
+   "explain": [
+    "New index gets up to 2× the old primary shard count.",
+    "Old index is cleaned up once the switch is trusted."
+   ],
+   "counters": {
+    "lat": "<100 ms",
+    "lost": "0"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "Trillions indexed, faster search",
+   "show": [
+    "pubsub",
+    "router",
+    "cells",
+    "bfg"
+   ],
+   "hide": [
+    "redis",
+    "big"
+   ],
+   "active": [
+    "pubsub",
+    "router",
+    "cells",
+    "bfg"
+   ],
+   "dim": [
+    "api"
+   ],
+   "flows": [
+    {
+     "from": "router",
+     "to": "cells",
+     "label": "index",
+     "delay": 0.0
+    },
+    {
+     "from": "router",
+     "to": "bfg",
+     "label": "index",
+     "delay": 0.8
+    }
+   ],
+   "caption": "2× indexing throughput; p99 query latency from 1 s to under 500 ms.",
+   "explain": [
+    "**40** Elasticsearch clusters with thousands of indices.",
+    "Upgrades and restarts now run automatically."
+   ],
+   "counters": {
+    "lat": "<100 ms",
+    "lost": "0"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

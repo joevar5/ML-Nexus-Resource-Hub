@@ -1,0 +1,344 @@
+{
+ "title": "Uber payments platform",
+ "parts": [
+  {
+   "id": "trip",
+   "label": "Trip / order",
+   "sub": "real-world event",
+   "icon": "local_taxi",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "order",
+   "label": "Money order",
+   "sub": "debits + credits",
+   "icon": "receipt_long",
+   "x": 350,
+   "y": 130,
+   "color": "sky"
+  },
+  {
+   "id": "check",
+   "label": "Zero-sum check",
+   "sub": "pre-commit",
+   "icon": "balance",
+   "x": 590,
+   "y": 130,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "ledger",
+   "label": "Entity ledger",
+   "sub": "1.2B+ entities",
+   "icon": "account_balance",
+   "x": 830,
+   "y": 130,
+   "color": "peach",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "log",
+   "label": "Changelog",
+   "sub": "rebuild + audit",
+   "icon": "history",
+   "x": 830,
+   "y": 370,
+   "color": "teal",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "kafka",
+   "label": "Kafka services",
+   "sub": "collect · disburse",
+   "icon": "conversion_path",
+   "x": 350,
+   "y": 370,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "hot",
+   "label": "Batch writer",
+   "sub": "hot entities",
+   "icon": "local_fire_department",
+   "x": 590,
+   "y": 370,
+   "color": "peach",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "trip",
+   "order"
+  ],
+  [
+   "order",
+   "check"
+  ],
+  [
+   "check",
+   "ledger"
+  ],
+  [
+   "ledger",
+   "log"
+  ],
+  [
+   "order",
+   "kafka"
+  ],
+  [
+   "hot",
+   "ledger"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "gb",
+   "label": "Gross bookings"
+  },
+  {
+   "id": "hot",
+   "label": "Hot-entity throughput"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Event",
+   "icon": "flag",
+   "title": "A trip becomes a money order",
+   "active": [
+    "trip",
+    "order"
+   ],
+   "flows": [
+    {
+     "from": "trip",
+     "to": "order",
+     "label": "rider -$, driver +$",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Every transaction is an immutable set of debits and credits.",
+   "explain": [
+    "Adjustments are new money orders, never edits.",
+    "Started in 2016 in a single conference room."
+   ],
+   "counters": {
+    "gb": "$50B",
+    "hot": "1×"
+   }
+  },
+  {
+   "name": "Zero-sum",
+   "icon": "balance",
+   "title": "Step 1 · Entries must sum to zero",
+   "show": [
+    "check"
+   ],
+   "active": [
+    "order",
+    "check"
+   ],
+   "flows": [
+    {
+     "from": "order",
+     "to": "check",
+     "label": "validate",
+     "delay": 0.0
+    },
+    {
+     "from": "check",
+     "to": "order",
+     "label": "Σ = 0 ✓",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Double-entry: no order commits unless credits match debits.",
+   "explain": [
+    "The rule is also pushed upstream into systems that compute fares.",
+    "Entity Fares record a fare for every participant."
+   ],
+   "counters": {
+    "gb": "growing",
+    "hot": "1×"
+   }
+  },
+  {
+   "name": "Ledger",
+   "icon": "account_balance",
+   "title": "Step 2 · Consistent balances + changelog",
+   "show": [
+    "check",
+    "ledger",
+    "log"
+   ],
+   "active": [
+    "check",
+    "ledger",
+    "log"
+   ],
+   "flows": [
+    {
+     "from": "check",
+     "to": "ledger",
+     "label": "apply",
+     "delay": 0.0
+    },
+    {
+     "from": "ledger",
+     "to": "log",
+     "label": "record change",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "One ~1 KB row per entity, every change logged.",
+   "explain": [
+    "Any balance can be rebuilt from inception.",
+    "DynamoDB first, later a custom LedgerStore for tamper-evident audit."
+   ],
+   "counters": {
+    "gb": "growing",
+    "hot": "1×"
+   }
+  },
+  {
+   "name": "Move",
+   "icon": "conversion_path",
+   "title": "Step 3 · Move money asynchronously",
+   "show": [
+    "check",
+    "ledger",
+    "log",
+    "kafka"
+   ],
+   "active": [
+    "order",
+    "kafka"
+   ],
+   "dim": [
+    "log"
+   ],
+   "flows": [
+    {
+     "from": "order",
+     "to": "kafka",
+     "label": "collect, disburse",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Stateless services over Kafka carry most of the money.",
+   "explain": [
+    "Cadence workflows handle synchronous, in-session payments.",
+    "Uber Pay plugs in 50+ payment methods."
+   ],
+   "counters": {
+    "gb": "growing",
+    "hot": "1×"
+   }
+  },
+  {
+   "name": "Hot rows",
+   "icon": "local_fire_department",
+   "title": "Step 4 · Batch the hot entities",
+   "show": [
+    "check",
+    "ledger",
+    "log",
+    "kafka",
+    "hot"
+   ],
+   "active": [
+    "hot",
+    "ledger"
+   ],
+   "flows": [
+    {
+     "from": "hot",
+     "to": "ledger",
+     "label": "serialized batch",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Big B2B accounts hit one row constantly; batching gave 10× throughput.",
+   "explain": [
+    "Frequent updates to one row hurt both speed and correctness.",
+    "Batching keeps writes serialized but far fewer."
+   ],
+   "counters": {
+    "gb": "growing",
+    "hot": "10×"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "A decade without re-architecture",
+   "show": [
+    "check",
+    "ledger",
+    "log",
+    "kafka",
+    "hot"
+   ],
+   "active": [
+    "trip",
+    "order",
+    "check",
+    "ledger",
+    "kafka"
+   ],
+   "dim": [
+    "log",
+    "hot"
+   ],
+   "flows": [
+    {
+     "from": "trip",
+     "to": "order",
+     "label": "order",
+     "delay": 0.0
+    },
+    {
+     "from": "order",
+     "to": "check",
+     "label": "Σ = 0",
+     "delay": 0.8
+    },
+    {
+     "from": "check",
+     "to": "ledger",
+     "label": "commit",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Bookings grew from $50B to $217B on the same core model.",
+   "explain": [
+    "Total money movement is nearly 2× gross bookings.",
+    "New businesses needed little or no core change."
+   ],
+   "counters": {
+    "gb": "$217B",
+    "hot": "10×"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

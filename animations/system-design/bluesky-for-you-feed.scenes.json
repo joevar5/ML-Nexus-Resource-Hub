@@ -1,0 +1,342 @@
+{
+ "title": "Bluesky For You feed",
+ "parts": [
+  {
+   "id": "fire",
+   "label": "Jetstream",
+   "sub": "firehose",
+   "icon": "stream",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "app",
+   "label": "For You binary",
+   "sub": "Go, one process",
+   "icon": "deployed_code",
+   "x": 350,
+   "y": 130,
+   "color": "sky"
+  },
+  {
+   "id": "db",
+   "label": "SQLite",
+   "sub": "419 GB",
+   "icon": "database",
+   "x": 590,
+   "y": 130,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "cache",
+   "label": "LRU caches",
+   "sub": "~50 GB RAM",
+   "icon": "memory",
+   "x": 350,
+   "y": 370,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "vps",
+   "label": "VPS: Nginx + dispatch",
+   "sub": "JWT, routing",
+   "icon": "dns",
+   "x": 590,
+   "y": 370,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "user",
+   "label": "Bluesky user",
+   "sub": "opens feed",
+   "icon": "person",
+   "x": 830,
+   "y": 370,
+   "color": "slate",
+   "kind": "person",
+   "hidden": true
+  },
+  {
+   "id": "job",
+   "label": "Cleanup job",
+   "sub": "every 24 h",
+   "icon": "delete_sweep",
+   "x": 830,
+   "y": 130,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "fire",
+   "app"
+  ],
+  [
+   "app",
+   "db"
+  ],
+  [
+   "app",
+   "cache"
+  ],
+  [
+   "vps",
+   "app"
+  ],
+  [
+   "user",
+   "vps"
+  ],
+  [
+   "job",
+   "db"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "users",
+   "label": "Daily users"
+  },
+  {
+   "id": "cost",
+   "label": "Monthly cost"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Idea",
+   "icon": "flag",
+   "title": "People who liked what you liked",
+   "active": [
+    "fire",
+    "app"
+   ],
+   "flows": [
+    {
+     "from": "fire",
+     "to": "app",
+     "label": "likes, posts",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Find co-likers, then show what else they liked recently.",
+   "explain": [
+    "The whole network's posts, likes, reposts and saves stream in.",
+    "Renting a server for this would cost about **$245/month**."
+   ],
+   "counters": {
+    "users": "~72K",
+    "cost": "$245 to rent"
+   }
+  },
+  {
+   "name": "Store",
+   "icon": "database",
+   "title": "Step 1 · One binary, one SQLite",
+   "active": [
+    "app",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "db",
+     "label": "one writer (mutex)",
+     "delay": 0.0
+    },
+    {
+     "from": "db",
+     "to": "app",
+     "label": "5 readers",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Integer IDs, 5 read connections, writes behind one mutex.",
+   "explain": [
+    "Tests use an in-memory DB, so setup and teardown are instant.",
+    "One process is easy to manage."
+   ],
+   "counters": {
+    "users": "~72K",
+    "cost": "~$30"
+   }
+  },
+  {
+   "name": "Bound",
+   "icon": "delete_sweep",
+   "title": "Step 2 · Keep 90 days",
+   "show": [
+    "job"
+   ],
+   "active": [
+    "job",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "job",
+     "to": "db",
+     "label": "drop > 90 days",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Every 24 hours, old ratings and orphaned items are deleted.",
+   "explain": [
+    "The main DB is still **419 GB**; vacuuming would take hours and take the feed down.",
+    "So it is never vacuumed."
+   ],
+   "counters": {
+    "users": "~72K",
+    "cost": "~$30"
+   }
+  },
+  {
+   "name": "Cache",
+   "icon": "memory",
+   "title": "Step 3 · Serve from memory",
+   "show": [
+    "cache",
+    "job"
+   ],
+   "active": [
+    "app",
+    "cache"
+   ],
+   "dim": [
+    "job"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "cache",
+     "label": "lookup",
+     "delay": 0.0
+    },
+    {
+     "from": "cache",
+     "to": "app",
+     "label": "hit ~100%",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Almost all recommendation data comes from in-process LRU caches.",
+   "explain": [
+    "About **50 GB** of RAM, 99% of it caches; no Redis needed.",
+    "The cost: very slow until caches warm after a restart."
+   ],
+   "counters": {
+    "users": "~72K",
+    "cost": "~$30"
+   }
+  },
+  {
+   "name": "Proxy",
+   "icon": "dns",
+   "title": "Step 4 · A VPS in front",
+   "show": [
+    "cache",
+    "vps",
+    "user",
+    "job"
+   ],
+   "active": [
+    "user",
+    "vps",
+    "app"
+   ],
+   "dim": [
+    "job"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "vps",
+     "label": "getFeedSkeleton",
+     "delay": 0.0
+    },
+    {
+     "from": "vps",
+     "to": "app",
+     "label": "Tailscale",
+     "delay": 0.8
+    },
+    {
+     "from": "app",
+     "to": "user",
+     "label": "post list",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Nginx and dispatch validate JWTs and hide the home IP.",
+   "explain": [
+    "DID lookups happen from the VPS, since the caller controls that host.",
+    "During maintenance, dispatch returns a canned post."
+   ],
+   "counters": {
+    "users": "~72K",
+    "cost": "~$30"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "25 QPS at ~37% CPU",
+   "show": [
+    "cache",
+    "vps",
+    "user",
+    "job"
+   ],
+   "active": [
+    "app",
+    "cache",
+    "db",
+    "vps"
+   ],
+   "dim": [
+    "job",
+    "fire"
+   ],
+   "flows": [
+    {
+     "from": "vps",
+     "to": "app",
+     "label": "15–25 QPS",
+     "delay": 0.0
+    },
+    {
+     "from": "app",
+     "to": "vps",
+     "label": "feed",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "99.77% uptime, ~3× headroom, about $30 a month.",
+   "explain": [
+    "Electricity ~$20, VPS ~$7, domains ~$3 each month.",
+    "Cheaper settings could serve 30× more users (~2.1M)."
+   ],
+   "counters": {
+    "users": "~72K",
+    "cost": "~$30"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

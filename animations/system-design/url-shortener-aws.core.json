@@ -1,0 +1,133 @@
+{
+  "title": "Designing a URL Shortener in AWS (Part 1): The Architecture",
+  "team": "AWS Builder Center",
+  "date": "Oct 2026",
+  "link": "https://builder.aws.com/content/3KD1UsBUeiXwm00yoGNWXo1Ptoq/designing-a-url-shortener-in-aws-part-the-architecture",
+  "sourceNote": "A community reference design (mol.la, open source, deployed at hobby scale), not a company post. Its numbers are design targets, not measurements.",
+  "hook": "How do you make short codes unique and redirects fast without a hot counter?",
+  "learn": [
+    "Four ways to make **short codes**, and why leased blocks win",
+    "A **Feistel permutation** so codes aren't guessable",
+    "Three **cache tiers**: CloudFront, Redis, DynamoDB",
+    "Why **302**, not 301, and clicks **after** the response"
+  ],
+  "about": [
+    "A detailed design for mol.la, an open-source shortener in Go on AWS: two endpoints and one table, with hard parts in the traffic shape.",
+    "It targets 100M new links a month and ~15K redirects a second at peak, and explains every rejected alternative."
+  ],
+  "problem": {
+    "text": [
+      "**Write once, read many:** 100 reads per write, arriving in bursts.",
+      "**Codes must be unique** without one hot counter or guessable sequences.",
+      "**Fast redirects:** p99 under 50 ms at the edge.",
+      "**Takedowns must stick:** a deleted link must stop working quickly and never come back."
+    ],
+    "numbers": [
+      [
+        "15,400/s",
+        "peak redirects"
+      ],
+      [
+        "<50 ms",
+        "p99 target"
+      ],
+      [
+        "100:1",
+        "reads per write"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Lease blocks of IDs.** Each Lambda takes 1,000 integers at a time from a DynamoDB counter with an atomic ADD.",
+      "**Hide the sequence.** A six-round Feistel permutation over 42 bits turns each integer into a unique, unguessable number, then Base62.",
+      "**Cache at the edge for 5 s.** CloudFront answers repeat redirects with a 302 cached briefly.",
+      "**Then Redis, then DynamoDB.** A miss reads Redis; a Redis miss does a strongly consistent DynamoDB read and refills Redis.",
+      "**Count clicks after the 302.** One item goes to a Clicks table with a 500 ms budget; a stream aggregates counts later.",
+      "**Tombstone takedowns.** Deletions write a versioned tombstone to Redis so dead links can't come back."
+    ],
+    "scenes": "system-design/url-shortener-aws.scenes.json"
+  },
+  "takeaways": [
+    "**Keep the redirect path tiny;** count clicks after the response, never inside it.",
+    "**Leased ID blocks avoid a hot counter** while staying unique.",
+    "**302 + short cache keeps control:** 301s are cached forever by browsers.",
+    "**Write down what you rejected** (hash codes, Snowflake, DAX, Bloom filter) and why."
+  ],
+  "numbers": [
+    [
+      "1,000",
+      "IDs per lease"
+    ],
+    [
+      "62⁷ ≈ 3.5T",
+      "possible codes"
+    ],
+    [
+      "5 s",
+      "edge cache"
+    ],
+    [
+      "~1 GB",
+      "Redis for the hot 20%"
+    ],
+    [
+      "~$16,750",
+      "monthly cost at target"
+    ],
+    [
+      "~160",
+      "provisioned Lambdas"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Move analytics writes **after** the response on your hottest endpoint.",
+      "Use **leased ranges** instead of one global counter for IDs.",
+      "Decide how long a takedown may stay live and set **cache TTLs** from that.",
+      "Write **timeout budgets** for each dependency on the hot path."
+    ],
+    "tradeoffs": [
+      "A failed click write loses that click.",
+      "Takedowns can stay live for up to 5 s at the edge."
+    ],
+    "avoid": [
+      "Billing-grade click counts need a durable pipeline, not best-effort writes."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why not hash the long URL into a 7-character code?",
+      "options": [
+        "Hashing is slow",
+        "Collisions grow at scale and the code leaks who shortened what",
+        "Base62 can't encode hashes",
+        "DynamoDB can't index hashes"
+      ],
+      "answer": 1,
+      "why": "Birthday collisions need retries, and the same URL always gets the same code."
+    },
+    {
+      "q": "Why return 302 instead of 301?",
+      "options": [
+        "302 is faster",
+        "Browsers cache 301 forever, breaking click counts, expiry and takedowns",
+        "301 is deprecated",
+        "CloudFront requires 302"
+      ],
+      "answer": 1,
+      "why": "A 302 with a 5-second cache keeps the server in control of every redirect."
+    },
+    {
+      "q": "Why not cache \"code not found\" answers?",
+      "options": [
+        "They are rare",
+        "The code may be created later as a custom alias",
+        "Redis can't store nulls",
+        "It costs too much"
+      ],
+      "answer": 1,
+      "why": "A cached miss would hide a link that was just created."
+    }
+  ]
+}

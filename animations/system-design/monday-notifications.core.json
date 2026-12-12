@@ -1,0 +1,125 @@
+{
+  "title": "Building a Reliable and Extendable Notifications Platform",
+  "team": "monday.com",
+  "date": "Apr 2026",
+  "read": "6 min",
+  "link": "https://engineering.monday.com/building-a-reliable-and-extendable-notifications-platform/",
+  "hook": "How do you send 8M+ notifications a day without duplicates when one stage fails?",
+  "learn": [
+    "Moving notifications out of a **Rails monolith**",
+    "Notifications as **data** (JSON), not code",
+    "A three-stage **SQS pipeline:** process, filter, deliver",
+    "Why a short **visibility timeout** caused duplicates"
+  ],
+  "about": [
+    "monday.com's notifications lived inside its Ruby on Rails monolith as Sidekiq jobs that looped over every channel.",
+    "This post covers the move to a TypeScript service, a JSON definition format, and a staged queue design that stopped duplicate sends."
+  ],
+  "problem": {
+    "text": [
+      "**Slow to change:** adding a simple notification took days, and a merged PR took 2 days to reach production.",
+      "**Hard to extend:** new channels like Microsoft Teams needed deep Rails knowledge.",
+      "**One job does everything:** a single job sent email, WebSocket, push and more, so one failure touched all of them.",
+      "**Duplicates:** the first queue design re-ran large jobs and sent notifications twice."
+    ],
+    "numbers": [
+      [
+        "2 days",
+        "to deploy a merged PR"
+      ],
+      [
+        "multi-day",
+        "to add a notification"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Extract a service.** Orchestration moved to a TypeScript microservice for isolation and independent deploys.",
+      "**Define notifications as data.** A JSON app feature holds a name and per-channel templates with params; no code for simple cases.",
+      "**Give teams an SDK and a playground.** Services call send() directly; the playground replaces slow end-to-end local testing.",
+      "**Find the duplicate bug.** With one SQS queue, big fan-out jobs outlived the visibility timeout, became visible again and ran twice.",
+      "**Split into three stages.** Processing batches recipients, Filtering applies settings and mutes per user, Delivery sends per channel.",
+      "**Retry per channel.** Backoff with jitter; 403/404 aren't retried; if Slack fails but email works, only Slack retries. After 3 tries, the DLQ and on-call."
+    ],
+    "scenes": "system-design/monday-notifications.scenes.json"
+  },
+  "takeaways": [
+    "**Visibility timeout must exceed worst-case processing time,** or the queue redelivers work in flight.",
+    "**Retry the smallest unit that failed,** one channel for one user, so nothing sends twice.",
+    "**Make the common case data, not code:** a new notification now takes an hour.",
+    "**Small stages fail small:** each can retry and scale on its own."
+  ],
+  "numbers": [
+    [
+      "8M+",
+      "notifications a day"
+    ],
+    [
+      "1 hour",
+      "to add a notification type"
+    ],
+    [
+      "2 days",
+      "old deploy time"
+    ],
+    [
+      "3",
+      "retries before the DLQ"
+    ],
+    [
+      "3",
+      "pipeline stages"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Check every queue's **visibility timeout** against the p99 processing time of its largest job.",
+      "Split fan-out jobs so each message is **one user × one channel**.",
+      "Skip retries for **permanent errors** (403, 404) and send exhausted messages to a **DLQ with an alert**.",
+      "Instrument **queue depth, delivery rate and latency** per stage."
+    ],
+    "tradeoffs": [
+      "More stages mean more queues and more monitoring.",
+      "Migrating off a monolith takes time before it pays back."
+    ],
+    "avoid": [
+      "A tiny app with one channel doesn't need a staged pipeline."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why did the single-queue design send duplicates?",
+      "options": [
+        "SQS is at-most-once",
+        "Large jobs ran longer than the visibility timeout, so SQS made the message visible again",
+        "Two services read the queue",
+        "Users clicked twice"
+      ],
+      "answer": 1,
+      "why": "An unfinished message reappears after the timeout and another worker runs it again."
+    },
+    {
+      "q": "Slack fails but email succeeds for a user. What gets retried?",
+      "options": [
+        "Both channels",
+        "Only Slack",
+        "The whole batch",
+        "Nothing"
+      ],
+      "answer": 1,
+      "why": "Delivery is per channel, so retrying Slack can't resend the email."
+    },
+    {
+      "q": "Why not retry 403 and 404 errors?",
+      "options": [
+        "They are rare",
+        "They are permanent: retrying can't succeed and wastes capacity",
+        "SQS forbids it",
+        "They are already in the DLQ"
+      ],
+      "answer": 1,
+      "why": "Retries only help transient failures."
+    }
+  ]
+}

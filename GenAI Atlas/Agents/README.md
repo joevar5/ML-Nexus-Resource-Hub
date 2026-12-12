@@ -128,9 +128,20 @@ Make it safe, observable and cheap, then practise the interview.
   <li><a href="Phase%204%20-%20Production%20and%20Interview%20Practice/29-capstone-project.md"><b>Day 29: Capstone Project</b><span>A reading-list agent with tools, RAG, memory, evals, guardrails and traces.</span><em>Capstone</em></a></li>
   <li><a href="Phase%204%20-%20Production%20and%20Interview%20Practice/30-final-review.md"><b>Day 30: Final Review</b><span>The one core idea of each phase, from memory.</span><em>Read + code</em></a></li>
 </ol>
+
 ---
 
-## 6. Where to start
+## 6. Project Arena: Agent Orchestration System
+
+Most agent projects are one agent in a demo. This one is a multi-agent system: a supervisor that delegates, real memory, and escalation to a human. You build it as a game.
+
+<ol class="step-list">
+  <li><a href="Project%20Arena/agent-orchestration-arena.md"><b>Agent Orchestration System</b><span>LangGraph supervisor · OpenAI + Anthropic · Postgres + ChromaDB · Redis + Celery · Streamlit approvals. 6 levels.</span><em>Arena</em></a></li>
+</ol>
+
+---
+
+## 7. Where to start
 
 - **New to agents?** Start at [Day 1](Phase%201%20-%20Agent%20Foundations/01-what-is-an-ai-agent.md) and do one day at a time.
 - **Already built a tool-calling loop?** Take the Day 5 and Day 11 quizzes. If they're easy, jump to [Phase 3](Phase%203%20-%20RAG%2C%20Memory%2C%20and%20Evals/13-rag-basics.md).

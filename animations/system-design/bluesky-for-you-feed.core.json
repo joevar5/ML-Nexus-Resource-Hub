@@ -1,0 +1,128 @@
+{
+  "title": "Serving the For You Feed",
+  "team": "Bluesky / spacecowboy",
+  "date": "Apr 2026",
+  "link": "https://atproto.com/blog/serving-the-for-you-feed",
+  "hook": "Can one machine at home serve a personalized feed to ~72K daily users?",
+  "learn": [
+    "A feed built on **co-likes**: people who liked what you liked",
+    "One **Go binary + SQLite** for ingest, storage and serving",
+    "**In-process LRU caches** instead of Redis",
+    "Hiding a home server behind a **VPS proxy**"
+  ],
+  "about": [
+    "A guest post on the AT Protocol blog by the builder of Bluesky's popular For You feed.",
+    "It shows how far a single, simple process can go: the whole feed runs on one PC at home, fronted by a small VPS."
+  ],
+  "problem": {
+    "text": [
+      "**The feed logic:** find people who liked the same posts as you, and show what else they liked recently.",
+      "**Constant firehose:** every post, like, repost and save on the network streams in.",
+      "**Public but private:** the feed must be reachable while the home PC stays hidden.",
+      "**Cost:** renting a similar server would cost about $245/month."
+    ],
+    "numbers": [
+      [
+        "~72K",
+        "daily users"
+      ],
+      [
+        "15–25",
+        "QPS"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Ingest the firehose.** One Go binary reads Jetstream (posts, likes, reposts, saves) into SQLite.",
+      "**Store small.** Posts and users map to integer IDs; ratings are (item, rater, time) rows.",
+      "**Read concurrently, write once.** Five connections serve reads; writes go through one mutex to avoid SQLite \"busy\" errors.",
+      "**Bound the data.** A goroutine runs every 24 hours and deletes ratings older than 90 days.",
+      "**Serve from cache.** Almost all recommendation data comes from in-process LRU caches (~50 GB of RAM).",
+      "**Proxy through a VPS.** Nginx and a small \"dispatch\" service validate JWTs and forward requests to the home PC over Tailscale."
+    ],
+    "scenes": "system-design/bluesky-for-you-feed.scenes.json"
+  },
+  "takeaways": [
+    "**One process is easy to run:** no Redis, no IPC, everything shares memory.",
+    "**Measure before you scale out:** 25 QPS used ~37% of the CPU.",
+    "**Cheap is a design goal:** ~$30/month against ~$245 to rent.",
+    "**Plan for degradation:** a canned post and uptime alerts cover outages."
+  ],
+  "numbers": [
+    [
+      "~72K",
+      "daily users"
+    ],
+    [
+      "~22",
+      "requests per user per day"
+    ],
+    [
+      "~37%",
+      "CPU at 25 QPS"
+    ],
+    [
+      "~50 GB",
+      "RAM, 99% caches"
+    ],
+    [
+      "99.77%",
+      "uptime"
+    ],
+    [
+      "3×",
+      "headroom on this setup"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Before adding a cache tier, try **in-process caches** if one process owns the data.",
+      "Use **integer IDs** for hot keys to shrink memory and indexes.",
+      "Add a **retention job** so the database can't grow forever.",
+      "Put a thin **proxy** in front of anything you don't want exposed."
+    ],
+    "tradeoffs": [
+      "After a restart the feed is very slow until caches warm.",
+      "A single host is a single point of failure."
+    ],
+    "avoid": [
+      "Not for workloads that need many writers or multi-region availability."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why are writes serialized with a mutex instead of SetMaxOpenConns(1)?",
+      "options": [
+        "SQLite can't read concurrently",
+        "One connection would make reads sequential too",
+        "Mutexes are faster than connections",
+        "Go requires it"
+      ],
+      "answer": 1,
+      "why": "The mutex only serializes writes, while 5 connections still read in parallel."
+    },
+    {
+      "q": "Why does dispatch fetch DID documents from the VPS?",
+      "options": [
+        "The VPS is faster",
+        "The caller controls that host, so fetching from home would reveal the home IP",
+        "Tailscale blocks it",
+        "To cache them"
+      ],
+      "answer": 1,
+      "why": "Any outbound fetch to a caller-controlled host exposes the fetcher's IP."
+    },
+    {
+      "q": "Why no Redis?",
+      "options": [
+        "Redis is too expensive",
+        "All readers and writers are in one process, so in-process caches suffice",
+        "SQLite replaces Redis",
+        "Redis can't store integers"
+      ],
+      "answer": 1,
+      "why": "With one process, a shared in-memory cache has no network cost at all."
+    }
+  ]
+}

@@ -1,0 +1,120 @@
+{
+  "title": "High Performance Ratelimiting at Databricks",
+  "team": "Databricks",
+  "date": "Sep 2025",
+  "link": "https://www.databricks.com/blog/high-performance-ratelimiting-databricks",
+  "hook": "How do you rate-limit very high-QPS traffic without a remote call on every request?",
+  "learn": [
+    "Why **Envoy + one Redis** stopped scaling",
+    "**In-memory counting** with autosharding (Dicer)",
+    "**Batch-reporting:** count locally, report every ~100 ms",
+    "Why they moved everything to **token bucket**"
+  ],
+  "about": [
+    "Databricks rate-limits tenants (accounts, workspaces, users) to isolate them and protect services from overload.",
+    "Real-time model serving brought traffic the 2023 design could not handle, so they rebuilt how counting works."
+  ],
+  "problem": {
+    "text": [
+      "**Old design:** Envoy called a Ratelimit Service backed by a **single Redis** on every request.",
+      "**Tail latency:** two network hops, with P99 network latency of 10–20 ms on one cloud.",
+      "**Throughput ceiling:** adding machines and caching eventually stopped helping.",
+      "**Single point of failure:** the one Redis instance."
+    ],
+    "numbers": [
+      [
+        "10–20 ms",
+        "P99 network latency per hop"
+      ],
+      [
+        "1",
+        "Redis instance behind it all"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Route each key to one owner.** Dicer, Databricks' autosharder, maps a rate-limit key to the replica that owns it.",
+      "**Count in memory.** The owner keeps counters in memory, so Redis leaves the path entirely.",
+      "**Batch-report from clients.** Clients count locally and are optimistic; a background thread reports counts every ~100 ms instead of calling per request.",
+      "**Group the fan-out.** A request with many dimensions could fan out to 500+ calls; batches are grouped by owner replica.",
+      "**Add a local limiter.** A client-side limiter cuts off obvious excess immediately, as defense in depth.",
+      "**Switch to token bucket.** In memory, token bucket allows controlled bursts, remembers overuse by going negative, and approximates a sliding window."
+    ],
+    "scenes": "system-design/databricks-rate-limiting.scenes.json"
+  },
+  "takeaways": [
+    "**Take the remote call off the hot path:** count locally, reconcile in the background.",
+    "**Exactness is expensive:** they accepted going a few percent over a limit to scale.",
+    "**Shard state in memory** instead of centralizing it in one store.",
+    "**Change one big thing at a time;** they built a sidecar and a traffic simulator to migrate safely."
+  ],
+  "numbers": [
+    [
+      "up to 10×",
+      "better tail latency"
+    ],
+    [
+      "~100 ms",
+      "batch-report interval"
+    ],
+    [
+      "500+",
+      "remote calls a request could fan out to"
+    ],
+    [
+      "5%",
+      "example over-limit tolerance"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Measure how much **latency your rate limiter adds** to each request.",
+      "Ask service owners how far **over a limit** they can safely go; that number buys scale.",
+      "Prefer **token bucket** when you need bursts and smooth limits.",
+      "Put a **local limiter** in clients as a first line of defense."
+    ],
+    "tradeoffs": [
+      "Limits are approximate: brief overshoot between reports.",
+      "Batching adds some client tail latency on the background thread."
+    ],
+    "avoid": [
+      "Billing or hard quotas that must never be exceeded need strict, synchronous counting."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why did batch-reporting cut tail latency so much?",
+      "options": [
+        "Redis got faster",
+        "Requests no longer wait on a remote rate-limit call",
+        "They added more servers",
+        "Envoy cached decisions"
+      ],
+      "answer": 1,
+      "why": "Clients decide locally and report in the background, so the critical path has no network hop."
+    },
+    {
+      "q": "What did Databricks give up to get this scale?",
+      "options": [
+        "Multi-tenancy",
+        "Strict accuracy: limits can be briefly exceeded",
+        "Token buckets",
+        "Envoy"
+      ],
+      "answer": 1,
+      "why": "Backend services could tolerate some over-limit traffic, so exact counting wasn't worth its cost."
+    },
+    {
+      "q": "Why not keep token bucket in Redis?",
+      "options": [
+        "Redis lacks counters",
+        "It needs complex Redis operations that would raise latency",
+        "Token bucket can't burst",
+        "Redis was deprecated"
+      ],
+      "answer": 1,
+      "why": "In memory the logic is cheap; in Redis it would have added latency to every call."
+    }
+  ]
+}

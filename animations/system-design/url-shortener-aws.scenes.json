@@ -1,0 +1,336 @@
+{
+ "title": "URL shortener on AWS",
+ "parts": [
+  {
+   "id": "user",
+   "label": "Visitor",
+   "sub": "clicks mol.la/abc",
+   "icon": "person",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "edge",
+   "label": "CloudFront",
+   "sub": "5 s cache",
+   "icon": "public",
+   "x": 350,
+   "y": 130,
+   "color": "sky"
+  },
+  {
+   "id": "fn",
+   "label": "Redirect Lambda",
+   "sub": "Go, arm64",
+   "icon": "bolt",
+   "x": 590,
+   "y": 130,
+   "color": "violet"
+  },
+  {
+   "id": "redis",
+   "label": "Redis",
+   "sub": "hot 20%",
+   "icon": "memory",
+   "x": 830,
+   "y": 130,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "ddb",
+   "label": "DynamoDB",
+   "sub": "links table",
+   "icon": "database",
+   "x": 830,
+   "y": 370,
+   "color": "peach",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "ids",
+   "label": "ID leases",
+   "sub": "1,000 at a time",
+   "icon": "pin",
+   "x": 350,
+   "y": 370,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "clicks",
+   "label": "Clicks table",
+   "sub": "after the 302",
+   "icon": "ads_click",
+   "x": 590,
+   "y": 370,
+   "color": "slate",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "user",
+   "edge"
+  ],
+  [
+   "edge",
+   "fn"
+  ],
+  [
+   "fn",
+   "redis"
+  ],
+  [
+   "fn",
+   "ddb"
+  ],
+  [
+   "ids",
+   "ddb"
+  ],
+  [
+   "fn",
+   "clicks"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "p99",
+   "label": "Redirect p99"
+  },
+  {
+   "id": "ddb",
+   "label": "DynamoDB reads"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Shape",
+   "icon": "flag",
+   "title": "Write once, read 100 times",
+   "active": [
+    "user",
+    "edge",
+    "fn"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "edge",
+     "label": "GET /abc",
+     "delay": 0.0
+    },
+    {
+     "from": "edge",
+     "to": "fn",
+     "label": "miss",
+     "delay": 0.8
+    }
+   ],
+   "caption": "100M new links a month, up to 15,400 redirects a second.",
+   "explain": [
+    "Target: p99 under **50 ms** at the edge, 99.9% available.",
+    "A takedown must stop working fast and never come back."
+   ],
+   "counters": {
+    "p99": "target <50 ms",
+    "ddb": "—"
+   }
+  },
+  {
+   "name": "IDs",
+   "icon": "pin",
+   "title": "Step 1 · Lease IDs, permute them",
+   "show": [
+    "ids"
+   ],
+   "active": [
+    "ids"
+   ],
+   "flows": [],
+   "caption": "Each Lambda leases 1,000 integers; a Feistel permutation hides order.",
+   "explain": [
+    "Seven Base62 chars give **~3.5 trillion** codes, ~2,900 years at 1.2B/yr.",
+    "Rejected: hashing, one counter, Snowflake IDs."
+   ],
+   "counters": {
+    "p99": "target <50 ms",
+    "ddb": "—"
+   }
+  },
+  {
+   "name": "Tiers",
+   "icon": "layers",
+   "title": "Step 2 · Three cache tiers",
+   "show": [
+    "redis",
+    "ddb",
+    "ids"
+   ],
+   "active": [
+    "edge",
+    "fn",
+    "redis",
+    "ddb"
+   ],
+   "flows": [
+    {
+     "from": "fn",
+     "to": "redis",
+     "label": "url:abc",
+     "delay": 0.0
+    },
+    {
+     "from": "fn",
+     "to": "ddb",
+     "label": "on miss",
+     "kind": "err",
+     "delay": 0.8
+    },
+    {
+     "from": "ddb",
+     "to": "redis",
+     "label": "refill",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "CloudFront, then Redis, then a strongly consistent DynamoDB read.",
+   "explain": [
+    "Redis answers ~95% of what reaches Lambda in the model.",
+    "Unknown codes aren't cached: they may be created later."
+   ],
+   "counters": {
+    "p99": "<10 ms in Redis",
+    "ddb": "~1 in 40"
+   }
+  },
+  {
+   "name": "302",
+   "icon": "call_made",
+   "title": "Step 3 · 302 with a 5 s edge cache",
+   "show": [
+    "redis",
+    "ddb",
+    "ids"
+   ],
+   "active": [
+    "user",
+    "edge"
+   ],
+   "flows": [
+    {
+     "from": "edge",
+     "to": "user",
+     "label": "302, max-age=5",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "A 301 would be cached forever and break counts and takedowns.",
+   "explain": [
+    "Takedowns propagate within the 5-second window.",
+    "Not-found and errors are never cached."
+   ],
+   "counters": {
+    "p99": "<5 ms at edge",
+    "ddb": "~1 in 40"
+   }
+  },
+  {
+   "name": "Clicks",
+   "icon": "ads_click",
+   "title": "Step 4 · Count after the response",
+   "show": [
+    "redis",
+    "ddb",
+    "ids",
+    "clicks"
+   ],
+   "active": [
+    "fn",
+    "clicks"
+   ],
+   "flows": [
+    {
+     "from": "fn",
+     "to": "clicks",
+     "label": "put, 500 ms budget",
+     "delay": 0.0
+    }
+   ],
+   "caption": "The click write happens after the 302; a failure loses one click.",
+   "explain": [
+    "A stream aggregates counts a few seconds later.",
+    "The link row is never written on a click: no hot rows."
+   ],
+   "counters": {
+    "p99": "<50 ms",
+    "ddb": "~1 in 40"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "A redirect that touches little",
+   "show": [
+    "redis",
+    "ddb",
+    "ids",
+    "clicks"
+   ],
+   "active": [
+    "user",
+    "edge",
+    "fn",
+    "redis"
+   ],
+   "dim": [
+    "ids",
+    "clicks",
+    "ddb"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "edge",
+     "label": "GET",
+     "delay": 0.0
+    },
+    {
+     "from": "edge",
+     "to": "fn",
+     "label": "miss",
+     "delay": 0.8
+    },
+    {
+     "from": "fn",
+     "to": "redis",
+     "label": "hit",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "About $16,750 a month at full design scale, list price.",
+   "explain": [
+    "The deployed hobby system costs a tiny fraction of that.",
+    "Writes, abuse controls and takedowns are covered in later parts."
+   ],
+   "counters": {
+    "p99": "<50 ms",
+    "ddb": "~1 in 40"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

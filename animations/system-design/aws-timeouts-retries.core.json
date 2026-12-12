@@ -1,0 +1,124 @@
+{
+  "title": "Timeouts, retries, and backoff with jitter",
+  "team": "AWS (Marc Brooker)",
+  "date": "Dec 2019",
+  "link": "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/",
+  "hook": "When a call fails, how do you retry without turning a small failure into an outage?",
+  "learn": [
+    "Picking a **timeout** from a downstream latency percentile",
+    "Why retries are **selfish** and how they multiply load",
+    "**Capped exponential backoff** plus a retry **token bucket**",
+    "Adding **jitter** to retries, timers and cron jobs"
+  ],
+  "about": [
+    "An Amazon Builders' Library article on the three tools every service-to-service call needs: timeouts, retries and backoff with jitter.",
+    "It is older than the rest of this section, but it is the foundation every design below leans on, so it stays."
+  ],
+  "problem": {
+    "text": [
+      "**Failures are partial and short:** a percentage of calls fail for a moment, from servers, networks, load balancers or operators.",
+      "**Slow calls hold resources:** threads, memory, connections and ports stay busy while a request waits.",
+      "**Retries add load:** a struggling service gets more traffic exactly when it can least take it, which delays recovery.",
+      "**Layers multiply:** retries at every layer of a deep stack compound into huge amplification."
+    ],
+    "numbers": [
+      [
+        "243×",
+        "load from 3 retries × 5 layers"
+      ],
+      [
+        "0.1%",
+        "example false-timeout rate"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Set a timeout on every remote call.** Pick an acceptable false-timeout rate (the example is 0.1%) and use that latency percentile of the dependency (p99.9).",
+      "**Retry only safe calls.** Retry transient failures; make side-effecting APIs idempotent first (EC2 RunInstances takes an idempotency token).",
+      "**Back off exponentially, with a cap.** Each retry waits longer, up to a maximum, and the number of retries is limited.",
+      "**Budget retries with a token bucket.** Retries spend tokens; when they run out, retries continue only at a fixed rate. The AWS SDK added this in 2016.",
+      "**Retry at one layer only.** A five-deep stack retrying three times per layer sends 243× the load to the database.",
+      "**Add jitter everywhere.** Random delay spreads retries; scheduled jobs use a consistent per-host offset so overload stays reproducible."
+    ],
+    "scenes": "system-design/aws-timeouts-retries.scenes.json"
+  },
+  "takeaways": [
+    "**Every remote call needs a timeout**, set from data, not a guess.",
+    "**Retries are selfish:** they buy your success with the server's time, so cap them.",
+    "**Retry in one place in the stack,** or the retries multiply.",
+    "**Jitter is cheap insurance** against synchronized clients and midnight cron spikes."
+  ],
+  "numbers": [
+    [
+      "243×",
+      "retry amplification, 5 layers"
+    ],
+    [
+      "0.1%",
+      "example false-timeout target"
+    ],
+    [
+      "p99.9",
+      "latency used for the timeout"
+    ],
+    [
+      "2016",
+      "token bucket added to AWS SDK"
+    ],
+    [
+      "~20 ms",
+      "timeout that failed after deploys"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "List your service's outbound calls and confirm each one has a **connect and request timeout**.",
+      "Find where retries happen at **more than one layer** and keep only one.",
+      "Use your client library's **retry budget** (or a token bucket) instead of a fixed retry count.",
+      "Add **jitter** to cron jobs and periodic timers that all fire on the minute."
+    ],
+    "tradeoffs": [
+      "A timeout too low creates retries and can turn a small latency rise into an outage.",
+      "Retries raise the success rate but cost server capacity."
+    ],
+    "avoid": [
+      "Don't retry non-idempotent calls without an idempotency token: a timeout does not mean the side effect didn't happen."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "A five-layer stack retries 3 times at every layer. Why does AWS recommend retrying at one layer?",
+      "options": [
+        "Retries are slow",
+        "Load on the bottom service multiplies, up to 243×",
+        "It is harder to log",
+        "Only the top layer knows the user"
+      ],
+      "answer": 1,
+      "why": "Each layer multiplies the attempts below it: 3, 9, 27… so a small failure becomes a flood."
+    },
+    {
+      "q": "Why use a token bucket for retries instead of always retrying N times?",
+      "options": [
+        "It is easier to code",
+        "It stops retries from piling on when most calls are failing",
+        "It makes calls faster",
+        "It removes the need for timeouts"
+      ],
+      "answer": 1,
+      "why": "When tokens run out, retries drop to a fixed rate, so a struggling dependency isn't buried."
+    },
+    {
+      "q": "Why give scheduled jobs a consistent per-host offset rather than a random one?",
+      "options": [
+        "Random is too slow",
+        "Overload patterns stay reproducible, so root causes are easier to find",
+        "Consistent offsets use less memory",
+        "Random offsets break cron syntax"
+      ],
+      "answer": 1,
+      "why": "The spread is the same as random, but the same host always runs at the same moment, which makes debugging possible."
+    }
+  ]
+}

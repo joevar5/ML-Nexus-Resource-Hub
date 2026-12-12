@@ -1,0 +1,350 @@
+{
+ "title": "Timeouts, retries, backoff",
+ "parts": [
+  {
+   "id": "client",
+   "label": "Client",
+   "sub": "calls a service",
+   "icon": "person",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "svc",
+   "label": "Service A",
+   "sub": "middle layer",
+   "icon": "dns",
+   "x": 350,
+   "y": 130,
+   "color": "sky"
+  },
+  {
+   "id": "dep",
+   "label": "Dependency",
+   "sub": "partly failing",
+   "icon": "database",
+   "x": 590,
+   "y": 130,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "timeout",
+   "label": "Timeout",
+   "sub": "p99.9 of latency",
+   "icon": "timer",
+   "x": 120,
+   "y": 370,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "bucket",
+   "label": "Retry budget",
+   "sub": "token bucket",
+   "icon": "savings",
+   "x": 350,
+   "y": 370,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "jitter",
+   "label": "Backoff + jitter",
+   "sub": "capped, random",
+   "icon": "shuffle",
+   "x": 590,
+   "y": 370,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "client",
+   "svc"
+  ],
+  [
+   "svc",
+   "dep"
+  ],
+  [
+   "timeout",
+   "svc"
+  ],
+  [
+   "bucket",
+   "svc"
+  ],
+  [
+   "jitter",
+   "svc"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "load",
+   "label": "Load on dependency"
+  },
+  {
+   "id": "ok",
+   "label": "Calls that succeed"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "A dependency starts failing some calls",
+   "active": [
+    "client",
+    "svc",
+    "dep"
+   ],
+   "warn": [
+    "dep"
+   ],
+   "flows": [
+    {
+     "from": "client",
+     "to": "svc",
+     "label": "request",
+     "delay": 0.0
+    },
+    {
+     "from": "svc",
+     "to": "dep",
+     "label": "call",
+     "delay": 0.8
+    },
+    {
+     "from": "dep",
+     "to": "svc",
+     "label": "slow / error",
+     "kind": "err",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Failures are partial and short, but slow calls tie up threads and connections.",
+   "explain": [
+    "Waiting forever holds memory, threads and ports until the caller runs out.",
+    "The goal: stop a small failure from becoming a full outage."
+   ],
+   "counters": {
+    "load": "1×",
+    "ok": "falling"
+   }
+  },
+  {
+   "name": "Timeout",
+   "icon": "timer",
+   "title": "Step 1 · Give up on slow calls",
+   "show": [
+    "timeout"
+   ],
+   "active": [
+    "svc",
+    "timeout",
+    "dep"
+   ],
+   "flows": [
+    {
+     "from": "timeout",
+     "to": "svc",
+     "label": "p99.9 limit",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Pick a false-timeout rate (0.1%) and use that latency percentile.",
+   "explain": [
+    "Connect and request timeouts both matter; built-in clients handle DNS and TLS correctly.",
+    "One team's ~20 ms timeout failed after deploys because new TLS connections took longer."
+   ],
+   "counters": {
+    "load": "1×",
+    "ok": "falling"
+   }
+  },
+  {
+   "name": "Naive retry",
+   "icon": "replay",
+   "title": "The trap · Retry at every layer",
+   "show": [
+    "timeout"
+   ],
+   "active": [
+    "client",
+    "svc",
+    "dep"
+   ],
+   "warn": [
+    "dep"
+   ],
+   "flows": [
+    {
+     "from": "client",
+     "to": "svc",
+     "label": "retry ×3",
+     "kind": "err",
+     "delay": 0.0
+    },
+    {
+     "from": "svc",
+     "to": "dep",
+     "label": "retry ×3",
+     "kind": "err",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Three retries at each of five layers multiplies load 243×.",
+   "explain": [
+    "Retries are selfish: they spend server time to raise your own success rate.",
+    "Retry at a single point in the stack."
+   ],
+   "counters": {
+    "load": "243×",
+    "ok": "worse"
+   }
+  },
+  {
+   "name": "Budget",
+   "icon": "savings",
+   "title": "Step 2 · A token bucket caps retries",
+   "show": [
+    "timeout",
+    "bucket"
+   ],
+   "active": [
+    "svc",
+    "bucket",
+    "dep"
+   ],
+   "flows": [
+    {
+     "from": "bucket",
+     "to": "svc",
+     "label": "tokens left?",
+     "kind": "obs",
+     "delay": 0.0
+    },
+    {
+     "from": "svc",
+     "to": "dep",
+     "label": "one retry",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Retries spend tokens; when they run out, retries slow to a fixed rate.",
+   "explain": [
+    "The AWS SDK added this local retry limit in **2016**.",
+    "Only idempotent calls are retried; side-effecting APIs take idempotency tokens."
+   ],
+   "counters": {
+    "load": "bounded",
+    "ok": "rising"
+   }
+  },
+  {
+   "name": "Jitter",
+   "icon": "shuffle",
+   "title": "Step 3 · Back off, with jitter",
+   "show": [
+    "timeout",
+    "bucket",
+    "jitter"
+   ],
+   "active": [
+    "svc",
+    "jitter",
+    "dep"
+   ],
+   "dim": [
+    "bucket"
+   ],
+   "flows": [
+    {
+     "from": "jitter",
+     "to": "svc",
+     "label": "wait 1, 2, 4… ±rand",
+     "kind": "obs",
+     "delay": 0.0
+    },
+    {
+     "from": "svc",
+     "to": "dep",
+     "label": "spread out",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Capped exponential waits, randomized so clients don't retry in lockstep.",
+   "explain": [
+    "Jitter also belongs on timers and cron jobs that all fire on the minute.",
+    "Scheduled work uses a consistent per-host offset, so problems are reproducible."
+   ],
+   "counters": {
+    "load": "smooth",
+    "ok": "recovering"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "Small failures stay small",
+   "show": [
+    "timeout",
+    "bucket",
+    "jitter"
+   ],
+   "active": [
+    "client",
+    "svc",
+    "dep"
+   ],
+   "dim": [
+    "timeout",
+    "bucket",
+    "jitter"
+   ],
+   "flows": [
+    {
+     "from": "client",
+     "to": "svc",
+     "label": "request",
+     "delay": 0.0
+    },
+    {
+     "from": "svc",
+     "to": "dep",
+     "label": "call",
+     "delay": 0.8
+    },
+    {
+     "from": "dep",
+     "to": "svc",
+     "label": "ok",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Timeouts free resources, budgets cap retries, jitter spreads the rest.",
+   "explain": [
+    "Retry only when the dependency looks healthy; stop when retries aren't helping.",
+    "The same work gets done with less spare capacity."
+   ],
+   "counters": {
+    "load": "~1×",
+    "ok": "high"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

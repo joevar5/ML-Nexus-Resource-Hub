@@ -1,0 +1,128 @@
+{
+  "title": "Zero-Sum by Design: 10 Years of Uber's Payments Platform",
+  "team": "Uber",
+  "date": "Aug 2026",
+  "link": "https://www.uber.com/blog/ubers-payments-platform/",
+  "hook": "How do you move money for 1.2 billion entities without ever losing a cent?",
+  "learn": [
+    "**Money orders:** immutable debits and credits per transaction",
+    "**Zero-sum** checks before anything commits",
+    "A strongly consistent **entity ledger** plus changelog",
+    "Fixing **hot entities** with serialized batch writes"
+  ],
+  "about": [
+    "A ten-year retrospective on Gulfstream, Uber's payments platform, started in 2016 in a single conference room.",
+    "It explains the few principles, immutability, double-entry and zero-sum, that let the platform grow without a re-architecture."
+  ],
+  "problem": {
+    "text": [
+      "**Scale:** collect from riders and eaters, pay drivers, couriers and merchants, for every line of business.",
+      "**Correctness:** balances must be strongly consistent, and in 2016 there was no perfect store for that.",
+      "**Audits:** regulators need tamper-evident history, so the first data layer had to be replaced.",
+      "**Hot entities:** big B2B accounts update the same ledger row constantly."
+    ],
+    "numbers": [
+      [
+        "1.2B+",
+        "entities with balances"
+      ],
+      [
+        "$50B → $217B",
+        "annual gross bookings"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Model money as orders.** Every trip, Eats order or top-up becomes an immutable money order of debits and credits.",
+      "**Check zero-sum first.** Pre-commit validation requires every entry to sum to zero (double-entry: each credit has a matching debit).",
+      "**Keep one ledger row per entity.** Sub-ledger accounts live in a ~1 KB row; zero-balance sub-ledgers are pruned.",
+      "**Log every change.** An entity changelog lets any balance be rebuilt from inception and audited.",
+      "**Move money asynchronously.** Stateless services (create, process, collect, disburse) talk over Kafka; Cadence handles in-session payments.",
+      "**Batch hot writes.** A serialized batch-write path for hot entities gave a 10× throughput increase."
+    ],
+    "scenes": "system-design/uber-payments-platform.scenes.json"
+  },
+  "takeaways": [
+    "**Never edit money; add more money orders** to correct it.",
+    "**Enforce zero-sum before commit,** and push the rule upstream.",
+    "**Generic types scale:** new businesses needed little or no core change.",
+    "**Principles defended for a decade** beat frequent re-architecture."
+  ],
+  "numbers": [
+    [
+      "1.2B+",
+      "entities with ledgers"
+    ],
+    [
+      "$217B",
+      "annualized gross bookings"
+    ],
+    [
+      "~2×",
+      "bookings in total money movement"
+    ],
+    [
+      "10×",
+      "hot-entity throughput"
+    ],
+    [
+      "50+",
+      "payment methods"
+    ],
+    [
+      "~1 KB",
+      "typical ledger row"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Make financial records **append-only**; corrections are new entries.",
+      "Add a **sum-to-zero check** to every transaction before it commits.",
+      "Keep a **changelog** that can rebuild any balance from scratch.",
+      "Find your **hot rows** and batch their writes."
+    ],
+    "tradeoffs": [
+      "Immutability means storage only grows.",
+      "Strong consistency on balances limits write throughput on hot rows."
+    ],
+    "avoid": [
+      "Overkill for a product that only takes card payments through one provider."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "A fare was charged wrong. How is it fixed?",
+      "options": [
+        "Edit the original money order",
+        "Add a new money order that adjusts it",
+        "Delete the entity row",
+        "Rebuild the ledger"
+      ],
+      "answer": 1,
+      "why": "Orders are immutable; adjustments are new orders, so history stays auditable."
+    },
+    {
+      "q": "What does the zero-sum check guarantee?",
+      "options": [
+        "Every payment succeeds",
+        "Debits and credits in an order balance, so no money is created or lost",
+        "Balances never go negative",
+        "Kafka never drops events"
+      ],
+      "answer": 1,
+      "why": "Double-entry: if entries don't sum to zero, the order is rejected before commit."
+    },
+    {
+      "q": "Why a serialized batch-write path for hot entities?",
+      "options": [
+        "To cut storage",
+        "Frequent updates to one row hurt throughput and correctness; batching gave 10×",
+        "Kafka required it",
+        "To support refunds"
+      ],
+      "answer": 1,
+      "why": "Batching many updates per write keeps the row consistent and fast."
+    }
+  ]
+}

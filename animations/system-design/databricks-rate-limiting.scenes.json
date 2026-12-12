@@ -1,0 +1,338 @@
+{
+ "title": "Databricks rate limiting",
+ "parts": [
+  {
+   "id": "client",
+   "label": "Client service",
+   "sub": "via Envoy",
+   "icon": "person",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "rls",
+   "label": "Ratelimit Service",
+   "sub": "owner replica",
+   "icon": "speed",
+   "x": 350,
+   "y": 130,
+   "color": "sky"
+  },
+  {
+   "id": "redis",
+   "label": "Redis",
+   "sub": "single instance",
+   "icon": "database",
+   "x": 590,
+   "y": 130,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "dicer",
+   "label": "Dicer",
+   "sub": "key → owner",
+   "icon": "hub",
+   "x": 350,
+   "y": 370,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "local",
+   "label": "Local counts",
+   "sub": "report every ~100 ms",
+   "icon": "pending_actions",
+   "x": 120,
+   "y": 370,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "bucket",
+   "label": "Token bucket",
+   "sub": "in memory",
+   "icon": "savings",
+   "x": 590,
+   "y": 130,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "client",
+   "rls"
+  ],
+  [
+   "rls",
+   "redis"
+  ],
+  [
+   "dicer",
+   "rls"
+  ],
+  [
+   "local",
+   "rls"
+  ],
+  [
+   "rls",
+   "bucket"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lat",
+   "label": "Tail latency"
+  },
+  {
+   "id": "spof",
+   "label": "Single point of failure"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Every request asks a remote limiter",
+   "active": [
+    "client",
+    "rls",
+    "redis"
+   ],
+   "warn": [
+    "redis"
+   ],
+   "flows": [
+    {
+     "from": "client",
+     "to": "rls",
+     "label": "shouldRateLimit?",
+     "delay": 0.0
+    },
+    {
+     "from": "rls",
+     "to": "redis",
+     "label": "INCR",
+     "delay": 0.8
+    },
+    {
+     "from": "rls",
+     "to": "client",
+     "label": "allow",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Two network hops per request, and one Redis behind everything.",
+   "explain": [
+    "Fine for 2023 traffic; model serving brought orders of magnitude more.",
+    "P99 network latency was **10–20 ms** on one cloud provider."
+   ],
+   "counters": {
+    "lat": "high",
+    "spof": "Redis"
+   }
+  },
+  {
+   "name": "Bottleneck",
+   "icon": "warning",
+   "title": "More machines stop helping",
+   "active": [
+    "rls",
+    "redis"
+   ],
+   "warn": [
+    "rls",
+    "redis"
+   ],
+   "flows": [
+    {
+     "from": "rls",
+     "to": "redis",
+     "label": "hot keys",
+     "kind": "err",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Consistent hashing in Envoy hotspotted, and churn forced Redis syncs.",
+   "explain": [
+    "Caching and point fixes eventually ran out of road.",
+    "Redis was the single point of failure."
+   ],
+   "counters": {
+    "lat": "high",
+    "spof": "Redis"
+   }
+  },
+  {
+   "name": "Owners",
+   "icon": "hub",
+   "title": "Step 1 · Shard keys, count in memory",
+   "show": [
+    "dicer"
+   ],
+   "hide": [
+    "redis"
+   ],
+   "active": [
+    "rls",
+    "dicer"
+   ],
+   "flows": [
+    {
+     "from": "dicer",
+     "to": "rls",
+     "label": "you own key X",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Dicer assigns each key to one replica, which counts it in memory.",
+   "explain": [
+    "Redis leaves the request path entirely.",
+    "Servers verify with Dicer that they are the right owner."
+   ],
+   "counters": {
+    "lat": "lower",
+    "spof": "none"
+   }
+  },
+  {
+   "name": "Batch",
+   "icon": "pending_actions",
+   "title": "Step 2 · Count locally, report later",
+   "show": [
+    "dicer",
+    "local"
+   ],
+   "hide": [
+    "redis"
+   ],
+   "active": [
+    "client",
+    "local",
+    "rls"
+   ],
+   "flows": [
+    {
+     "from": "client",
+     "to": "local",
+     "label": "count",
+     "delay": 0.0
+    },
+    {
+     "from": "local",
+     "to": "rls",
+     "label": "batch / ~100 ms",
+     "delay": 0.8
+    },
+    {
+     "from": "rls",
+     "to": "local",
+     "label": "per-key status",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Clients are optimistic and report counts in the background.",
+   "explain": [
+    "No remote call on the critical path any more.",
+    "Batches group by owner, so 500+ potential calls become one per replica."
+   ],
+   "counters": {
+    "lat": "up to 10× better",
+    "spof": "none"
+   }
+  },
+  {
+   "name": "Guard",
+   "icon": "shield",
+   "title": "Step 3 · A local limiter as backup",
+   "show": [
+    "dicer",
+    "local"
+   ],
+   "hide": [
+    "redis"
+   ],
+   "active": [
+    "client",
+    "local"
+   ],
+   "flows": [
+    {
+     "from": "local",
+     "to": "client",
+     "label": "reject obvious excess",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "A client-side limiter cuts off clear overuse before any report.",
+   "explain": [
+    "Defense in depth for the window between reports.",
+    "Limits are approximate: e.g. going 5% over is acceptable."
+   ],
+   "counters": {
+    "lat": "up to 10× better",
+    "spof": "none"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "Token bucket, all in memory",
+   "show": [
+    "dicer",
+    "local",
+    "bucket"
+   ],
+   "hide": [
+    "redis"
+   ],
+   "active": [
+    "rls",
+    "bucket",
+    "client"
+   ],
+   "dim": [
+    "dicer",
+    "local"
+   ],
+   "flows": [
+    {
+     "from": "rls",
+     "to": "bucket",
+     "label": "take tokens",
+     "delay": 0.0
+    },
+    {
+     "from": "bucket",
+     "to": "rls",
+     "label": "ok / negative",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Bursts allowed, overuse remembered, no Redis anywhere.",
+   "explain": [
+    "Every rate limit was converted to token bucket.",
+    "Server traffic now grows sub-linearly with client traffic."
+   ],
+   "counters": {
+    "lat": "up to 10× better",
+    "spof": "none"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}
