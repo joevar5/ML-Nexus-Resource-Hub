@@ -1,0 +1,135 @@
+{
+  "title": "Efficient Memory Management for Large Language Model Serving with PagedAttention",
+  "team": "UC Berkeley · Kwon et al.",
+  "date": "Sep 2023",
+  "read": "~35 min",
+  "link": "https://arxiv.org/abs/2309.06180",
+  "hook": "Why does an LLM server run out of KV-cache memory while most of it sits empty?",
+  "learn": [
+    "Why the **KV cache**, not the weights, limits how many requests you can batch",
+    "The three wastes: **reserved slots**, **internal** and **external fragmentation**",
+    "**Paging**: block tables map each request's logical blocks to any free physical block",
+    "**Copy-on-write sharing** for parallel sampling, beam search and shared prompts"
+  ],
+  "about": [
+    "While it decodes, every request keeps the keys and values of all its tokens: the **KV cache**. It grows one token at a time, and nobody knows its final length in advance. Earlier servers stored each request's cache in one contiguous chunk, sized for the maximum length.",
+    "PagedAttention borrows virtual memory from operating systems. The cache is split into fixed-size blocks that can live anywhere in GPU memory, and a block table maps each request's logical blocks to physical ones. vLLM, the server built on it, wastes memory only inside each request's last block and can share blocks between sequences."
+  ],
+  "problem": {
+    "text": [
+      "**The KV cache is big:** OPT-13B needs 800 KB per token (2 × 5120 hidden × 40 layers × 2 bytes), so one 2048-token request can take 1.6 GB.",
+      "**It gets what's left after the weights:** serving a 13B model on an A100 40 GB, about 65% of memory holds weights and about 30% the KV cache.",
+      "**Contiguous allocation wastes it three ways:** slots reserved for future tokens, internal fragmentation from sizing for the maximum length, and external fragmentation from the allocator.",
+      "**Only 20.4%–38.2% held real tokens** in existing systems, which capped the batch size and so the throughput."
+    ],
+    "numbers": [["800 KB", "KV per token, OPT-13B"], ["1.6 GB", "one 2048-token request"], ["20.4%", "KV memory actually used, worst case"]]
+  },
+  "how": {
+    "scenes": "papers/paged-attention.scenes.json",
+    "steps": [
+      "**Split the cache into blocks.** Each block holds the keys and values of a fixed number of tokens, 16 by default.",
+      "**Map them with a block table.** A request's logical blocks point to physical blocks anywhere in GPU memory, like pages in an operating system.",
+      "**Allocate on demand.** A new physical block is allocated only when the last one is full, so each request wastes at most one block.",
+      "**Make the kernel follow the table.** The PagedAttention kernel fetches non-contiguous blocks while it computes attention. That makes the attention kernel 20–26% slower than FasterTransformer's.",
+      "**Share blocks with copy-on-write.** Parallel samples and beam candidates point to the same prompt blocks, with a reference count. A block is copied only when one sequence writes into it.",
+      "**Preempt whole requests when memory runs out.** Evict all of a request's blocks, then swap them to CPU or recompute them later. Recomputation wins at small block sizes."
+    ]
+  },
+  "predict": [
+    {
+      "q": "In the existing serving systems the paper profiled, what share of KV-cache memory actually held token states?",
+      "options": ["80–90%", "50–60%", "20–38%"],
+      "answer": 2,
+      "why": "20.4%–38.2%. The rest was reserved, over-provisioned or fragmented. vLLM limits waste to one block per request."
+    },
+    {
+      "q": "Against FasterTransformer, how much higher a request rate could vLLM sustain at similar latency?",
+      "options": ["1.5×", "4×", "Up to 22×"],
+      "answer": 2,
+      "why": "Up to 22×, because FasterTransformer lacks fine-grained scheduling and over-reserves memory. Against Orca (Oracle) it was 1.7–2.7× on ShareGPT."
+    }
+  ],
+  "math": {
+    "intro": "How many requests fit in the KV cache at once, when each request reserves its maximum length up front, and when it gets 16-token blocks on demand.",
+    "formula": "KV per token = 2 × layers × KV heads × head dim × 2 bytes\nKV budget   = GPU memory × utilization − weights − ~1 GB",
+    "legend": "The 1 GB for activations and other buffers is an assumption, not from the paper. External fragmentation is ignored, so the contiguous bar is optimistic.",
+    "inputs": [
+      { "id": "M", "label": "Model", "options": ["OPT-13B · 40 layers · 40 KV heads", "Llama-3.1-8B · 32 layers · 8 KV heads", "Llama-3.1-70B · 80 layers · 8 KV heads"], "value": 0 },
+      { "id": "Q", "label": "Weights", "options": ["16-bit", "8-bit", "4-bit"], "value": 0 },
+      { "id": "G", "label": "GPU", "options": ["24 GB", "A100 · 40 GB", "80 GB", "H200 · 141 GB"], "value": 1 },
+      { "id": "U", "label": "Utilization", "unit": "", "min": 0.5, "max": 0.95, "step": 0.05, "value": 0.9 },
+      { "id": "L", "label": "Max length", "unit": "tokens", "min": 512, "max": 32768, "step": 256, "value": 2048 },
+      { "id": "A", "label": "Average length", "unit": "tokens", "min": 32, "max": 8192, "step": 32, "value": 384 }
+    ],
+    "values": {
+      "kvTok": "2 * [40, 32, 80][M] * [40, 8, 8][M] * 128 * 2",
+      "kvKB": "kvTok / 1024",
+      "wGB": "[13, 8, 70][M] * [2, 1, 0.5][Q]",
+      "budget": "Math.max(0, [24, 40, 80, 141][G] * U - wGB - 1)",
+      "tokens": "Math.floor(budget * 1e9 / kvTok)",
+      "contig": "Math.floor(tokens / L)",
+      "paged": "Math.floor(tokens / (Math.ceil(A / 16) * 16))",
+      "gain": "paged / Math.max(1, contig)"
+    },
+    "bars": [
+      { "label": "Contiguous, reserve max", "expr": "contig", "unit": "req" },
+      { "label": "Paged, 16-token blocks", "expr": "paged", "unit": "req" }
+    ],
+    "verdict": [
+      { "when": "budget <= 0", "text": "The weights alone (**{wGB} GB**) leave no room for a KV cache. Quantize them or use a bigger GPU." },
+      { "when": "A > L", "text": "The average request can't be longer than the max length. Raise the max length." },
+      { "when": "contig < 1", "text": "**{tokens}** tokens fit, fewer than one max-length request, so a contiguous server can't even start. Paging fits **{paged}** average requests." },
+      { "when": "true", "text": "KV budget **{budget} GB** holds **{tokens}** tokens at **{kvKB} KB** each. Paging fits **{gain}×** as many requests at once." }
+    ],
+    "note": "With OPT-13B on an A100 40 GB you get 800 KB per token, as in the paper. Grouped-query models like Llama 3 share KV heads, so they need far less per token."
+  },
+  "takeaways": [
+    "**Wasted memory is lost throughput.** Fitting more requests into the same KV memory is what lets the batch grow: 2–4× throughput at the same latency.",
+    "**Borrow from operating systems.** Paging solved fragmentation decades ago. The new part was an attention kernel that reads paged memory.",
+    "**Choose the block size for the workload.** 16 balances GPU parallelism against waste inside blocks. Alpaca's short sequences got much slower with large blocks.",
+    "**Sharing compounds.** Beam search saved 37.6%–55.2% of KV memory on Alpaca and 44.3%–66.3% on ShareGPT."
+  ],
+  "numbers": [["2–4×", "throughput vs FasterTransformer and Orca"], ["up to 22×", "request rate vs FasterTransformer"], ["1.7–2.7×", "request rate vs Orca (Oracle)"], ["16", "default block size"], ["≤ 1 block", "waste per request"]],
+  "production": {
+    "apply": [
+      "Size capacity from the **KV budget**: (GPU memory × utilization − weights − overhead) ÷ KV bytes per token = tokens you can hold at once.",
+      "Set `--max-model-len` to what your traffic needs, not the model's maximum. One request must fit in the cache.",
+      "Turn on **prefix caching** for shared system prompts and few-shot examples. It is the paper's sharing idea applied across requests.",
+      "Watch **preemptions** in your metrics. Frequent preemption means the scheduler is admitting more requests than the KV cache can hold."
+    ],
+    "tradeoffs": [
+      "The paged kernel is slower per call (20–26% in the paper) because of block-table lookups. It wins end to end by batching more.",
+      "Small blocks make swapping inefficient (many small PCIe transfers); large blocks waste more inside each block and share less."
+    ],
+    "avoid": ["Offline jobs that run one fixed-length request at a time: nothing fragments, and a bigger batch isn't possible anyway."],
+    "today": {
+      "where": "**vLLM**, and paged KV caches in SGLang, TensorRT-LLM and Hugging Face TGI",
+      "rows": [
+        { "what": "Block size", "paper": "16 tokens, chosen by ablation", "now": "vLLM still defaults to 16 tokens on NVIDIA GPUs (`--block-size`)" },
+        { "what": "Shared prefixes", "paper": "The provider registers shared prefixes ahead of time", "now": "Automatic prefix caching: blocks are hashed by their tokens and reused across requests with no setup" },
+        { "what": "Preemption", "paper": "Swap to CPU or recompute, both supported", "now": "Recent vLLM versions recompute preempted requests" },
+        { "what": "Memory budget", "paper": "Whatever is left after the weights", "now": "`--gpu-memory-utilization` (default 0.9) caps what vLLM claims at startup for weights and KV blocks" }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "A server reserves KV memory for each request's maximum length of 2048 tokens, but most requests finish far shorter. What is the main waste?",
+      "options": ["Only external fragmentation", "Reserved, over-provisioned space that never fills", "The model weights", "CPU memory"],
+      "answer": 1,
+      "why": "Space sized for the maximum sits idle for the request's whole life. Existing systems used only 20.4%–38.2% of KV memory for real tokens."
+    },
+    {
+      "q": "vLLM's attention kernel is 20–26% slower than FasterTransformer's. How does the server still get 2–4× the throughput?",
+      "options": ["Far less wasted memory means a much bigger batch", "The slowdown only affects the prompt phase", "It was measured on faster GPUs", "It quantizes the KV cache"],
+      "answer": 0,
+      "why": "Attention is one operator of many. Batching several times more requests per step outweighs a slower attention call."
+    },
+    {
+      "q": "Beam search with 4 beams from one prompt. How does vLLM avoid storing the prompt's KV cache 4 times?",
+      "options": ["It recomputes the prompt for each beam", "Beams share the prompt's physical blocks via reference counts and copy a block only when one beam writes to it", "It keeps the prompt on the CPU", "It limits beam search to one beam"],
+      "answer": 1,
+      "why": "Copy-on-write at block level: only the block being written is copied, so most of the cache is shared."
+    }
+  ]
+}

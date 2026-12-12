@@ -1,0 +1,353 @@
+{
+  "title": "FlashAttention: keep the N×N matrix on-chip",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description. The grid stands for the N×N score matrix, split into blocks.",
+  "parts": [
+    {
+      "id": "qkv",
+      "label": "Q, K, V",
+      "sub": "in HBM · 1.5–2.0 TB/s",
+      "icon": "database",
+      "x": 140,
+      "y": 130,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "sm",
+      "label": "SMs + SRAM",
+      "sub": "192 KB each · ~19 TB/s",
+      "icon": "memory",
+      "x": 520,
+      "y": 130,
+      "color": "lime"
+    },
+    {
+      "id": "out",
+      "label": "Output O",
+      "sub": "written once",
+      "icon": "output",
+      "x": 860,
+      "y": 130,
+      "color": "sky",
+      "kind": "db",
+      "hidden": true
+    },
+    {
+      "id": "stats",
+      "label": "m, ℓ per row",
+      "sub": "O(N) memory",
+      "icon": "functions",
+      "x": 720,
+      "y": 370,
+      "color": "violet",
+      "kind": "tool",
+      "hidden": true
+    }
+  ],
+  "grids": [
+    {
+      "id": "smat",
+      "label": "N×N scores",
+      "sub": "S and P",
+      "x": 300,
+      "y": 370,
+      "rows": 6,
+      "cols": 6,
+      "cell": 26,
+      "color": "lime",
+      "palette": [
+        "rose",
+        "lime",
+        "sky",
+        "violet"
+      ]
+    }
+  ],
+  "links": [
+    [
+      "qkv",
+      "sm"
+    ],
+    [
+      "sm",
+      "smat"
+    ],
+    [
+      "sm",
+      "out"
+    ],
+    [
+      "sm",
+      "stats"
+    ],
+    [
+      "qkv",
+      "smat"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "hbm",
+      "label": "HBM traffic"
+    },
+    {
+      "id": "time",
+      "label": "Fwd + bwd"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Standard",
+      "icon": "flag",
+      "title": "Standard attention round-trips N² through HBM",
+      "active": [
+        "qkv",
+        "sm",
+        "smat"
+      ],
+      "warn": [
+        "smat"
+      ],
+      "grids": {
+        "smat": "aaaaaa aaaaaa aaaaaa aaaaaa aaaaaa aaaaaa"
+      },
+      "flows": [
+        {
+          "from": "qkv",
+          "to": "sm",
+          "label": "load Q, K",
+          "delay": 0
+        },
+        {
+          "from": "sm",
+          "to": "smat",
+          "label": "write S to HBM",
+          "kind": "err",
+          "delay": 0.6
+        },
+        {
+          "from": "smat",
+          "to": "sm",
+          "label": "read S back",
+          "kind": "err",
+          "delay": 1.2
+        },
+        {
+          "from": "sm",
+          "to": "smat",
+          "label": "write P to HBM",
+          "kind": "err",
+          "delay": 1.8
+        }
+      ],
+      "caption": "S = QKᵀ and P = softmax(S) go out to slow HBM and back, and stay for backward.",
+      "explain": [
+        "Θ(Nd + N²) HBM accesses: for long sequences the N² term is almost all of it.",
+        "The SMs mostly wait for memory. Attention is memory-bound, not compute-bound."
+      ],
+      "counters": {
+        "hbm": "40.3 GB",
+        "time": "41.7 ms"
+      }
+    },
+    {
+      "name": "Tile",
+      "icon": "grid_on",
+      "title": "Step 1 · Load blocks that fit in SRAM",
+      "active": [
+        "qkv",
+        "sm",
+        "smat"
+      ],
+      "grids": {
+        "smat": "bb.... bb.... ...... ...... ...... ......"
+      },
+      "flows": [
+        {
+          "from": "qkv",
+          "to": "sm",
+          "label": "one K, V block",
+          "delay": 0
+        },
+        {
+          "from": "sm",
+          "to": "smat",
+          "label": "scores on-chip",
+          "kind": "obs",
+          "delay": 0.7
+        }
+      ],
+      "caption": "Block sizes come from SRAM size M: B_c = ⌈M/4d⌉ columns, B_r = min(⌈M/4d⌉, d) rows.",
+      "explain": [
+        "A block of scores is computed in SRAM and used right away. It never goes to HBM.",
+        "Each K, V block is read from HBM once and reused for every Q block."
+      ],
+      "counters": {
+        "hbm": "falling",
+        "time": "falling"
+      }
+    },
+    {
+      "name": "Online",
+      "icon": "functions",
+      "title": "Step 2 · Softmax one block at a time",
+      "show": [
+        "stats"
+      ],
+      "active": [
+        "sm",
+        "stats",
+        "smat"
+      ],
+      "grids": {
+        "smat": "cccc.. cccc.. bb.... ...... ...... ......"
+      },
+      "flows": [
+        {
+          "from": "sm",
+          "to": "stats",
+          "label": "update m, ℓ",
+          "delay": 0
+        },
+        {
+          "from": "stats",
+          "to": "sm",
+          "label": "rescale partials",
+          "kind": "obs",
+          "delay": 0.7
+        }
+      ],
+      "caption": "A running max m and sum ℓ per row keep the softmax exact as blocks arrive.",
+      "explain": [
+        "When a block raises a row's max, earlier partial sums are rescaled by e^(m_old − m_new).",
+        "This is the 2018 online-softmax trick, applied inside a tiled kernel."
+      ],
+      "counters": {
+        "hbm": "falling",
+        "time": "falling"
+      }
+    },
+    {
+      "name": "Write O",
+      "icon": "output",
+      "title": "Step 3 · Write only O, m and ℓ",
+      "show": [
+        "stats",
+        "out"
+      ],
+      "active": [
+        "sm",
+        "out",
+        "stats"
+      ],
+      "grids": {
+        "smat": "cccccc cccccc cccccc cccccc cccccc cccccc"
+      },
+      "flows": [
+        {
+          "from": "sm",
+          "to": "out",
+          "label": "write O once",
+          "kind": "obs",
+          "delay": 0
+        }
+      ],
+      "caption": "The whole N×N matrix was computed, but none of it was ever stored in HBM.",
+      "explain": [
+        "Extra memory is O(N): the m and ℓ statistics. It grows linearly with sequence length.",
+        "One fused CUDA kernel does all of it, so nothing round-trips between steps."
+      ],
+      "counters": {
+        "hbm": "4.4 GB",
+        "time": "falling"
+      }
+    },
+    {
+      "name": "Backward",
+      "icon": "replay",
+      "title": "Step 4 · Recompute instead of reloading",
+      "show": [
+        "stats",
+        "out"
+      ],
+      "active": [
+        "qkv",
+        "sm",
+        "stats",
+        "smat"
+      ],
+      "grids": {
+        "smat": "dd.... dd.... ...... ...... ...... ......"
+      },
+      "flows": [
+        {
+          "from": "qkv",
+          "to": "sm",
+          "label": "reload Q, K, V",
+          "delay": 0
+        },
+        {
+          "from": "stats",
+          "to": "sm",
+          "label": "saved m, ℓ",
+          "delay": 0.4
+        },
+        {
+          "from": "sm",
+          "to": "smat",
+          "label": "rebuild S, P",
+          "kind": "obs",
+          "delay": 0.9
+        }
+      ],
+      "caption": "The backward pass rebuilds S and P block by block in SRAM.",
+      "explain": [
+        "More FLOPs (75.2 vs 66.6 GFLOPs), far fewer bytes moved.",
+        "Reading an N×N matrix from HBM would cost more time than recomputing it."
+      ],
+      "counters": {
+        "hbm": "4.4 GB",
+        "time": "7.3 ms"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "Exact attention, several times faster",
+      "show": [
+        "stats",
+        "out"
+      ],
+      "active": [
+        "qkv",
+        "sm",
+        "out",
+        "stats"
+      ],
+      "grids": {
+        "smat": "cccccc cccccc cccccc cccccc cccccc cccccc"
+      },
+      "flows": [
+        {
+          "from": "sm",
+          "to": "out",
+          "label": "7.6× on GPT-2",
+          "kind": "obs",
+          "delay": 0
+        }
+      ],
+      "caption": "9× less HBM traffic, 15% faster BERT-large, 3× faster GPT-2, and longer context.",
+      "explain": [
+        "Linear memory made 16K and 64K sequences trainable: the first Transformers to do better than chance on Path-X.",
+        "GPT-2 with 4K context got 0.7 better perplexity and still trained faster than Megatron-LM at 1K."
+      ],
+      "counters": {
+        "hbm": "4.4 GB",
+        "time": "7.3 ms"
+      }
+    }
+  ]
+}

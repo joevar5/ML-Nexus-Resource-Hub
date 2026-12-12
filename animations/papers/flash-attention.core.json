@@ -1,0 +1,254 @@
+{
+  "title": "FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness",
+  "team": "Stanford · Dao et al.",
+  "date": "May 2022",
+  "read": "~35 min",
+  "link": "https://arxiv.org/abs/2205.14135",
+  "hook": "How does doing *more* math make attention faster?",
+  "learn": [
+    "Why attention is **memory-bound**: HBM traffic, not FLOPs, sets its speed",
+    "**Tiling** plus **online softmax**: exact attention in SRAM-sized blocks",
+    "**Recomputation**: rebuild the N×N matrix in backward instead of storing it",
+    "Where it runs today: `scaled_dot_product_attention`, FlashAttention-2/3, inference engines"
+  ],
+  "about": [
+    "Standard attention writes the full N×N score matrix S = QKᵀ and probability matrix P = softmax(S) to GPU memory (HBM), then reads them back. For long sequences that traffic, not the arithmetic, is the bottleneck, and storing S and P makes memory grow with N².",
+    "FlashAttention computes exactly the same result in one fused kernel. It loads blocks of Q, K and V into on-chip SRAM, never writes the N×N matrices to HBM, and recomputes them in the backward pass. It does more FLOPs and still runs several times faster."
+  ],
+  "problem": {
+    "text": [
+      "**SRAM is fast but tiny:** an A100 has 40–80 GB of HBM at 1.5–2.0 TB/s, but only 192 KB of SRAM in each of its 108 SMs, at about 19 TB/s.",
+      "**Attention moves N² data:** standard attention needs Θ(Nd + N²) HBM accesses, because S and P go out to HBM and come back.",
+      "**Memory grows with N²:** keeping S and P for the backward pass limits sequence length.",
+      "**Approximate attention didn't fix it:** sparse and low-rank methods cut FLOPs but were often no faster in wall-clock time, because they ignored memory traffic."
+    ],
+    "numbers": [
+      [
+        "~19 TB/s",
+        "SRAM bandwidth"
+      ],
+      [
+        "1.5–2.0 TB/s",
+        "HBM bandwidth"
+      ],
+      [
+        "192 KB",
+        "SRAM per SM"
+      ]
+    ]
+  },
+  "how": {
+    "scenes": "papers/flash-attention.scenes.json",
+    "steps": [
+      "**Tile Q, K and V.** Split them into blocks that fit in SRAM: B_c = ⌈M/4d⌉ columns and B_r = min(⌈M/4d⌉, d) rows, where M is the SRAM size and d the head dimension.",
+      "**Loop over blocks on-chip.** Load a block of K and V once, then compute scores against blocks of Q without leaving SRAM.",
+      "**Do the softmax online.** Keep a running maximum m and sum ℓ for each row and rescale the partial output when a new block arrives. The result is exact without ever seeing the whole row.",
+      "**Write only O, m and ℓ.** The N×N matrices never reach HBM, so extra memory is O(N): linear in sequence length.",
+      "**Recompute in the backward pass.** Rebuild S and P block by block from Q, K, V and the saved statistics instead of reading a stored N×N matrix.",
+      "**Fuse it into one CUDA kernel,** so each block is loaded from HBM once."
+    ]
+  },
+  "predict": [
+    {
+      "q": "GPT-2 medium (sequence 1K) on an A100, forward + backward. FlashAttention cuts attention's HBM reads and writes from 40.3 GB to…",
+      "options": [
+        "20 GB",
+        "4.4 GB",
+        "0.4 GB"
+      ],
+      "answer": 1,
+      "why": "About 9× less traffic, and the runtime fell from 41.7 ms to 7.3 ms."
+    },
+    {
+      "q": "In the same run, what happened to the FLOPs?",
+      "options": [
+        "Fewer",
+        "About the same",
+        "More"
+      ],
+      "answer": 2,
+      "why": "75.2 vs 66.6 GFLOPs: recomputation costs extra math. It still wins because attention was waiting on memory, not math."
+    }
+  ],
+  "math": {
+    "intro": "What standard attention keeps in HBM for one layer's backward pass, against what FlashAttention keeps. Slide the sequence length and watch the N² term.",
+    "formula": "S + P = 2 · N² · heads · batch · 2 bytes      FlashAttention keeps m + ℓ = 2 · N · heads · batch · 4 bytes",
+    "legend": "N = sequence length. Q, K, V and O (4 · N · d · heads · batch · 2 bytes) are needed either way.",
+    "inputs": [
+      {
+        "id": "N",
+        "label": "Sequence length",
+        "unit": "tokens",
+        "min": 512,
+        "max": 65536,
+        "step": 512,
+        "value": 4096
+      },
+      {
+        "id": "H",
+        "label": "Heads",
+        "unit": "",
+        "min": 1,
+        "max": 64,
+        "step": 1,
+        "value": 16
+      },
+      {
+        "id": "B",
+        "label": "Batch",
+        "unit": "",
+        "min": 1,
+        "max": 64,
+        "step": 1,
+        "value": 8
+      },
+      {
+        "id": "D",
+        "label": "Head dim",
+        "options": [
+          "64",
+          "128"
+        ],
+        "value": 0
+      }
+    ],
+    "values": {
+      "d": "[64, 128][D]"
+    },
+    "bars": [
+      {
+        "label": "S + P (standard)",
+        "expr": "2 * N * N * H * B * 2 / 1e9",
+        "unit": "GB"
+      },
+      {
+        "label": "Q, K, V, O",
+        "expr": "4 * N * d * H * B * 2 / 1e9",
+        "unit": "GB"
+      },
+      {
+        "label": "m + ℓ (Flash)",
+        "expr": "2 * N * H * B * 4 / 1e9",
+        "unit": "GB"
+      }
+    ],
+    "limit": {
+      "label": "80 GB GPU",
+      "expr": "80"
+    },
+    "verdict": [
+      {
+        "when": "2 * N * N * H * B * 2 / 1e9 > 80",
+        "text": "Standard attention needs **{b0} GB** for one layer's N×N matrices: out of memory. FlashAttention adds **{b2} GB**."
+      },
+      {
+        "when": "true",
+        "text": "Both fit, but standard attention writes and reads **{b0} GB** of N×N matrices per layer. FlashAttention keeps them in SRAM and stores **{b2} GB**."
+      }
+    ],
+    "note": "Counts both S and P in fp16, as the paper's standard implementation materializes them. Implementations that keep only one halve that bar, but it still grows with N²."
+  },
+  "takeaways": [
+    "**Count bytes, not FLOPs.** FlashAttention does more FLOPs (75.2 vs 66.6 GFLOPs) but moves about 9× less data, so it runs 5.7× faster.",
+    "**Exact can beat approximate.** When memory traffic is the bottleneck, exact attention with fewer bytes moved beats approximations with fewer FLOPs.",
+    "**Recomputing is cheaper than reloading.** Rebuilding S and P from SRAM costs less than reading them back from HBM.",
+    "**Linear memory buys context.** GPT-2 with 4K context reached 0.7 better perplexity and still trained 30% faster than Megatron-LM at 1K."
+  ],
+  "numbers": [
+    [
+      "7.6×",
+      "faster attention on GPT-2"
+    ],
+    [
+      "40.3 → 4.4 GB",
+      "HBM reads and writes"
+    ],
+    [
+      "15%",
+      "faster BERT-large vs MLPerf 1.1"
+    ],
+    [
+      "3×",
+      "faster GPT-2 training vs Hugging Face"
+    ],
+    [
+      "61.4%",
+      "Path-X accuracy at 16K"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Call `torch.nn.functional.scaled_dot_product_attention` instead of writing `softmax(q @ k.T) @ v` by hand. PyTorch picks a fused flash kernel when the shapes and dtype allow.",
+      "Run attention in **fp16 or bf16**: the flash kernels don't take fp32, and PyTorch quietly falls back to a slower path.",
+      "When you profile a kernel, check **memory throughput** before FLOP utilization. Low FLOPs with high bandwidth means it is IO-bound.",
+      "Use the idea in your own code: fuse operations that read and write the same large tensor, and tile so the working set fits on-chip."
+    ],
+    "tradeoffs": [
+      "It is a hand-written CUDA kernel per GPU generation: Hopper needed FlashAttention-3 to use its new hardware.",
+      "Recomputation adds FLOPs. It only pays because attention is memory-bound."
+    ],
+    "avoid": [
+      "Very short sequences: the N×N matrix is small, so there is little HBM traffic left to save."
+    ],
+    "today": {
+      "where": "PyTorch `scaled_dot_product_attention`, the `flash-attn` library (FlashAttention-2 and -3), and the attention backends of vLLM, SGLang and TensorRT-LLM",
+      "rows": [
+        {
+          "what": "Work split",
+          "paper": "Outer loop over K, V blocks",
+          "now": "FlashAttention-2 reorders the loops and also parallelizes over sequence length, about 2× faster"
+        },
+        {
+          "what": "Hardware",
+          "paper": "A100, fp16 and bf16",
+          "now": "FlashAttention-3 uses Hopper's asynchronous copies and warp specialization, and adds FP8"
+        },
+        {
+          "what": "Serving",
+          "paper": "Training: forward and backward",
+          "now": "Inference kernels read a paged KV cache during decoding (see PagedAttention)"
+        },
+        {
+          "what": "API",
+          "paper": "A research CUDA kernel",
+          "now": "One call, `F.scaled_dot_product_attention`, that dispatches to a flash backend"
+        }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "FlashAttention does more FLOPs than standard attention. Why is it faster?",
+      "options": [
+        "It uses lower precision",
+        "Attention is limited by HBM traffic, and it moves about 9× less data",
+        "It skips some attention scores",
+        "It splits work between CPU and GPU"
+      ],
+      "answer": 1,
+      "why": "On GPUs, bytes moved set attention's speed. Recomputing in SRAM costs less time than reading N×N matrices from HBM."
+    },
+    {
+      "q": "What lets it compute softmax one block at a time and still get the exact answer?",
+      "options": [
+        "Approximating the denominator",
+        "A running max and sum per row, with earlier partial results rescaled",
+        "Normalizing each block on its own",
+        "Sorting the scores first"
+      ],
+      "answer": 1,
+      "why": "When a new block raises a row's max, the partial sum and output are rescaled by e^(m_old − m_new), so the final softmax equals the full-row one."
+    },
+    {
+      "q": "Why recompute S and P in the backward pass instead of saving them?",
+      "options": [
+        "Saving them costs O(N²) memory, and reading them back costs more time than recomputing in SRAM",
+        "PyTorch can't save tensors from a kernel",
+        "The backward pass needs different values",
+        "To make training non-deterministic"
+      ],
+      "answer": 0,
+      "why": "Only O, m and ℓ are saved, which is O(N) memory. The extra FLOPs are cheap because the GPU was waiting on memory anyway."
+    }
+  ]
+}

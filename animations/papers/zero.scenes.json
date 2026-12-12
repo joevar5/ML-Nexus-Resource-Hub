@@ -1,0 +1,427 @@
+{
+  "title": "ZeRO: shard the model states",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description. 4 of the 64 GPUs in the paper's 7.5B example are drawn.",
+  "parts": [
+    {
+      "id": "model",
+      "label": "7.5B model",
+      "sub": "mixed-precision Adam",
+      "icon": "neurology",
+      "x": 140,
+      "y": 130,
+      "color": "slate",
+      "kind": "db"
+    },
+    {
+      "id": "net",
+      "label": "Collectives",
+      "sub": "reduce-scatter · all-gather",
+      "icon": "hub",
+      "x": 520,
+      "y": 130,
+      "color": "sky",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "g1",
+      "label": "GPU 1",
+      "sub": "of 64 · V100 32 GB",
+      "icon": "memory",
+      "x": 160,
+      "y": 335,
+      "color": "violet"
+    },
+    {
+      "id": "g2",
+      "label": "GPU 2",
+      "sub": "of 64",
+      "icon": "memory",
+      "x": 390,
+      "y": 335,
+      "color": "violet"
+    },
+    {
+      "id": "g3",
+      "label": "GPU 3",
+      "sub": "of 64",
+      "icon": "memory",
+      "x": 620,
+      "y": 335,
+      "color": "violet"
+    },
+    {
+      "id": "g4",
+      "label": "GPU 64",
+      "sub": "of 64",
+      "icon": "memory",
+      "x": 850,
+      "y": 335,
+      "color": "violet"
+    }
+  ],
+  "links": [
+    [
+      "model",
+      "g1"
+    ],
+    [
+      "model",
+      "g2"
+    ],
+    [
+      "model",
+      "g3"
+    ],
+    [
+      "model",
+      "g4"
+    ],
+    [
+      "net",
+      "g1"
+    ],
+    [
+      "net",
+      "g2"
+    ],
+    [
+      "net",
+      "g3"
+    ],
+    [
+      "net",
+      "g4"
+    ]
+  ],
+  "meters": [
+    {
+      "id": "m1",
+      "label": "model states",
+      "on": "g1",
+      "max": 130,
+      "unit": " GB",
+      "warnAt": 32
+    },
+    {
+      "id": "m2",
+      "label": "model states",
+      "on": "g2",
+      "max": 130,
+      "unit": " GB",
+      "warnAt": 32
+    },
+    {
+      "id": "m3",
+      "label": "model states",
+      "on": "g3",
+      "max": 130,
+      "unit": " GB",
+      "warnAt": 32
+    },
+    {
+      "id": "m4",
+      "label": "model states",
+      "on": "g4",
+      "max": 130,
+      "unit": " GB",
+      "warnAt": 32
+    }
+  ],
+  "counters": [
+    {
+      "id": "mem",
+      "label": "Per GPU"
+    },
+    {
+      "id": "comm",
+      "label": "Traffic"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Copies",
+      "icon": "flag",
+      "title": "Plain data parallelism: every GPU holds everything",
+      "active": [
+        "model",
+        "g1",
+        "g2",
+        "g3",
+        "g4"
+      ],
+      "warn": [
+        "g1",
+        "g2",
+        "g3",
+        "g4"
+      ],
+      "flows": [
+        {
+          "from": "model",
+          "to": "g1",
+          "label": "full copy",
+          "kind": "err",
+          "delay": 0
+        },
+        {
+          "from": "model",
+          "to": "g2",
+          "label": "full copy",
+          "kind": "err",
+          "delay": 0.2
+        },
+        {
+          "from": "model",
+          "to": "g3",
+          "label": "full copy",
+          "kind": "err",
+          "delay": 0.4
+        },
+        {
+          "from": "model",
+          "to": "g4",
+          "label": "full copy",
+          "kind": "err",
+          "delay": 0.6
+        }
+      ],
+      "meters": {
+        "m1": 120,
+        "m2": 120,
+        "m3": 120,
+        "m4": 120
+      },
+      "caption": "16 bytes per parameter on every GPU: 120 GB for 7.5B, far over 32 GB.",
+      "explain": [
+        "fp16 weights (2Ψ) and gradients (2Ψ) are the small part. fp32 weights, momentum and variance add 12Ψ.",
+        "Data parallelism copies all of it to each GPU, so adding GPUs never lowers memory per GPU."
+      ],
+      "counters": {
+        "mem": "120 GB",
+        "comm": "2Ψ"
+      }
+    },
+    {
+      "name": "Stage 1",
+      "icon": "call_split",
+      "title": "Step 1 · Shard the optimizer states",
+      "show": [
+        "net"
+      ],
+      "active": [
+        "net",
+        "g1",
+        "g2",
+        "g3",
+        "g4"
+      ],
+      "flows": [
+        {
+          "from": "g1",
+          "to": "net",
+          "label": "my 1/64 of Adam",
+          "delay": 0
+        },
+        {
+          "from": "net",
+          "to": "g4",
+          "label": "updated weights",
+          "kind": "obs",
+          "delay": 0.8
+        }
+      ],
+      "meters": {
+        "m1": 31.4,
+        "m2": 31.4,
+        "m3": 31.4,
+        "m4": 31.4
+      },
+      "caption": "Each GPU updates only its slice of the fp32 state: 4Ψ + 12Ψ/N_d = 31.4 GB.",
+      "explain": [
+        "After the update, the new weights are all-gathered. That replaces traffic DP already sends.",
+        "Up to 4× less memory with no extra communication."
+      ],
+      "counters": {
+        "mem": "31.4 GB",
+        "comm": "2Ψ"
+      }
+    },
+    {
+      "name": "Stage 2",
+      "icon": "call_split",
+      "title": "Step 2 · Shard the gradients",
+      "show": [
+        "net"
+      ],
+      "active": [
+        "net",
+        "g1",
+        "g2",
+        "g3",
+        "g4"
+      ],
+      "flows": [
+        {
+          "from": "g2",
+          "to": "net",
+          "label": "reduce-scatter",
+          "delay": 0
+        },
+        {
+          "from": "net",
+          "to": "g3",
+          "label": "only my slice",
+          "kind": "obs",
+          "delay": 0.8
+        }
+      ],
+      "meters": {
+        "m1": 16.6,
+        "m2": 16.6,
+        "m3": 16.6,
+        "m4": 16.6
+      },
+      "caption": "Keep only the gradients you update: 2Ψ + 14Ψ/N_d = 16.6 GB.",
+      "explain": [
+        "A reduce-scatter sums gradients and leaves each GPU just the part it owns.",
+        "Still 2Ψ of traffic: the same volume as DP's all-reduce."
+      ],
+      "counters": {
+        "mem": "16.6 GB",
+        "comm": "2Ψ"
+      }
+    },
+    {
+      "name": "Stage 3",
+      "icon": "call_split",
+      "title": "Step 3 · Shard the parameters",
+      "show": [
+        "net"
+      ],
+      "active": [
+        "net",
+        "g1",
+        "g2",
+        "g3",
+        "g4"
+      ],
+      "flows": [
+        {
+          "from": "net",
+          "to": "g1",
+          "label": "gather layer k",
+          "delay": 0
+        },
+        {
+          "from": "net",
+          "to": "g2",
+          "label": "gather layer k",
+          "delay": 0.2
+        },
+        {
+          "from": "net",
+          "to": "g3",
+          "label": "gather layer k",
+          "delay": 0.4
+        },
+        {
+          "from": "net",
+          "to": "g4",
+          "label": "gather layer k",
+          "delay": 0.6
+        }
+      ],
+      "meters": {
+        "m1": 1.9,
+        "m2": 1.9,
+        "m3": 1.9,
+        "m4": 1.9
+      },
+      "caption": "Weights arrive just before each layer runs and are dropped after: 16Ψ/N_d = 1.9 GB.",
+      "explain": [
+        "Memory now falls with every GPU you add. 1,024 GPUs could hold the states of a 1T model.",
+        "The cost is a second all-gather in the backward pass: 3Ψ, 1.5× DP's traffic."
+      ],
+      "counters": {
+        "mem": "1.9 GB",
+        "comm": "3Ψ"
+      }
+    },
+    {
+      "name": "Residuals",
+      "icon": "cleaning_services",
+      "title": "Step 4 · ZeRO-R trims what's left",
+      "show": [
+        "net"
+      ],
+      "active": [
+        "g1",
+        "g2",
+        "g3",
+        "g4"
+      ],
+      "dim": [
+        "model"
+      ],
+      "meters": {
+        "m1": 1.9,
+        "m2": 1.9,
+        "m3": 1.9,
+        "m4": 1.9
+      },
+      "caption": "Partition activation checkpoints, cap buffer sizes, pre-allocate to stop fragmentation.",
+      "explain": [
+        "For a 100B model, partitioned checkpoints drop from ~33 GB to ~2 GB per GPU.",
+        "Fixed-size fused buffers and contiguous pre-allocation stop OOMs while 30% of memory is still free."
+      ],
+      "counters": {
+        "mem": "1.9 GB",
+        "comm": "3Ψ"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "100B+ parameters on 400 GPUs",
+      "show": [
+        "net"
+      ],
+      "active": [
+        "model",
+        "net",
+        "g1",
+        "g2",
+        "g3",
+        "g4"
+      ],
+      "flows": [
+        {
+          "from": "net",
+          "to": "g2",
+          "label": "15 PFLOPS",
+          "kind": "obs",
+          "delay": 0
+        }
+      ],
+      "meters": {
+        "m1": 1.9,
+        "m2": 1.9,
+        "m3": 1.9,
+        "m4": 1.9
+      },
+      "caption": "8× larger models than Megatron-LM and up to 10× its throughput.",
+      "explain": [
+        "Up to 13B parameters trained with no model parallelism at all, over 40 TFLOPS per GPU.",
+        "The same team trained Turing-NLG, 17B parameters, with it."
+      ],
+      "counters": {
+        "mem": "1.9 GB",
+        "comm": "3Ψ"
+      }
+    }
+  ]
+}

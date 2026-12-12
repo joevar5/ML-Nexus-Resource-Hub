@@ -88,6 +88,32 @@ The scene player is shared with lesson pages through `window.LessonUI.mountScene
 
 Text fields support `**bold**`, `*italic*` and `` `code` ``. No HTML.
 
+### Optional extras (used by `#papers`, work anywhere)
+
+```jsonc
+"predict": [ { "q": "…", "options": ["…", "…", "…"], "answer": 2, "why": "…" } ],
+// Shown at the top of Takeaways; the numbers and takeaways stay blurred until every guess is made.
+// Guesses never count toward the ✓. Use the source's most surprising numbers.
+
+"math": {                                   // adds a "Do the math" tab after "How they solved it"
+  "intro": "…", "formula": "plain-text formula", "legend": "what the symbols mean",
+  "inputs": [ { "id": "P", "label": "Model size", "unit": "B", "min": 1, "max": 200, "step": 0.5, "value": 7.5 },
+              { "id": "G", "label": "GPU", "options": ["40 GB", "80 GB"], "value": 0 } ],   // a select gives its index
+  "values": { "mem": "[40, 80][G]" },       // named steps, in order; each may use inputs and earlier values
+  "bars":   [ { "label": "Plain DP", "expr": "16 * P", "unit": "GB" } ],
+  "limit":  { "label": "GPU memory", "expr": "mem" },        // optional line; bars over it turn red
+  "verdict": [ { "when": "16 * P <= mem", "text": "Fits: **{b0} GB**" }, { "when": "true", "text": "…" } ],
+  "note": "assumptions"                     // {b0} = bar 0, {limit}, or any input/value name
+},
+// Expressions are JavaScript. check:animations evaluates them at the defaults and at every input's extremes.
+// Every formula must come from the source; say what is assumed in "legend" or "note".
+
+"production": { …, "today": { "where": "where it runs now", "rows": [ { "what": "…", "paper": "…", "now": "…" } ] } }
+// "Paper → production today" table at the end of In production.
+```
+
+Reading paths: on `#papers`, `PAPER_PATHS` in `js/app.js` lists chains of arXiv ids. They render as chips on the page and fill a "Reading path" (read before / read next) block in each paper's About tab through `CorePanel.lineage`. `PAPER_SHORT` gives chip names to papers without a short `Name:` title.
+
 ## 4. Content rules
 
 **Accuracy first**

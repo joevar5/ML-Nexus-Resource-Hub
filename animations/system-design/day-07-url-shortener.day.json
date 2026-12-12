@@ -1,0 +1,292 @@
+{
+  "minutes": 25,
+  "brief": {
+    "scenario": "Your company's growth team prints links on posters, in podcasts and in SMS campaigns, and long tracking URLs don't fit. They want a service that turns any long URL into a short one like `go.example/3qBNLf`, sends visitors on to the original, and counts the clicks per link.",
+    "scope": [
+      [
+        "How many new links a day?",
+        "About **40 million**, mostly created by other services through an API."
+      ],
+      [
+        "How often is a link opened?",
+        "Around **20 times** for every link created. Reads dominate."
+      ],
+      [
+        "How long do links live?",
+        "Keep them for **5 years**. Links can't be edited once made."
+      ],
+      [
+        "What can a code contain?",
+        "Digits and letters only: `0-9`, `a-z`, `A-Z`. As short as possible."
+      ],
+      [
+        "Do we need click counts?",
+        "Yes, per link and per day. Marketing reports on them."
+      ]
+    ],
+    "requirements": [
+      "Long URL in, the shortest possible code out",
+      "Visiting the code redirects to the original URL",
+      "Codes use only 0-9, a-z and A-Z",
+      "Clicks are counted per link",
+      "Redirects stay fast and available as traffic grows"
+    ],
+    "given": [
+      [
+        "New links / day",
+        "40 M"
+      ],
+      [
+        "Reads : writes",
+        "20 : 1"
+      ],
+      [
+        "Kept for",
+        "5 years"
+      ],
+      [
+        "Avg stored row",
+        "120 B"
+      ],
+      [
+        "Redirects / sec",
+        "~9,300",
+        0
+      ],
+      [
+        "Links in 5 years",
+        "73 B",
+        1
+      ],
+      [
+        "Storage",
+        "~8.8 TB",
+        1
+      ],
+      [
+        "Code length",
+        "7 chars",
+        2
+      ]
+    ]
+  },
+  "learn": {
+    "scenes": "system-design/day-07-url-shortener.scenes.json",
+    "sections": [
+      {
+        "title": "The shape of the problem",
+        "body": [
+          "A URL shortener has exactly two operations. **Create** takes a long URL and returns a code: `POST /api/v1/links {\"url\": \"https://…\"}` → `{\"code\": \"3qBNLf\"}`. **Redirect** takes a code and sends the browser on: `GET /3qBNLf` → `302 Location: https://…`.",
+          "The numbers decide the design. 40 million creates a day is about **460 writes a second**. At 20 reads per write that's about **9,300 redirects a second** on average, more at peaks. Five years of links is 40M × 365 × 5 = **73 billion rows**; at ~120 bytes each that's about **8.8 TB**. That's big but not scary. The hard part is serving thousands of redirects a second quickly, forever."
+        ]
+      },
+      {
+        "title": "How long does a code need to be?",
+        "body": [
+          "With 62 possible characters, a code of length n can name 62ⁿ links. Six characters give 62⁶ ≈ **56.8 billion**, short of the 73 billion we need. Seven give 62⁷ ≈ **3.5 trillion**, which is plenty. So codes are at most **7 characters**."
+        ],
+        "table": [
+          [
+            "Length",
+            "Codes available"
+          ],
+          [
+            "5",
+            "916 million"
+          ],
+          [
+            "6",
+            "56.8 billion"
+          ],
+          [
+            "7",
+            "3.5 trillion"
+          ],
+          [
+            "8",
+            "218 trillion"
+          ]
+        ]
+      },
+      {
+        "title": "Two ways to make a code",
+        "body": [
+          "**Hash and truncate.** Hash the long URL (MD5, SHA-1, CRC32) and keep the first 7 characters. No coordination is needed, but two different URLs can share those 7 characters. Every create must check the database for a collision and retry with a salt if there is one. A Bloom filter in front of the database makes most of those checks cheap.",
+          "**Unique ID, then base 62.** Ask an ID generator for a number no one else has, and write it in base 62. Collisions are impossible because the IDs are unique. The code grows with the ID, and sequential IDs make codes guessable, so anyone can walk through every link by counting. Shuffle the IDs (for example with a reversible permutation) if links are private."
+        ],
+        "table": [
+          [
+            "",
+            "Hash + truncate",
+            "ID + base 62"
+          ],
+          [
+            "Collisions",
+            "Possible, must check",
+            "Impossible"
+          ],
+          [
+            "Needs an ID service",
+            "No",
+            "Yes"
+          ],
+          [
+            "Code length",
+            "Fixed",
+            "Grows with the ID"
+          ],
+          [
+            "Guessable",
+            "No",
+            "Yes, unless shuffled"
+          ]
+        ]
+      },
+      {
+        "title": "Base 62 by hand",
+        "body": [
+          "Divide by 62 repeatedly and keep the remainders. Map 0–9 to digits, 10–35 to `a–z` and 36–61 to `A–Z`, then read the characters from the last row up. Take ID **3,141,592,653**:"
+        ],
+        "table": [
+          [
+            "Number",
+            "÷ 62 leaves",
+            "Character"
+          ],
+          [
+            "3,141,592,653",
+            "15",
+            "`f`"
+          ],
+          [
+            "50,670,849",
+            "47",
+            "`L`"
+          ],
+          [
+            "817,271",
+            "49",
+            "`N`"
+          ],
+          [
+            "13,181",
+            "37",
+            "`B`"
+          ],
+          [
+            "212",
+            "26",
+            "`q`"
+          ],
+          [
+            "3",
+            "3",
+            "`3`"
+          ]
+        ],
+        "after": "Reading the characters bottom-up gives **`3qBNLf`**: a 6-character code for a 10-digit ID."
+      },
+      {
+        "title": "The create path",
+        "steps": [
+          "Rate-limit the caller (per API key and per IP). A runaway script shouldn't be able to burn millions of IDs.",
+          "Optionally look the long URL up first and return the existing code, so the same URL gets the same link.",
+          "Get a new ID from the ID generator. Servers can lease blocks of 1,000 IDs at a time so they don't ask for each one.",
+          "Encode the ID in base 62 and store `(code, long_url, created_at)`.",
+          "Return the short URL."
+        ]
+      },
+      {
+        "title": "The redirect path",
+        "steps": [
+          "The load balancer sends `GET /3qBNLf` to any web server. They're stateless, so add more as traffic grows.",
+          "Check the cache (Redis or memcached). A small share of links gets most clicks, so a cache holding the hot 20% answers most requests in about a millisecond.",
+          "On a miss, read the database and fill the cache. A code that doesn't exist gets a 404.",
+          "Reply with a redirect, then record the click asynchronously (push an event to a queue) so counting never slows the redirect."
+        ]
+      },
+      {
+        "title": "301 or 302?",
+        "body": [
+          "A **301 Moved Permanently** lets browsers and proxies cache the redirect. Repeat visits never reach you again, which saves load, but those clicks are invisible and you can't take a bad link down quickly.",
+          "A **302 Found** (or 307) isn't cached by default, so every click comes back to you. It costs more requests, but each click can be counted. Since marketing needs click counts, this design uses **302**."
+        ]
+      },
+      {
+        "title": "Growing it",
+        "body": [
+          "**Shard the links table by code** (a hash of it), because every redirect knows the code and nothing else, so it lands on exactly one shard. Sharding by date makes the newest shard hot; sharding by user means a redirect has to ask every shard.",
+          "Add read replicas for the database and more cache nodes for the read path. Keep the web tier stateless. Process click events in a stream job that writes per-link, per-day counts for marketing's dashboard."
+        ]
+      }
+    ]
+  },
+  "quiz": [
+    {
+      "kind": "Estimate",
+      "q": "40 million links are created a day, and each is opened 20 times for every create. Roughly how many redirects a second does the service handle on average?",
+      "ctx": "A day has about 86,400 seconds.",
+      "choices": [
+        "About 460",
+        "About 930",
+        "About 9,300",
+        "About 93,000"
+      ],
+      "answer": 2,
+      "why": "`40M ÷ 86,400 ≈ 460` creates a second, and `× 20 ≈ 9,300` redirects a second. 460 is the write rate. Plan for peaks of 2–3× the average."
+    },
+    {
+      "kind": "Estimate",
+      "q": "Links are kept for 5 years and each stored row is about 120 bytes. Roughly how much storage do the links need?",
+      "ctx": "Ignore indexes and replicas.",
+      "choices": [
+        "About 0.9 TB",
+        "About 8.8 TB",
+        "About 88 TB",
+        "About 880 TB"
+      ],
+      "answer": 1,
+      "why": "`40M × 365 × 5 = 73B` rows, and `73B × 120 B ≈ 8.8 TB`. That fits on a handful of machines, so storage isn't the hard part. Serving 9,300 redirects a second fast is."
+    },
+    {
+      "kind": "Trade-off",
+      "q": "Codes use 0-9, a-z and A-Z. What is the shortest code length that can name all 73 billion links?",
+      "ctx": "62⁶ ≈ 56.8 billion, 62⁷ ≈ 3.5 trillion.",
+      "choices": [
+        "6 characters",
+        "7 characters",
+        "8 characters",
+        "10 characters"
+      ],
+      "answer": 1,
+      "why": "Six characters run out at ~56.8B, short of 73B. Seven give ~3.5 trillion, enough for decades at this rate."
+    },
+    {
+      "kind": "Trade-off",
+      "q": "Marketing needs an accurate click count for every link. Which redirect should the service send?",
+      "ctx": "Think about who caches the answer.",
+      "choices": [
+        "301 Moved Permanently, so browsers remember it",
+        "302 Found, so every click comes back to us",
+        "200 OK with the long URL in the page body",
+        "301 now, switching to 302 after a link gets popular"
+      ],
+      "answer": 1,
+      "why": "Browsers cache a 301 and stop asking, so repeat clicks are never counted, and once cached it can't be taken back. A 302 is asked for each time, so every click is seen and logged. A 200 page needs an extra hop and breaks clients that follow redirects."
+    },
+    {
+      "kind": "What breaks",
+      "q": "To make codes, you take the first 7 characters of the MD5 hash of the long URL. What goes wrong at 73 billion links?",
+      "ctx": "",
+      "choices": [
+        "MD5 is too slow to compute 460 times a second",
+        "Different URLs end up with the same 7 characters, so every create has to check for a collision",
+        "The same long URL gets a different code each time",
+        "Codes become guessable by counting"
+      ],
+      "answer": 1,
+      "why": "Truncating to 7 characters throws away most of the hash, and with tens of billions of links collisions are certain. Each create must check the database (a Bloom filter helps) and retry with a salt. Guessable codes are the weakness of sequential IDs, not of hashing."
+    }
+  ],
+  "build": "system-design/day-07-url-shortener.game.json"
+}

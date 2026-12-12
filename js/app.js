@@ -873,7 +873,8 @@ function renderDissectionsView() {
 }
 
 // ── Research Papers (#papers) ──
-// Each paper: [arXiv id, title, "Authors · Org", year, one-line takeaway]. Links are built from the id.
+// Each paper: [arXiv id, title, "Authors · Org", year, one-line takeaway, core?]. Links are built from the id.
+// core (optional) = a "Learn the core" panel at animations/<core>.core.json.
 const paperDomains = [
     {
         title: 'Distributed training',
@@ -883,7 +884,7 @@ const paperDomains = [
             ['1710.03740', 'Mixed Precision Training', 'Micikevicius et al. · NVIDIA', 2017, 'FP16 math with FP32 master weights and loss scaling, the recipe that put Tensor Cores to work.'],
             ['1811.06965', 'GPipe: Efficient Training of Giant Neural Networks using Pipeline Parallelism', 'Huang et al. · Google', 2018, 'Split layers across devices and feed micro-batches through to keep the pipeline busy.'],
             ['1909.08053', 'Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism', 'Shoeybi et al. · NVIDIA', 2019, 'Tensor parallelism: split each layer\'s matrix multiplies across GPUs inside a node.'],
-            ['1910.02054', 'ZeRO: Memory Optimizations Toward Training Trillion Parameter Models', 'Rajbhandari et al. · Microsoft', 2019, 'Shard optimizer state, gradients and weights across data-parallel ranks instead of copying them.'],
+            ['1910.02054', 'ZeRO: Memory Optimizations Toward Training Trillion Parameter Models', 'Rajbhandari et al. · Microsoft', 2019, 'Shard optimizer state, gradients and weights across data-parallel ranks instead of copying them.', 'papers/zero'],
             ['2104.04473', 'Efficient Large-Scale Language Model Training on GPU Clusters Using Megatron-LM', 'Narayanan et al. · NVIDIA', 2021, 'Combine tensor, pipeline and data parallelism to train on thousands of GPUs efficiently.'],
             ['2205.05198', 'Reducing Activation Recomputation in Large Transformer Models', 'Korthikanti et al. · NVIDIA', 2022, 'Sequence parallelism and selective recomputation cut activation memory without the full recompute cost.'],
             ['2304.11277', 'PyTorch FSDP: Experiences on Scaling Fully Sharded Data Parallel', 'Zhao et al. · Meta', 2023, 'ZeRO-style sharding as a native PyTorch API, with lessons from running it in production.']
@@ -894,7 +895,7 @@ const paperDomains = [
         blurb: 'Why memory movement, not FLOPs, sets the speed of attention, and the kernels that fixed it.',
         papers: [
             ['1805.02867', 'Online normalizer calculation for softmax', 'Milakov & Gimelshein · NVIDIA', 2018, 'Softmax in one pass over the data, the trick FlashAttention is built on.'],
-            ['2205.14135', 'FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness', 'Dao et al. · Stanford', 2022, 'Tile attention so it stays in on-chip SRAM: exact results, far less HBM traffic.'],
+            ['2205.14135', 'FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness', 'Dao et al. · Stanford', 2022, 'Tile attention so it stays in on-chip SRAM: exact results, far less HBM traffic.', 'papers/flash-attention'],
             ['2307.08691', 'FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning', 'Dao · Academia', 2023, 'Better work split across thread blocks and warps, about twice as fast as v1.'],
             ['2407.08608', 'FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision', 'Shah et al. · Academia & industry', 2024, 'Uses Hopper\'s asynchronous hardware and FP8 to push H100 utilization further.']
         ]
@@ -904,7 +905,7 @@ const paperDomains = [
         blurb: 'KV cache management, batching, disaggregation and speculative decoding.',
         papers: [
             ['2211.17192', 'Fast Inference from Transformers via Speculative Decoding', 'Leviathan et al. · Google', 2022, 'A small model drafts tokens and the large one checks them in parallel, with identical outputs.'],
-            ['2309.06180', 'Efficient Memory Management for Large Language Model Serving with PagedAttention', 'Kwon et al. · UC Berkeley', 2023, 'Page the KV cache like virtual memory: no fragmentation, bigger batches, shared prefixes.'],
+            ['2309.06180', 'Efficient Memory Management for Large Language Model Serving with PagedAttention', 'Kwon et al. · UC Berkeley', 2023, 'Page the KV cache like virtual memory: no fragmentation, bigger batches, shared prefixes.', 'papers/paged-attention'],
             ['2311.18677', 'Splitwise: Efficient generative LLM inference using phase splitting', 'Patel et al. · Microsoft', 2023, 'Run compute-bound prefill and memory-bound decode on separate machines suited to each.'],
             ['2312.07104', 'SGLang: Efficient Execution of Structured Language Model Programs', 'Zheng et al. · Academia', 2023, 'RadixAttention reuses KV cache across calls that share a prefix.'],
             ['2401.09670', 'DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving', 'Zhong et al. · Academia', 2024, 'Optimize for goodput: requests served within both TTFT and per-token latency targets.'],
@@ -949,8 +950,36 @@ const paperDomains = [
 ];
 const PAPERS_FLAP_WORDS = ['ZeRO', 'FlashAttention', 'PagedAttention', 'Speculative decoding', 'FP8 training', 'Mixture of Experts'];
 const PAPERS_READ_KEY = 'papers_read';
+// Reading paths: arXiv ids in reading order. They also fill "Read before / Read next" in each paper's panel.
+const PAPER_PATHS = [
+    ['Attention kernels', ['1805.02867', '2205.14135', '2307.08691', '2407.08608']],
+    ['Fitting a model in memory', ['1710.03740', '1910.02054', '2304.11277']],
+    ['Splitting a model across GPUs', ['1811.06965', '1909.08053', '2104.04473', '2205.05198']],
+    ['The KV cache', ['2309.06180', '2312.07104']],
+    ['Prefill vs decode', ['2311.18677', '2401.09670', '2403.02310']],
+    ['Faster decoding', ['2211.17192', '2401.10774']],
+    ['4-bit weights', ['2210.17323', '2306.00978', '2305.14314']],
+    ['8-bit activations', ['2208.07339', '2211.10438', '2209.05433']],
+    ['Scale and sparsity', ['2001.08361', '2203.15556', '2006.16668', '2101.03961', '2412.19437']]
+];
+// Chip names for papers whose title has no short "Name:" prefix
+const PAPER_SHORT = { '1805.02867': 'Online softmax', '1710.03740': 'Mixed precision', '2104.04473': 'Megatron-LM at scale', '2205.05198': 'Sequence parallelism', '2309.06180': 'PagedAttention', '2403.02310': 'Sarathi-Serve', '2211.17192': 'Speculative decoding', '2209.05433': 'FP8 formats', '2001.08361': 'Scaling laws', '2203.15556': 'Chinchilla', '2412.19437': 'DeepSeek-V3', '2407.21783': 'Llama 3' };
+const paperById = id => paperDomains.flatMap(d => d.papers).find(p => p[0] === id);
+const paperRef = id => { const p = paperById(id); return p && { title: PAPER_SHORT[id] || p[1].split(':')[0], core: p[5], href: `https://arxiv.org/abs/${id}`, id }; };
+function paperLineage(coreId) {
+    const me = paperDomains.flatMap(d => d.papers).find(p => p[5] === coreId);
+    if (!me) return null;
+    const before = [], after = [];
+    for (const [, ids] of PAPER_PATHS) {
+        const i = ids.indexOf(me[0]);
+        if (i > 0) before.push(paperRef(ids[i - 1]));
+        if (i >= 0 && i < ids.length - 1) after.push(paperRef(ids[i + 1]));
+    }
+    return { before: before.filter(Boolean), after: after.filter(Boolean) };
+}
 
 function renderPapersView() {
+    if (window.CorePanel) CorePanel.lineage = paperLineage;
     const view = document.getElementById('papers-view');
     const total = paperDomains.reduce((n, d) => n + d.papers.length, 0);
     let read;
@@ -964,8 +993,8 @@ function renderPapersView() {
     view.dataset.rendered = '1';
 
     let n = 0;
-    const row = ([id, title, by, year, note]) => `
-        <li class="pp-row${read.has(id) ? ' is-read' : ''}">
+    const row = ([id, title, by, year, note, core]) => `
+        <li class="pp-row${read.has(id) ? ' is-read' : ''}${core && window.CorePanel?.isDone(core) ? ' is-done' : ''}" id="pp-${id}"${core ? ` data-card-core="${core}"` : ''}>
             <span class="pp-num">${String(++n).padStart(2, '0')}</span>
             <label class="pp-check"><input type="checkbox" data-id="${id}"${read.has(id) ? ' checked' : ''} aria-label="Mark “${escapeHtml(title)}” as read"></label>
             <div class="pp-body">
@@ -976,10 +1005,19 @@ function renderPapersView() {
             <span class="pp-links">
                 <a href="https://arxiv.org/abs/${id}" target="_blank" rel="noopener noreferrer">Read</a>
                 <a href="https://arxiv.org/pdf/${id}" target="_blank" rel="noopener noreferrer">PDF</a>
+                ${core ? `<button type="button" class="ct-cta ct-learn" data-core="${core}" aria-label="Learn the core of “${escapeHtml(title)}”">Learn the core</button>` : ''}
             </span>
         </li>`;
+    const chip = id => { const p = paperRef(id); return p && (p.core
+        ? `<button type="button" class="cp-chip" data-core="${p.core}"><span class="material-symbols-outlined">school</span>${escapeHtml(p.title)}</button>`
+        : `<button type="button" class="cp-chip" data-pp-jump="${id}">${escapeHtml(p.title)}</button>`); };
+    const top = `<div class="pp-top projects-fade-item">
+            <section class="pp-paths" aria-label="Reading paths"><h3><span class="material-symbols-outlined">account_tree</span>Reading paths</h3>
+                ${PAPER_PATHS.map(([name, ids]) => `<div class="pp-path"><b>${escapeHtml(name)}</b>${ids.map(chip).filter(Boolean).join('<i aria-hidden="true">→</i>')}</div>`).join('')}
+            </section>
+        </div>`;
     document.getElementById('papers-sections').innerHTML =
-        `<div class="pp-progress projects-fade-item"><div class="pp-bar"><span></span></div><small></small></div>`
+        top + `<div class="pp-progress projects-fade-item"><div class="pp-bar"><span></span></div><small></small></div>`
         + paperDomains.map((d, i) => cardSectionHtml(i, d.title, d.blurb, d.papers.length, `<ol class="pp-list">${d.papers.map(row).join('')}</ol>`)).join('');
     view.addEventListener('change', e => {
         const id = e.target.dataset?.id;
@@ -989,40 +1027,22 @@ function renderPapersView() {
         try { localStorage.setItem(PAPERS_READ_KEY, JSON.stringify([...read])); } catch (err) { /* storage blocked: progress just won't persist */ }
         update();
     });
+    view.addEventListener('click', e => { // a path chip without a panel jumps to its row
+        const id = e.target.closest('[data-pp-jump]')?.dataset.ppJump, li = id && document.getElementById('pp-' + id);
+        if (!li) return;
+        li.scrollIntoView({ behavior: scrollMotion(), block: 'center' });
+        li.classList.remove('is-flash'); void li.offsetWidth; li.classList.add('is-flash');
+    });
     document.getElementById('papers-count-total').textContent = total;
     document.getElementById('papers-count-domains').textContent = paperDomains.length;
     update();
     initCardFx(view, 'papers-flap', PAPERS_FLAP_WORDS);
 }
 
-// ── Section card views: #system-design, #ml-design, #deep-dives ──
+// ── Section card views: #ml-design, #deep-dives (#system-design is the day calendar in js/sd-days.js) ──
 // Each section: { title, blurb, items } or { title, blurb, dir } (dir: lessons indexed from structure.json).
 // Items use the dissection card shape; core + peek add a "Learn the core" panel (animations/<core>.core.json).
 const SECTION_VIEWS = {
-    'system-design': {
-        cat: 'System Design',
-        sections: [
-            {
-                title: 'Foundations',
-                blurb: 'The habits every design leans on: timeouts, retries with backoff and jitter, and keeping one slow call from taking down the rest.',
-                items: [
-                    { title: 'Timeouts, retries and backoff with jitter', team: 'AWS', description: 'Why retries amplify outages, how capped backoff and jitter spread the load, and where timeouts should sit.', icon: 'timer', tags: ['AWS', 'Reliability', 'Foundations'], link: 'https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/', core: 'system-design/aws-timeouts-retries', peek: 'Timeouts, retry budgets, backoff + jitter' }
-                ]
-            },
-            {
-                title: 'Case studies',
-                blurb: 'Six classic interview designs, each told through a real system that shipped it.',
-                items: [
-                    { title: 'High-performance rate limiting', team: 'Databricks', description: 'Moving counters out of Redis into sharded memory, and taking the remote call off every request.', icon: 'speed', tags: ['Databricks', '2025', 'Rate limiter'], link: 'https://www.databricks.com/blog/high-performance-ratelimiting-databricks', core: 'system-design/databricks-rate-limiting', peek: 'In-memory counts, batch-reporting, token bucket' },
-                    { title: 'Serving the For You feed', team: 'Bluesky', description: 'A personalized feed for ~72K daily users from one Go process and SQLite on a home PC.', icon: 'dynamic_feed', tags: ['Bluesky', '2026', 'News feed'], link: 'https://atproto.com/blog/serving-the-for-you-feed', core: 'system-design/bluesky-for-you-feed', peek: 'Co-likes, one binary, LRU caches, VPS proxy' },
-                    { title: 'How Discord indexes trillions of messages', team: 'Discord', description: 'Rebuilding chat search: a durable queue, cells of small clusters, and special care for huge guilds.', icon: 'forum', tags: ['Discord', '2025', 'Chat'], link: 'https://discord.com/blog/how-discord-indexes-trillions-of-messages', core: 'system-design/discord-message-search', peek: 'Pub/Sub, cells, per-destination batches' },
-                    { title: 'A reliable, extendable notifications platform', team: 'monday.com', description: '8M+ notifications a day through a three-stage SQS pipeline that retries one channel at a time.', icon: 'notifications', tags: ['monday.com', '2026', 'Notifications'], link: 'https://engineering.monday.com/building-a-reliable-and-extendable-notifications-platform/', core: 'system-design/monday-notifications', peek: 'Staged SQS, visibility timeouts, per-channel retry' },
-                    { title: 'Zero-sum by design: Uber\'s payments platform', team: 'Uber', description: 'Ten years of immutable money orders, double-entry checks and a ledger for 1.2 billion entities.', icon: 'payments', tags: ['Uber', '2026', 'Payments'], link: 'https://www.uber.com/blog/ubers-payments-platform/', core: 'system-design/uber-payments-platform', peek: 'Money orders, zero-sum checks, hot entities' },
-                    { title: 'Designing a URL shortener on AWS', team: 'AWS Builder Center', description: 'Leased ID blocks, a Feistel permutation, three cache tiers, and clicks counted after the redirect.', icon: 'link', tags: ['AWS', '2026', 'URL shortener'], link: 'https://builder.aws.com/content/3KD1UsBUeiXwm00yoGNWXo1Ptoq/designing-a-url-shortener-in-aws-part-the-architecture', core: 'system-design/url-shortener-aws', peek: 'Short codes, cache tiers, 302 vs 301' }
-                ]
-            }
-        ]
-    },
     'ml-design': {
         cat: 'ML & GenAI System Design',
         sections: [
@@ -1135,7 +1155,7 @@ function setJumpBar(view) {
 }
 
 // Display one hand-built card view (Coding, Blog Dissections, Research Papers) and highlight its sidebar entry
-function showCardView(viewId, catName, render, section) {
+async function showCardView(viewId, catName, render, section) {
     currentFilePath = '';
     setQuickReviseVisible(false);
 
@@ -1162,13 +1182,14 @@ function showCardView(viewId, catName, render, section) {
     });
     document.getElementById('about-author-link').className = 'flex items-center gap-md p-3 text-on-surface-variant hover:bg-surface-container-high rounded-lg transition-colors';
 
-    render();
+    await render(section);
 
     document.getElementById('progress-bar').style.width = '0%';
     // `section` (from #dissections/2, #papers/1) jumps to that group instead of the top
     const view = document.getElementById(viewId);
     setJumpBar(view);
-    const target = section != null && view.querySelectorAll('.ct-section')[section];
+    const week = /^w\d+$/.test(section) ? section.slice(1) - 1 : null; // #system-design/w2 → week 2; a bare number there is a day page
+    const target = section != null && view.querySelectorAll('.ct-section')[week ?? section];
     if (target) target.scrollIntoView({ behavior: scrollMotion() });
     else window.scrollTo({ top: 0, behavior: scrollMotion() });
 }
@@ -1179,7 +1200,9 @@ const CARD_VIEWS = {
     coding: { cat: 'Coding', render: () => renderCodingView() },
     dissections: { cat: 'Engineering Blog Dissections', render: () => renderDissectionsView() },
     papers: { cat: 'Research Papers', render: () => renderPapersView() },
-    ...Object.fromEntries(Object.entries(SECTION_VIEWS).map(([k, v]) => [k, { cat: v.cat, render: () => renderSectionView(k) }]))
+    ...Object.fromEntries(Object.entries(SECTION_VIEWS).map(([k, v]) => [k, { cat: v.cat, render: () => renderSectionView(k) }])),
+    // #system-design = 28-day calendar, #system-design/7 = day 7, #system-design/w2 = week 2 of the calendar
+    'system-design': { cat: 'System Design', render: section => window.SDDays?.show(document.getElementById('system-design-view'), section) }
 };
 function hideCardViews(except) {
     Object.keys(CARD_VIEWS).forEach(k => { const id = k + '-view'; document.getElementById(id).style.display = id === except ? 'block' : 'none'; });
@@ -1507,6 +1530,7 @@ function learnMenuParts(cat) {
     if (cat.customView === 'projects') return mlProjects.map(p => ({ label: p.title, hash: toHash(p.link) }));
     if (cat.customView === 'dissections') return dissectionSections.map((d, i) => ({ label: d.title, sub: `${d.posts.length} write-ups`, hash: `dissections/${i}` }));
     if (cat.customView === 'papers') return paperDomains.map((d, i) => ({ label: d.title, sub: `${d.papers.length} papers`, hash: `papers/${i}` }));
+    if (cat.customView === 'system-design') return ['Basics', 'Classics', 'Geo & data', 'Hard mode'].map((w, i) => ({ label: `Week ${i + 1} · ${w}`, sub: `Days ${i * 7 + 1}–${i * 7 + 7}`, hash: `system-design/w${i + 1}` }));
     const view = cat.customView || cat.cardView, secs = SECTION_VIEWS[view]?.sections;
     if (secs) return secs.map((d, i) => ({ label: d.title, sub: (n => `${n} lesson${n === 1 ? "" : "s"}`)(sectionItems(d).length), hash: `${view}/${i}` }));
     if (view === 'coding') return [{ label: 'ML & GenAI coding', hash: 'coding' }, { label: 'Core interview skills', hash: 'coding' }];
@@ -2021,7 +2045,7 @@ function handleRouting() {
 
     const [cardPath, cardSection] = decodedPath.split('/');
     const cv = CARD_VIEWS[cardPath];
-    if (cv && (!cardSection || /^\d+$/.test(cardSection))) {
+    if (cv && (!cardSection || /^w?\d+$/.test(cardSection))) {
         showCardView(cardPath + '-view', cv.cat, cv.render, cardSection);
         return;
     }

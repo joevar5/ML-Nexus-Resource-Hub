@@ -1,0 +1,110 @@
+{
+  "title": "Build it: a URL shortener, from launch to 73 billion links",
+  "intro": "You launch with web servers and one database, making codes by hashing the long URL. Each stage brings more links, more clicks or an abusive client. Pick the part that fixes it.",
+  "outro": "Unique IDs in base 62, a cache in front of the database, 302 redirects with clicks counted off the hot path, a rate limiter on create, and links sharded by code. That's the design today's lesson walks through.",
+  "start": ["user", "api", "db"],
+  "metrics": [
+    { "id": "links", "label": "Links stored" },
+    { "id": "rps", "label": "Redirects / s" },
+    { "id": "p99", "label": "Redirect p99" },
+    { "id": "clash", "label": "Code clashes" },
+    { "id": "clicks", "label": "Clicks counted" }
+  ],
+  "nodes": [
+    { "id": "user", "label": "Clients", "icon": "devices", "x": 0, "y": 0 },
+    { "id": "api", "label": "Web servers", "icon": "dns", "x": 1, "y": 0 },
+    { "id": "cache", "label": "Redirect cache", "icon": "memory", "x": 2, "y": 0 },
+    { "id": "limiter", "label": "Rate limiter", "icon": "speed", "x": 0, "y": 1 },
+    { "id": "ids", "label": "ID generator", "icon": "pin", "x": 1, "y": 1 },
+    { "id": "db", "label": "Links DB", "icon": "database", "x": 2, "y": 1 },
+    { "id": "shards", "label": "Shards by code", "icon": "grid_view", "x": 3, "y": 1 },
+    { "id": "clicks", "label": "Click stream", "icon": "ads_click", "x": 2, "y": 2 }
+  ],
+  "edges": [
+    ["user", "api"],
+    ["limiter", "api"],
+    ["ids", "api"],
+    ["api", "cache"],
+    ["api", "db"],
+    ["cache", "db"],
+    ["db", "shards"],
+    ["api", "clicks"]
+  ],
+  "steps": [
+    {
+      "title": "Codes that never clash",
+      "fails": "ids",
+      "alert": { "name": "Two different URLs got the same code" },
+      "metrics": { "links": "120 M", "rps": "9,300", "p99": "40 ms", "clash": "3 / hour", "clicks": "100%" },
+      "bad": ["clash"],
+      "after": { "clash": "0" },
+      "question": "Three days in, 120 million links exist. Codes are the first 7 characters of the URL's MD5 hash, and support reports links opening the wrong page. Codes must stay at most 7 characters. What do you change?",
+      "choices": [
+        { "label": "Keep 10 characters of the hash", "sub": "Fewer clashes with a longer slice", "why": "It breaks the 7-character limit and only makes clashes rarer. With tens of billions of links you still have to check every create." },
+        { "label": "Pick 7 random characters", "sub": "Random instead of hashed", "why": "Random codes clash just like truncated hashes (the birthday problem), so every create still needs a lookup and a retry." },
+        { "label": "Unique ID generator + base 62", "sub": "Each create gets a number nobody else has", "correct": true, "why": "Unique IDs can't clash, and base 62 turns them into short codes. 7 characters cover 3.5 trillion IDs. Lease IDs in blocks so the generator isn't asked on every create." }
+      ],
+      "adds": ["ids"]
+    },
+    {
+      "title": "Thousands of reads a second",
+      "fails": "cache",
+      "alert": { "name": "Redirect p99 over 150 ms" },
+      "metrics": { "links": "900 M", "rps": "9,300", "p99": "180 ms", "clash": "0", "clicks": "100%" },
+      "bad": ["p99"],
+      "after": { "p99": "4 ms" },
+      "question": "Every redirect reads the database, and p99 latency has climbed to 180 ms. Web server CPU sits at 15%. A small share of links gets most of the clicks. What do you add?",
+      "choices": [
+        { "label": "A bigger database machine", "sub": "Scale the one box up", "why": "That buys a few months, but every redirect still goes to disk on one machine, and it's the most expensive way to serve the same few hot links." },
+        { "label": "A cache of hot codes in memory", "sub": "Redis in front of the database", "correct": true, "why": "Most clicks hit a small set of links. Caching them answers most redirects from memory in about a millisecond and takes most reads off the database. Misses fall through to the database and refill the cache." },
+        { "label": "More web servers", "sub": "Double the fleet", "why": "The web servers are at 15% CPU. The bottleneck is the database, and more servers just send it more reads." }
+      ],
+      "adds": ["cache"]
+    },
+    {
+      "title": "Where did the clicks go?",
+      "fails": "clicks",
+      "alert": { "name": "Marketing: click counts are 38% lower than ad-network counts" },
+      "metrics": { "links": "2.4 B", "rps": "11,000", "p99": "4 ms", "clash": "0", "clicks": "62%" },
+      "bad": ["clicks"],
+      "after": { "clicks": "100%" },
+      "question": "Redirects are sent as 301 Moved Permanently, and click counts are well below what the ad networks report. Counts must be accurate and redirects must stay fast. What do you do?",
+      "choices": [
+        { "label": "Send 302 and emit a click event after replying", "sub": "Count off the hot path", "correct": true, "why": "Browsers cache a 301 and never come back, so repeat clicks vanish. A 302 is asked for every time. Pushing a click event to a stream after replying keeps the redirect at 4 ms while a stream job builds per-link, per-day counts." },
+        { "label": "Keep 301, add a tracking script on the landing page", "sub": "Count where the visitor lands", "why": "You don't own the destination pages, which are anyone's URL, and the cached 301 still skips your service entirely." },
+        { "label": "Send 302 and increment a counter in the links row", "sub": "One UPDATE per redirect", "why": "That counts correctly but adds a database write to every redirect, and popular links become hot rows that everyone locks. Count asynchronously instead." }
+      ],
+      "adds": ["clicks"]
+    },
+    {
+      "title": "One client goes wild",
+      "fails": "limiter",
+      "alert": { "name": "One API key created 2 million links in an hour" },
+      "metrics": { "links": "9 B", "rps": "12,000", "p99": "9 ms", "clash": "0", "clicks": "100%" },
+      "bad": ["links", "p99"],
+      "after": { "p99": "4 ms" },
+      "question": "A buggy partner script is creating 2 million links an hour, burning IDs and slowing everyone down. The API is used by other services, not people in browsers. What do you add?",
+      "choices": [
+        { "label": "Make codes 8 characters long", "sub": "More room for codes", "why": "There's no shortage of codes. The problem is one client using an unfair share of the service, and longer codes don't stop that." },
+        { "label": "A CAPTCHA on every create", "sub": "Prove you're human", "why": "The legitimate clients are services, not people, so a CAPTCHA breaks every honest integration." },
+        { "label": "A rate limiter per API key and IP", "sub": "e.g. 1,000 creates a minute, then 429", "correct": true, "why": "Each key gets a fair budget, a runaway script gets `429 Too Many Requests` with a Retry-After header, and everyone else is untouched. Day 8 is all about building this." }
+      ],
+      "adds": ["limiter"]
+    },
+    {
+      "title": "73 billion rows",
+      "fails": "shards",
+      "alert": { "name": "Links DB disk 85% full" },
+      "metrics": { "links": "52 B", "rps": "15,000", "p99": "6 ms", "clash": "0", "clicks": "100%" },
+      "bad": ["links"],
+      "after": { "links": "52 B / 8 shards" },
+      "question": "The links table is heading for 73 billion rows (~8.8 TB) and one database can't hold it. A redirect only knows the code. How do you split the table?",
+      "choices": [
+        { "label": "Shard by creation month", "sub": "One shard per month", "why": "All new links and most clicks land on the newest shard, so one machine stays hot while the rest sit idle." },
+        { "label": "Shard by hash of the code", "sub": "The code picks the shard", "correct": true, "why": "Every redirect knows the code, so it goes to exactly one shard, and hashing spreads both links and traffic evenly. Use consistent hashing (Day 4) so adding shards moves only a few keys." },
+        { "label": "Shard by account", "sub": "Each customer's links together", "why": "A redirect doesn't know which account owns a code, so it would have to ask every shard. Big customers also make uneven shards." }
+      ],
+      "adds": ["shards"]
+    }
+  ]
+}

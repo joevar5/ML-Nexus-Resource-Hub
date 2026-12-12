@@ -410,7 +410,7 @@
     // ---------- Design it game ----------
     const ICONS = { posts: 'upload_file', features: 'join_inner', model: 'hub', detect: 'radar', enforce: 'gavel', demote: 'trending_down', humans: 'groups', retrain: 'autorenew', default: 'widgets' };
 
-    async function mountGame(slot, url) {
+    async function mountGame(slot, url, onDone) {
         let g;
         try {
             const r = await fetch(url);
@@ -546,6 +546,7 @@
         function finish(won) {
             const best = Math.max(+localStorage.getItem(bestKey) || 0, s.pts);
             localStorage.setItem(bestKey, best);
+            onDone?.(won);
             s.step = won ? g.steps.length : s.step;
             status(); board(null);
             $('.dz-body').innerHTML = `<h3 class="dz-title">${won ? 'System shipped.' : 'Out of lives.'}</h3>
@@ -1244,5 +1245,5 @@
     }
 
     // mountScenes/stopScenes: also used by the "Learn the core" panel (core-panel.js)
-    window.LessonUI = { split, render, parseYaml, courseSteps, mountScenes, stopScenes: () => activePlayer?.destroy() };
+    window.LessonUI = { split, render, parseYaml, courseSteps, mountScenes, mountGame, stopScenes: () => activePlayer?.destroy() };
 })();

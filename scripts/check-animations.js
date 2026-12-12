@@ -265,6 +265,73 @@ function checkCore(file, d) {
         if (!q.q || !(q.options?.length >= 2) || !q.why) say(file, `quiz ${i + 1}: needs q, options and why`);
         if (!(q.answer >= 0 && q.answer < (q.options || []).length)) say(file, `quiz ${i + 1}: answer index out of range`);
     });
+    (d.predict || []).forEach((q, i) => {
+        if (!q.q || !(q.options?.length >= 2) || !q.why) say(file, `predict ${i + 1}: needs q, options and why`);
+        if (!(q.answer >= 0 && q.answer < (q.options || []).length)) say(file, `predict ${i + 1}: answer index out of range`);
+    });
+    const today = d.production?.today;
+    if (today && (!today.where || !today.rows?.length || today.rows.some(r => !r.what || !r.paper || !r.now))) say(file, 'production.today needs "where" and rows of { what, paper, now }');
+    if (d.math) checkCoreMath(file, d.math);
+}
+
+// "Do the math" tab: every formula compiles and gives finite numbers at the defaults and at each input's extremes
+function checkCoreMath(file, m) {
+    const bad = msg => say(file, `math: ${msg}`);
+    if (!m.intro || !m.formula || !m.inputs?.length || !m.bars?.length) return bad('needs intro, formula, inputs and bars');
+    const ids = m.inputs.map(x => x.id), vn = Object.keys(m.values || {}), names = [...ids, ...vn];
+    for (const x of m.inputs) {
+        if (x.options ? !(x.value >= 0 && x.value < x.options.length) : !(x.min <= x.value && x.value <= x.max && x.step > 0)) bad(`input "${x.id}" has a bad value or range`);
+    }
+    let run;
+    try {
+        const fn = (ns, e) => new Function(...ns, `return (${e});`);
+        const vf = vn.map((k, i) => fn([...ids, ...vn.slice(0, i)], m.values[k]));
+        const bars = m.bars.map(b => fn(names, b.expr)), lim = m.limit && fn(names, m.limit.expr);
+        const ver = (m.verdict || []).map(v => fn(names, v.when));
+        run = vals => { const a = [...vals]; vf.forEach(f => a.push(f(...a))); return { a, bars: bars.map(f => f(...a)), lim: lim && lim(...a), hit: ver.findIndex(f => f(...a)) }; };
+    } catch (e) { return bad(`a formula does not compile: ${e.message}`); }
+    const def = m.inputs.map(x => x.value);
+    const cases = [def, ...m.inputs.flatMap((x, i) => (x.options ? [0, x.options.length - 1] : [x.min, x.max]).map(v => def.map((d, j) => j === i ? v : d)))];
+    for (const c of cases) {
+        try {
+            const r = run(c);
+            if (!r.bars.every(Number.isFinite) || (m.limit && !Number.isFinite(r.lim))) { bad(`a bar or the limit is not a finite number at inputs ${c.join(', ')}`); break; }
+            if (m.verdict && r.hit < 0) { bad(`no verdict matches at inputs ${c.join(', ')}`); break; }
+        } catch (e) { bad(`a formula throws at inputs ${c.join(', ')}: ${e.message}`); break; }
+    }
+    for (const v of m.verdict || []) for (const [, k] of v.text.matchAll(/\{(\w+)\}/g)) {
+        if (!(names.includes(k) || k === 'limit' || (/^b\d+$/.test(k) && +k.slice(1) < m.bars.length))) bad(`verdict names unknown "{${k}}"`);
+    }
+}
+
+// System Design calendar (js/sd-days.js): days.json lists 28 days; each written day is a *.day.json with 5 questions.
+function checkDays(file, d) {
+    if (d.days?.length !== 28 || d.weeks?.length !== 4) say(file, 'needs 28 days and 4 weeks');
+    const icons = fs.readFileSync(path.join(ROOT, 'js/sd-days.js'), 'utf8');
+    (d.days || []).forEach((day, i) => {
+        const at = `day ${i + 1} (${day.title})`;
+        for (const k of ['tag', 'title', 'icon', 'blurb']) if (!day[k]) say(file, `${at}: missing "${k}"`);
+        if (day.icon && !icons.includes(`${day.icon}: '`)) say(file, `${at}: no icon "${day.icon}" in js/sd-days.js`);
+        if (day.file && !fs.existsSync(path.join(path.dirname(file), day.file))) say(file, `${at}: ${day.file} does not exist`);
+        for (const r of day.real || []) if (!fs.existsSync(path.join(ANIM, r.core + '.core.json'))) say(file, `${at}: real-world core ${r.core} does not exist`);
+    });
+}
+function checkDay(file, d) {
+    if (!d.brief?.scenario || !d.brief?.scope?.length || !d.brief?.requirements?.length || !d.brief?.given?.length) say(file, 'brief needs scenario, scope, requirements and given');
+    if (!d.learn?.sections?.length) say(file, 'learn.sections must be a non-empty list');
+    if (d.learn?.scenes && !fs.existsSync(path.join(ANIM, d.learn.scenes))) say(file, `learn.scenes: animations/${d.learn.scenes} does not exist`);
+    if (d.build && !fs.existsSync(path.join(ANIM, d.build))) say(file, `build: animations/${d.build} does not exist`);
+    if (d.quiz?.length !== 5) say(file, 'quiz needs exactly 5 questions');
+    (d.quiz || []).forEach((q, i) => {
+        if (!q.q || !q.kind || !q.why || q.choices?.length !== 4) say(file, `quiz ${i + 1}: needs kind, q, why and 4 choices`);
+        if (!(q.answer >= 0 && q.answer < (q.choices || []).length)) say(file, `quiz ${i + 1}: answer index out of range`);
+    });
+    for (const [k, , after] of d.brief?.given || []) if (after != null && !(after >= 0 && after < (d.quiz || []).length)) say(file, `given "${k}": reveal-after question ${after} is out of range`);
+}
+{
+    const S = require('../js/sd-days.js'), quiz = [{ answer: 1 }, { answer: 0 }];
+    if (S.stars(quiz, { 0: 1, 1: 2 }) !== 1 || S.answered(quiz, { 0: 1 }) || !S.answered(quiz, { 0: 1, 1: 0 })) problems.push('sd-days.js: stars()/answered() are wrong');
+    if (S.done({}, { quizDone: true }) || !S.done({ quizOnly: true }, { quizDone: true }) || !S.done({}, { quizDone: true, built: true })) problems.push('sd-days.js: done() is wrong');
 }
 
 // 1. every animation file parses and is internally consistent
@@ -279,7 +346,9 @@ for (const file of walk(ANIM).filter(f => f.endsWith('.json'))) {
     else if (file.endsWith('.deck.json')) checkDeck(file, d);
     else if (file.endsWith('.interview.json')) checkInterview(file, d);
     else if (file.endsWith('.core.json')) checkCore(file, d);
-    else say(file, 'name it *.scenes.json, *.game.json, *.sim.json, *.arena.json, *.deck.json, *.interview.json or *.core.json');
+    else if (file.endsWith('.day.json')) checkDay(file, d);
+    else if (file.endsWith('system-design/days.json')) checkDays(file, d);
+    else say(file, 'name it *.scenes.json, *.game.json, *.sim.json, *.arena.json, *.deck.json, *.interview.json, *.core.json or *.day.json');
 }
 
 // 2. every lesson header points at a file that exists

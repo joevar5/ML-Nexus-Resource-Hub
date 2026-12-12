@@ -1,0 +1,126 @@
+{
+  "title": "ZeRO: Memory Optimizations Toward Training Trillion Parameter Models",
+  "team": "Microsoft · Rajbhandari et al.",
+  "date": "Oct 2019",
+  "read": "~40 min",
+  "link": "https://arxiv.org/abs/1910.02054",
+  "hook": "Why can't a 1.5B model train on a 32 GB GPU when its weights are only 3 GB?",
+  "learn": [
+    "Where the **16 bytes per parameter** of mixed-precision Adam go",
+    "The three ZeRO stages: shard **optimizer states**, then **gradients**, then **parameters**",
+    "Why stages 1 and 2 add **no communication** and stage 3 adds 50%",
+    "How the idea lives on in **PyTorch FSDP** and **DeepSpeed**"
+  ],
+  "about": [
+    "Data parallelism (DP) copies the whole model to every GPU. It is simple and communicates efficiently, but every GPU holds the same weights, gradients and optimizer states. **ZeRO** (Zero Redundancy Optimizer) removes those copies: each of the N_d data-parallel GPUs keeps only 1/N_d of the model states and fetches the rest when it needs them.",
+    "The paper also adds **ZeRO-R**, which trims the remaining memory: activations, temporary buffers and fragmentation. With both, the authors trained models of over 100B parameters on 400 GPUs at 15 PFLOPS, and built the 17B-parameter Turing-NLG."
+  ],
+  "problem": {
+    "text": [
+      "**Weights are the small part:** a 1.5B GPT-2 needs 3 GB for its 16-bit weights, yet cannot be trained on one 32 GB GPU with PyTorch or TensorFlow.",
+      "**Optimizer state dominates:** mixed-precision Adam keeps fp16 weights (2Ψ) and gradients (2Ψ), plus an fp32 copy of the weights, momentum and variance (12Ψ). That is 16 bytes per parameter, 24 GB for the 1.5B model.",
+      "**Data parallelism duplicates all of it:** every GPU holds the full 16Ψ, so DP alone runs out of memory above about 1.4B parameters on 32 GB GPUs.",
+      "**Model parallelism doesn't scale across nodes:** Megatron-LM on a 40B model across two DGX-2 nodes reached about 5 TFLOPS per V100, under 5% of peak."
+    ],
+    "numbers": [["16 B", "model state per parameter"], ["24 GB", "states for a 1.5B GPT-2"], ["~1.4B", "largest model with DP on 32 GB"]]
+  },
+  "how": {
+    "scenes": "papers/zero.scenes.json",
+    "steps": [
+      "**Count the model states.** fp16 weights 2Ψ + fp16 gradients 2Ψ + optimizer states KΨ, with K = 12 for mixed-precision Adam: 16Ψ bytes on every GPU under plain DP.",
+      "**Stage 1: shard optimizer states (P_os).** Each GPU updates only its 1/N_d slice of the fp32 states: 4Ψ + 12Ψ/N_d. Up to 4× less memory, the same communication as DP.",
+      "**Stage 2: shard gradients too (P_os+g).** Gradients are reduce-scattered, so each GPU keeps only the slice it updates: 2Ψ + 14Ψ/N_d. Up to 8× less, still 2Ψ of communication.",
+      "**Stage 3: shard the parameters (P_os+g+p).** Weights are gathered layer by layer just before use and dropped after: 16Ψ/N_d. Memory falls with every GPU added, for 1.5× the communication (3Ψ).",
+      "**Trim the rest with ZeRO-R.** Partition activation checkpoints across model-parallel GPUs (P_a), use constant-size fused buffers (C_B), and pre-allocate contiguous memory so fragmentation can't cause OOMs (M_D)."
+    ]
+  },
+  "predict": [
+    {
+      "q": "Stage 3 on a 7.5B model across 64 GPUs. Model-state memory per GPU drops from 120 GB to about…",
+      "options": ["60 GB", "31 GB", "1.9 GB"],
+      "answer": 2,
+      "why": "16Ψ/N_d = 120 GB ÷ 64 ≈ 1.9 GB. Stages 1 and 2 give 31.4 GB and 16.6 GB."
+    },
+    {
+      "q": "How much more communication does stage 3 need than plain data parallelism?",
+      "options": ["None", "1.5×", "64×"],
+      "answer": 1,
+      "why": "3Ψ instead of 2Ψ: the weights are all-gathered again in the backward pass. Stages 1 and 2 cost nothing extra."
+    }
+  ],
+  "math": {
+    "intro": "Model-state memory per GPU for mixed-precision Adam, from Section 5 of the paper. Pick a model and a cluster and see which stage fits.",
+    "formula": "DP 16Ψ   ·   Stage 1 4Ψ + 12Ψ/N_d   ·   Stage 2 2Ψ + 14Ψ/N_d   ·   Stage 3 16Ψ/N_d",
+    "legend": "Ψ = parameters, N_d = data-parallel GPUs. 2 bytes fp16 weights + 2 bytes fp16 gradients + 12 bytes fp32 Adam state per parameter.",
+    "inputs": [
+      { "id": "P", "label": "Model size", "unit": "B params", "min": 0.5, "max": 200, "step": 0.5, "value": 7.5 },
+      { "id": "N", "label": "GPUs (N_d)", "unit": "", "min": 1, "max": 1024, "step": 1, "value": 64 },
+      { "id": "G", "label": "GPU", "options": ["V100 · 32 GB", "A100 · 40 GB", "H100 · 80 GB", "H200 · 141 GB"], "value": 0 }
+    ],
+    "values": { "mem": "[32, 40, 80, 141][G]" },
+    "bars": [
+      { "label": "Plain DP", "expr": "16 * P", "unit": "GB" },
+      { "label": "Stage 1 · P_os", "expr": "4 * P + 12 * P / N", "unit": "GB" },
+      { "label": "Stage 2 · P_os+g", "expr": "2 * P + 14 * P / N", "unit": "GB" },
+      { "label": "Stage 3 · P_os+g+p", "expr": "16 * P / N", "unit": "GB" }
+    ],
+    "limit": { "label": "GPU memory", "expr": "mem" },
+    "verdict": [
+      { "when": "16 * P <= mem", "text": "Plain DP fits: **{b0} GB** of model states per GPU. You don't need ZeRO yet." },
+      { "when": "4 * P + 12 * P / N <= mem", "text": "**Stage 1** fits at **{b1} GB** per GPU, with no extra communication." },
+      { "when": "2 * P + 14 * P / N <= mem", "text": "**Stage 2** fits at **{b2} GB** per GPU, still with no extra communication." },
+      { "when": "16 * P / N <= mem", "text": "Only **stage 3** fits: **{b3} GB** per GPU, for 1.5× the communication." },
+      { "when": "true", "text": "Nothing fits: even stage 3 needs **{b3} GB** per GPU. Add GPUs, offload to CPU, or add model parallelism." }
+    ],
+    "note": "Model states only. Activations, temporary buffers and fragmentation come on top. The paper saw OOMs with over 30% of memory still free because of fragmentation."
+  },
+  "takeaways": [
+    "**Memory is mostly optimizer state, not weights.** 12 of the 16 bytes per parameter are fp32 Adam state, so ZeRO shards that first.",
+    "**The waste is the copies, not data parallelism.** ZeRO keeps DP's simple programming model and efficient communication and removes the duplicates.",
+    "**Each stage trades traffic for memory.** Stages 1 and 2 cost no extra communication; stage 3 adds 50% to divide memory by N_d.",
+    "**Residual memory matters at scale.** A 100B model's activation checkpoints take ~33 GB per GPU; partitioning them (P_a) cuts that to ~2 GB."
+  ],
+  "numbers": [["120 → 1.9 GB", "7.5B model on 64 GPUs"], ["15 PFLOPS", "on 400 V100s"], ["8×", "larger models than Megatron-LM"], ["13B", "trained without model parallelism"], ["17B", "Turing-NLG"]],
+  "production": {
+    "apply": [
+      "Before buying GPUs, multiply **parameters × 16 bytes** for model states. If that exceeds GPU memory, you need sharding, not a smaller batch.",
+      "Start with **stage 2** (FSDP `SHARD_GRAD_OP`, DeepSpeed `stage: 2`). It gets most of the saving with no extra communication. Move to stage 3 only when the model still doesn't fit.",
+      "Keep stage 3's all-gathers **inside a node** when you can. In the paper's cluster, NVSwitch links ran at 300 GB/s against 12.5 GB/s for InfiniBand EDR.",
+      "Count activations separately and turn on **activation checkpointing** before you reach for more sharding."
+    ],
+    "tradeoffs": [
+      "Stage 3 adds 50% communication and puts an all-gather in front of every layer, so it is sensitive to slow interconnects.",
+      "Sharded checkpoints depend on the GPU count. Loading them on a different cluster size needs a resharding step."
+    ],
+    "avoid": ["Models that fit with plain data parallelism: sharding adds configuration and overlap tuning for no gain."],
+    "today": {
+      "where": "**PyTorch FSDP and FSDP2** (`fully_shard`), **DeepSpeed** (`zero_optimization.stage`), and Megatron-LM's distributed optimizer",
+      "rows": [
+        { "what": "Stage 3", "paper": "P_os+g+p, built in DeepSpeed", "now": "PyTorch FSDP's full sharding is the same idea, native in PyTorch (see the FSDP paper in this list)" },
+        { "what": "Stage 1", "paper": "P_os", "now": "Megatron-LM's distributed optimizer shards optimizer state across data-parallel ranks" },
+        { "what": "Across nodes", "paper": "One flat group of N_d GPUs", "now": "Hybrid sharding (HSDP): shard inside a node, replicate across nodes, so all-gathers stay on fast links" },
+        { "what": "Offload", "paper": "P_a+cpu moves activation checkpoints to CPU", "now": "ZeRO-Offload and ZeRO-Infinity also move optimizer state and weights to CPU or NVMe" }
+      ]
+    }
+  },
+  "quiz": [
+    {
+      "q": "A 7B model trains with mixed-precision Adam on 8 × 80 GB GPUs using plain data parallelism. Why does it run out of memory when the weights are only 14 GB?",
+      "options": ["Activations are always larger than weights", "Every GPU holds all 16 bytes per parameter of model states, about 112 GB", "fp16 weights really take 4 bytes", "NCCL buffers use most of the memory"],
+      "answer": 1,
+      "why": "Weights are 2Ψ, but gradients add 2Ψ and fp32 Adam state adds 12Ψ, and plain DP puts all of it on every GPU: 16 × 7B ≈ 112 GB."
+    },
+    {
+      "q": "Why does ZeRO shard optimizer states before parameters?",
+      "options": ["They are the biggest part (12 of 16 bytes) and sharding them adds no communication", "Parameters can't be sharded", "Optimizer states are only used at the end of training", "Adam's math requires it"],
+      "answer": 0,
+      "why": "Each GPU updates only its slice, and gathering the updated weights replaces traffic DP already sends, so stage 1 cuts memory up to 4× for free."
+    },
+    {
+      "q": "Your cluster has fast NVLink inside nodes but slow links between them, and stage 3 is slow. What do you try first?",
+      "options": ["Go back to plain data parallelism", "Raise the learning rate", "Shard inside each node and replicate across nodes (hybrid sharding)", "Train on one GPU with a bigger batch"],
+      "answer": 2,
+      "why": "Stage 3's per-layer all-gathers are its extra 50% of traffic. Keeping them on NVLink and only reducing gradients across nodes hides most of that cost."
+    }
+  ]
+}

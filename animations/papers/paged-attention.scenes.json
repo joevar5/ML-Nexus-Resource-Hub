@@ -1,0 +1,365 @@
+{
+  "title": "PagedAttention: page the KV cache",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the paper's description. Each grid cell is one KV block; colours are requests, red is wasted space.",
+  "parts": [
+    {
+      "id": "users",
+      "label": "Requests",
+      "sub": "unknown output length",
+      "icon": "group",
+      "x": 140,
+      "y": 130,
+      "color": "slate",
+      "kind": "person"
+    },
+    {
+      "id": "mgr",
+      "label": "Block manager",
+      "sub": "allocates on demand",
+      "icon": "account_tree",
+      "x": 500,
+      "y": 130,
+      "color": "sky"
+    },
+    {
+      "id": "table",
+      "label": "Block tables",
+      "sub": "logical → physical",
+      "icon": "table_rows",
+      "x": 840,
+      "y": 130,
+      "color": "violet",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "cpu",
+      "label": "CPU memory",
+      "sub": "swap space",
+      "icon": "dns",
+      "x": 840,
+      "y": 370,
+      "color": "slate",
+      "kind": "db",
+      "hidden": true
+    }
+  ],
+  "grids": [
+    {
+      "id": "kv",
+      "label": "GPU KV cache",
+      "sub": "blocks of 16 tokens",
+      "x": 420,
+      "y": 370,
+      "rows": 4,
+      "cols": 8,
+      "cell": 24,
+      "color": "sky",
+      "palette": [
+        "sky",
+        "violet",
+        "peach",
+        "rose",
+        "lime"
+      ]
+    }
+  ],
+  "links": [
+    [
+      "users",
+      "mgr"
+    ],
+    [
+      "mgr",
+      "kv"
+    ],
+    [
+      "mgr",
+      "table"
+    ],
+    [
+      "table",
+      "kv"
+    ],
+    [
+      "kv",
+      "cpu"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "used",
+      "label": "KV holding tokens"
+    },
+    {
+      "id": "tput",
+      "label": "Throughput"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Contiguous",
+      "icon": "flag",
+      "title": "Reserve the maximum length, use a fraction",
+      "active": [
+        "users",
+        "mgr",
+        "kv"
+      ],
+      "warn": [
+        "kv"
+      ],
+      "grids": {
+        "kv": "aadddddd bbbddddd ccdddddd dddddddd"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "mgr",
+          "label": "new request",
+          "delay": 0
+        },
+        {
+          "from": "mgr",
+          "to": "kv",
+          "label": "reserve 2048",
+          "kind": "err",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Each request gets one chunk sized for its maximum length. Most of it never fills.",
+      "explain": [
+        "Reserved slots, internal fragmentation and external fragmentation: only 20.4%–38.2% of KV memory held real tokens.",
+        "OPT-13B needs 800 KB per token, so every idle slot is expensive. Fewer requests fit, so the batch stays small."
+      ],
+      "counters": {
+        "used": "20–38%",
+        "tput": "1×"
+      }
+    },
+    {
+      "name": "Blocks",
+      "icon": "grid_view",
+      "title": "Step 1 · Split the cache into small blocks",
+      "active": [
+        "mgr",
+        "kv"
+      ],
+      "grids": {
+        "kv": "abcab... ca...... ........ ........"
+      },
+      "flows": [
+        {
+          "from": "mgr",
+          "to": "kv",
+          "label": "16 tokens each",
+          "delay": 0
+        }
+      ],
+      "caption": "A request's blocks can be anywhere in memory, like pages of a process.",
+      "explain": [
+        "No chunk has to be contiguous, so external fragmentation disappears.",
+        "Block size 16 is big enough to keep the GPU busy and small enough to waste little."
+      ],
+      "counters": {
+        "used": "rising",
+        "tput": "1×"
+      }
+    },
+    {
+      "name": "Table",
+      "icon": "table_rows",
+      "title": "Step 2 · A block table per request",
+      "show": [
+        "table"
+      ],
+      "active": [
+        "mgr",
+        "table",
+        "kv"
+      ],
+      "grids": {
+        "kv": "abcab... ca...... ........ ........"
+      },
+      "flows": [
+        {
+          "from": "mgr",
+          "to": "table",
+          "label": "logical → physical",
+          "delay": 0
+        },
+        {
+          "from": "table",
+          "to": "kv",
+          "label": "kernel follows it",
+          "kind": "obs",
+          "delay": 0.7
+        }
+      ],
+      "caption": "The PagedAttention kernel reads keys and values through the table.",
+      "explain": [
+        "The lookups make the attention kernel 20–26% slower than FasterTransformer's.",
+        "That cost buys much bigger batches, which matters far more end to end."
+      ],
+      "counters": {
+        "used": "rising",
+        "tput": "1×"
+      }
+    },
+    {
+      "name": "On demand",
+      "icon": "add_box",
+      "title": "Step 3 · Allocate only when a block fills",
+      "show": [
+        "table"
+      ],
+      "active": [
+        "users",
+        "mgr",
+        "kv"
+      ],
+      "grids": {
+        "kv": "abcabcab cabcabca bcabca.. ........"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "mgr",
+          "label": "more requests",
+          "delay": 0
+        },
+        {
+          "from": "mgr",
+          "to": "kv",
+          "label": "next free block",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "Waste is at most one partly filled block per request, so many more requests fit.",
+      "explain": [
+        "Blocks fill left to right; a new one is allocated only when the last is full.",
+        "The same memory now holds several times as many running requests."
+      ],
+      "counters": {
+        "used": "near 100%",
+        "tput": "2–4×"
+      }
+    },
+    {
+      "name": "Share",
+      "icon": "content_copy",
+      "title": "Step 4 · Share blocks, copy on write",
+      "show": [
+        "table"
+      ],
+      "active": [
+        "table",
+        "kv"
+      ],
+      "grids": {
+        "kv": "eeeeab.. ab...... ........ ........"
+      },
+      "flows": [
+        {
+          "from": "table",
+          "to": "kv",
+          "label": "4 beams, 1 prompt",
+          "kind": "obs",
+          "delay": 0
+        }
+      ],
+      "caption": "Beams and parallel samples point to the same prompt blocks with a reference count.",
+      "explain": [
+        "A shared block is copied only when one sequence writes into it.",
+        "Beam search saved 37.6%–55.2% of KV memory on Alpaca, 44.3%–66.3% on ShareGPT."
+      ],
+      "counters": {
+        "used": "near 100%",
+        "tput": "2–4×"
+      }
+    },
+    {
+      "name": "Preempt",
+      "icon": "swap_horiz",
+      "title": "Step 5 · Out of blocks? Evict a whole request",
+      "show": [
+        "table",
+        "cpu"
+      ],
+      "active": [
+        "mgr",
+        "kv",
+        "cpu"
+      ],
+      "warn": [
+        "kv"
+      ],
+      "grids": {
+        "kv": "abcabcab cabcabca bcabcabc abcab..."
+      },
+      "flows": [
+        {
+          "from": "kv",
+          "to": "cpu",
+          "label": "swap out",
+          "delay": 0
+        },
+        {
+          "from": "mgr",
+          "to": "kv",
+          "label": "or recompute later",
+          "kind": "obs",
+          "delay": 0.6
+        }
+      ],
+      "caption": "All of a request's blocks go at once: swapped to CPU, or recomputed when it resumes.",
+      "explain": [
+        "Small blocks mean many small PCIe transfers, so recomputation wins there.",
+        "Recomputation overhead never exceeded 20% of swapping latency, and for blocks of 16–64 the two performed about the same."
+      ],
+      "counters": {
+        "used": "near 100%",
+        "tput": "2–4×"
+      }
+    },
+    {
+      "name": "Result",
+      "icon": "emoji_events",
+      "title": "2–4× throughput at the same latency",
+      "show": [
+        "table"
+      ],
+      "active": [
+        "users",
+        "mgr",
+        "table",
+        "kv"
+      ],
+      "grids": {
+        "kv": "abcabcab cabcabca bcabcabc ab......"
+      },
+      "flows": [
+        {
+          "from": "mgr",
+          "to": "kv",
+          "label": "near-zero waste",
+          "kind": "obs",
+          "delay": 0
+        }
+      ],
+      "caption": "Up to 22× the request rate of FasterTransformer and 1.7–2.7× of Orca (Oracle).",
+      "explain": [
+        "Gains grow with longer sequences, larger models and more complex decoding like beam search.",
+        "The server built on it is vLLM."
+      ],
+      "counters": {
+        "used": "near 100%",
+        "tput": "2–4×"
+      }
+    }
+  ]
+}

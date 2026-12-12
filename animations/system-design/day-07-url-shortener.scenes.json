@@ -1,0 +1,123 @@
+{
+  "title": "URL shortener: create, redirect, count",
+  "kind": "Flow",
+  "note": "Figures follow today's brief: 40M links a day, 20 reads per write.",
+  "width": 1000,
+  "height": 540,
+  "parts": [
+    { "id": "svc", "label": "Growth service", "sub": "POST /api/v1/links", "icon": "campaign", "x": 110, "y": 110, "color": "slate", "kind": "person" },
+    { "id": "visitor", "label": "Visitor", "sub": "GET /3qBNLf", "icon": "person", "x": 110, "y": 330, "color": "slate", "kind": "person" },
+    { "id": "api", "label": "Web servers", "sub": "stateless", "icon": "dns", "x": 360, "y": 220, "color": "sky" },
+    { "id": "ids", "label": "ID generator", "sub": "leases 1,000 IDs", "icon": "pin", "x": 360, "y": 60, "color": "teal", "kind": "tool" },
+    { "id": "cache", "label": "Redis cache", "sub": "hot links", "icon": "memory", "x": 620, "y": 130, "color": "lime", "kind": "db", "hidden": true },
+    { "id": "db", "label": "Links DB", "sub": "code → long URL", "icon": "database", "x": 870, "y": 220, "color": "peach", "kind": "db" },
+    { "id": "stream", "label": "Click stream", "sub": "one event per click", "icon": "ads_click", "x": 620, "y": 360, "color": "violet", "kind": "tool", "hidden": true },
+    { "id": "counts", "label": "Daily counts", "sub": "per link, per day", "icon": "monitoring", "x": 870, "y": 400, "color": "slate", "kind": "db", "hidden": true }
+  ],
+  "links": [
+    ["svc", "api"], ["visitor", "api"], ["ids", "api"], ["api", "cache"], ["api", "db"], ["cache", "db"], ["api", "stream"], ["stream", "counts"]
+  ],
+  "counters": [
+    { "id": "rate", "label": "Traffic" },
+    { "id": "p99", "label": "Redirect p99" }
+  ],
+  "scenes": [
+    {
+      "name": "Shape",
+      "icon": "flag",
+      "title": "Two calls: create and redirect",
+      "active": ["svc", "visitor", "api"],
+      "flows": [
+        { "from": "svc", "to": "api", "label": "create", "delay": 0 },
+        { "from": "visitor", "to": "api", "label": "redirect", "delay": 0.6 },
+        { "from": "visitor", "to": "api", "label": "redirect", "delay": 1.0 },
+        { "from": "visitor", "to": "api", "label": "redirect", "delay": 1.4 }
+      ],
+      "caption": "About 460 creates a second, and 20 times as many redirects.",
+      "explain": ["Write-light, read-heavy: the redirect path is what you optimise.", "73 billion links in 5 years, about 8.8 TB."],
+      "counters": { "rate": "460 w/s · 9,300 r/s", "p99": "—" }
+    },
+    {
+      "name": "Create",
+      "icon": "add_link",
+      "title": "Create: a unique ID, written in base 62",
+      "active": ["svc", "api", "ids", "db"],
+      "flows": [
+        { "from": "svc", "to": "api", "label": "long URL", "delay": 0 },
+        { "from": "ids", "to": "api", "label": "3141592653", "kind": "obs", "delay": 0.7 },
+        { "from": "api", "to": "db", "label": "3qBNLf → URL", "delay": 1.4 },
+        { "from": "api", "to": "svc", "label": "go.example/3qBNLf", "kind": "ok", "delay": 2.1 }
+      ],
+      "tags": [{ "on": "ids", "text": "no clashes", "kind": "ok" }],
+      "callouts": [{ "on": "ids", "title": "Base 62", "code": "3141592653 → 3qBNLf\n62^7 ≈ 3.5 trillion codes", "dx": 120, "width": 250, "dy": -20 }],
+      "caption": "Unique IDs can't collide; base 62 makes them short.",
+      "explain": ["Servers lease blocks of IDs so the generator isn't on every create.", "Shuffle IDs if codes shouldn't be guessable."],
+      "counters": { "rate": "460 creates/s", "p99": "—" }
+    },
+    {
+      "name": "Redirect",
+      "icon": "call_made",
+      "title": "Redirect without a cache: every click hits the database",
+      "active": ["visitor", "api", "db"],
+      "warn": ["db"],
+      "flows": [
+        { "from": "visitor", "to": "api", "label": "GET /3qBNLf", "delay": 0 },
+        { "from": "api", "to": "db", "label": "lookup", "kind": "err", "delay": 0.6 },
+        { "from": "api", "to": "db", "label": "lookup", "kind": "err", "delay": 1.0 },
+        { "from": "api", "to": "db", "label": "lookup", "kind": "err", "delay": 1.4 }
+      ],
+      "tags": [{ "on": "db", "text": "9,300 reads/s", "kind": "err" }],
+      "caption": "Thousands of disk lookups a second, mostly for the same few links.",
+      "explain": ["The web tier is idle; the database is the bottleneck."],
+      "counters": { "rate": "9,300 r/s", "p99": "180 ms" }
+    },
+    {
+      "name": "Cache",
+      "icon": "memory",
+      "title": "Cache the hot links in memory",
+      "show": ["cache"],
+      "active": ["visitor", "api", "cache"],
+      "flows": [
+        { "from": "visitor", "to": "api", "label": "GET /3qBNLf", "delay": 0 },
+        { "from": "api", "to": "cache", "label": "hit", "kind": "ok", "delay": 0.6 },
+        { "from": "api", "to": "db", "label": "miss", "kind": "obs", "delay": 1.3 },
+        { "from": "db", "to": "cache", "label": "refill", "kind": "obs", "delay": 1.9 }
+      ],
+      "tags": [{ "on": "cache", "text": "most clicks", "kind": "ok" }],
+      "caption": "A small share of links gets most clicks: serve them from memory.",
+      "explain": ["Misses fall through to the database and refill the cache.", "Unknown codes return 404."],
+      "counters": { "rate": "9,300 r/s", "p99": "4 ms" }
+    },
+    {
+      "name": "302",
+      "icon": "ads_click",
+      "title": "Reply 302, then count the click off the hot path",
+      "show": ["cache", "stream", "counts"],
+      "active": ["visitor", "api", "stream", "counts"],
+      "flows": [
+        { "from": "api", "to": "visitor", "label": "302 Location", "kind": "ok", "delay": 0 },
+        { "from": "api", "to": "stream", "label": "click event", "kind": "obs", "delay": 0.7 },
+        { "from": "stream", "to": "counts", "label": "+1 per link/day", "kind": "obs", "delay": 1.4 }
+      ],
+      "callouts": [{ "on": "visitor", "title": "Why not 301?", "code": "301: browser caches it\n  → repeat clicks never counted\n302: asked every time\n  → every click seen", "dx": 90, "width": 300, "dy": 40 }],
+      "caption": "A 301 would be cached by browsers and hide repeat clicks.",
+      "explain": ["The redirect never waits on counting."],
+      "counters": { "rate": "9,300 r/s", "p99": "4 ms" }
+    },
+    {
+      "name": "Grow",
+      "icon": "grid_view",
+      "title": "Grow: more web servers, shard links by code",
+      "show": ["cache", "stream", "counts"],
+      "active": ["api", "cache", "db"],
+      "flows": [
+        { "from": "visitor", "to": "api", "label": "any server", "delay": 0 },
+        { "from": "api", "to": "db", "label": "hash(code) → shard", "kind": "obs", "delay": 0.8 }
+      ],
+      "tags": [{ "on": "api", "text": "add servers freely", "kind": "ok" }, { "on": "db", "text": "sharded by code", "kind": "ok" }],
+      "caption": "Every redirect knows the code, so it lands on exactly one shard.",
+      "explain": ["Sharding by date makes the newest shard hot.", "Rate-limit creates per API key (Day 8)."],
+      "counters": { "rate": "15,000 r/s", "p99": "4 ms" }
+    }
+  ]
+}
