@@ -1,0 +1,122 @@
+{
+  "title": "How continuous batching enables 23x throughput in LLM inference while reducing p50 latency",
+  "team": "Anyscale",
+  "date": "Jun 2023",
+  "read": "12 min",
+  "link": "https://www.anyscale.com/blog/continuous-batching-llm-inference",
+  "hook": "Why does waiting for the longest answer in a batch waste most of your GPU?",
+  "learn": [
+    "Why LLM inference is **memory-bound**, not compute-bound",
+    "**Static** vs **continuous** (iteration-level) batching",
+    "How **memory savings** raise the batch size further",
+    "How to benchmark with **realistic length variance**"
+  ],
+  "about": [
+    "Anyscale benchmarked batching strategies for LLM serving on one A100 with OPT-13B: naive static batching, FasterTransformer, TGI, Ray Serve and vLLM.",
+    "The post explains why scheduling at every token (continuous batching) beats batching whole requests."
+  ],
+  "problem": {
+    "text": [
+      "**One token per forward pass:** generation is iterative, and memory bandwidth, not compute, limits speed.",
+      "**Memory caps the batch:** a 13B model needs ~1 MB of state per token; after ~26 GB of weights, ~14 GB is left, about 14K tokens.",
+      "**Static batches wait for the longest answer:** finished sequences leave idle slots until the whole batch completes."
+    ],
+    "numbers": [
+      [
+        "~1 MB",
+        "state per token (13B)"
+      ],
+      [
+        "~14K",
+        "tokens fit on a 40 GB A100"
+      ],
+      [
+        "81 tok/s",
+        "static batching, high variance"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Measure the limit.** Throughput depends on how many tokens fit in memory, so batch size is the lever.",
+      "**Schedule per iteration.** With continuous batching (from the Orca paper), when one sequence finishes, a waiting request takes its slot at the very next step.",
+      "**Balance prefill and decode.** New prompts need a different compute pattern; TGI uses a `waiting_served_ratio` knob to decide when to pause decoding for prefill.",
+      "**Save memory to batch more.** vLLM's PagedAttention allocates KV just in time, so even more sequences fit.",
+      "**Benchmark realistically.** 1,000 requests with 512-token prompts and output lengths drawn from an exponential distribution, at several variance levels."
+    ],
+    "scenes": "dissections/anyscale-continuous-batching.scenes.json"
+  },
+  "takeaways": [
+    "**Batch at the iteration level, not the request level.**",
+    "**The gain grows with output-length variance.** Uniform lengths hide the problem.",
+    "**Memory is the real limit:** every byte saved becomes batch slots.",
+    "**Continuous batching also cuts median latency,** until the system saturates."
+  ],
+  "numbers": [
+    [
+      "23×",
+      "vLLM vs naive batching"
+    ],
+    [
+      "8×",
+      "continuous batching alone"
+    ],
+    [
+      "4×",
+      "FasterTransformer (static)"
+    ],
+    [
+      "~1,900 tok/s",
+      "vLLM near saturation"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Never serve LLMs with request-level batching; use an engine with **continuous batching** (vLLM, TGI, SGLang, TensorRT-LLM).",
+      "Load-test with your **real output-length distribution**, including long tails.",
+      "Watch the **queue depth and batch size** under load to find saturation."
+    ],
+    "tradeoffs": [
+      "Inserting prefills pauses decoding for running requests, trading their token latency for new requests' start time.",
+      "Near saturation, latency rises because there are fewer slots to inject into."
+    ],
+    "avoid": [
+      "For single-token outputs (classification), static batching is fine."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why does static batching waste GPU time?",
+      "options": [
+        "It uses too much compute per token",
+        "Finished sequences sit idle until the longest one in the batch finishes",
+        "It can't use KV cache",
+        "It needs a CPU"
+      ],
+      "answer": 1,
+      "why": "The batch is fixed until all sequences end, so slots go unused as short answers finish."
+    },
+    {
+      "q": "When does continuous batching help most?",
+      "options": [
+        "When all outputs are the same length",
+        "When output lengths vary a lot",
+        "Only on CPUs",
+        "When batch size is 1"
+      ],
+      "answer": 1,
+      "why": "Higher variance means more idle slots under static batching, so iteration-level scheduling recovers more."
+    },
+    {
+      "q": "What limits batch size in LLM inference?",
+      "options": [
+        "Number of CPU cores",
+        "GPU memory for model weights and per-token state",
+        "Network bandwidth",
+        "Disk speed"
+      ],
+      "answer": 1,
+      "why": "After the weights, the remaining memory holds per-token state; that sets how many sequences fit."
+    }
+  ]
+}

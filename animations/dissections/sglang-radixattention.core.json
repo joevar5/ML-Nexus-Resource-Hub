@@ -1,0 +1,119 @@
+{
+  "title": "Fast and Expressive LLM Inference with RadixAttention and SGLang",
+  "team": "LMSYS",
+  "date": "Jan 2024",
+  "read": "10 min",
+  "link": "https://lmsys.org/blog/2024-01-17-sglang/",
+  "hook": "If every agent call repeats the same prompt prefix, why recompute it every time?",
+  "learn": [
+    "Why multi-call LLM programs (agents, few-shot, chat) **repeat prefixes**",
+    "**RadixAttention:** keeping KV cache in a radix tree for automatic reuse",
+    "**LRU eviction** of tree leaves",
+    "A **frontend language** (fork, gen, choices) that runs calls in parallel"
+  ],
+  "about": [
+    "SGLang pairs a Python-embedded language for writing LLM programs with a runtime that **automatically reuses KV cache** across calls.",
+    "This launch post introduces both and benchmarks them against vLLM, Guidance and TGI."
+  ],
+  "problem": {
+    "text": [
+      "**Programs, not prompts:** apps chain many generation calls with control flow and tools.",
+      "**Shared prefixes everywhere:** few-shot examples, chat history, self-consistency samples, tree-of-thought branches.",
+      "**Reuse was manual:** existing systems needed ad-hoc configuration and none handled every pattern automatically."
+    ],
+    "numbers": [
+      [
+        "4+",
+        "common prefix-reuse patterns"
+      ],
+      [
+        "0",
+        "systems reusing all automatically"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Keep the KV cache.** Instead of freeing a request's KV when it finishes, keep it for prompts and outputs.",
+      "**Index it in a radix tree.** Keys are token sequences, values are KV tensors on the GPU (page size of one token); the tree lives on the CPU with small overhead.",
+      "**Match prefixes automatically.** The frontend always sends full prompts; the runtime finds the longest cached prefix and computes only the rest.",
+      "**Evict by LRU.** When memory fills, least-recently-used leaves are evicted first; cache-aware scheduling raises hit rate.",
+      "**Write programs, not strings.** `fork` makes parallel branches, `gen` is a non-blocking call, `choices` constrains output; programs run eagerly or as a traced graph."
+    ],
+    "scenes": "dissections/sglang-radixattention.scenes.json"
+  },
+  "takeaways": [
+    "**Don't throw KV cache away:** the next call probably shares the prefix.",
+    "**A radix tree gives prefix sharing, insertion and eviction in one structure.**",
+    "**Co-design the language and the runtime:** the frontend exposes parallelism, the backend reuses cache.",
+    "**No-hit overhead is negligible,** so reuse can always be on."
+  ],
+  "numbers": [
+    [
+      "up to 5×",
+      "throughput vs existing systems"
+    ],
+    [
+      "1 token",
+      "KV page size"
+    ],
+    [
+      "LRU",
+      "leaf eviction"
+    ],
+    [
+      "~0",
+      "overhead without hits"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Put **shared content first** in prompts (system prompt, tools, few-shot) so it forms a reusable prefix.",
+      "Enable **prefix caching** in your engine (SGLang RadixAttention, vLLM automatic prefix caching).",
+      "For agents, run independent calls in **parallel** (fork) instead of sequentially.",
+      "Use **constrained decoding** (choices, JSON schemas) instead of parsing free text."
+    ],
+    "tradeoffs": [
+      "Cached KV competes with active requests for GPU memory, so eviction policy matters.",
+      "Prompts that put variable content first get no reuse."
+    ],
+    "avoid": [
+      "Single-shot, unrelated prompts gain little from prefix caching."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "What does RadixAttention store in its radix tree?",
+      "options": [
+        "Model weights",
+        "Token sequences mapped to their KV cache tensors",
+        "HTTP requests",
+        "User sessions"
+      ],
+      "answer": 1,
+      "why": "Keys are token sequences and values are KV tensors, so shared prefixes are found and reused."
+    },
+    {
+      "q": "Which prompt layout gets the most cache reuse?",
+      "options": [
+        "Variable user text first, shared instructions last",
+        "Shared instructions and examples first, variable text last",
+        "Random order",
+        "One token per request"
+      ],
+      "answer": 1,
+      "why": "Reuse works on prefixes, so stable content must come first."
+    },
+    {
+      "q": "What happens when the cache runs out of GPU memory?",
+      "options": [
+        "The server crashes",
+        "Least-recently-used leaves are evicted",
+        "All cache is cleared",
+        "Requests are rejected"
+      ],
+      "answer": 1,
+      "why": "LRU eviction on leaves keeps hot shared prefixes while freeing cold branches."
+    }
+  ]
+}

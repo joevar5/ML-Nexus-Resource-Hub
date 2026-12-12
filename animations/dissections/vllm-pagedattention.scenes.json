@@ -1,0 +1,281 @@
+{
+ "title": "vLLM: PagedAttention",
+ "parts": [
+  {
+   "id": "req",
+   "label": "Requests",
+   "sub": "ShareGPT-like lengths",
+   "icon": "",
+   "x": 110,
+   "y": 150,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "old",
+   "label": "Contiguous KV buffers",
+   "sub": "reserved for max length",
+   "icon": "view_agenda",
+   "x": 330,
+   "y": 370,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "table",
+   "label": "Block table",
+   "sub": "logical → physical",
+   "icon": "table_chart",
+   "x": 330,
+   "y": 130,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "blocks",
+   "label": "Paged KV blocks",
+   "sub": "allocated on demand",
+   "icon": "grid_view",
+   "x": 580,
+   "y": 370,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "kernel",
+   "label": "PagedAttention kernel",
+   "sub": "gathers blocks",
+   "icon": "bolt",
+   "x": 580,
+   "y": 130,
+   "color": "violet",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "api",
+   "label": "OpenAI-compatible server",
+   "sub": "vLLM",
+   "icon": "api",
+   "x": 830,
+   "y": 130,
+   "color": "sky",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "req",
+   "old"
+  ],
+  [
+   "req",
+   "table"
+  ],
+  [
+   "table",
+   "blocks"
+  ],
+  [
+   "blocks",
+   "kernel"
+  ],
+  [
+   "kernel",
+   "api"
+  ],
+  [
+   "table",
+   "kernel"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "waste",
+   "label": "KV memory wasted"
+  },
+  {
+   "id": "tput",
+   "label": "Throughput vs HF"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Waste",
+   "icon": "flag",
+   "title": "Reserved but empty memory",
+   "active": [
+    "req"
+   ],
+   "warn": [
+    "old"
+   ],
+   "flows": [
+    {
+     "from": "req",
+     "to": "old",
+     "label": "reserve max",
+     "kind": "err",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Each request reserves a contiguous buffer for its maximum length.",
+   "explain": [
+    "KV per sequence can reach **1.7 GB** (LLaMA-13B), and nobody knows the final length in advance.",
+    "Fragmentation and over-reservation wasted **60–80%** of KV memory."
+   ],
+   "counters": {
+    "waste": "60–80%",
+    "tput": "1×"
+   }
+  },
+  {
+   "name": "Blocks",
+   "icon": "grid_view",
+   "title": "Step 1 · Fixed-size blocks",
+   "show": [
+    "blocks"
+   ],
+   "hide": [
+    "old"
+   ],
+   "active": [
+    "blocks"
+   ],
+   "flows": [],
+   "caption": "KV is split into blocks of a fixed number of tokens.",
+   "explain": [
+    "Blocks don't need to be next to each other in memory.",
+    "Think: blocks = pages, tokens = bytes, sequences = processes."
+   ],
+   "counters": {
+    "waste": "60–80%",
+    "tput": "1×"
+   }
+  },
+  {
+   "name": "Table",
+   "icon": "table_chart",
+   "title": "Step 2 · A block table per sequence",
+   "show": [
+    "blocks",
+    "table"
+   ],
+   "hide": [
+    "old"
+   ],
+   "active": [
+    "table",
+    "blocks"
+   ],
+   "flows": [
+    {
+     "from": "req",
+     "to": "table",
+     "label": "new token",
+     "delay": 0.0
+    },
+    {
+     "from": "table",
+     "to": "blocks",
+     "label": "allocate block",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Logical blocks map to physical blocks; new ones are added as tokens arrive.",
+   "explain": [
+    "Allocation happens **on demand**, so only the last block can be partly empty.",
+    "Waste drops to **under 4%**."
+   ],
+   "counters": {
+    "waste": "<4%",
+    "tput": "1×"
+   }
+  },
+  {
+   "name": "Share",
+   "icon": "content_copy",
+   "title": "Step 3 · Share instead of copy",
+   "show": [
+    "blocks",
+    "table"
+   ],
+   "hide": [
+    "old"
+   ],
+   "active": [
+    "table",
+    "blocks"
+   ],
+   "flows": [
+    {
+     "from": "table",
+     "to": "blocks",
+     "label": "shared prefix",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Parallel samples from one prompt point at the same blocks (copy-on-write).",
+   "explain": [
+    "Reference counts track sharing; a block is copied only when one sample writes to it.",
+    "Up to **55%** less memory for parallel sampling and beam search, up to **2.2×** throughput."
+   ],
+   "counters": {
+    "waste": "<4%",
+    "tput": "1×"
+   }
+  },
+  {
+   "name": "Serve",
+   "icon": "rocket_launch",
+   "title": "Result · Bigger batches, far more throughput",
+   "show": [
+    "blocks",
+    "table",
+    "kernel",
+    "api"
+   ],
+   "hide": [
+    "old"
+   ],
+   "active": [
+    "table",
+    "blocks",
+    "kernel",
+    "api"
+   ],
+   "flows": [
+    {
+     "from": "blocks",
+     "to": "kernel",
+     "label": "KV",
+     "delay": 0.0
+    },
+    {
+     "from": "kernel",
+     "to": "api",
+     "label": "tokens",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "The kernel gathers blocks; freed memory becomes batch slots.",
+   "explain": [
+    "Up to **24×** HF Transformers and **3.5×** HF TGI on A10G and A100 tests.",
+    "At LMSYS: up to **5×** more traffic and **50%** fewer GPUs."
+   ],
+   "counters": {
+    "waste": "<4%",
+    "tput": "up to 24×"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

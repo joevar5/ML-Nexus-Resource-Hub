@@ -1,0 +1,118 @@
+{
+  "title": "Using CockroachDB to Reduce Feature Store Costs by 75%",
+  "team": "DoorDash",
+  "date": "Mar 2023",
+  "link": "https://careersatdoordash.com/blog/using-cockroachdb-to-reduce-feature-store-costs-by-75/",
+  "sourceNote": "DoorDash's blog blocks automated reading, so this panel uses only facts quoted from the post in search results and DoorDash's earlier Redis feature-store post. Open the original for the full design.",
+  "hook": "When ML features grow 10× in a year, is an in-memory store still the right place to keep them?",
+  "learn": [
+    "Why an all-**in-memory** feature store gets expensive as features grow",
+    "Re-checking an **old benchmark** when the workload changes",
+    "A **double-write** migration from one store to another",
+    "Measuring cost as **cost per value stored**"
+  ],
+  "about": [
+    "DoorDash serves ML features from an online feature store originally built on **Redis**. In 2020 they had benchmarked CockroachDB and found Redis cheaper for their throughput.",
+    "By 2023 the number of features had grown more than **10×**, and they moved part of the store to **CockroachDB**, cutting cost per value stored by **75%** on average."
+  ],
+  "problem": {
+    "text": [
+      "**Feature growth:** the number of ML features grew by more than 10× between 2021 and 2022.",
+      "**Memory is expensive:** keeping every value in Redis memory made cost grow with data size.",
+      "**Old answer, new workload:** a 2020 benchmark said CockroachDB needed more than twice the nodes of Redis for the required throughput."
+    ],
+    "numbers": [
+      [
+        "10×+",
+        "more features (2021 → 2022)"
+      ],
+      [
+        "2×+",
+        "nodes CockroachDB needed in 2020"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Re-evaluate storage.** CockroachDB keeps data on disk with much higher capacity per node, so cost tracks throughput rather than total bytes.",
+      "**Start with the simple key.** The initial table used entity key + feature name as the primary key, matching how the upload service already wrote entity–value pairs.",
+      "**Migrate gradually.** CockroachDB went into production for a small number of use cases while most features were **double-written** to both stores.",
+      "**Measure cost per value stored.** On average 75% lower, with a minimal increase in latency; a rough estimate put values at ~30% of Redis cost."
+    ],
+    "scenes": "dissections/doordash-cockroachdb-feature-store.scenes.json"
+  },
+  "takeaways": [
+    "**Re-run old benchmarks** when your data shape changes; the 2020 answer flipped by 2023.",
+    "**Match the store to the access pattern:** memory for hot, small data; disk-backed SQL for large, growing data.",
+    "**Double-write to migrate safely** and compare both stores on real traffic.",
+    "**Pick a cost metric** (cost per value stored) that reflects what is growing."
+  ],
+  "numbers": [
+    [
+      "75%",
+      "lower cost per value stored"
+    ],
+    [
+      "10×+",
+      "feature growth in a year"
+    ],
+    [
+      "~30%",
+      "of Redis cost per value (estimate)"
+    ],
+    [
+      "minimal",
+      "latency increase"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Track **feature-store cost per value** and per read, not just total spend.",
+      "Tier features: keep **hot, latency-critical** features in memory and move the long tail to cheaper storage.",
+      "Migrate stores with **double writes and shadow reads**, one use case at a time.",
+      "Re-benchmark storage choices **every year** as data grows."
+    ],
+    "tradeoffs": [
+      "Disk-backed storage adds some read latency compared with memory.",
+      "Double-writing costs extra during migration."
+    ],
+    "avoid": [
+      "If your feature set is small and stable, Redis may still be the cheapest and fastest option."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "What changed between DoorDash's 2020 benchmark and the 2023 move?",
+      "options": [
+        "Redis got slower",
+        "The number of features grew more than 10×, so memory cost dominated",
+        "CockroachDB became free",
+        "Latency requirements disappeared"
+      ],
+      "answer": 1,
+      "why": "With far more data, cost per value stored mattered more than raw throughput per node."
+    },
+    {
+      "q": "How did DoorDash reduce migration risk?",
+      "options": [
+        "Big-bang cutover",
+        "Double-writing most features while moving a few use cases first",
+        "Deleting old features",
+        "Turning off the feature store"
+      ],
+      "answer": 1,
+      "why": "Double writes let both stores run on real traffic before switching reads."
+    },
+    {
+      "q": "Which metric captured the win?",
+      "options": [
+        "Total QPS",
+        "Cost per value stored",
+        "Number of nodes",
+        "Model accuracy"
+      ],
+      "answer": 1,
+      "why": "On average, cost per value stored fell 75% with a minimal latency increase."
+    }
+  ]
+}

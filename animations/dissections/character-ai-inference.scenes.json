@@ -1,0 +1,284 @@
+{
+ "title": "Character.AI: serving 20,000+ QPS",
+ "parts": [
+  {
+   "id": "users",
+   "label": "Chat users",
+   "sub": "20,000+ queries / s",
+   "icon": "",
+   "x": 110,
+   "y": 150,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "router",
+   "label": "Sticky router",
+   "sub": "same chat, same server",
+   "icon": "alt_route",
+   "x": 330,
+   "y": 130,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "gpu",
+   "label": "Inference GPU",
+   "sub": "MQA · local attention · int8",
+   "icon": "memory",
+   "x": 580,
+   "y": 130,
+   "color": "violet"
+  },
+  {
+   "id": "kv",
+   "label": "KV cache",
+   "sub": "per request, on GPU",
+   "icon": "grid_view",
+   "x": 580,
+   "y": 370,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "host",
+   "label": "Host-memory cache",
+   "sub": "rolling-hash prefix tree",
+   "icon": "storage",
+   "x": 330,
+   "y": 370,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "users",
+   "router"
+  ],
+  [
+   "router",
+   "gpu"
+  ],
+  [
+   "users",
+   "gpu"
+  ],
+  [
+   "gpu",
+   "kv"
+  ],
+  [
+   "host",
+   "gpu"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "kv",
+   "label": "KV cache size"
+  },
+  {
+   "id": "hit",
+   "label": "Cache hits"
+  },
+  {
+   "id": "cost",
+   "label": "Cost vs 2022"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Bottleneck",
+   "icon": "flag",
+   "title": "The KV cache caps the batch",
+   "active": [
+    "users",
+    "gpu"
+   ],
+   "warn": [
+    "kv"
+   ],
+   "flows": [
+    {
+     "from": "users",
+     "to": "gpu",
+     "label": "180-msg history",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Long chats (180 messages on average) fill GPU memory with KV cache.",
+   "explain": [
+    "The KV cache limits **batch size** and dominates attention I/O.",
+    "Recomputing history every turn would be prohibitively expensive."
+   ],
+   "counters": {
+    "kv": "100%",
+    "hit": "0%",
+    "cost": "1×"
+   }
+  },
+  {
+   "name": "MQA",
+   "icon": "compress",
+   "title": "Step 1 · One key/value head",
+   "active": [
+    "gpu",
+    "kv"
+   ],
+   "flows": [],
+   "caption": "Multi-query attention in every layer: 8× less KV than grouped-query attention.",
+   "explain": [
+    "All query heads share **one** key/value head.",
+    "This is a model-architecture choice, made before training."
+   ],
+   "counters": {
+    "kv": "12.5%",
+    "hit": "0%",
+    "cost": "1×"
+   }
+  },
+  {
+   "name": "Local + shared",
+   "icon": "layers",
+   "title": "Step 2 · Look locally, share across layers",
+   "active": [
+    "gpu",
+    "kv"
+   ],
+   "flows": [],
+   "caption": "Most layers see a 1,024-token window; 1 in 6 is global; neighbors share KV.",
+   "explain": [
+    "Local attention turns O(n²) into O(n) for most layers.",
+    "Cross-layer KV sharing saves another **2–3×**: more than **20×** smaller in total."
+   ],
+   "counters": {
+    "kv": "<5%",
+    "hit": "0%",
+    "cost": "1×"
+   }
+  },
+  {
+   "name": "Cache turns",
+   "icon": "storage",
+   "title": "Step 3 · Keep the chat's KV between turns",
+   "show": [
+    "router",
+    "host"
+   ],
+   "active": [
+    "router",
+    "host",
+    "gpu"
+   ],
+   "dim": [
+    "kv"
+   ],
+   "flows": [
+    {
+     "from": "users",
+     "to": "router",
+     "label": "next turn",
+     "delay": 0.0
+    },
+    {
+     "from": "router",
+     "to": "gpu",
+     "label": "same server",
+     "delay": 0.8
+    },
+    {
+     "from": "host",
+     "to": "gpu",
+     "label": "cached prefix",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Prefixes cached in host memory; sticky routing sends a chat back to its server.",
+   "explain": [
+    "A rolling hash of each prefix finds the **longest cached match**, even a partial one.",
+    "Each server holds thousands of dialogues: **95%** cache hits."
+   ],
+   "counters": {
+    "kv": "<5%",
+    "hit": "95%",
+    "cost": "1×"
+   }
+  },
+  {
+   "name": "int8",
+   "icon": "speed",
+   "title": "Step 4 · Train and serve in int8",
+   "show": [
+    "router",
+    "host"
+   ],
+   "active": [
+    "gpu"
+   ],
+   "dim": [
+    "router",
+    "host"
+   ],
+   "flows": [],
+   "caption": "Weights, activations and KV cache in int8, with custom kernels.",
+   "explain": [
+    "The model is **trained natively in int8**, so there is no train/serve mismatch.",
+    "Smaller numbers also mean faster matrix math and less memory traffic."
+   ],
+   "counters": {
+    "kv": "<5%",
+    "hit": "95%",
+    "cost": "1×"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "savings",
+   "title": "Result · 33× cheaper than late 2022",
+   "show": [
+    "router",
+    "host"
+   ],
+   "active": [
+    "users",
+    "router",
+    "gpu",
+    "kv",
+    "host"
+   ],
+   "flows": [
+    {
+     "from": "router",
+     "to": "gpu",
+     "label": "chat",
+     "delay": 0.0
+    },
+    {
+     "from": "gpu",
+     "to": "users",
+     "label": "reply",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "20,000+ queries a second at a fraction of the original cost.",
+   "explain": [
+    "Serving cost fell **33×** since late 2022.",
+    "The post estimates commercial APIs would cost at least **13.5×** more for the same traffic."
+   ],
+   "counters": {
+    "kv": "<5%",
+    "hit": "95%",
+    "cost": "33× less"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

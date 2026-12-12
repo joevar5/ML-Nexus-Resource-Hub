@@ -1,0 +1,82 @@
+{
+  "title": "Uber's Journey to Ray on Kubernetes: Ray Setup",
+  "team": "Uber",
+  "date": "Apr 2025",
+  "read": "14 min",
+  "link": "https://www.uber.com/us/en/blog/ubers-journey-to-ray-on-kubernetes-ray-setup/",
+  "hook": "How do you stop ML engineers from picking clusters and GPU types by hand?",
+  "learn": [
+    "Why hard-coded cluster choices are a **leaky abstraction**",
+    "A **global control plane** that queues and places jobs across many Kubernetes clusters",
+    "**Filter-then-score** scheduling with team-owned resource pools",
+    "Short-lived **Ray clusters** and idle detection for scarce GPUs"
+  ],
+  "about": [
+    "Uber's ML platform (Michelangelo) ran Spark and Ray jobs on Peloton, its scheduler on Apache Mesos. After a year-long program in 2023, all ML projects moved to **Ray on Kubernetes** at the start of 2024.",
+    "This first post of a two-part series explains the job flow: how a declarative job request is queued, placed on the right cluster, launched as a Ray cluster, monitored and cleaned up."
+  ],
+  "problem": {
+    "text": [
+      "**Manual placement:** engineers chose region, zone, cluster and GPU type themselves, a leaky abstraction.",
+      "**Uneven load:** static configs in code overloaded some clusters while others sat underused.",
+      "**Hard capacity planning:** bursty experiments led to over-forecasting or under-funding.",
+      "**Tight coupling:** hard-coded infrastructure details made any migration painful, and Mesos was outdated."
+    ],
+    "numbers": [["2023", "year-long migration"], ["early 2024", "all ML on Ray + K8s"]]
+  },
+  "how": {
+    "scenes": "dissections/uber-ray-on-kubernetes.scenes.json",
+    "steps": [
+      "**Declare the job.** Pipelines submit a declarative job request; it becomes a Job custom resource in a **global** Kubernetes API server, not on any one cluster.",
+      "**Queue it.** The job controller puts it in a queue of jobs waiting for a cluster with enough resources.",
+      "**Filter, then score.** The scheduler removes resource pools that don't match the job's needs (GPU per worker, data locality), then ranks the rest by load or free dominant resource. Pools owned by the project's team come first, then its parent org's, then shared pools.",
+      "**Use a cached view.** A cluster controller keeps an in-memory, asynchronously refreshed view of all pools and health-checks clusters, so scheduling never waits on live lookups.",
+      "**Launch a Ray cluster per job.** The controller provisions secrets on the chosen cluster and creates the job; the open-source Ray operator (KubeRay) starts a short-lived Ray cluster. Status, including pod errors like OOM, flows back to the global job.",
+      "**Clean up.** Clusters end when the client finishes, when a user kills the job, or when an idle-detection sidecar sees no utilization or client for too long."
+    ]
+  },
+  "takeaways": [
+    "**Users should declare needs, not locations.** The platform picks region, cluster and GPU pool.",
+    "**A global control plane over many clusters** lets jobs spread across zones and gives more usable GPU capacity.",
+    "**Filter-then-score plugins** keep the scheduler job-type agnostic: it only sees affinities and resources.",
+    "**Keep the scheduler's hot path off live APIs** with a cached, asynchronously updated pool view.",
+    "**GPU clusters should be fleeting.** Idle detection and clear termination rules return scarce GPUs fast."
+  ],
+  "numbers": [["1.5–4×", "faster training"], ["100s", "Ray clusters at a time"], ["3", "termination paths"], ["3", "control layers"]],
+  "production": {
+    "apply": [
+      "Hide cluster names from users: accept a **job spec with resource needs** and let a scheduler place it.",
+      "Model capacity as **pools owned by teams** with a shared fallback, so ownership, quotas and cost showback come for free.",
+      "Add an **idle-detection sidecar** (or TTL) to every interactive GPU cluster; forgotten notebooks are a top GPU waste.",
+      "Surface **pod-level errors** (OOM, image pull) in the job status users already look at."
+    ],
+    "tradeoffs": [
+      "A global control plane is one more system to run, and a single place where scheduling bugs hit everyone.",
+      "Cached pool views can be slightly stale, so placement can occasionally miss.",
+      "Uber's host networking and dynamic ports forced a custom head-discovery workaround instead of standard Kubernetes Services."
+    ],
+    "avoid": [
+      "With one cluster and one team, KubeRay alone is enough; the federation layer pays off across many clusters and zones."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why was letting engineers choose region, zone and GPU type a problem?",
+      "options": ["It was too fast", "It leaked infrastructure details into code, causing uneven load and painful migrations", "Kubernetes forbids it", "It made jobs cheaper"],
+      "answer": 1,
+      "why": "Static placement in code overloaded some clusters, left others idle and tied jobs to specific infrastructure."
+    },
+    {
+      "q": "What does the scheduler do before scoring resource pools?",
+      "options": ["Filters out pools that can't satisfy the job's affinities and resources", "Restarts every cluster", "Asks the user to choose", "Picks a random pool"],
+      "answer": 0,
+      "why": "Filter-then-score: drop pools that don't fit (e.g. GPU per worker, data locality), then rank what's left."
+    },
+    {
+      "q": "Why does a sidecar watch each Ray head for idleness?",
+      "options": ["To speed up training", "To collect logs", "Ray clusters hold scarce GPUs, so idle ones must be terminated quickly", "To upgrade Ray"],
+      "answer": 2,
+      "why": "Ray clusters are fleeting by design; idle detection returns expensive GPUs when a client crashed or walked away."
+    }
+  ]
+}

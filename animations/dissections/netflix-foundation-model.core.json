@@ -1,0 +1,83 @@
+{
+  "title": "Foundation Model for Personalized Recommendation",
+  "team": "Netflix",
+  "date": "Mar 2025",
+  "read": "15 min",
+  "link": "https://netflixtechblog.com/foundation-model-for-personalized-recommendation-1a0bd8e02d39",
+  "sourceNote": "Netflix's blog blocks automated reading, so this panel was written from two detailed public summaries of the post. Open the original for the full details.",
+  "hook": "What if one GPT-style model learned from every member's viewing history, and every recommender reused it?",
+  "learn": [
+    "Why many separate recommenders become a **maintenance trap**",
+    "Treating user interactions as **tokens** and training with next-token prediction",
+    "Handling **brand-new titles** with metadata embeddings (cold start)",
+    "Three ways a foundation model is **consumed** in production"
+  ],
+  "about": [
+    "Netflix ran many specialized recommendation models (rows like *Continue Watching* and *Today's Top Picks for You*), each trained separately on largely the same data.",
+    "This post describes replacing that sprawl with **one foundation model** trained LLM-style on member interaction histories, whose outputs other models reuse."
+  ],
+  "problem": {
+    "text": [
+      "**Many models, same data:** each recommender was trained and maintained on its own, so upkeep was expensive.",
+      "**Wins didn't transfer:** an improvement in one model had to be rebuilt in the others.",
+      "**Long histories were wasted:** active members have thousands of events, but serving latency and training cost limited how much history a model could use.",
+      "**Millisecond budgets:** unlike chat LLMs, recommendations must answer in milliseconds."
+    ],
+    "numbers": [["300M+", "members"], ["100s of billions", "interactions"], ["ms", "latency budget"]]
+  },
+  "how": {
+    "scenes": "dissections/netflix-foundation-model.scenes.json",
+    "steps": [
+      "**Tokenize interactions.** Like byte-pair encoding, adjacent actions on the same title merge into one token that keeps the useful signal (total watch time, engagement type). Each token carries rich fields: time, device, locale, title, genre.",
+      "**Train like an LLM.** Autoregressive next-token prediction on unlabeled histories, with **multi-token prediction** so the model looks further ahead, and **auxiliary targets** such as genre that regularize noisy item-ID predictions.",
+      "**Fit long histories in a small window.** Sparse attention with low-rank compression handles several hundred events; **sliding windows** over each member's full history let training see all of it across epochs. Inference uses a **KV cache**.",
+      "**Cold start new titles.** Every title has a learned ID embedding and a metadata embedding (genre, storyline, tone), mixed by attention weighted by the title's age: new titles lean on metadata. New models warm-start from the previous one instead of retraining from scratch.",
+      "**Serve it three ways.** (1) predictor heads used directly, (2) member and title **embeddings** computed in batch and stored for other models, (3) the model or a subgraph **fine-tuned** inside an application model. An orthogonal low-rank transform keeps embedding spaces stable across retrains."
+    ]
+  },
+  "takeaways": [
+    "**Consolidate when many models share data.** One shared model means improvements land everywhere at once.",
+    "**User behavior can be modeled like language,** but tokens are richer and the latency budget is far tighter.",
+    "**LLM scaling laws held:** bigger model plus more data gave steady, predictable gains.",
+    "**Embeddings are the cheapest way to share a big model** with many downstream teams.",
+    "**Retrains move the embedding space,** so plan for stability (alignment transforms, versioning) before others depend on it."
+  ],
+  "numbers": [["300M+", "members"], ["100s of billions", "interactions"], ["100s", "events in context"], ["3", "ways to consume"], ["ms", "serving budget"]],
+  "production": {
+    "apply": [
+      "If several teams train models on the same event logs, a **shared embedding model** published to a feature or embedding store is the low-risk first step.",
+      "Merge repeated events into **session-level tokens** before sequence modeling; raw click logs waste context.",
+      "For new items, train with **metadata embeddings** (and randomly drop IDs) so cold-start items get sensible vectors on day one.",
+      "Version embeddings and **align or re-index** after each retrain so downstream models don't silently break."
+    ],
+    "tradeoffs": [
+      "One model is a bigger blast radius: a bad retrain affects every consumer.",
+      "Merging tokens saves context but can throw away signal.",
+      "Fine-tuning the whole model inside an app gives the best quality but raises its size and inference time; embeddings are cheaper but less flexible."
+    ],
+    "avoid": [
+      "With a handful of models and modest data, a foundation model is overkill; scaling benefits need Netflix-scale data and compute.",
+      "If your catalog metadata is poor, the cold-start trick has little to work with."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "What was the main problem with Netflix's many specialized recommenders?",
+      "options": ["They were too accurate", "High maintenance, and improvements didn't transfer between models trained on the same data", "They couldn't use GPUs", "They only worked for new titles"],
+      "answer": 1,
+      "why": "Separately trained models on shared data meant duplicated upkeep and innovations that had to be rebuilt per model."
+    },
+    {
+      "q": "How does the model produce a useful embedding for a title nobody has watched yet?",
+      "options": ["It waits for the first views", "It copies the most popular title", "It mixes a learned ID embedding with a metadata embedding, leaning on metadata for new titles", "It skips new titles"],
+      "answer": 2,
+      "why": "An attention mix weighted by the title's age lets new titles rely on genre, storyline and tone embeddings."
+    },
+    {
+      "q": "Which consumption pattern is the cheapest way for other teams to use the model?",
+      "options": ["Fine-tune the full model inside each app", "Use precomputed member and title embeddings from a store", "Retrain it per team", "Call it once per page with the full history"],
+      "answer": 1,
+      "why": "Batch-computed embeddings are stored and reused as features or for candidate generation, with no extra serving cost per app."
+    }
+  ]
+}

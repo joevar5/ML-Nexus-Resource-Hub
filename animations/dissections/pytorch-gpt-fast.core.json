@@ -1,0 +1,124 @@
+{
+  "title": "Accelerating Generative AI with PyTorch II: GPT, Fast",
+  "team": "PyTorch",
+  "date": "Nov 2023",
+  "read": "15 min",
+  "link": "https://pytorch.org/blog/accelerating-generative-ai-2/",
+  "hook": "How do you make an LLM almost 10× faster in under 1,000 lines of plain PyTorch?",
+  "learn": [
+    "Why a naive generate loop is **CPU-overhead bound**",
+    "**torch.compile** with a **static KV cache**",
+    "**int8 / int4** weight-only quantization for a bandwidth-bound decode",
+    "**Speculative decoding** and **tensor parallelism** in native PyTorch"
+  ],
+  "about": [
+    "The PyTorch team built **gpt-fast**, a small LLM inference codebase in native PyTorch, and stacked optimizations one at a time on Llama-7B (A100-80GB, batch size 1).",
+    "Each step shows the tokens per second after it, so you can see what each idea is worth."
+  ],
+  "problem": {
+    "text": [
+      "**Slow baseline:** a simple implementation ran at **25.5 tokens/s**.",
+      "**CPU overhead:** Python launched kernels slower than the GPU ran them.",
+      "**Then memory bandwidth:** at batch size 1, every token reads all weights, so bytes moved set the speed."
+    ],
+    "numbers": [
+      [
+        "25.5",
+        "tokens/s baseline"
+      ],
+      [
+        "batch 1",
+        "latency-focused"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Compile it.** `torch.compile(mode=\"reduce-overhead\")` with a **static, preallocated KV cache** removes CPU overhead: 25.5 → **107 tokens/s**.",
+      "**int8 weights.** Weight-only int8 halves bytes per token: **157.4 tokens/s** (MBU was 72% before this step). Without compile, int8 is slower than fp16.",
+      "**int4 + GPTQ.** 4-bit weights with group-size 32 scaling and GPTQ to protect accuracy: **202.1 tokens/s**, with handwritten int4 kernels.",
+      "**Speculative decoding.** A small draft model proposes tokens, the big model verifies them; output is identical. ~2× for CodeLlama-34B with a 7B draft.",
+      "**Tensor parallelism.** ~150 lines split each layer across GPUs with no model changes; Llama-70B reaches 80 tokens/s."
+    ],
+    "scenes": "dissections/pytorch-gpt-fast.scenes.json"
+  },
+  "takeaways": [
+    "**Profile first:** the first bottleneck was CPU overhead, not the GPU.",
+    "**At batch 1, decode is memory-bound:** fewer bytes per weight means more tokens per second.",
+    "**Compilation enables fusion,** which is why quantization pays off only with compile.",
+    "**Speculative decoding is free quality-wise:** the output is unchanged.",
+    "**Simple code can be fast:** the whole thing is 766 lines."
+  ],
+  "numbers": [
+    [
+      "25.5 → 244.7",
+      "tokens/s, Llama-7B"
+    ],
+    [
+      "~10×",
+      "overall speedup"
+    ],
+    [
+      "766",
+      "lines of code"
+    ],
+    [
+      "2×",
+      "speculative decoding (CodeLlama-34B)"
+    ],
+    [
+      "80",
+      "tokens/s, Llama-70B with TP"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Use `torch.compile` (or an engine that captures CUDA graphs) and **preallocate the KV cache**.",
+      "For latency-bound single-user apps, try **int8 weight-only** first; int4 needs an accuracy check.",
+      "Add **speculative decoding** when a good small draft model exists (same tokenizer).",
+      "Compute **MBU** to know how close you are to the hardware limit."
+    ],
+    "tradeoffs": [
+      "int4 can cost accuracy; GPTQ and finer scaling reduce it.",
+      "Speculative decoding speedup depends on how often the draft agrees with the big model."
+    ],
+    "avoid": [
+      "For high-throughput, large-batch serving, use a serving engine with continuous batching; gpt-fast targets batch-1 latency."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "What was the first bottleneck in the naive implementation?",
+      "options": [
+        "GPU compute",
+        "CPU overhead launching kernels",
+        "Disk reads",
+        "Network"
+      ],
+      "answer": 1,
+      "why": "torch.compile with CUDA graphs removed the Python overhead: 25.5 → 107 tokens/s."
+    },
+    {
+      "q": "Why does int8 weight-only quantization speed up batch-1 decoding?",
+      "options": [
+        "It reduces FLOPs",
+        "Each token moves half as many weight bytes, and decode is bandwidth-bound",
+        "It shortens prompts",
+        "It removes the KV cache"
+      ],
+      "answer": 1,
+      "why": "At batch 1, speed is set by memory bandwidth, so fewer bytes per weight means faster tokens."
+    },
+    {
+      "q": "Does speculative decoding change the model's output?",
+      "options": [
+        "Yes, it lowers quality",
+        "No, the big model verifies every token, so output is identical",
+        "Only for code",
+        "Only with int4"
+      ],
+      "answer": 1,
+      "why": "Draft tokens are accepted only when the verifier agrees, so the result is mathematically the same."
+    }
+  ]
+}

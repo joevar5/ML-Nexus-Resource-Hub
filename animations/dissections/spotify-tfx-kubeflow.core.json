@@ -1,0 +1,119 @@
+{
+  "title": "The Winding Road to Better Machine Learning Infrastructure Through Tensorflow Extended and Kubeflow",
+  "team": "Spotify",
+  "date": "Dec 2019",
+  "read": "12 min",
+  "link": "https://engineering.atspotify.com/2019/12/the-winding-road-to-better-machine-learning-infrastructure-through-tensorflow-extended-and-kubeflow/",
+  "hook": "What did it take three tries to get right when building Spotify's ML platform?",
+  "learn": [
+    "Why a **Scala-first** platform failed with Python ML engineers",
+    "Standardizing on **TFX components** and one data format",
+    "Running **central, managed Kubeflow** clusters",
+    "Wrapping open source in an **internal SDK and CLI**"
+  ],
+  "about": [
+    "Spotify had ML in production (Discover Weekly, search) before it had an ML platform team.",
+    "This post is the story of three platform iterations, and the lessons from each change."
+  ],
+  "problem": {
+    "text": [
+      "**Glue work:** engineers spent more time maintaining data and backend code than improving models.",
+      "**Language mismatch:** the data stack was Scala, but ML engineers worked in Python.",
+      "**No linkage:** feature, config and model versions were hard to connect, and experiment tracking was manual.",
+      "**Wrong orchestrator:** Luigi, built for data pipelines, struggled with ML workflows."
+    ],
+    "numbers": [
+      [
+        "3",
+        "platform iterations"
+      ],
+      [
+        "2008",
+        "Spotify launched"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Iteration 1, Scala \"paved road\".** Scio, Featran, Noether and Zoltar on Apache Beam. Feedback: ML engineers would not add Scala to Python workflows.",
+      "**Iteration 2, TFX.** Standardize on TFRecord/tf.Example between steps, then adopt TFDV, TF Transform, TFMA and TF Serving. Still missing: something to tie the steps together and track runs.",
+      "**Iteration 3, Kubeflow Pipelines.** Containerized steps on Kubernetes with run metadata and a UI, on **central managed clusters** (Cloud SQL metadata, shared VPC, standard/high-memory/GPU node pools).",
+      "**Fill the gaps.** An internal Python SDK adds caching via ML Metadata, TFX visualizations in the KFP UI, simpler custom components; a CLI builds images with skaffold and handles auth and upgrades."
+    ],
+    "scenes": "dissections/spotify-tfx-kubeflow.scenes.json"
+  },
+  "takeaways": [
+    "**Build with your users;** their blunt feedback saved a year on the wrong stack.",
+    "**Every platform change taxes users,** so aim for stacks that last years.",
+    "**Stand on open source,** but expect to wrap it.",
+    "**Run shared clusters centrally;** don't make every team operate Kubeflow."
+  ],
+  "numbers": [
+    [
+      "~100",
+      "users since alpha"
+    ],
+    [
+      "18,000",
+      "pipeline runs"
+    ],
+    [
+      "7×",
+      "more experiments (some teams)"
+    ],
+    [
+      "3",
+      "node pool types"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Choose platform languages your **ML engineers already use** (usually Python).",
+      "Standardize **one data format** between pipeline steps.",
+      "Add **step caching** so a failed last step doesn't rerun the whole pipeline.",
+      "Offer a **CLI/SDK** that hides containers and cluster auth from users."
+    ],
+    "tradeoffs": [
+      "Wrapping open source adds a layer you must maintain through upgrades.",
+      "Central clusters simplify operations but need careful capacity planning."
+    ],
+    "avoid": [
+      "This 2019 stack predates managed options like Vertex AI Pipelines; today you may not need to run Kubeflow yourself."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why was the first (Scala) platform abandoned?",
+      "options": [
+        "It was too slow",
+        "ML engineers working in Python would not adopt Scala",
+        "Scala was deprecated",
+        "Google required TFX"
+      ],
+      "answer": 1,
+      "why": "User feedback was blunt: Python ML engineers wouldn't switch languages for the platform."
+    },
+    {
+      "q": "What did Kubeflow Pipelines add that TFX alone lacked?",
+      "options": [
+        "GPU kernels",
+        "Orchestration of containerized steps with run tracking and a UI",
+        "A new model type",
+        "Feature stores"
+      ],
+      "answer": 1,
+      "why": "KFP tied TFX components together, tracked runs in a metadata store and showed them in a web UI."
+    },
+    {
+      "q": "Why did Spotify add caching through ML Metadata?",
+      "options": [
+        "To save storage",
+        "So a failure in a late step doesn't force rerunning the whole pipeline",
+        "To speed up the UI",
+        "For security"
+      ],
+      "answer": 1,
+      "why": "Without caching, every rerun recomputed all steps."
+    }
+  ]
+}

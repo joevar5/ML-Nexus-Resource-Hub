@@ -1,0 +1,107 @@
+{
+  "title": "Netflix: one foundation model for recommendations",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from public summaries of the post.",
+  "parts": [
+    { "id": "events", "label": "Interaction log", "sub": "100s of billions", "icon": "history", "x": 110, "y": 130, "color": "sky", "kind": "db" },
+    { "id": "m1", "label": "Continue Watching", "sub": "own model", "icon": "play_circle", "x": 330, "y": 370, "color": "peach", "kind": "tool", "hidden": true },
+    { "id": "m2", "label": "Top Picks", "sub": "own model", "icon": "star", "x": 580, "y": 370, "color": "peach", "kind": "tool", "hidden": true },
+    { "id": "m3", "label": "+ many more", "sub": "own models", "icon": "more_horiz", "x": 830, "y": 370, "color": "peach", "kind": "tool", "hidden": true },
+    { "id": "tok", "label": "Tokenizer", "sub": "merge actions", "icon": "segment", "x": 330, "y": 130, "color": "teal", "kind": "tool", "hidden": true },
+    { "id": "fm", "label": "Foundation model", "sub": "transformer", "icon": "hub", "x": 580, "y": 130, "color": "violet", "hidden": true },
+    { "id": "meta", "label": "Title metadata", "sub": "genre · story · tone", "icon": "label", "x": 330, "y": 370, "color": "slate", "kind": "db", "hidden": true },
+    { "id": "heads", "label": "Predictor heads", "sub": "used directly", "icon": "target", "x": 830, "y": 130, "color": "lime", "kind": "tool", "hidden": true },
+    { "id": "emb", "label": "Embedding store", "sub": "members + titles", "icon": "scatter_plot", "x": 580, "y": 370, "color": "lime", "kind": "db", "hidden": true },
+    { "id": "ft", "label": "App models", "sub": "fine-tuned subgraph", "icon": "tune", "x": 830, "y": 370, "color": "lime", "kind": "tool", "hidden": true }
+  ],
+  "links": [
+    ["events", "m1"], ["events", "m2"], ["events", "m3"],
+    ["events", "tok"], ["tok", "fm"], ["meta", "fm"],
+    ["fm", "heads"], ["fm", "emb"], ["fm", "ft"]
+  ],
+  "counters": [
+    { "id": "models", "label": "Models to maintain" },
+    { "id": "context", "label": "History in context" },
+    { "id": "latency", "label": "Latency budget" }
+  ],
+  "scenes": [
+    {
+      "name": "Before", "icon": "flag", "title": "Many recommenders, one shared data source",
+      "show": ["m1", "m2", "m3"], "warn": ["m1", "m2", "m3"], "active": ["events"],
+      "flows": [
+        { "from": "events", "to": "m1", "label": "same data", "delay": 0 },
+        { "from": "events", "to": "m2", "label": "same data", "delay": 0.5 },
+        { "from": "events", "to": "m3", "label": "same data", "delay": 1 }
+      ],
+      "caption": "Each row on the home page had its own model, trained on largely the same logs.",
+      "explain": [
+        "Upkeep multiplied with every model, and a win in one had to be **rebuilt in the others**.",
+        "Long viewing histories mostly went unused because of latency and training cost."
+      ],
+      "counters": { "models": "many", "context": "short", "latency": "ms" }
+    },
+    {
+      "name": "Tokenize", "icon": "segment", "title": "Step 1 · Turn viewing history into tokens",
+      "show": ["tok", "fm"], "hide": ["m1", "m2", "m3"], "active": ["events", "tok"],
+      "flows": [
+        { "from": "events", "to": "tok", "label": "play, pause, play…", "delay": 0 },
+        { "from": "tok", "to": "fm", "label": "merged tokens", "delay": 0.9 }
+      ],
+      "caption": "Like byte-pair encoding: repeated actions on one title merge into one rich token.",
+      "explain": [
+        "A token keeps what matters, such as **total watch time** and engagement type.",
+        "Each token holds fields an LLM token doesn't: time, device, locale, title, genre."
+      ],
+      "counters": { "models": "1", "context": "short", "latency": "ms" }
+    },
+    {
+      "name": "Train", "icon": "model_training", "title": "Step 2 · Train it like an LLM",
+      "show": ["tok", "fm"], "active": ["fm"], "dim": ["events", "tok"],
+      "flows": [ { "from": "tok", "to": "fm", "label": "next tokens?", "delay": 0 } ],
+      "caption": "Next-token prediction on unlabeled histories, looking several tokens ahead.",
+      "explain": [
+        "**Multi-token prediction** avoids short-sighted picks; **auxiliary targets** like genre steady noisy item-ID predictions.",
+        "Sparse low-rank attention fits **several hundred events**; sliding windows let training see full histories across epochs."
+      ],
+      "counters": { "models": "1", "context": "100s of events", "latency": "ms" }
+    },
+    {
+      "name": "Cold start", "icon": "ac_unit", "title": "Step 3 · Titles nobody has watched yet",
+      "show": ["tok", "fm", "meta"], "active": ["meta", "fm"], "dim": ["events", "tok"],
+      "flows": [ { "from": "meta", "to": "fm", "label": "genre, tone, story", "delay": 0 } ],
+      "caption": "New titles lean on metadata; established ones lean on their learned ID.",
+      "explain": [
+        "Each title has an **ID embedding** and a **metadata embedding**, mixed by attention weighted by the title's age.",
+        "New model versions **warm-start** from the previous one instead of retraining from scratch."
+      ],
+      "counters": { "models": "1", "context": "100s of events", "latency": "ms" }
+    },
+    {
+      "name": "Serve", "icon": "share", "title": "Step 4 · Three ways teams use it",
+      "show": ["tok", "fm", "heads", "emb", "ft"], "active": ["fm", "heads", "emb", "ft"], "dim": ["events", "tok"],
+      "flows": [
+        { "from": "fm", "to": "heads", "label": "predict", "delay": 0, "kind": "obs" },
+        { "from": "fm", "to": "emb", "label": "embeddings", "delay": 0.6, "kind": "obs" },
+        { "from": "fm", "to": "ft", "label": "fine-tune", "delay": 1.2, "kind": "obs" }
+      ],
+      "caption": "Direct predictions, stored embeddings, or a fine-tuned subgraph inside an app model.",
+      "explain": [
+        "**Embeddings** computed in batch are the cheapest to share; **fine-tuning** gives the most quality but costs inference time.",
+        "An orthogonal low-rank transform keeps embedding spaces **stable across retrains**."
+      ],
+      "counters": { "models": "1 shared", "context": "100s of events", "latency": "ms" }
+    },
+    {
+      "name": "Scale", "icon": "trending_up", "title": "Result · LLM scaling laws held",
+      "show": ["tok", "fm", "heads", "emb", "ft"], "active": ["events", "tok", "fm", "heads", "emb", "ft"],
+      "caption": "More data and more parameters gave steady, predictable gains.",
+      "explain": [
+        "Trained on **hundreds of billions** of interactions from **300M+** members.",
+        "The catch: millisecond latency limits context size, so scaling takes careful serving work (sparse attention, KV cache)."
+      ],
+      "counters": { "models": "1 shared", "context": "100s of events", "latency": "ms" }
+    }
+  ]
+}

@@ -1,0 +1,259 @@
+{
+ "title": "Spotify: three tries at an ML platform",
+ "parts": [
+  {
+   "id": "eng",
+   "label": "ML engineers",
+   "sub": "Python",
+   "icon": "",
+   "x": 110,
+   "y": 150,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "scala",
+   "label": "Scala paved road",
+   "sub": "Scio · Featran",
+   "icon": "code",
+   "x": 330,
+   "y": 130,
+   "color": "peach",
+   "kind": "tool"
+  },
+  {
+   "id": "tfx",
+   "label": "TFX components",
+   "sub": "TFDV · TFT · TFMA",
+   "icon": "extension",
+   "x": 580,
+   "y": 130,
+   "color": "sky",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "kfp",
+   "label": "Kubeflow Pipelines",
+   "sub": "central managed clusters",
+   "icon": "account_tree",
+   "x": 580,
+   "y": 370,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "mlmd",
+   "label": "ML Metadata",
+   "sub": "runs + caching",
+   "icon": "storage",
+   "x": 330,
+   "y": 370,
+   "color": "slate",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "sdk",
+   "label": "Internal SDK + CLI",
+   "sub": "skaffold · auth",
+   "icon": "terminal",
+   "x": 830,
+   "y": 130,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "eng",
+   "scala"
+  ],
+  [
+   "eng",
+   "tfx"
+  ],
+  [
+   "tfx",
+   "kfp"
+  ],
+  [
+   "kfp",
+   "mlmd"
+  ],
+  [
+   "sdk",
+   "kfp"
+  ],
+  [
+   "eng",
+   "sdk"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "it",
+   "label": "Iteration"
+  },
+  {
+   "id": "runs",
+   "label": "Pipeline runs"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Scala",
+   "icon": "code",
+   "title": "Iteration 1 · A Scala paved road",
+   "active": [
+    "eng"
+   ],
+   "warn": [
+    "scala"
+   ],
+   "flows": [
+    {
+     "from": "eng",
+     "to": "scala",
+     "label": "no thanks",
+     "kind": "err",
+     "delay": 0.0
+    }
+   ],
+   "caption": "A solid JVM stack that Python ML engineers would not use.",
+   "explain": [
+    "Libraries: Scio (Beam), Featran, Noether, Zoltar.",
+    "Feedback was blunt: nobody wanted Scala in a Python workflow."
+   ],
+   "counters": {
+    "it": "1",
+    "runs": "—"
+   }
+  },
+  {
+   "name": "TFX",
+   "icon": "extension",
+   "title": "Iteration 2 · Python TFX components",
+   "show": [
+    "tfx"
+   ],
+   "hide": [
+    "scala"
+   ],
+   "active": [
+    "eng",
+    "tfx"
+   ],
+   "flows": [
+    {
+     "from": "eng",
+     "to": "tfx",
+     "label": "Python",
+     "delay": 0.0
+    }
+   ],
+   "caption": "One data format (tf.Example) and standard components.",
+   "explain": [
+    "TFDV, TF Transform, TFMA and TF Serving matched the Scala tools on performance.",
+    "Still missing: a way to tie steps together and track experiments."
+   ],
+   "counters": {
+    "it": "2",
+    "runs": "—"
+   }
+  },
+  {
+   "name": "Kubeflow",
+   "icon": "account_tree",
+   "title": "Iteration 3 · Kubeflow Pipelines, run centrally",
+   "show": [
+    "tfx",
+    "kfp",
+    "mlmd"
+   ],
+   "hide": [
+    "scala"
+   ],
+   "active": [
+    "tfx",
+    "kfp",
+    "mlmd"
+   ],
+   "flows": [
+    {
+     "from": "tfx",
+     "to": "kfp",
+     "label": "pipeline",
+     "delay": 0.0
+    },
+    {
+     "from": "kfp",
+     "to": "mlmd",
+     "label": "run metadata",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Containerized steps on Kubernetes, with metadata and a UI.",
+   "explain": [
+    "Central managed clusters: Cloud SQL metadata, shared VPC, standard / high-memory / GPU pools.",
+    "Teams don't run their own clusters."
+   ],
+   "counters": {
+    "it": "3",
+    "runs": "growing"
+   }
+  },
+  {
+   "name": "SDK",
+   "icon": "terminal",
+   "title": "Fill the gaps · An SDK and a CLI",
+   "show": [
+    "tfx",
+    "kfp",
+    "mlmd",
+    "sdk"
+   ],
+   "hide": [
+    "scala"
+   ],
+   "active": [
+    "eng",
+    "sdk",
+    "kfp",
+    "mlmd"
+   ],
+   "dim": [
+    "tfx"
+   ],
+   "flows": [
+    {
+     "from": "eng",
+     "to": "sdk",
+     "label": "compile + run",
+     "delay": 0.0
+    },
+    {
+     "from": "sdk",
+     "to": "kfp",
+     "label": "submit",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Caching, TFX visualizations in KFP, easy custom components, auto-built images.",
+   "explain": [
+    "A failed last step no longer reruns the whole pipeline.",
+    "About **100 users** and **18,000 runs**; some teams ran **7× more experiments**."
+   ],
+   "counters": {
+    "it": "3",
+    "runs": "18,000"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

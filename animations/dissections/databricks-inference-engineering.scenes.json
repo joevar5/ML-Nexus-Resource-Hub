@@ -1,0 +1,274 @@
+{
+ "title": "Databricks: the LLM inference metrics",
+ "parts": [
+  {
+   "id": "user",
+   "label": "User",
+   "sub": "waits for tokens",
+   "icon": "",
+   "x": 110,
+   "y": 150,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "prefill",
+   "label": "Prefill",
+   "sub": "compute-bound · TTFT",
+   "icon": "input",
+   "x": 330,
+   "y": 130,
+   "color": "sky",
+   "kind": "tool"
+  },
+  {
+   "id": "decode",
+   "label": "Decode",
+   "sub": "memory-bound · TPOT",
+   "icon": "output",
+   "x": 580,
+   "y": 130,
+   "color": "teal",
+   "kind": "tool"
+  },
+  {
+   "id": "hbm",
+   "label": "GPU memory",
+   "sub": "weights + KV cache",
+   "icon": "memory",
+   "x": 580,
+   "y": 370,
+   "color": "violet",
+   "kind": "db"
+  },
+  {
+   "id": "batch",
+   "label": "Batcher",
+   "sub": "continuous batching",
+   "icon": "stacks",
+   "x": 830,
+   "y": 130,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "tp",
+   "label": "More GPUs",
+   "sub": "tensor parallel",
+   "icon": "view_column",
+   "x": 330,
+   "y": 370,
+   "color": "peach",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "user",
+   "prefill"
+  ],
+  [
+   "prefill",
+   "decode"
+  ],
+  [
+   "decode",
+   "hbm"
+  ],
+  [
+   "batch",
+   "decode"
+  ],
+  [
+   "tp",
+   "hbm"
+  ],
+  [
+   "decode",
+   "user"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "tpot",
+   "label": "TPOT"
+  },
+  {
+   "id": "mbu",
+   "label": "MBU"
+  },
+  {
+   "id": "tput",
+   "label": "Throughput"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Metrics",
+   "icon": "flag",
+   "title": "Latency = TTFT + TPOT × tokens",
+   "active": [
+    "user",
+    "prefill",
+    "decode"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "prefill",
+     "label": "prompt",
+     "delay": 0.0
+    },
+    {
+     "from": "prefill",
+     "to": "decode",
+     "label": "first token",
+     "kind": "obs",
+     "delay": 0.8
+    },
+    {
+     "from": "decode",
+     "to": "user",
+     "label": "tokens",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Prefill sets time to first token; decode sets time per token.",
+   "explain": [
+    "**TTFT** drives how fast it feels to start; **TPOT** drives reading speed.",
+    "100 ms per token is about **450 words per minute**."
+   ],
+   "counters": {
+    "tpot": "100 ms",
+    "mbu": "?",
+    "tput": "1×"
+   }
+  },
+  {
+   "name": "MBU",
+   "icon": "memory",
+   "title": "Step 1 · Decode is memory-bound",
+   "active": [
+    "decode",
+    "hbm"
+   ],
+   "flows": [
+    {
+     "from": "hbm",
+     "to": "decode",
+     "label": "all weights / token",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Every token reads all the weights; bandwidth, not FLOPs, sets the speed.",
+   "explain": [
+    "MBU = achieved ÷ peak bandwidth. 14 GB per token at 14 ms = 1 TB/s.",
+    "On a 2 TB/s GPU that is **50% MBU**."
+   ],
+   "counters": {
+    "tpot": "14 ms",
+    "mbu": "50%",
+    "tput": "1×"
+   }
+  },
+  {
+   "name": "Batch",
+   "icon": "stacks",
+   "title": "Step 2 · Batch for throughput",
+   "show": [
+    "batch"
+   ],
+   "active": [
+    "batch",
+    "decode",
+    "hbm"
+   ],
+   "flows": [
+    {
+     "from": "batch",
+     "to": "decode",
+     "label": "64 requests",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Batch 64 on one A100: 14× the throughput, 4× the latency.",
+   "explain": [
+    "Reading weights once for many requests is the cheapest win.",
+    "Continuous batching is the default for shared online services (10–20× vs dynamic batching)."
+   ],
+   "counters": {
+    "tpot": "4× slower",
+    "mbu": "higher",
+    "tput": "14×"
+   }
+  },
+  {
+   "name": "Scale out",
+   "icon": "view_column",
+   "title": "Step 3 · More GPUs, smaller gains",
+   "show": [
+    "batch",
+    "tp"
+   ],
+   "active": [
+    "tp",
+    "hbm"
+   ],
+   "dim": [
+    "batch"
+   ],
+   "flows": [
+    {
+     "from": "tp",
+     "to": "hbm",
+     "label": "split weights",
+     "delay": 0.0
+    }
+   ],
+   "caption": "MPT-7B TTFT: 46 → 34 → 26 ms on 1, 2, 4 A100s.",
+   "explain": [
+    "Communication overhead and lower MBU make scaling **sub-linear**.",
+    "Llama-2-70B (140 GB fp16) needs at least **4×A100-40GB** just to fit."
+   ],
+   "counters": {
+    "tpot": "–12% (bs 1)",
+    "mbu": "lower",
+    "tput": "14×"
+   }
+  },
+  {
+   "name": "Shrink",
+   "icon": "compress",
+   "title": "Step 4 · Move fewer bytes",
+   "show": [
+    "batch",
+    "tp"
+   ],
+   "active": [
+    "decode",
+    "hbm"
+   ],
+   "dim": [
+    "batch",
+    "tp"
+   ],
+   "flows": [],
+   "caption": "int8 weights and GQA / int8 KV cache cut memory traffic.",
+   "explain": [
+    "int8 weights can **halve** the GPUs needed; int4 runs 70B on a laptop.",
+    "Llama-2-70B KV at batch 64, 1,024 tokens: **20 GiB** fp16 vs **10 GiB** int8."
+   ],
+   "counters": {
+    "tpot": "faster",
+    "mbu": "higher",
+    "tput": "14×+"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

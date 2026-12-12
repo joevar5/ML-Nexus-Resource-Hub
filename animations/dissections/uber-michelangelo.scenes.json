@@ -1,0 +1,306 @@
+{
+ "title": "Uber Michelangelo (2017)",
+ "parts": [
+  {
+   "id": "lake",
+   "label": "Data lake",
+   "sub": "HDFS · Hive · Spark",
+   "icon": "waves",
+   "x": 110,
+   "y": 130,
+   "color": "sky",
+   "kind": "db"
+  },
+  {
+   "id": "train",
+   "label": "Training",
+   "sub": "trees · DNNs · search",
+   "icon": "model_training",
+   "x": 330,
+   "y": 130,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "repo",
+   "label": "Model repository",
+   "sub": "versioned + metrics",
+   "icon": "inventory_2",
+   "x": 580,
+   "y": 130,
+   "color": "slate",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "fstore",
+   "label": "Feature store",
+   "sub": "~10K features · Cassandra",
+   "icon": "table_rows",
+   "x": 330,
+   "y": 370,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "serve",
+   "label": "Prediction service",
+   "sub": "P95 < 5 ms",
+   "icon": "bolt",
+   "x": 580,
+   "y": 370,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "app",
+   "label": "UberEATS",
+   "sub": "delivery-time model",
+   "icon": "",
+   "x": 830,
+   "y": 390,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "mon",
+   "label": "Monitoring",
+   "sub": "predictions vs outcomes",
+   "icon": "monitoring",
+   "x": 830,
+   "y": 130,
+   "color": "peach",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "lake",
+   "train"
+  ],
+  [
+   "train",
+   "repo"
+  ],
+  [
+   "lake",
+   "fstore"
+  ],
+  [
+   "fstore",
+   "serve"
+  ],
+  [
+   "repo",
+   "serve"
+  ],
+  [
+   "serve",
+   "app"
+  ],
+  [
+   "serve",
+   "mon"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "p95",
+   "label": "Online P95"
+  },
+  {
+   "id": "qps",
+   "label": "Peak predictions / s"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Every model, its own glue",
+   "active": [
+    "lake",
+    "app"
+   ],
+   "warn": [
+    "app"
+   ],
+   "flows": [],
+   "caption": "Data scientists handed models to engineers who built one-off serving.",
+   "explain": [
+    "No standard pipelines, no experiment history, no path to production.",
+    "Models had to fit on a data scientist's desktop."
+   ],
+   "counters": {
+    "p95": "—",
+    "qps": "—"
+   }
+  },
+  {
+   "name": "Data",
+   "icon": "table_rows",
+   "title": "Step 1 · Features, defined once",
+   "show": [
+    "fstore"
+   ],
+   "active": [
+    "lake",
+    "fstore"
+   ],
+   "flows": [
+    {
+     "from": "lake",
+     "to": "fstore",
+     "label": "precompute",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Offline in Hive/Spark, online in Cassandra, shared in a feature store.",
+   "explain": [
+    "About **10,000** shared features.",
+    "One DSL runs the **same transforms** at training and serving time."
+   ],
+   "counters": {
+    "p95": "—",
+    "qps": "—"
+   }
+  },
+  {
+   "name": "Train",
+   "icon": "model_training",
+   "title": "Step 2 · Train and compare",
+   "show": [
+    "fstore",
+    "train",
+    "repo"
+   ],
+   "active": [
+    "train",
+    "repo"
+   ],
+   "dim": [
+    "fstore"
+   ],
+   "flows": [
+    {
+     "from": "lake",
+     "to": "train",
+     "label": "training data",
+     "delay": 0.0
+    },
+    {
+     "from": "train",
+     "to": "repo",
+     "label": "versioned model",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Distributed training; every model stored with config, data and metrics.",
+   "explain": [
+    "Trees, linear models, deep nets, hyperparameter search, per-city models.",
+    "Teams often train **hundreds** of models before choosing one."
+   ],
+   "counters": {
+    "p95": "—",
+    "qps": "—"
+   }
+  },
+  {
+   "name": "Serve",
+   "icon": "bolt",
+   "title": "Step 3 · Deploy by tag, predict fast",
+   "show": [
+    "fstore",
+    "train",
+    "repo",
+    "serve"
+   ],
+   "active": [
+    "repo",
+    "serve",
+    "fstore",
+    "app"
+   ],
+   "dim": [
+    "train"
+   ],
+   "flows": [
+    {
+     "from": "repo",
+     "to": "serve",
+     "label": "deploy tag",
+     "delay": 0.0
+    },
+    {
+     "from": "fstore",
+     "to": "serve",
+     "label": "features",
+     "delay": 0.8
+    },
+    {
+     "from": "serve",
+     "to": "app",
+     "label": "ETA",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Online prediction service behind a load balancer; models swapped by tag.",
+   "explain": [
+    "P95 **under 5 ms**, under 10 ms when Cassandra features are needed.",
+    "Top models serve **250,000+ predictions per second**."
+   ],
+   "counters": {
+    "p95": "<5 ms",
+    "qps": "250K+"
+   }
+  },
+  {
+   "name": "Monitor",
+   "icon": "monitoring",
+   "title": "Step 4 · Check predictions against reality",
+   "show": [
+    "fstore",
+    "train",
+    "repo",
+    "serve",
+    "mon"
+   ],
+   "active": [
+    "serve",
+    "mon"
+   ],
+   "dim": [
+    "train",
+    "repo",
+    "fstore"
+   ],
+   "flows": [
+    {
+     "from": "serve",
+     "to": "mon",
+     "label": "logged predictions",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Logged predictions are joined with real outcomes for live accuracy.",
+   "explain": [
+    "Metrics like RMSE and MAE go to dashboards with **threshold alerts**.",
+    "A drop triggers retraining through the same workflow."
+   ],
+   "counters": {
+    "p95": "<5 ms",
+    "qps": "250K+"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

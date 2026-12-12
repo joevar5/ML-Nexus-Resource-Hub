@@ -7,6 +7,7 @@ animations/
   agents/         GenAI Atlas · Agents track      → *.scenes.json  ("Watch it" player)
   system-design/  ML & GenAI System Design         → *.game.json    ("Design it" game)
   infra/          AI Infrastructure Engineer       → *.scenes.json
+  dissections/    Engineering Blog Dissections     → *.core.json + *.scenes.json  ("Learn the core" panel, see LEARN-THE-CORE.md)
 ```
 
 ## Add one to a lesson

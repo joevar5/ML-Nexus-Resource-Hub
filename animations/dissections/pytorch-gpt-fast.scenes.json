@@ -1,0 +1,291 @@
+{
+ "title": "gpt-fast: 25 → 245 tokens/s",
+ "parts": [
+  {
+   "id": "py",
+   "label": "Python generate loop",
+   "sub": "CPU-overhead bound",
+   "icon": "code",
+   "x": 110,
+   "y": 130,
+   "color": "peach",
+   "kind": "tool"
+  },
+  {
+   "id": "compile",
+   "label": "torch.compile",
+   "sub": "CUDA graphs",
+   "icon": "bolt",
+   "x": 330,
+   "y": 130,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "kv",
+   "label": "Static KV cache",
+   "sub": "preallocated",
+   "icon": "grid_view",
+   "x": 330,
+   "y": 370,
+   "color": "slate",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "quant",
+   "label": "int8 / int4 weights",
+   "sub": "fewer bytes per token",
+   "icon": "compress",
+   "x": 580,
+   "y": 130,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "draft",
+   "label": "Draft model",
+   "sub": "speculative decoding",
+   "icon": "fast_forward",
+   "x": 580,
+   "y": 370,
+   "color": "sky",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "gpu",
+   "label": "A100 80 GB",
+   "sub": "Llama-7B · batch 1",
+   "icon": "memory",
+   "x": 830,
+   "y": 130,
+   "color": "violet",
+   "kind": "chip"
+  }
+ ],
+ "links": [
+  [
+   "py",
+   "compile"
+  ],
+  [
+   "compile",
+   "kv"
+  ],
+  [
+   "compile",
+   "quant"
+  ],
+  [
+   "quant",
+   "gpu"
+  ],
+  [
+   "draft",
+   "gpu"
+  ],
+  [
+   "py",
+   "gpu"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "tps",
+   "label": "Tokens / s"
+  },
+  {
+   "id": "x",
+   "label": "vs baseline"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Baseline",
+   "icon": "flag",
+   "title": "A simple loop: 25.5 tokens/s",
+   "active": [
+    "py"
+   ],
+   "warn": [
+    "py"
+   ],
+   "flows": [
+    {
+     "from": "py",
+     "to": "gpu",
+     "label": "one kernel at a time",
+     "kind": "err",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Python launches kernels slower than the GPU runs them.",
+   "explain": [
+    "The GPU sits idle waiting for the CPU.",
+    "Fix the overhead before anything else."
+   ],
+   "counters": {
+    "tps": "25.5",
+    "x": "1×"
+   }
+  },
+  {
+   "name": "Compile",
+   "icon": "bolt",
+   "title": "Step 1 · torch.compile + static KV cache",
+   "show": [
+    "compile",
+    "kv"
+   ],
+   "active": [
+    "compile",
+    "kv",
+    "gpu"
+   ],
+   "dim": [
+    "py"
+   ],
+   "flows": [
+    {
+     "from": "py",
+     "to": "compile",
+     "label": "decode step",
+     "delay": 0.0
+    },
+    {
+     "from": "compile",
+     "to": "kv",
+     "label": "fixed shapes",
+     "delay": 0.8
+    }
+   ],
+   "caption": "CUDA graphs and a preallocated cache remove CPU overhead.",
+   "explain": [
+    "`mode=\"reduce-overhead\"` captures the decode step as a graph.",
+    "A **static KV cache** keeps shapes fixed so the graph can be reused."
+   ],
+   "counters": {
+    "tps": "107",
+    "x": "4.2×"
+   }
+  },
+  {
+   "name": "int8",
+   "icon": "compress",
+   "title": "Step 2 · Move fewer bytes: int8",
+   "show": [
+    "compile",
+    "kv",
+    "quant"
+   ],
+   "active": [
+    "quant",
+    "gpu"
+   ],
+   "dim": [
+    "py",
+    "compile",
+    "kv"
+   ],
+   "flows": [
+    {
+     "from": "quant",
+     "to": "gpu",
+     "label": "half the bytes",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "At batch 1, decode is bandwidth-bound; int8 halves the bytes.",
+   "explain": [
+    "MBU was already **72%** before this step: the GPU was nearly saturated on bandwidth.",
+    "int8 is only faster **with** compile, which fuses the dequantize."
+   ],
+   "counters": {
+    "tps": "157.4",
+    "x": "6.2×"
+   }
+  },
+  {
+   "name": "int4",
+   "icon": "compress",
+   "title": "Step 3 · int4 + GPTQ",
+   "show": [
+    "compile",
+    "kv",
+    "quant"
+   ],
+   "active": [
+    "quant",
+    "gpu"
+   ],
+   "dim": [
+    "py",
+    "compile",
+    "kv"
+   ],
+   "flows": [],
+   "caption": "Four-bit weights with finer scaling and GPTQ to protect accuracy.",
+   "explain": [
+    "int8 showed no visible accuracy loss; int4 did, so group-size 32 and **GPTQ** were added.",
+    "Handwritten int4 kernels fuse dequantize with the matrix-vector multiply."
+   ],
+   "counters": {
+    "tps": "202.1",
+    "x": "7.9×"
+   }
+  },
+  {
+   "name": "Speculate",
+   "icon": "fast_forward",
+   "title": "Step 4 · Speculative decoding",
+   "show": [
+    "compile",
+    "kv",
+    "quant",
+    "draft"
+   ],
+   "active": [
+    "draft",
+    "gpu",
+    "quant"
+   ],
+   "dim": [
+    "py",
+    "compile",
+    "kv"
+   ],
+   "flows": [
+    {
+     "from": "draft",
+     "to": "gpu",
+     "label": "guess 4 tokens",
+     "delay": 0.0
+    },
+    {
+     "from": "gpu",
+     "to": "draft",
+     "label": "verify",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "A small draft proposes, the big model verifies; output is identical.",
+   "explain": [
+    "CodeLlama-34B with a 7B draft: about **2×**; Llama-7B with TinyLlama: about 1.3×.",
+    "All together: **244.7 tokens/s**, almost 10× the baseline, in 766 lines."
+   ],
+   "counters": {
+    "tps": "244.7",
+    "x": "9.6×"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

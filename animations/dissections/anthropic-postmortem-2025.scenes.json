@@ -1,0 +1,255 @@
+{
+ "title": "Anthropic: three overlapping infra bugs",
+ "parts": [
+  {
+   "id": "users",
+   "label": "Users",
+   "sub": "API · Bedrock · Vertex",
+   "icon": "",
+   "x": 110,
+   "y": 150,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "lb",
+   "label": "Load balancer",
+   "sub": "sticky routing",
+   "icon": "alt_route",
+   "x": 330,
+   "y": 130,
+   "color": "teal",
+   "kind": "tool"
+  },
+  {
+   "id": "short",
+   "label": "Short-context servers",
+   "sub": "Sonnet 4",
+   "icon": "dns",
+   "x": 580,
+   "y": 130,
+   "color": "sky"
+  },
+  {
+   "id": "long",
+   "label": "1M-context servers",
+   "sub": "upcoming config",
+   "icon": "dns",
+   "x": 580,
+   "y": 370,
+   "color": "peach"
+  },
+  {
+   "id": "tpu",
+   "label": "TPU servers",
+   "sub": "sampling + XLA",
+   "icon": "memory",
+   "x": 330,
+   "y": 370,
+   "color": "violet",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "evals",
+   "label": "Production evals",
+   "sub": "continuous",
+   "icon": "fact_check",
+   "x": 830,
+   "y": 130,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "users",
+   "lb"
+  ],
+  [
+   "lb",
+   "short"
+  ],
+  [
+   "lb",
+   "long"
+  ],
+  [
+   "lb",
+   "tpu"
+  ],
+  [
+   "evals",
+   "short"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "mis",
+   "label": "Misrouted (Sonnet 4)"
+  },
+  {
+   "id": "open",
+   "label": "Open bugs"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Routing",
+   "icon": "alt_route",
+   "title": "Bug 1 · Requests sent to the wrong servers",
+   "active": [
+    "users",
+    "lb",
+    "short"
+   ],
+   "warn": [
+    "long"
+   ],
+   "flows": [
+    {
+     "from": "users",
+     "to": "lb",
+     "label": "request",
+     "delay": 0.0
+    },
+    {
+     "from": "lb",
+     "to": "long",
+     "label": "wrong pool",
+     "kind": "err",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Some Sonnet 4 requests went to servers set up for the 1M-token context.",
+   "explain": [
+    "Started Aug 5 at **0.8%**. A load-balancing change on Aug 29 pushed it to **16%** in the worst hour (Aug 31).",
+    "Routing was **sticky**: about 30% of Claude Code users had at least one misrouted message."
+   ],
+   "counters": {
+    "mis": "16%",
+    "open": "1"
+   }
+  },
+  {
+   "name": "Corruption",
+   "icon": "error",
+   "title": "Bug 2 · Unlikely tokens in the output",
+   "show": [
+    "tpu"
+   ],
+   "active": [
+    "lb",
+    "tpu"
+   ],
+   "dim": [
+    "short",
+    "long"
+   ],
+   "warn": [
+    "tpu"
+   ],
+   "flows": [
+    {
+     "from": "lb",
+     "to": "tpu",
+     "label": "request",
+     "delay": 0.0
+    },
+    {
+     "from": "tpu",
+     "to": "users",
+     "label": "สวัสดี?",
+     "kind": "err",
+     "delay": 0.8
+    }
+   ],
+   "caption": "A TPU misconfiguration sometimes boosted rare tokens, like Thai text in English replies.",
+   "explain": [
+    "Affected Opus 4/4.1 (Aug 25–28) and Sonnet 4 (Aug 25 – Sep 2) on the first-party API.",
+    "Rolled back; deploys now test for **unexpected characters**."
+   ],
+   "counters": {
+    "mis": "16%",
+    "open": "2"
+   }
+  },
+  {
+   "name": "Top-k",
+   "icon": "functions",
+   "title": "Bug 3 · A compiler bug drops the best token",
+   "show": [
+    "tpu"
+   ],
+   "active": [
+    "tpu"
+   ],
+   "dim": [
+    "short",
+    "long",
+    "lb"
+   ],
+   "warn": [
+    "tpu"
+   ],
+   "flows": [],
+   "caption": "Approximate top-k on XLA:TPU sometimes returned wrong results under mixed precision.",
+   "explain": [
+    "A sampling change exposed a **latent compiler bug**, only for some batch sizes and configs.",
+    "Fix: **exact top-k** and fp32 for some ops, accepting a small efficiency cost."
+   ],
+   "counters": {
+    "mis": "16%",
+    "open": "3"
+   }
+  },
+  {
+   "name": "Fixes",
+   "icon": "fact_check",
+   "title": "After · Evals on real production systems",
+   "show": [
+    "tpu",
+    "evals"
+   ],
+   "active": [
+    "evals",
+    "short",
+    "lb",
+    "tpu"
+   ],
+   "dim": [
+    "long"
+   ],
+   "flows": [
+    {
+     "from": "evals",
+     "to": "short",
+     "label": "canary checks",
+     "kind": "obs",
+     "delay": 0.0
+    },
+    {
+     "from": "lb",
+     "to": "short",
+     "label": "correct pool",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Routing fixed Sep 4; corruption and top-k changes rolled back.",
+   "explain": [
+    "Evals missed it because the model often **recovers** from isolated mistakes.",
+    "New: more sensitive evals, **continuous production evals**, and privacy-preserving debug tools."
+   ],
+   "counters": {
+    "mis": "0%",
+    "open": "0"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

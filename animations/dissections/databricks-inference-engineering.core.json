@@ -1,0 +1,124 @@
+{
+  "title": "LLM Inference Performance Engineering: Best Practices",
+  "team": "Databricks (MosaicML)",
+  "date": "Oct 2023",
+  "read": "20 min",
+  "link": "https://www.databricks.com/blog/llm-inference-performance-engineering-best-practices",
+  "hook": "Which number tells you if your LLM server is actually using the GPU well?",
+  "learn": [
+    "The metrics: **TTFT, TPOT, latency, throughput** and **MBU**",
+    "Why decode is **memory-bandwidth bound**",
+    "The **latency vs throughput** trade-off of batching",
+    "When **more GPUs** stop helping"
+  ],
+  "about": [
+    "The MosaicML team at Databricks shares what they learned serving open LLMs (MPT, Llama 2) on A10, A100 and H100 GPUs.",
+    "It defines the metrics that matter and measures how batching, tensor parallelism and quantization move them."
+  ],
+  "problem": {
+    "text": [
+      "**Wrong metrics:** peak FLOPs say little about token speed; most decoding is limited by memory bandwidth.",
+      "**Output length dominates:** 512 extra input tokens add less latency than 8 extra output tokens (MPT).",
+      "**Hardware surprises:** scaling is sub-linear, and two clouds' 8×A100 servers differed by 2× in latency."
+    ],
+    "numbers": [
+      [
+        "8 output",
+        "> 512 input tokens"
+      ],
+      [
+        "2×",
+        "gap between two clouds' 8×A100"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Measure the right things.** Latency = TTFT + TPOT × output tokens. TTFT drives responsiveness; TPOT drives perceived speed (100 ms/token ≈ 450 words/min).",
+      "**Use MBU.** MBU = achieved bandwidth ÷ peak. A 7B fp16 model (14 GB) at 14 ms/token moves 1 TB/s: 50% of a 2 TB/s GPU.",
+      "**Batch for throughput.** On one A100, batch 64 gave **14×** throughput for **4×** latency vs batch 1. Continuous batching is the default for shared online services.",
+      "**Scale out carefully.** MPT-7B TTFT went 46 → 34 → 26 ms on 1, 2, 4 A100s: diminishing returns. Llama-2-70B needs at least 4×A100-40GB.",
+      "**Shrink the bytes.** int8 weights can halve GPUs needed; GQA and KV quantization shrink the KV cache (Llama-2-70B, batch 64, 1,024 tokens: 20 GiB fp16 vs 10 GiB int8)."
+    ],
+    "scenes": "dissections/databricks-inference-engineering.scenes.json"
+  },
+  "takeaways": [
+    "**Decide your target first:** interactive latency, max throughput, or min cost.",
+    "**Memory bandwidth is the key resource;** compare systems by MBU.",
+    "**Batching trades per-user speed for total throughput** in a predictable way.",
+    "**More GPUs help less than you expect,** especially for small models.",
+    "**Quantization saves memory, but measure quality** on the whole system."
+  ],
+  "numbers": [
+    [
+      "50%",
+      "MBU example (7B, 14 ms/token)"
+    ],
+    [
+      "14×",
+      "throughput at batch 64"
+    ],
+    [
+      "4×",
+      "latency at batch 64"
+    ],
+    [
+      "46 → 26 ms",
+      "TTFT, 1 → 4 GPUs"
+    ],
+    [
+      "140 GB",
+      "Llama-2-70B in fp16"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Report **TTFT p50/p95 and TPOT** separately on your dashboards, not just \"latency\".",
+      "Compute **MBU** for your deployment; low MBU means software, not hardware, is the limit.",
+      "Pick batch size from a **throughput–latency curve** for your SLO.",
+      "Before adding GPUs, try **quantization and GQA/KV-cache savings**."
+    ],
+    "tradeoffs": [
+      "Bigger batches raise throughput but each user waits longer per token.",
+      "Tensor parallelism lowers latency but costs more GPUs and lowers MBU."
+    ],
+    "avoid": [
+      "For offline batch jobs, chase throughput and ignore TTFT."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "What is latency for one request, using the post's formula?",
+      "options": [
+        "TTFT only",
+        "TTFT + TPOT × number of output tokens",
+        "TPOT ÷ batch size",
+        "Throughput × TTFT"
+      ],
+      "answer": 1,
+      "why": "The first token arrives after TTFT; each later token adds TPOT."
+    },
+    {
+      "q": "A 7B fp16 model (14 GB) runs at 14 ms/token on a 2 TB/s GPU. What is the MBU?",
+      "options": [
+        "14%",
+        "50%",
+        "100%",
+        "200%"
+      ],
+      "answer": 1,
+      "why": "14 GB in 14 ms is 1 TB/s; 1 ÷ 2 TB/s = 50%."
+    },
+    {
+      "q": "What happened to MPT-7B time-to-first-token going from 1 to 4 A100s?",
+      "options": [
+        "It dropped 4×",
+        "It dropped from 46 to 26 ms, far less than 4×",
+        "It rose",
+        "It stayed the same"
+      ],
+      "answer": 1,
+      "why": "Communication overhead and lower MBU make scaling sub-linear."
+    }
+  ]
+}

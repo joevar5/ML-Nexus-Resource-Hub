@@ -1,0 +1,112 @@
+{
+  "title": "Spotify Wrapped Archive: 1.4B LLM reports",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the post's description.",
+  "parts": [
+    { "id": "listen", "label": "Listening events", "sub": "hundreds of millions", "icon": "headphones", "x": 110, "y": 130, "color": "sky", "kind": "db" },
+    { "id": "pipe", "label": "Day picker", "sub": "distributed pipeline", "icon": "calendar_month", "x": 300, "y": 130, "color": "teal", "kind": "tool", "hidden": true },
+    { "id": "queue", "label": "Message queue", "sub": "+ object storage", "icon": "queue", "x": 490, "y": 130, "color": "slate", "hidden": true },
+    { "id": "llm", "label": "Distilled LLM", "sub": "fine-tuned + DPO", "icon": "auto_awesome", "x": 690, "y": 130, "color": "violet", "kind": "chip", "hidden": true },
+    { "id": "teacher", "label": "Frontier model", "sub": "gold outputs", "icon": "school", "x": 890, "y": 130, "color": "peach", "kind": "chip", "hidden": true },
+    { "id": "judge", "label": "LLM judges", "sub": "accuracy · safety · tone · format", "icon": "gavel", "x": 330, "y": 370, "color": "peach", "kind": "tool", "hidden": true },
+    { "id": "store", "label": "Report store", "sub": "row per user, column per day", "icon": "table_rows", "x": 610, "y": 370, "color": "lime", "kind": "db", "hidden": true },
+    { "id": "fans", "label": "Listeners", "sub": "launch moment", "icon": "", "x": 880, "y": 390, "kind": "person" }
+  ],
+  "links": [
+    ["listen", "pipe"], ["pipe", "queue"], ["queue", "llm"], ["teacher", "llm", "distill"],
+    ["llm", "store"], ["store", "judge"], ["store", "fans"]
+  ],
+  "counters": [
+    { "id": "users", "label": "Eligible users" },
+    { "id": "reports", "label": "Reports ready" },
+    { "id": "rate", "label": "Generation" }
+  ],
+  "scenes": [
+    {
+      "name": "The ask", "icon": "flag", "title": "Up to 5 stories per listener, ready before launch",
+      "active": ["fans"], "flows": [],
+      "caption": "350 million listeners. Every story must exist before one global launch moment.",
+      "explain": [
+        "Wrapped Archive picks up to **five remarkable days** from each listener's year and writes an LLM story about each.",
+        "That is roughly **1.4 billion reports**, and a 0.1% failure rate would still mean millions of broken stories."
+      ],
+      "counters": { "users": "350M", "reports": "0", "rate": "idle" }
+    },
+    {
+      "name": "Pick days", "icon": "calendar_month", "title": "Step 1 · Choose the remarkable days",
+      "show": ["pipe", "queue"], "active": ["listen", "pipe", "queue"],
+      "flows": [
+        { "from": "listen", "to": "pipe", "label": "events", "delay": 0 },
+        { "from": "pipe", "to": "queue", "label": "≤5 days / user", "delay": 0.8 }
+      ],
+      "caption": "Priority-ordered rules score each day; the top five go on a queue.",
+      "explain": [
+        "Rules include **biggest listening day**, **biggest discovery day** (most first-time artists), **most nostalgic day** and **most unusual day**, plus anchors like your birthday.",
+        "Days and listening history land in **object storage**; work items go to a **message queue** so generation runs asynchronously."
+      ],
+      "counters": { "users": "350M", "reports": "0", "rate": "idle" }
+    },
+    {
+      "name": "Distill", "icon": "school", "title": "Step 2 · Shrink the model for this one job",
+      "show": ["pipe", "queue", "llm", "teacher"], "active": ["teacher", "llm"], "dim": ["listen", "pipe", "queue"],
+      "flows": [ { "from": "teacher", "to": "llm", "label": "gold set", "delay": 0 } ],
+      "caption": "A frontier model is too expensive for a billion calls, so it teaches a small one.",
+      "explain": [
+        "The frontier model wrote reference stories; a curated **gold set** fine-tuned a smaller, faster model.",
+        "**DPO** on A/B-tested human preferences brought it to *preference parity* with the original."
+      ],
+      "counters": { "users": "350M", "reports": "0", "rate": "idle" }
+    },
+    {
+      "name": "Generate", "icon": "bolt", "title": "Step 3 · Four days of nonstop generation",
+      "show": ["pipe", "queue", "llm", "store"], "active": ["queue", "llm", "store"], "dim": ["listen", "pipe"],
+      "flows": [
+        { "from": "queue", "to": "llm", "label": "day + stats", "delay": 0 },
+        { "from": "llm", "to": "store", "label": "story", "delay": 0.9, "kind": "obs" }
+      ],
+      "caption": "Thousands of requests per second, for four days straight.",
+      "explain": [
+        "The prompt carries the day's listening log plus a **precomputed stats block**, because LLMs are bad at math.",
+        "A user's days are generated **one at a time**, so earlier stories are passed in and later ones don't repeat them."
+      ],
+      "counters": { "users": "350M", "reports": "1.4B", "rate": "1000s/s" }
+    },
+    {
+      "name": "Store", "icon": "table_rows", "title": "Step 4 · Writes that never collide",
+      "show": ["pipe", "queue", "llm", "store"], "active": ["store"], "dim": ["listen", "pipe", "queue", "llm"],
+      "caption": "One row per user, one column per day: concurrent writes hit different cells.",
+      "explain": [
+        "Each day is its own column keyed `YYYYMMDD` (e.g. `20250315`), so no locks and no read-modify-write.",
+        "Report content is written **first**, then a small \"day complete\" marker, so the app never points at a report that isn't there."
+      ],
+      "counters": { "users": "350M", "reports": "1.4B", "rate": "done" }
+    },
+    {
+      "name": "Judge", "icon": "gavel", "title": "Step 5 · Grade a sample, fix whole slices",
+      "show": ["pipe", "queue", "llm", "store", "judge"], "active": ["judge", "store"], "warn": ["judge"], "dim": ["listen", "pipe", "queue"],
+      "flows": [
+        { "from": "store", "to": "judge", "label": "~165K sample", "delay": 0 },
+        { "from": "judge", "to": "store", "label": "delete + replay", "delay": 1.1, "kind": "err" }
+      ],
+      "caption": "A timezone bug picked the wrong discovery day; the model wrote a convincing story anyway.",
+      "explain": [
+        "Larger models judged a ~165,000-report sample on **accuracy, safety, tone and format**, reasoning before scoring.",
+        "SQL and regex found the same failure across the corpus; the team fixed the pipeline, **bulk-deleted** that slice and **replayed** it."
+      ],
+      "counters": { "users": "350M", "reports": "1.4B", "rate": "replay" }
+    },
+    {
+      "name": "Launch", "icon": "rocket_launch", "title": "Step 6 · Nothing was cold",
+      "show": ["pipe", "queue", "llm", "store", "judge"], "active": ["store", "fans"], "dim": ["listen", "pipe", "queue", "llm", "judge"],
+      "flows": [ { "from": "store", "to": "fans", "label": "your stories", "delay": 0, "kind": "obs" } ],
+      "caption": "Capacity was pre-scaled hours early and warmed with synthetic load in every region.",
+      "explain": [
+        "Wrapped **spikes, it doesn't ramp**, so reactive autoscaling was ruled out.",
+        "Synthetic load warmed connection pools, caches and database tablets before real users arrived."
+      ],
+      "counters": { "users": "350M", "reports": "1.4B", "rate": "served" }
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "title": "Uber: Ray on Kubernetes job flow",
+  "kind": "Flow",
+  "width": 1000,
+  "height": 540,
+  "note": "Simplified from the post's description.",
+  "parts": [
+    { "id": "eng", "label": "ML pipeline", "sub": "declarative job", "icon": "", "x": 100, "y": 150, "kind": "person" },
+    { "id": "legacy", "label": "Peloton on Mesos", "sub": "pick region, zone, GPU", "icon": "dns", "x": 400, "y": 140, "color": "peach" },
+    { "id": "api", "label": "Global API server", "sub": "Job custom resource", "icon": "account_tree", "x": 330, "y": 130, "color": "sky", "hidden": true },
+    { "id": "sched", "label": "Queue + scheduler", "sub": "filter, then score", "icon": "filter_alt", "x": 580, "y": 130, "color": "teal", "kind": "tool", "hidden": true },
+    { "id": "cc", "label": "Cluster controller", "sub": "cached pool view", "icon": "cached", "x": 830, "y": 130, "color": "slate", "kind": "tool", "hidden": true },
+    { "id": "k8sa", "label": "Cluster A", "sub": "busy", "icon": "deployed_code", "x": 330, "y": 380, "color": "slate", "hidden": true },
+    { "id": "k8sb", "label": "Cluster B · GPU pool", "sub": "Ray cluster via KubeRay", "icon": "memory", "x": 580, "y": 380, "color": "lime", "hidden": true },
+    { "id": "idle", "label": "Idle detector", "sub": "head-pod sidecar", "icon": "bedtime", "x": 830, "y": 380, "color": "violet", "kind": "tool", "hidden": true }
+  ],
+  "links": [
+    ["eng", "legacy"], ["eng", "api"], ["api", "sched"], ["sched", "cc"],
+    ["sched", "k8sa"], ["sched", "k8sb"], ["k8sb", "idle"], ["api", "k8sb"]
+  ],
+  "counters": [
+    { "id": "placement", "label": "Who picks the cluster" },
+    { "id": "speed", "label": "Training speed" },
+    { "id": "clusters", "label": "Ray clusters" }
+  ],
+  "scenes": [
+    {
+      "name": "Before", "icon": "flag", "title": "Engineers placed their own jobs",
+      "active": ["eng"], "warn": ["legacy"],
+      "flows": [ { "from": "eng", "to": "legacy", "label": "region, zone, GPU SKU", "delay": 0, "kind": "err" } ],
+      "caption": "Static placement in code: some clusters overloaded, others idle.",
+      "explain": [
+        "On Peloton (Mesos), engineers chose region, zone, cluster and GPU type themselves, a **leaky abstraction**.",
+        "Hard-coded configs made capacity planning and any migration painful."
+      ],
+      "counters": { "placement": "engineer", "speed": "1×", "clusters": "static" }
+    },
+    {
+      "name": "Declare", "icon": "description", "title": "Step 1 · Declare what you need",
+      "show": ["api"], "hide": ["legacy"], "active": ["eng", "api"],
+      "flows": [ { "from": "eng", "to": "api", "label": "Job CRD", "delay": 0 } ],
+      "caption": "The job goes to a global control plane, not to a specific cluster.",
+      "explain": [
+        "Three layers: the **user application** layer, a **global control plane** (API server + controllers) and **local** Kubernetes clusters that run the work.",
+        "The job spec says what it needs (GPUs, environment), not where to run."
+      ],
+      "counters": { "placement": "platform", "speed": "1×", "clusters": "0" }
+    },
+    {
+      "name": "Schedule", "icon": "filter_alt", "title": "Step 2 · Queue, filter, score",
+      "show": ["api", "sched", "cc", "k8sa", "k8sb"], "hide": ["legacy"], "active": ["api", "sched", "cc"], "dim": ["k8sa", "k8sb"],
+      "flows": [
+        { "from": "api", "to": "sched", "label": "dequeue", "delay": 0 },
+        { "from": "cc", "to": "sched", "label": "cached pools", "delay": 0.8, "kind": "obs" }
+      ],
+      "caption": "Drop pools that can't fit the job, then rank the rest by load or free resources.",
+      "explain": [
+        "Pool preference: the project's **own team pools**, then the **parent org's**, then **shared** pools.",
+        "The cluster controller keeps an **in-memory pool view**, refreshed asynchronously, so scheduling never waits on live lookups."
+      ],
+      "counters": { "placement": "scheduler", "speed": "1×", "clusters": "0" }
+    },
+    {
+      "name": "Launch", "icon": "rocket_launch", "title": "Step 3 · A Ray cluster just for this job",
+      "show": ["api", "sched", "cc", "k8sa", "k8sb"], "hide": ["legacy"], "active": ["sched", "k8sb"], "dim": ["k8sa", "cc"],
+      "flows": [
+        { "from": "sched", "to": "k8sb", "label": "place job", "delay": 0 },
+        { "from": "api", "to": "k8sb", "label": "secrets", "delay": 0.8 }
+      ],
+      "caption": "Cluster B has free GPUs; KubeRay starts a short-lived Ray cluster there.",
+      "explain": [
+        "The controller provisions dependent resources such as access tokens, then creates the job on the chosen cluster.",
+        "Ray clusters are **fleeting**: one per job, because they hold expensive GPUs."
+      ],
+      "counters": { "placement": "scheduler", "speed": "1.5–4×", "clusters": "1" }
+    },
+    {
+      "name": "Monitor", "icon": "monitoring", "title": "Step 4 · Status flows back up",
+      "show": ["api", "sched", "cc", "k8sa", "k8sb"], "hide": ["legacy"], "active": ["api", "k8sb"], "dim": ["k8sa", "cc", "sched"],
+      "flows": [
+        { "from": "k8sb", "to": "api", "label": "status + pod errors", "delay": 0, "kind": "obs" },
+        { "from": "api", "to": "eng", "label": "e.g. OOM", "delay": 1, "kind": "err" }
+      ],
+      "caption": "Labeled jobs are watched on the local cluster and mirrored into the global job.",
+      "explain": [
+        "Non-zero pod exits are recorded as **pod errors** in the job status, so users see an OOM without digging into Kubernetes.",
+        "A status field exposes the Ray head's address so clients can find their cluster."
+      ],
+      "counters": { "placement": "scheduler", "speed": "1.5–4×", "clusters": "100s" }
+    },
+    {
+      "name": "Clean up", "icon": "bedtime", "title": "Step 5 · Give the GPUs back",
+      "show": ["api", "sched", "cc", "k8sa", "k8sb", "idle"], "hide": ["legacy"], "active": ["idle", "api"], "warn": ["k8sb"], "dim": ["k8sa", "cc", "sched"],
+      "flows": [
+        { "from": "k8sb", "to": "idle", "label": "no usage", "delay": 0 },
+        { "from": "api", "to": "k8sb", "label": "terminate", "delay": 1, "kind": "err" }
+      ],
+      "caption": "A crashed client can't release its cluster, so a sidecar does it.",
+      "explain": [
+        "Three ways a cluster ends: the client finishes, a user kills it (with a recorded reason), or **idle detection** fires.",
+        "Deleting the local job resource removes all of its pods."
+      ],
+      "counters": { "placement": "scheduler", "speed": "1.5–4×", "clusters": "100s" }
+    }
+  ]
+}

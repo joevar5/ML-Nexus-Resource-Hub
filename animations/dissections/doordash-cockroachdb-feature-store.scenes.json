@@ -1,0 +1,216 @@
+{
+ "title": "DoorDash: Redis → CockroachDB feature store",
+ "parts": [
+  {
+   "id": "upload",
+   "label": "Feature upload jobs",
+   "sub": "entity → value pairs",
+   "icon": "upload",
+   "x": 110,
+   "y": 130,
+   "color": "sky",
+   "kind": "tool"
+  },
+  {
+   "id": "redis",
+   "label": "Redis",
+   "sub": "all in memory",
+   "icon": "memory",
+   "x": 580,
+   "y": 130,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "crdb",
+   "label": "CockroachDB",
+   "sub": "disk-backed SQL",
+   "icon": "storage",
+   "x": 580,
+   "y": 370,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "serve",
+   "label": "Prediction services",
+   "sub": "read features",
+   "icon": "",
+   "x": 830,
+   "y": 150,
+   "color": "slate",
+   "kind": "person"
+  }
+ ],
+ "links": [
+  [
+   "upload",
+   "redis"
+  ],
+  [
+   "upload",
+   "crdb"
+  ],
+  [
+   "redis",
+   "serve"
+  ],
+  [
+   "crdb",
+   "serve"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "feat",
+   "label": "Features vs 2021"
+  },
+  {
+   "id": "cost",
+   "label": "Cost per value"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Growth",
+   "icon": "flag",
+   "title": "Features grew 10× in a year",
+   "active": [
+    "upload",
+    "serve"
+   ],
+   "warn": [
+    "redis"
+   ],
+   "flows": [
+    {
+     "from": "upload",
+     "to": "redis",
+     "label": "more features",
+     "kind": "err",
+     "delay": 0.0
+    },
+    {
+     "from": "redis",
+     "to": "serve",
+     "label": "reads",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Every value lived in Redis memory, so cost grew with data.",
+   "explain": [
+    "A 2020 benchmark had favored Redis: CockroachDB needed more than twice the nodes for the throughput.",
+    "By 2022 the data, not the throughput, drove cost."
+   ],
+   "counters": {
+    "feat": "10×+",
+    "cost": "100%"
+   }
+  },
+  {
+   "name": "Store",
+   "icon": "storage",
+   "title": "Step 1 · A disk-backed store",
+   "show": [
+    "crdb"
+   ],
+   "active": [
+    "crdb"
+   ],
+   "dim": [
+    "redis"
+   ],
+   "flows": [],
+   "caption": "CockroachDB holds far more data per node.",
+   "explain": [
+    "First design: primary key = **entity key + feature name**, matching how uploads already wrote data.",
+    "Cost now follows throughput, not total bytes."
+   ],
+   "counters": {
+    "feat": "10×+",
+    "cost": "100%"
+   }
+  },
+  {
+   "name": "Migrate",
+   "icon": "sync_alt",
+   "title": "Step 2 · Double-write, move a few use cases",
+   "show": [
+    "crdb"
+   ],
+   "active": [
+    "upload",
+    "redis",
+    "crdb"
+   ],
+   "flows": [
+    {
+     "from": "upload",
+     "to": "redis",
+     "label": "write",
+     "delay": 0.0
+    },
+    {
+     "from": "upload",
+     "to": "crdb",
+     "label": "write",
+     "delay": 0.8
+    },
+    {
+     "from": "crdb",
+     "to": "serve",
+     "label": "reads",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Most features written to both stores; a few use cases read CockroachDB first.",
+   "explain": [
+    "Both stores run on real traffic, so problems show up before a full switch.",
+    "Use cases move one at a time."
+   ],
+   "counters": {
+    "feat": "10×+",
+    "cost": "falling"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "savings",
+   "title": "Result · 75% lower cost per value",
+   "show": [
+    "crdb"
+   ],
+   "active": [
+    "crdb",
+    "serve"
+   ],
+   "dim": [
+    "redis"
+   ],
+   "flows": [
+    {
+     "from": "crdb",
+     "to": "serve",
+     "label": "features",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "On average, with a minimal increase in latency.",
+   "explain": [
+    "A rough estimate put values at about **30%** of Redis cost.",
+    "Lesson: re-run old benchmarks when your data changes."
+   ],
+   "counters": {
+    "feat": "10×+",
+    "cost": "25%"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

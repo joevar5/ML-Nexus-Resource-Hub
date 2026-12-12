@@ -1,0 +1,128 @@
+{
+  "title": "How we built it: Stripe Radar",
+  "team": "Stripe",
+  "date": "Mar 2023",
+  "read": "10 min",
+  "link": "https://stripe.com/blog/how-we-built-it-stripe-radar",
+  "hook": "How do you score every card payment for fraud in under 100 ms, and still explain the decision?",
+  "learn": [
+    "Fraud detection as a **rare-event, low-latency** ML problem",
+    "Moving from **Wide & Deep (XGBoost + DNN)** to a **DNN-only** model",
+    "Where features come from: **studying real attacks**",
+    "Why **explanations** matter as much as detection"
+  ],
+  "about": [
+    "Stripe Radar scores payments across Stripe's network and decides to allow, block or challenge them during checkout.",
+    "This post explains how the model architecture, features and explanations evolved."
+  ],
+  "problem": {
+    "text": [
+      "**Tight budget:** each decision must take **under 100 ms**, inside checkout.",
+      "**Rare events:** roughly 1 in 1,000 payments is fraud.",
+      "**Two kinds of error:** missing fraud costs money; blocking good customers (0.1% of legitimate payments) loses sales.",
+      "**Slow iteration:** the XGBoost part of the old model didn't parallelize, so retraining ran overnight."
+    ],
+    "numbers": [
+      [
+        "<100 ms",
+        "per decision"
+      ],
+      [
+        "~1 in 1,000",
+        "payments are fraud"
+      ],
+      [
+        "0.1%",
+        "good payments blocked"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Score at checkout.** Radar evaluates 1,000+ characteristics of a transaction and returns a fraud likelihood: allow, block, or send to extra verification.",
+      "**Find features from attacks.** Engineers study past attacks, network-wide patterns and weekly fraud-trend reviews; examples include cards per IP, name–email match, and payment velocity.",
+      "**Drop XGBoost, keep memorization.** The Wide & Deep ensemble (XGBoost + DNN) became a **DNN-only** model; removing XGBoost alone would have cut recall by 1.5%, so a multi-branch, ResNeXt-inspired DNN recovered it.",
+      "**Train faster, use more data.** Training time fell by over 85% to under two hours, so experiments run several times a day; 10× more training data still gave significant gains.",
+      "**Explain decisions.** Risk insights show which features drove a score, plus maps and related transactions, so users can tune rules or send better data."
+    ],
+    "scenes": "dissections/stripe-radar.scenes.json"
+  },
+  "takeaways": [
+    "**Revisit your architecture** as data grows; what was best five years ago may block you now.",
+    "**Feature work never ends** in adversarial problems.",
+    "**Fast training is a feature:** more experiments per day compounds.",
+    "**Explanations are part of the product,** not an afterthought."
+  ],
+  "numbers": [
+    [
+      "1,000+",
+      "signals per payment"
+    ],
+    [
+      "<100 ms",
+      "decision time"
+    ],
+    [
+      "85%+",
+      "faster training"
+    ],
+    [
+      "<2 h",
+      "to train"
+    ],
+    [
+      "10×",
+      "more training data"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Set a **latency budget** for in-path models and design features to fit it.",
+      "Hold a regular **attack review** to turn new fraud patterns into features.",
+      "Track **training time** as a team metric; cut it to iterate more.",
+      "Ship **per-decision explanations** (top contributing features) to support and users."
+    ],
+    "tradeoffs": [
+      "Deep nets are harder to explain than trees; Stripe accepted that and invested in explanation tools.",
+      "More data improves the model but costs training time."
+    ],
+    "avoid": [
+      "With little data, gradient-boosted trees are usually the better starting point."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why did Stripe move from Wide & Deep (XGBoost + DNN) to DNN-only?",
+      "options": [
+        "XGBoost was inaccurate",
+        "XGBoost was slow to train and hard to combine with transfer learning and embeddings",
+        "DNNs need no features",
+        "To lower latency below 1 ms"
+      ],
+      "answer": 1,
+      "why": "XGBoost didn't parallelize well; the DNN-only model trains in under two hours."
+    },
+    {
+      "q": "What did removing XGBoost alone risk?",
+      "options": [
+        "Higher latency",
+        "A 1.5% drop in recall",
+        "More false positives",
+        "Nothing"
+      ],
+      "answer": 1,
+      "why": "XGBoost provided memorization; the new multi-branch DNN had to recover it."
+    },
+    {
+      "q": "Where do Radar's best new features usually come from?",
+      "options": [
+        "Random search",
+        "Studying real attacks and fraud trends",
+        "Customer surveys",
+        "Bigger GPUs"
+      ],
+      "answer": 1,
+      "why": "Feature engineering from attack analysis is called one of the biggest levers."
+    }
+  ]
+}

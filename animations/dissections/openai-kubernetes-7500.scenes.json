@@ -1,0 +1,300 @@
+{
+ "title": "OpenAI: Kubernetes at 7,500 nodes",
+ "parts": [
+  {
+   "id": "res",
+   "label": "Researchers",
+   "sub": "MPI training jobs",
+   "icon": "",
+   "x": 110,
+   "y": 150,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "api",
+   "label": "API servers ×5",
+   "sub": "outside the cluster",
+   "icon": "dns",
+   "x": 330,
+   "y": 130,
+   "color": "sky"
+  },
+  {
+   "id": "etcd",
+   "label": "etcd ×5",
+   "sub": "dedicated nodes",
+   "icon": "storage",
+   "x": 580,
+   "y": 130,
+   "color": "slate",
+   "kind": "db"
+  },
+  {
+   "id": "nodes",
+   "label": "GPU nodes",
+   "sub": "7,500",
+   "icon": "memory",
+   "x": 330,
+   "y": 370,
+   "color": "violet"
+  },
+  {
+   "id": "prom",
+   "label": "Prometheus",
+   "sub": "metrics",
+   "icon": "monitoring",
+   "x": 580,
+   "y": 370,
+   "color": "peach",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "health",
+   "label": "Health checks",
+   "sub": "DCGM · preflight",
+   "icon": "health_and_safety",
+   "x": 110,
+   "y": 370,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "quota",
+   "label": "Quotas + gang scheduling",
+   "sub": "taints · balloons",
+   "icon": "groups",
+   "x": 830,
+   "y": 130,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "res",
+   "api"
+  ],
+  [
+   "api",
+   "etcd"
+  ],
+  [
+   "api",
+   "nodes"
+  ],
+  [
+   "nodes",
+   "prom"
+  ],
+  [
+   "health",
+   "nodes"
+  ],
+  [
+   "quota",
+   "api"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "nodes",
+   "label": "Nodes"
+  },
+  {
+   "id": "ep",
+   "label": "Endpoint watch load"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Spike",
+   "icon": "flag",
+   "title": "Hundreds of pods at once",
+   "active": [
+    "res",
+    "api",
+    "nodes"
+   ],
+   "warn": [
+    "api"
+   ],
+   "flows": [
+    {
+     "from": "res",
+     "to": "api",
+     "label": "100s of pods",
+     "delay": 0.0
+    },
+    {
+     "from": "api",
+     "to": "nodes",
+     "label": "schedule",
+     "delay": 0.8
+    }
+   ],
+   "caption": "A single job creates hundreds of pods; one dead pod halts the whole MPI job.",
+   "explain": [
+    "One pod usually owns a whole node (NVLink, GPUDirect).",
+    "The pending backlog peaked above **500 pods** while the cluster grew to 7,500 nodes."
+   ],
+   "counters": {
+    "nodes": "7,500",
+    "ep": "1 GB/s+"
+   }
+  },
+  {
+   "name": "Control plane",
+   "icon": "dns",
+   "title": "Step 1 · Keep the control plane calm",
+   "active": [
+    "api",
+    "etcd"
+   ],
+   "dim": [
+    "nodes"
+   ],
+   "flows": [
+    {
+     "from": "api",
+     "to": "etcd",
+     "label": "writes",
+     "delay": 0.0
+    }
+   ],
+   "caption": "5 API servers and 5 etcd nodes on dedicated machines; EndpointSlices cut watch load 1000×.",
+   "explain": [
+    "API servers reached up to **70 GB of heap** each.",
+    "Rule: API-server load should grow with the cluster, not with nodes × watchers."
+   ],
+   "counters": {
+    "nodes": "7,500",
+    "ep": "1000× less"
+   }
+  },
+  {
+   "name": "Monitoring",
+   "icon": "monitoring",
+   "title": "Step 2 · Stop Prometheus falling over",
+   "show": [
+    "prom"
+   ],
+   "active": [
+    "prom",
+    "nodes"
+   ],
+   "dim": [
+    "api",
+    "etcd"
+   ],
+   "warn": [
+    "prom"
+   ],
+   "flows": [
+    {
+     "from": "nodes",
+     "to": "prom",
+     "label": "metrics",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Unbounded queries caused OOMs; WAL replay took hours after a restart.",
+   "explain": [
+    "A patch added a **timeout** to the expensive series API.",
+    "**GOMAXPROCS=24** sped up WAL replay. Metrics at scale was still listed as unsolved."
+   ],
+   "counters": {
+    "nodes": "7,500",
+    "ep": "1000× less"
+   }
+  },
+  {
+   "name": "Health",
+   "icon": "health_and_safety",
+   "title": "Step 3 · Pull bad GPUs out automatically",
+   "show": [
+    "prom",
+    "health"
+   ],
+   "active": [
+    "health",
+    "nodes"
+   ],
+   "dim": [
+    "api",
+    "etcd",
+    "prom"
+   ],
+   "flows": [
+    {
+     "from": "health",
+     "to": "nodes",
+     "label": "cordon bad node",
+     "kind": "err",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Passive checks cordon broken nodes; active GPU tests gate new ones.",
+   "explain": [
+    "Passive: **DCGM XID errors**, disks, network → cordon, drain, then replace the VM.",
+    "Active: a **preflight taint** keeps new nodes out until GPU tests pass; random re-tests via CronJob."
+   ],
+   "counters": {
+    "nodes": "7,500",
+    "ep": "1000× less"
+   }
+  },
+  {
+   "name": "Sharing",
+   "icon": "groups",
+   "title": "Step 4 · Quotas, balloons, gangs",
+   "show": [
+    "prom",
+    "health",
+    "quota"
+   ],
+   "active": [
+    "quota",
+    "api",
+    "nodes"
+   ],
+   "dim": [
+    "etcd",
+    "prom",
+    "health"
+   ],
+   "flows": [
+    {
+     "from": "quota",
+     "to": "api",
+     "label": "gang + tolerations",
+     "delay": 0.0
+    },
+    {
+     "from": "api",
+     "to": "nodes",
+     "label": "whole job",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Team taints with borrowing, warm balloon pods, and all-or-nothing scheduling.",
+   "explain": [
+    "A team-resource-manager taints nodes per team; a low-priority toleration lets teams **borrow** idle capacity.",
+    "**Balloon** pods keep nodes warm; **Coscheduling** starts all pods of a job together."
+   ],
+   "counters": {
+    "nodes": "7,500",
+    "ep": "1000× less"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

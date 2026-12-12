@@ -1,0 +1,124 @@
+{
+  "title": "vLLM: Easy, Fast, and Cheap LLM Serving with PagedAttention",
+  "team": "vLLM (UC Berkeley)",
+  "date": "Jun 2023",
+  "read": "8 min",
+  "link": "https://blog.vllm.ai/2023/06/20/vllm.html",
+  "hook": "What if the KV cache were managed like virtual memory pages in an operating system?",
+  "learn": [
+    "Why existing servers **wasted 60–80%** of KV memory",
+    "How **PagedAttention** stores KV in fixed-size blocks",
+    "**Sharing blocks** across parallel samples with copy-on-write",
+    "Why less waste means **bigger batches and more throughput**"
+  ],
+  "about": [
+    "vLLM is the open-source serving engine built around **PagedAttention**. It launched by powering Vicuna and Chatbot Arena at LMSYS.",
+    "This launch post explains the memory problem, the paging idea, and the throughput it unlocked."
+  ],
+  "problem": {
+    "text": [
+      "**The KV cache is large:** up to **1.7 GB** for one sequence on LLaMA-13B.",
+      "**And unpredictable:** its size depends on how long each answer gets.",
+      "**Contiguous reservation wastes memory:** existing systems lost **60–80%** to fragmentation and over-reservation.",
+      "**Wasted memory = smaller batches = slow, expensive serving.**"
+    ],
+    "numbers": [
+      [
+        "1.7 GB",
+        "KV per sequence (13B)"
+      ],
+      [
+        "60–80%",
+        "KV memory wasted"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Split KV into blocks.** Each block holds keys and values for a fixed number of tokens.",
+      "**Map with a block table.** A sequence's logical blocks map to physical blocks anywhere in GPU memory, like pages for a process.",
+      "**Allocate on demand.** New blocks are added only as tokens are generated, so waste is limited to the last block: **under 4%**.",
+      "**Share blocks.** Parallel samples or beams from one prompt point at the same physical blocks, with reference counts and **copy-on-write**: up to 55% less memory.",
+      "**Serve it.** The PagedAttention kernel gathers non-contiguous blocks during attention; vLLM exposes it through an OpenAI-compatible server."
+    ],
+    "scenes": "dissections/vllm-pagedattention.scenes.json"
+  },
+  "takeaways": [
+    "**Memory waste is throughput loss.** Fix memory first, then batch harder.",
+    "**Borrow from operating systems:** paging solves fragmentation.",
+    "**Share identical prefixes** instead of copying them.",
+    "**Measure against real traffic** (ShareGPT lengths), not fixed-length tests."
+  ],
+  "numbers": [
+    [
+      "<4%",
+      "KV memory wasted"
+    ],
+    [
+      "24×",
+      "throughput vs HF Transformers"
+    ],
+    [
+      "3.5×",
+      "vs HF TGI"
+    ],
+    [
+      "55%",
+      "less memory for parallel sampling"
+    ],
+    [
+      "50%",
+      "fewer GPUs at LMSYS"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Serve open models with a **paged-KV engine** (vLLM, SGLang, TensorRT-LLM) rather than plain `generate()`.",
+      "Set `gpu_memory_utilization` deliberately and monitor **KV block usage** and preemptions.",
+      "Use **n > 1 sampling** or beam search knowing prefixes are shared, not copied.",
+      "Benchmark with **your real length distribution**."
+    ],
+    "tradeoffs": [
+      "The attention kernel must gather scattered blocks, which is more complex than contiguous memory.",
+      "Block size trades waste (big blocks) against bookkeeping (small blocks)."
+    ],
+    "avoid": [
+      "For offline batch jobs with fixed short outputs, simpler static batching can be enough."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Where does memory waste remain with PagedAttention?",
+      "options": [
+        "In every block",
+        "Only in the last, partly filled block of each sequence",
+        "In the model weights",
+        "In the tokenizer"
+      ],
+      "answer": 1,
+      "why": "Blocks are allocated as tokens arrive, so only the final block can be partly empty: under 4% waste."
+    },
+    {
+      "q": "What does the block table do?",
+      "options": [
+        "Stores model weights",
+        "Maps a sequence's logical KV blocks to physical blocks anywhere in GPU memory",
+        "Schedules GPUs",
+        "Caches HTTP requests"
+      ],
+      "answer": 1,
+      "why": "Like a page table, it lets contiguous logical blocks live in non-contiguous physical memory."
+    },
+    {
+      "q": "Why does less KV waste raise throughput?",
+      "options": [
+        "It speeds up the CPU",
+        "More sequences fit in GPU memory, so batches are bigger",
+        "It shortens outputs",
+        "It removes attention"
+      ],
+      "answer": 1,
+      "why": "LLM serving is memory-bound; freed memory becomes extra batch slots."
+    }
+  ]
+}

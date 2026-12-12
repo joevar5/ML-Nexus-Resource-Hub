@@ -1,0 +1,124 @@
+{
+  "title": "Meet Michelangelo: Uber's Machine Learning Platform",
+  "team": "Uber",
+  "date": "Sep 2017",
+  "read": "20 min",
+  "link": "https://www.uber.com/blog/michelangelo-machine-learning-platform/",
+  "hook": "What does one platform need so any team can go from data to a live model without custom glue?",
+  "learn": [
+    "The **six-step ML workflow** a platform must cover",
+    "A shared **feature store** with one DSL for training and serving",
+    "Online, offline and library **deployment modes**",
+    "**Monitoring predictions** against real outcomes"
+  ],
+  "about": [
+    "Michelangelo is the internal ML platform Uber started in 2015. By this 2017 post it had been in production about a year, used by dozens of teams.",
+    "The post is the classic reference architecture for an end-to-end ML platform, using UberEATS delivery-time prediction as the example."
+  ],
+  "problem": {
+    "text": [
+      "**Glue code per project:** data scientists used R or scikit-learn; engineers built a one-off serving system each time.",
+      "**No reliable pipelines** for training and prediction data at scale; models had to fit on a desktop.",
+      "**No experiment history** to store or compare runs, and no standard path to production."
+    ],
+    "numbers": [
+      [
+        "dozens",
+        "teams on the platform"
+      ],
+      [
+        "1 year",
+        "in production"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Manage data.** HDFS data lake + Spark/Hive offline, precomputed features in Cassandra online, and a shared **feature store** (~10,000 features). One DSL runs the same transforms at training and serving time.",
+      "**Train.** Distributed training of trees, linear models, k-means, time series and deep nets on YARN or Mesos, plus hyperparameter search and per-city partitioned models.",
+      "**Evaluate.** Every model is a versioned object in a model repository with its config, data, metrics, feature importance and charts. Teams often train hundreds before picking one.",
+      "**Deploy.** Offline (Spark batch), online (a prediction service behind a load balancer) or embedded. Several models per container, addressed by tag, for safe swaps and A/B tests.",
+      "**Predict and monitor.** Online P95 under 5 ms (under 10 ms with Cassandra features); top models serve 250,000+ predictions/s. Predictions are logged and joined with later outcomes to track live accuracy."
+    ],
+    "scenes": "dissections/uber-michelangelo.scenes.json"
+  },
+  "takeaways": [
+    "**Cover the whole workflow,** not only training: data, evaluation, deployment and monitoring.",
+    "**One feature definition for training and serving** prevents train/serve skew.",
+    "**A shared feature store** stops teams rebuilding the same features.",
+    "**Version everything** (models, configs, data references) so results are reproducible.",
+    "**Stateless serving scales trivially.**"
+  ],
+  "numbers": [
+    [
+      "~10,000",
+      "shared features"
+    ],
+    [
+      "250K+",
+      "predictions / s (top models)"
+    ],
+    [
+      "<5 ms",
+      "P95 online latency"
+    ],
+    [
+      "<10 ms",
+      "P95 with Cassandra features"
+    ],
+    [
+      "6",
+      "workflow steps"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Define features **once** (code or DSL) and use the same definition in training jobs and the online path.",
+      "Store every trained model with **config, data snapshot and metrics** in a registry.",
+      "Deploy models behind **tags/aliases** so you can swap or A/B test without client changes.",
+      "Log predictions and **join them with ground truth** later to measure real accuracy."
+    ],
+    "tradeoffs": [
+      "Batch-precomputed features are consistent but only as fresh as the schedule (hours to a day).",
+      "Near-real-time features (Kafka + Samza) are fresher but need backfills."
+    ],
+    "avoid": [
+      "A small team with a few models can use a managed stack (MLflow, a cloud feature store) instead of building this."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why use the same DSL for feature transforms at training and serving time?",
+      "options": [
+        "It is faster to write",
+        "To avoid train/serve skew",
+        "To save storage",
+        "Because Spark requires it"
+      ],
+      "answer": 1,
+      "why": "If transforms differ between training and serving, the model sees different inputs in production."
+    },
+    {
+      "q": "Why are some features precomputed into Cassandra?",
+      "options": [
+        "Online models can't query HDFS or heavy production queries in milliseconds",
+        "Cassandra trains models",
+        "To back up HDFS",
+        "For A/B testing"
+      ],
+      "answer": 0,
+      "why": "Precomputed values make low-latency online reads possible."
+    },
+    {
+      "q": "How does Michelangelo know a deployed model is still accurate?",
+      "options": [
+        "It retrains hourly",
+        "It logs predictions and joins them with later outcomes",
+        "Users report errors",
+        "It compares to a random model"
+      ],
+      "answer": 1,
+      "why": "Joining predictions to observed labels gives live accuracy metrics and alerts."
+    }
+  ]
+}

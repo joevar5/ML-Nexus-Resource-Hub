@@ -1,0 +1,309 @@
+{
+ "title": "Meta's two 24K-GPU clusters",
+ "parts": [
+  {
+   "id": "job",
+   "label": "Llama 3 training",
+   "sub": "one huge job",
+   "icon": "",
+   "x": 110,
+   "y": 150,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "sched",
+   "label": "Topology-aware scheduler",
+   "sub": "+ NCCL tuning",
+   "icon": "account_tree",
+   "x": 330,
+   "y": 130,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "roce",
+   "label": "Cluster A · RoCE",
+   "sub": "24,576 H100",
+   "icon": "lan",
+   "x": 330,
+   "y": 370,
+   "color": "sky"
+  },
+  {
+   "id": "ib",
+   "label": "Cluster B · InfiniBand",
+   "sub": "24,576 H100",
+   "icon": "hub",
+   "x": 580,
+   "y": 370,
+   "color": "violet"
+  },
+  {
+   "id": "store",
+   "label": "Tectonic + NFS",
+   "sub": "checkpoints, code",
+   "icon": "database",
+   "x": 830,
+   "y": 130,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "dbg",
+   "label": "Flight recorder",
+   "sub": "desync debug",
+   "icon": "troubleshoot",
+   "x": 830,
+   "y": 370,
+   "color": "peach",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "job",
+   "roce"
+  ],
+  [
+   "job",
+   "sched"
+  ],
+  [
+   "sched",
+   "roce"
+  ],
+  [
+   "sched",
+   "ib"
+  ],
+  [
+   "roce",
+   "store"
+  ],
+  [
+   "ib",
+   "store"
+  ],
+  [
+   "ib",
+   "dbg"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "bw",
+   "label": "AllGather bandwidth"
+  },
+  {
+   "id": "start",
+   "label": "Job startup"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Scale",
+   "icon": "flag",
+   "title": "Same GPUs, worse results at scale",
+   "active": [
+    "job"
+   ],
+   "warn": [
+    "roce",
+    "ib"
+   ],
+   "flows": [
+    {
+     "from": "job",
+     "to": "roce",
+     "label": "AllGather",
+     "kind": "err",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Small clusters hit 90%+ bandwidth; the 24K cluster swung from ~10% to 90%.",
+   "explain": [
+    "Two clusters of **24,576 H100s** each, identical except for the network fabric.",
+    "Out of the box, the large cluster performed **poorly and inconsistently**."
+   ],
+   "counters": {
+    "bw": "10–90%",
+    "start": "hours"
+   }
+  },
+  {
+   "name": "Fabrics",
+   "icon": "lan",
+   "title": "Step 1 · Two networks, built to compare",
+   "active": [
+    "roce",
+    "ib"
+   ],
+   "flows": [],
+   "caption": "RoCE on Ethernet switches vs NVIDIA Quantum2 InfiniBand, both at 400 Gbps.",
+   "explain": [
+    "Cluster A: **RoCE** on Arista 7800 with Wedge400 and Minipack2 switches.",
+    "Cluster B: **InfiniBand**. Running both answers which to use next, with real data."
+   ],
+   "counters": {
+    "bw": "10–90%",
+    "start": "hours"
+   }
+  },
+  {
+   "name": "Schedule",
+   "icon": "account_tree",
+   "title": "Step 2 · Place jobs by network topology",
+   "show": [
+    "sched"
+   ],
+   "active": [
+    "sched",
+    "roce",
+    "ib"
+   ],
+   "flows": [
+    {
+     "from": "job",
+     "to": "sched",
+     "label": "job",
+     "delay": 0.0
+    },
+    {
+     "from": "sched",
+     "to": "roce",
+     "label": "nearby racks",
+     "kind": "obs",
+     "delay": 0.8
+    },
+    {
+     "from": "sched",
+     "to": "ib",
+     "label": "nearby racks",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Topology-aware placement plus routing and NCCL changes restored 90%+.",
+   "explain": [
+    "The job scheduler learned the topology, so a job's ranks sit close and traffic stays low in the network.",
+    "Routing was tuned **together with NCCL**, not separately."
+   ],
+   "counters": {
+    "bw": "90%+",
+    "start": "hours"
+   }
+  },
+  {
+   "name": "Storage",
+   "icon": "database",
+   "title": "Step 3 · Survive the checkpoint storm",
+   "show": [
+    "sched",
+    "store"
+   ],
+   "active": [
+    "store",
+    "roce",
+    "ib"
+   ],
+   "dim": [
+    "sched"
+   ],
+   "flows": [
+    {
+     "from": "roce",
+     "to": "store",
+     "label": "checkpoint",
+     "delay": 0.0
+    },
+    {
+     "from": "ib",
+     "to": "store",
+     "label": "checkpoint",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Thousands of ranks checkpoint in hundreds of milliseconds.",
+   "explain": [
+    "A FUSE API over flash-optimized **Tectonic** handles data loading and synchronized checkpoints.",
+    "**Hammerspace NFS** makes code edits visible to every node at once."
+   ],
+   "counters": {
+    "bw": "90%+",
+    "start": "hours"
+   }
+  },
+  {
+   "name": "Debug",
+   "icon": "troubleshoot",
+   "title": "Step 4 · Find the one stuck GPU",
+   "show": [
+    "sched",
+    "store",
+    "dbg"
+   ],
+   "active": [
+    "dbg",
+    "ib"
+   ],
+   "dim": [
+    "sched",
+    "store"
+   ],
+   "flows": [
+    {
+     "from": "ib",
+     "to": "dbg",
+     "label": "collective trace",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Desync debug and a collective flight recorder show which rank stalled.",
+   "explain": [
+    "Process-group startup dropped from **hours to minutes**.",
+    "Distributed tracing turns \"the job hangs\" into \"rank 1,742 never joined the AllReduce\"."
+   ],
+   "counters": {
+    "bw": "90%+",
+    "start": "minutes"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "rocket_launch",
+   "title": "Result · Llama 3 trained without network bottlenecks",
+   "show": [
+    "sched",
+    "store",
+    "dbg"
+   ],
+   "active": [
+    "job",
+    "sched",
+    "roce",
+    "ib",
+    "store",
+    "dbg"
+   ],
+   "flows": [],
+   "caption": "Both fabrics reached equivalent performance for GenAI workloads.",
+   "explain": [
+    "Meta reports large GenAI jobs on both RoCE and InfiniBand, including Llama 3 on RoCE, without network bottlenecks.",
+    "Target by end of 2024: **350,000 H100s**."
+   ],
+   "counters": {
+    "bw": "90%+",
+    "start": "minutes"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

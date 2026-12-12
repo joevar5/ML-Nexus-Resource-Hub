@@ -531,8 +531,30 @@ const genericCodingTools = [
     }
 ];
 
+// A card with two actions: Read (the original, new tab) and Learn the core (side panel). Not one big link, so it is a div.
+function coreCardHtml(t, i, featured) {
+    const done = window.CorePanel?.isDone(t.core);
+    return `
+        <div class="ct-card ct-core-card projects-fade-item${featured ? ' ct-featured' : ''}${done ? ' is-done' : ''}" data-card-core="${escapeHtml(t.core)}" style="animation-delay: ${0.2 + i * 0.08}s;">
+            <span class="ct-glow" aria-hidden="true"></span>
+            <span class="ct-top">
+                <span class="ct-icon material-symbols-outlined">${t.icon || 'code'}</span>
+                <span class="ct-num">${String(i + 1).padStart(2, '0')}</span>
+            </span>
+            <h3>${escapeHtml(t.title)}</h3>
+            <p>${escapeHtml(t.description || '')}</p>
+            <span class="ct-tags">${(t.tags || []).map(x => `<span>${escapeHtml(x)}</span>`).join('')}</span>
+            ${t.peek ? `<span class="ct-peek"><span class="material-symbols-outlined">school</span>You'll learn: ${escapeHtml(t.peek)}</span>` : ''}
+            <span class="ct-foot">
+                <a class="ct-read" href="${t.link}" target="_blank" rel="noopener noreferrer">Read<span class="material-symbols-outlined">arrow_outward</span></a>
+                <button type="button" class="ct-cta ct-learn" data-core="${escapeHtml(t.core)}" aria-label="Learn the core: ${escapeHtml(t.title)}"><span class="ct-done material-symbols-outlined" aria-hidden="true">check_circle</span>Learn the core<span class="material-symbols-outlined">arrow_forward</span></button>
+            </span>
+        </div>`;
+}
+
 // Build a coding-tool card from its data object (see mlCodingTools / genericCodingTools).
 function codingToolCardHtml(t, i, featured) {
+    if (t.core) return coreCardHtml(t, i, featured);
     const host = new URL(t.link).hostname.replace(/^www\./, '');
     return `
         <a href="${t.link}" target="_blank" rel="noopener noreferrer" class="ct-card projects-fade-item${featured ? ' ct-featured' : ''}" style="animation-delay: ${0.2 + i * 0.08}s;">
@@ -631,6 +653,7 @@ function renderCodingView() {
 
 // ── Engineering Blog Dissections (#dissections) ──
 // Each post: { title, team, description (constraint → trade-off → what to steal), icon, tags, link }.
+// Optional core + peek: a "Learn the core" panel (js/core-panel.js) from animations/<core>.core.json.
 // Rendered with the Coding view's card (codingToolCardHtml), so the look stays shared.
 const dissectionSections = [
     {
@@ -642,21 +665,27 @@ const dissectionSections = [
                 team: 'Meta',
                 description: 'Two 24,576-GPU H100 clusters built side by side, one on RoCE and one on InfiniBand, to learn which fabric holds up for Llama-scale training.',
                 icon: 'hub', tags: ['Meta', 'GPU clusters', 'Networking'],
-                link: 'https://engineering.fb.com/2024/03/12/data-center-engineering/building-metas-genai-infrastructure/'
+                link: 'https://engineering.fb.com/2024/03/12/data-center-engineering/building-metas-genai-infrastructure/',
+                core: 'dissections/meta-genai-infra',
+                peek: 'Two fabrics, topology-aware scheduling, checkpoints'
             },
             {
                 title: 'How Meta trains large language models at scale',
                 team: 'Meta',
                 description: 'Moving from many small jobs to a few huge ones: hardware failures, checkpointing, scheduling and network changes that one giant job forces.',
                 icon: 'model_training', tags: ['Meta', 'Reliability', 'Training'],
-                link: 'https://engineering.fb.com/2024/06/12/data-infrastructure/training-large-language-models-at-scale-meta/'
+                link: 'https://engineering.fb.com/2024/06/12/data-infrastructure/training-large-language-models-at-scale-meta/',
+                core: 'dissections/meta-llm-training',
+                peek: 'Failures at scale, spares, topology-aware collectives'
             },
             {
                 title: 'Scaling Kubernetes to 7,500 nodes',
                 team: 'OpenAI',
                 description: 'Running research training on Kubernetes past its comfort zone: API server and etcd load, Prometheus limits, GPU health checks and team quotas.',
                 icon: 'deployed_code', tags: ['OpenAI', 'Kubernetes', 'Scheduling'],
-                link: 'https://openai.com/index/scaling-kubernetes-to-7500-nodes/'
+                link: 'https://openai.com/index/scaling-kubernetes-to-7500-nodes/',
+                core: 'dissections/openai-kubernetes-7500',
+                peek: 'API servers, GPU health checks, gang scheduling'
             }
         ]
     },
@@ -665,53 +694,76 @@ const dissectionSections = [
         blurb: 'KV cache, batching, kernels and quantization: how teams cut the cost of every generated token.',
         posts: [
             {
+                title: 'Inside the Archive: the tech behind 2025 Wrapped',
+                team: 'Spotify',
+                description: 'About 1.4 billion LLM-written stories generated in a four-day batch: a distilled model, lock-free storage, LLM judges and a launch with nothing cold.',
+                icon: 'auto_awesome', tags: ['Spotify', '2026', 'Batch LLM'],
+                link: 'https://engineering.atspotify.com/2026/3/inside-the-archive-2025-wrapped',
+                core: 'dissections/spotify-wrapped-2025',
+                peek: 'Batch LLM generation, distillation, LLM-as-judge'
+            },
+            {
                 title: 'Optimizing AI inference at Character.AI',
                 team: 'Character.AI',
                 description: 'Multi-query attention, hybrid local/global layers and cross-layer KV sharing shrink the KV cache, and a stateful cache reuses it across chat turns.',
                 icon: 'memory', tags: ['Character.AI', 'KV cache', 'Cost'],
-                link: 'https://web.archive.org/web/2024/https://research.character.ai/optimizing-inference/'
+                link: 'https://blog.character.ai/optimizing-ai-inference-at-character-ai-2/',
+                core: 'dissections/character-ai-inference',
+                peek: 'KV cache shrinking, prefix caching, int8'
             },
             {
                 title: 'vLLM: easy, fast and cheap LLM serving',
                 team: 'vLLM',
                 description: 'PagedAttention stores the KV cache in fixed-size blocks like OS virtual memory, so fragmentation stops wasting GPU memory and batches get much larger.',
                 icon: 'view_module', tags: ['vLLM', 'PagedAttention', 'Serving'],
-                link: 'https://blog.vllm.ai/2023/06/20/vllm.html'
+                link: 'https://blog.vllm.ai/2023/06/20/vllm.html',
+                core: 'dissections/vllm-pagedattention',
+                peek: 'PagedAttention, block tables, KV sharing'
             },
             {
                 title: 'How continuous batching enables 23x throughput',
                 team: 'Anyscale',
                 description: 'Static batching waits on the longest request. Scheduling at the iteration level lets new requests join mid-batch, raising throughput and lowering latency.',
                 icon: 'stacked_line_chart', tags: ['Anyscale', 'Batching', 'Throughput'],
-                link: 'https://www.anyscale.com/blog/continuous-batching-llm-inference'
+                link: 'https://www.anyscale.com/blog/continuous-batching-llm-inference',
+                core: 'dissections/anyscale-continuous-batching',
+                peek: 'Static vs continuous batching, memory limits'
             },
             {
                 title: 'LLM inference performance engineering',
                 team: 'Databricks',
                 description: 'Decode is memory-bandwidth bound. TTFT, time per output token and model bandwidth utilization tell you whether batching or more GPUs will help.',
                 icon: 'speed', tags: ['Databricks', 'Latency', 'Metrics'],
-                link: 'https://www.databricks.com/blog/llm-inference-performance-engineering-best-practices'
+                link: 'https://www.databricks.com/blog/llm-inference-performance-engineering-best-practices',
+                core: 'dissections/databricks-inference-engineering',
+                peek: 'TTFT, TPOT, MBU and the batching trade-off'
             },
             {
                 title: 'Accelerating generative AI with PyTorch II: GPT, fast',
                 team: 'PyTorch',
                 description: 'About 10x faster Llama decoding in native PyTorch: torch.compile, int8/int4 weight-only quantization, speculative decoding and tensor parallelism.',
                 icon: 'bolt', tags: ['PyTorch', 'torch.compile', 'Quantization'],
-                link: 'https://pytorch.org/blog/accelerating-generative-ai-2/'
+                link: 'https://pytorch.org/blog/accelerating-generative-ai-2/',
+                core: 'dissections/pytorch-gpt-fast',
+                peek: 'torch.compile, int8/int4, speculative decoding'
             },
             {
                 title: 'Fast and expressive LLM inference with SGLang',
                 team: 'LMSYS',
                 description: 'RadixAttention keeps KV cache in a radix tree so requests that share a prefix (system prompts, few-shot examples, agent loops) skip recomputing it.',
                 icon: 'account_tree', tags: ['LMSYS', 'Prefix caching', 'Agents'],
-                link: 'https://lmsys.org/blog/2024-01-17-sglang/'
+                link: 'https://lmsys.org/blog/2024-01-17-sglang/',
+                core: 'dissections/sglang-radixattention',
+                peek: 'RadixAttention prefix reuse, LLM programs'
             },
             {
                 title: 'A postmortem of three recent issues',
                 team: 'Anthropic',
                 description: 'Three overlapping infrastructure bugs (request routing, a TPU misconfiguration, a compiler bug in approximate top-k) quietly degraded output quality across hardware platforms.',
                 icon: 'report', tags: ['Anthropic', 'Incident', 'Evals'],
-                link: 'https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues'
+                link: 'https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues',
+                core: 'dissections/anthropic-postmortem-2025',
+                peek: 'Routing, config and compiler bugs; prod evals'
             }
         ]
     },
@@ -720,39 +772,67 @@ const dissectionSections = [
         blurb: 'The internal platforms that take a model from notebook to production for hundreds of teams.',
         posts: [
             {
+                title: 'Foundation model for personalized recommendation',
+                team: 'Netflix',
+                description: 'Replacing many separate recommenders with one GPT-style model trained on member histories, then sharing it through embeddings and fine-tuning.',
+                icon: 'hub', tags: ['Netflix', '2025', 'RecSys'],
+                link: 'https://netflixtechblog.com/foundation-model-for-personalized-recommendation-1a0bd8e02d39',
+                core: 'dissections/netflix-foundation-model',
+                peek: 'Interaction tokens, cold start, 3 ways to serve'
+            },
+            {
+                title: "Uber's journey to Ray on Kubernetes",
+                team: 'Uber',
+                description: 'A global control plane that queues ML jobs and places them on team-owned GPU pools across Kubernetes clusters, so nobody picks a cluster by hand.',
+                icon: 'deployed_code', tags: ['Uber', '2025', 'Ray + K8s'],
+                link: 'https://www.uber.com/us/en/blog/ubers-journey-to-ray-on-kubernetes-ray-setup/',
+                core: 'dissections/uber-ray-on-kubernetes',
+                peek: 'Job federation, filter-then-score, idle GPUs'
+            },
+            {
                 title: "Meet Michelangelo: Uber's machine learning platform",
                 team: 'Uber',
                 description: 'One end-to-end workflow for every team: manage data, train, evaluate, deploy, predict and monitor, with a shared feature store underneath.',
                 icon: 'hub', tags: ['Uber', 'ML platform', 'Feature store'],
-                link: 'https://www.uber.com/blog/michelangelo-machine-learning-platform/'
+                link: 'https://www.uber.com/blog/michelangelo-machine-learning-platform/',
+                core: 'dissections/uber-michelangelo',
+                peek: '6-step ML workflow, feature store, serving'
             },
             {
                 title: 'From predictive to generative AI',
                 team: 'Uber',
                 description: "How Michelangelo grew from classical models in 2016 to deep learning and then LLMs, and what had to change in the platform at each step.",
                 icon: 'auto_awesome', tags: ['Uber', 'Platform evolution', 'LLMs'],
-                link: 'https://www.uber.com/blog/from-predictive-to-generative-ai/'
+                link: 'https://www.uber.com/blog/from-predictive-to-generative-ai/',
+                core: 'dissections/uber-predictive-to-generative',
+                peek: 'Platform eras, 3 planes, GenAI gateway'
             },
             {
                 title: 'How we built it: Stripe Radar',
                 team: 'Stripe',
                 description: 'A fraud model that scores every payment within the payment flow, and how its architecture changed to train faster and catch more fraud.',
                 icon: 'shield', tags: ['Stripe', 'Fraud', 'Real-time ML'],
-                link: 'https://stripe.com/blog/how-we-built-it-stripe-radar'
+                link: 'https://stripe.com/blog/how-we-built-it-stripe-radar',
+                core: 'dissections/stripe-radar',
+                peek: '<100 ms fraud scoring, DNN-only, explanations'
             },
             {
                 title: 'The winding road to better ML infrastructure',
                 team: 'Spotify',
                 description: 'Standardizing scattered ML workflows on TensorFlow Extended and Kubeflow Pipelines, and the platform trade-offs made along the way.',
                 icon: 'route', tags: ['Spotify', 'TFX', 'Kubeflow'],
-                link: 'https://engineering.atspotify.com/2019/12/the-winding-road-to-better-machine-learning-infrastructure-through-tensorflow-extended-and-kubeflow/'
+                link: 'https://engineering.atspotify.com/2019/12/the-winding-road-to-better-machine-learning-infrastructure-through-tensorflow-extended-and-kubeflow/',
+                core: 'dissections/spotify-tfx-kubeflow',
+                peek: 'Scala → TFX → Kubeflow, platform lessons'
             },
             {
                 title: 'Using CockroachDB to reduce feature store costs by 75%',
                 team: 'DoorDash',
                 description: 'A feature store that serves real-time ranking at huge read volume, and the storage change that cut its cost by three quarters.',
                 icon: 'database', tags: ['DoorDash', 'Feature store', 'Cost'],
-                link: 'https://doordash.engineering/2023/03/21/using-cockroachdb-to-reduce-feature-store-costs-by-75/'
+                link: 'https://careersatdoordash.com/blog/using-cockroachdb-to-reduce-feature-store-costs-by-75/',
+                core: 'dissections/doordash-cockroachdb-feature-store',
+                peek: 'Redis vs CockroachDB, double-write migration'
             }
         ]
     }
@@ -911,7 +991,7 @@ function renderPapersView() {
 }
 
 // Display one hand-built card view (Coding, Blog Dissections, Research Papers) and highlight its sidebar entry
-function showCardView(viewId, catName, render) {
+function showCardView(viewId, catName, render, section) {
     currentFilePath = '';
     setQuickReviseVisible(false);
 
@@ -942,7 +1022,10 @@ function showCardView(viewId, catName, render) {
     render();
 
     document.getElementById('progress-bar').style.width = '0%';
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // `section` (from #dissections/2, #papers/1) jumps to that group instead of the top
+    const target = section != null && document.getElementById(viewId).querySelectorAll('.ct-section')[section];
+    if (target) target.scrollIntoView({ behavior: 'smooth' });
+    else window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function showCodingView() { showCardView('coding-view', 'Coding', renderCodingView); }
@@ -1266,8 +1349,8 @@ function navigateToCategory(categoryName) {
 // the right. Built from `categories` + structure.json, so new folders and unlocks appear on their own.
 function learnMenuParts(cat) {
     if (cat.customView === 'projects') return mlProjects.map(p => ({ label: p.title, hash: toHash(p.link) }));
-    if (cat.customView === 'dissections') return dissectionSections.map(d => ({ label: d.title, sub: `${d.posts.length} write-ups`, hash: 'dissections' }));
-    if (cat.customView === 'papers') return paperDomains.map(d => ({ label: d.title, sub: `${d.papers.length} papers`, hash: 'papers' }));
+    if (cat.customView === 'dissections') return dissectionSections.map((d, i) => ({ label: d.title, sub: `${d.posts.length} write-ups`, hash: `dissections/${i}` }));
+    if (cat.customView === 'papers') return paperDomains.map((d, i) => ({ label: d.title, sub: `${d.papers.length} papers`, hash: `papers/${i}` }));
     const node = filesTree.find(n => n.name === cat.dir);
     return (node?.children || []).filter(n => n.type === 'directory').map(n => {
         const [label, sub] = (cat.labels?.[n.name] || n.name).replace(/^\d+\.\s*/, '').split(' - ');
@@ -1783,13 +1866,14 @@ function handleRouting() {
         return;
     }
 
-    if (decodedPath === 'dissections') {
-        showCardView('dissections-view', 'Engineering Blog Dissections', renderDissectionsView);
+    const [cardPath, cardSection] = decodedPath.split('/');
+    if (cardPath === 'dissections' && (!cardSection || /^\d+$/.test(cardSection))) {
+        showCardView('dissections-view', 'Engineering Blog Dissections', renderDissectionsView, cardSection);
         return;
     }
 
-    if (decodedPath === 'papers') {
-        showCardView('papers-view', 'Research Papers', renderPapersView);
+    if (cardPath === 'papers' && (!cardSection || /^\d+$/.test(cardSection))) {
+        showCardView('papers-view', 'Research Papers', renderPapersView, cardSection);
         return;
     }
 

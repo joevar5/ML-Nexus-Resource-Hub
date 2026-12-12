@@ -1,0 +1,123 @@
+{
+  "title": "Optimizing AI Inference at Character.AI",
+  "team": "Character.AI",
+  "date": "Jun 2024",
+  "read": "4 min",
+  "link": "https://blog.character.ai/optimizing-ai-inference-at-character-ai-2/",
+  "hook": "How do you serve 20,000+ chat queries a second for 33× less than in 2022?",
+  "learn": [
+    "Why the **KV cache** limits LLM serving",
+    "**MQA**, **local attention** and **cross-layer KV sharing** to shrink it 20×+",
+    "Caching chat history **between turns** with sticky sessions",
+    "Training natively in **int8**"
+  ],
+  "about": [
+    "Character.AI serves more than **20,000 inference queries per second**, about a fifth of Google Search's estimated volume, mostly long multi-turn chats.",
+    "This short post lists the model and system tricks that cut serving cost **33× since late 2022**."
+  ],
+  "problem": {
+    "text": [
+      "**KV cache is the bottleneck:** it caps how many requests fit in a GPU batch and dominates attention I/O.",
+      "**Chats are long:** the average message comes with a history of **180 messages**.",
+      "**Recomputing history every turn** would be prohibitively expensive."
+    ],
+    "numbers": [
+      [
+        "20,000+",
+        "queries / s"
+      ],
+      [
+        "180",
+        "messages of history on average"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Multi-query attention** in every layer: one shared key/value head, an 8× smaller KV cache than grouped-query attention.",
+      "**Mostly local attention:** most layers look at a 1,024-token window; only 1 in 6 layers attends globally. Complexity drops from O(n²) to O(n).",
+      "**Share KV across layers:** neighboring layers reuse the same KV cache, another 2–3×. Total: **more than 20× smaller** with no quality regression.",
+      "**Keep KV between turns:** prefixes are cached in host memory in a tree (like RadixAttention), indexed by a rolling hash; sticky sessions send a chat to the same server. **95%** cache hit rate.",
+      "**Int8 everywhere:** weights, activations and KV cache in int8 with custom kernels, and the model is **trained** in int8 so serving matches training."
+    ],
+    "scenes": "dissections/character-ai-inference.scenes.json"
+  },
+  "takeaways": [
+    "**Design the model for serving.** Architecture choices (MQA, local attention, KV sharing) cut cost more than any server tweak.",
+    "**The KV cache sets your batch size,** and batch size sets your cost.",
+    "**Chat traffic is mostly repeated prefix;** cache it and route to it.",
+    "**Train in the precision you serve** to avoid a quantization gap."
+  ],
+  "numbers": [
+    [
+      "20,000+",
+      "queries / s"
+    ],
+    [
+      "20×+",
+      "smaller KV cache"
+    ],
+    [
+      "95%",
+      "cache hit rate"
+    ],
+    [
+      "33×",
+      "cheaper since late 2022"
+    ],
+    [
+      "1 in 6",
+      "layers global"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "When choosing an open model, prefer **GQA/MQA** and sliding-window attention for chat-heavy workloads.",
+      "Turn on **prefix caching** (vLLM, SGLang) and route a conversation to the **same replica** (session affinity).",
+      "Watch **KV memory per request** as a first-class metric next to latency.",
+      "Try **FP8/int8 KV cache** before buying more GPUs."
+    ],
+    "tradeoffs": [
+      "MQA and KV sharing are training-time choices; you can't add them to an existing model cheaply.",
+      "Sticky routing can unbalance load across replicas."
+    ],
+    "avoid": [
+      "If requests are short and unrelated (no shared prefix), a host-memory prefix cache won't hit."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why does shrinking the KV cache cut serving cost?",
+      "options": [
+        "It speeds up tokenization",
+        "More requests fit in a GPU batch, so each GPU serves more users",
+        "It removes the need for attention",
+        "It shortens prompts"
+      ],
+      "answer": 1,
+      "why": "The KV cache limits batch size; a smaller cache means bigger batches and lower cost per query."
+    },
+    {
+      "q": "How does Character.AI avoid recomputing long chat histories each turn?",
+      "options": [
+        "It truncates history to 10 messages",
+        "It caches KV in host memory and routes each chat to the same server",
+        "It uses a bigger GPU",
+        "It summarizes the chat"
+      ],
+      "answer": 1,
+      "why": "A rolling-hash prefix cache plus sticky sessions reached a 95% hit rate."
+    },
+    {
+      "q": "Why train in int8 instead of quantizing after training?",
+      "options": [
+        "int8 training is required by GPUs",
+        "It removes the mismatch between training and serving precision",
+        "It makes the model bigger",
+        "It avoids KV caching"
+      ],
+      "answer": 1,
+      "why": "Native int8 training means the served model behaves exactly as trained."
+    }
+  ]
+}

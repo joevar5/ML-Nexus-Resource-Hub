@@ -1,0 +1,298 @@
+{
+ "title": "Meta: training on 24K GPUs",
+ "parts": [
+  {
+   "id": "jobs",
+   "label": "Training jobs",
+   "sub": "few, very large",
+   "icon": "",
+   "x": 110,
+   "y": 150,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "cluster",
+   "label": "24K-GPU cluster",
+   "sub": "one fabric for all",
+   "icon": "hub",
+   "x": 330,
+   "y": 130,
+   "color": "sky"
+  },
+  {
+   "id": "server",
+   "label": "Grand Teton",
+   "sub": "700 W · HBM3 · air-cooled",
+   "icon": "developer_board",
+   "x": 580,
+   "y": 130,
+   "color": "violet",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "spare",
+   "label": "Spare pool",
+   "sub": "fast restart",
+   "icon": "swap_horiz",
+   "x": 330,
+   "y": 370,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "fail",
+   "label": "Failure tracker",
+   "sub": "PCIe · DRAM · cables",
+   "icon": "report",
+   "x": 110,
+   "y": 370,
+   "color": "peach",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "net",
+   "label": "Topology-aware collectives",
+   "sub": "doubling / halving",
+   "icon": "lan",
+   "x": 580,
+   "y": 370,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "ckpt",
+   "label": "Checkpoints",
+   "sub": "saved state",
+   "icon": "save",
+   "x": 830,
+   "y": 130,
+   "color": "slate",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "jobs",
+   "cluster"
+  ],
+  [
+   "cluster",
+   "server"
+  ],
+  [
+   "cluster",
+   "spare"
+  ],
+  [
+   "fail",
+   "spare"
+  ],
+  [
+   "cluster",
+   "net"
+  ],
+  [
+   "cluster",
+   "ckpt"
+  ],
+  [
+   "fail",
+   "cluster"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "gpus",
+   "label": "GPUs per job"
+  },
+  {
+   "id": "fab",
+   "label": "Largest fabric"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Shift",
+   "icon": "flag",
+   "title": "From many small jobs to a few giant ones",
+   "active": [
+    "jobs",
+    "cluster"
+   ],
+   "warn": [
+    "cluster"
+   ],
+   "flows": [
+    {
+     "from": "jobs",
+     "to": "cluster",
+     "label": "one big job",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Generative AI jobs span the whole cluster, so every failure stops everything.",
+   "explain": [
+    "Ranking models ran as **many jobs on few GPUs**; LLMs run **few jobs on many GPUs**.",
+    "More GPUs per job means more interruptions and one shared fabric."
+   ],
+   "counters": {
+    "gpus": "thousands",
+    "fab": "4K RoCE"
+   }
+  },
+  {
+   "name": "Server",
+   "icon": "developer_board",
+   "title": "Step 1 · Adapt the hardware to the building",
+   "show": [
+    "server"
+   ],
+   "active": [
+    "server",
+    "cluster"
+   ],
+   "flows": [],
+   "caption": "Cooling could not change in time, so the server changed instead.",
+   "explain": [
+    "Grand Teton moved to **700 W GPUs** and **HBM3**, with a mechanical and thermal redesign to stay **air-cooled**.",
+    "GPU racks were packed into data halls; other services moved out."
+   ],
+   "counters": {
+    "gpus": "thousands",
+    "fab": "4K RoCE"
+   }
+  },
+  {
+   "name": "Reliability",
+   "icon": "swap_horiz",
+   "title": "Step 2 · Expect failures, restart fast",
+   "show": [
+    "server",
+    "spare",
+    "fail",
+    "ckpt"
+   ],
+   "active": [
+    "fail",
+    "spare",
+    "ckpt"
+   ],
+   "dim": [
+    "server"
+   ],
+   "flows": [
+    {
+     "from": "fail",
+     "to": "cluster",
+     "label": "bad node",
+     "kind": "err",
+     "delay": 0.0
+    },
+    {
+     "from": "spare",
+     "to": "cluster",
+     "label": "swap in",
+     "kind": "obs",
+     "delay": 0.8
+    },
+    {
+     "from": "ckpt",
+     "to": "cluster",
+     "label": "resume",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Spares and failure tracking keep a cluster-wide job moving.",
+   "explain": [
+    "Common failures: GPUs **falling off PCIe**, **DRAM/SRAM** errors, and **network cables**.",
+    "Repeat offenders are tracked and returned; **spare capacity** lets a job restart quickly."
+   ],
+   "counters": {
+    "gpus": "thousands",
+    "fab": "4K RoCE"
+   }
+  },
+  {
+   "name": "Network",
+   "icon": "lan",
+   "title": "Step 3 · Shape traffic to the topology",
+   "show": [
+    "server",
+    "spare",
+    "fail",
+    "ckpt",
+    "net"
+   ],
+   "active": [
+    "net",
+    "cluster"
+   ],
+   "dim": [
+    "server",
+    "spare",
+    "fail",
+    "ckpt"
+   ],
+   "flows": [
+    {
+     "from": "cluster",
+     "to": "net",
+     "label": "collectives",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Parallelism mapped to network layers, topology-aware collectives, balanced fat flows.",
+   "explain": [
+    "Model, data and pipeline parallel traffic each go to the layer that suits them.",
+    "**Recursive doubling/halving** replaces default rings where it helps."
+   ],
+   "counters": {
+    "gpus": "24K",
+    "fab": "24K"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "rocket_launch",
+   "title": "Result · Two 24K clusters, both tuned for Llama 3",
+   "show": [
+    "server",
+    "spare",
+    "fail",
+    "ckpt",
+    "net"
+   ],
+   "active": [
+    "jobs",
+    "cluster",
+    "server",
+    "spare",
+    "fail",
+    "ckpt",
+    "net"
+   ],
+   "flows": [],
+   "caption": "RoCE (fast to build) and InfiniBand (full bisection) reached equivalent performance.",
+   "explain": [
+    "Both clusters trained Llama 3; the **RoCE** cluster trained the largest model.",
+    "Lesson: network speed came from co-design, not just faster hardware."
+   ],
+   "counters": {
+    "gpus": "24K",
+    "fab": "24K"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

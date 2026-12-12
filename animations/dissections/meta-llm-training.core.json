@@ -1,0 +1,120 @@
+{
+  "title": "How Meta trains large language models at scale",
+  "team": "Meta",
+  "date": "Jun 2024",
+  "read": "9 min",
+  "link": "https://engineering.fb.com/2024/06/12/data-infrastructure/training-large-language-models-at-scale-meta/",
+  "hook": "What changes when you go from thousands of small training jobs to a few that use 24,000 GPUs each?",
+  "learn": [
+    "Why **failure rate grows with job size**",
+    "Hardware changes made under a **fixed power and cooling** budget",
+    "Matching **parallelism traffic to network layers**",
+    "Why Meta chose to build **both RoCE and InfiniBand** clusters"
+  ],
+  "about": [
+    "Meta's recommendation models used to run as many jobs on modest GPU counts. Generative AI flipped that: **few jobs, each spanning a whole cluster**.",
+    "The post covers what that shift forced across hardware, data center layout, reliability and networking."
+  ],
+  "problem": {
+    "text": [
+      "**Failures scale with GPUs:** more GPUs per job means more interruptions, and one failure stops everyone.",
+      "**Recovery must be fast:** rescheduling and re-initializing a huge job wastes the whole cluster's time.",
+      "**One slow link slows all:** every GPU shares one fabric, so a weak subset drags the job.",
+      "**Limited networks:** Meta's largest RoCE cluster was 4K GPUs; its 16K InfiniBand clusters were research-only."
+    ],
+    "numbers": [
+      [
+        "4K",
+        "largest RoCE cluster before"
+      ],
+      [
+        "16K",
+        "research InfiniBand clusters"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Adapt the server.** Grand Teton was modified for 700 W GPUs and HBM3 while staying air-cooled, because the data centers' cooling could not change in time.",
+      "**Pack the data hall.** GPU racks get maximum power and network; supporting services move out of the hall.",
+      "**Plan for failure.** Keep spare capacity so a cluster-wide job restarts fast, track repeat offenders (GPUs falling off PCIe, DRAM/SRAM errors, bad cables) and pull them early.",
+      "**Fit traffic to topology.** Map model, data and pipeline parallelism traffic onto the right network layers; use topology-aware collectives (recursive doubling/halving instead of rings); load-balance the \"fat flows\".",
+      "**Build both fabrics at 24K.** One RoCE cluster optimized for quick build, one InfiniBand cluster for full-bisection bandwidth, tuned to equivalent performance; the RoCE cluster trained the largest Llama 3 model."
+    ],
+    "scenes": "dissections/meta-llm-training.scenes.json"
+  },
+  "takeaways": [
+    "**Reliability is a capacity problem.** Spares and fast restart matter more than any single fix.",
+    "**Network performance is co-design:** parallelism layout + collectives + load balancing, not just faster links.",
+    "**Physical limits shape design.** Power and cooling can't change quickly, so servers and layout adapt to them.",
+    "**Many failures happen early** in a server's life; burn-in and tracking repeat offenders pay off."
+  ],
+  "numbers": [
+    [
+      "2 × 24K",
+      "GPU clusters"
+    ],
+    [
+      "700 W",
+      "GPU TDP"
+    ],
+    [
+      "4 yrs",
+      "running RoCE"
+    ],
+    [
+      "3",
+      "network optimizations"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Track hardware errors **per device over time** and retire repeat offenders before they kill a long run.",
+      "Keep a **spare pool** sized for your job, so a failed node is swapped instead of the job waiting.",
+      "Choose collective algorithms and parallelism mapping with the **network topology** in mind (e.g. tensor parallel inside a node).",
+      "Checkpoint often enough that a failure costs minutes, not hours."
+    ],
+    "tradeoffs": [
+      "Spare capacity sits idle most of the time.",
+      "RoCE builds faster on standard Ethernet; InfiniBand gives full bisection out of the box."
+    ],
+    "avoid": [
+      "For jobs on a single node or a few nodes, default rings and standard checkpoints are fine."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why do bigger training jobs see more interruptions?",
+      "options": [
+        "Bigger models have more bugs",
+        "More GPUs per job means a higher chance one of them fails, and that stops the whole job",
+        "Schedulers are slower",
+        "Data loading gets harder"
+      ],
+      "answer": 1,
+      "why": "All GPUs work in lockstep, so any single hardware failure interrupts the job."
+    },
+    {
+      "q": "Why did Meta modify Grand Teton instead of designing a new server?",
+      "options": [
+        "Air cooling in existing data centers could not change in time",
+        "New servers were cheaper",
+        "H100s did not fit",
+        "To avoid HBM3"
+      ],
+      "answer": 0,
+      "why": "Power and cooling are slow to change, so the server was adapted (700 W, HBM3) to stay air-cooled."
+    },
+    {
+      "q": "What replaced default ring collectives in parts of the network work?",
+      "options": [
+        "Gossip protocols",
+        "Topology-aware collectives such as recursive doubling/halving",
+        "Parameter servers",
+        "Bigger batch sizes"
+      ],
+      "answer": 1,
+      "why": "Collectives that follow the topology reduce cross-layer traffic compared with one big ring."
+    }
+  ]
+}

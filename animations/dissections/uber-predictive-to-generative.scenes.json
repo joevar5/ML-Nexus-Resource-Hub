@@ -1,0 +1,297 @@
+{
+ "title": "Uber Michelangelo: predictive → generative",
+ "parts": [
+  {
+   "id": "v1",
+   "label": "Michelangelo 1.0",
+   "sub": "UI · Spark DSL · tabular",
+   "icon": "history",
+   "x": 110,
+   "y": 130,
+   "color": "peach"
+  },
+  {
+   "id": "canvas",
+   "label": "Canvas + MA Studio",
+   "sub": "models as code",
+   "icon": "code",
+   "x": 330,
+   "y": 130,
+   "color": "sky",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "cp",
+   "label": "Control plane",
+   "sub": "K8s operators",
+   "icon": "account_tree",
+   "x": 580,
+   "y": 130,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "off",
+   "label": "Offline plane",
+   "sub": "Ray + Spark",
+   "icon": "model_training",
+   "x": 330,
+   "y": 370,
+   "color": "slate",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "on",
+   "label": "Online plane",
+   "sub": "Triton · features",
+   "icon": "bolt",
+   "x": 580,
+   "y": 370,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "gw",
+   "label": "GenAI gateway",
+   "sub": "PII · cost · safety",
+   "icon": "shield",
+   "x": 830,
+   "y": 130,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "llm",
+   "label": "LLMs",
+   "sub": "external + in-house",
+   "icon": "auto_awesome",
+   "x": 830,
+   "y": 370,
+   "color": "violet",
+   "kind": "chip",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "canvas",
+   "cp"
+  ],
+  [
+   "cp",
+   "off"
+  ],
+  [
+   "cp",
+   "on"
+  ],
+  [
+   "gw",
+   "llm"
+  ],
+  [
+   "on",
+   "gw"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "era",
+   "label": "Era"
+  },
+  {
+   "id": "models",
+   "label": "Models in production"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "1.0",
+   "icon": "flag",
+   "title": "2016–2019 · Tabular ML everywhere",
+   "active": [
+    "v1"
+   ],
+   "warn": [
+    "v1"
+   ],
+   "flows": [],
+   "caption": "XGBoost for ETAs, pricing and risk; a UI-driven workflow.",
+   "explain": [
+    "Gaps appeared: no quality tiers, weak deep-learning support, no code review for UI changes.",
+    "Several separate tools for one workflow."
+   ],
+   "counters": {
+    "era": "predictive",
+    "models": "growing"
+   }
+  },
+  {
+   "name": "Code",
+   "icon": "code",
+   "title": "2019–2023 · Models as code, projects tiered",
+   "show": [
+    "canvas"
+   ],
+   "hide": [
+    "v1"
+   ],
+   "active": [
+    "canvas"
+   ],
+   "flows": [],
+   "caption": "Canvas brings a monorepo and CI/CD; MA Studio unifies the UI.",
+   "explain": [
+    "Four project tiers and a **Model Excellence Score** focus effort.",
+    "Changes get code review and version control."
+   ],
+   "counters": {
+    "era": "deep learning",
+    "models": "growing"
+   }
+  },
+  {
+   "name": "2.0",
+   "icon": "account_tree",
+   "title": "Michelangelo 2.0 · Three planes",
+   "show": [
+    "canvas",
+    "cp",
+    "off",
+    "on"
+   ],
+   "hide": [
+    "v1"
+   ],
+   "active": [
+    "cp",
+    "off",
+    "on"
+   ],
+   "dim": [
+    "canvas"
+   ],
+   "flows": [
+    {
+     "from": "canvas",
+     "to": "cp",
+     "label": "pipeline spec",
+     "delay": 0.0
+    },
+    {
+     "from": "cp",
+     "to": "off",
+     "label": "train",
+     "delay": 0.8
+    },
+    {
+     "from": "cp",
+     "to": "on",
+     "label": "deploy",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "A Kubernetes-operator control plane over offline (Ray, Spark) and online (Triton) planes.",
+   "explain": [
+    "Entities like Project, Pipeline, Model and Deployment are **declarative objects**.",
+    "Deep learning on **5,000+ GPUs** via a job federation layer; **>60%** of tier-1 models use DL."
+   ],
+   "counters": {
+    "era": "deep learning",
+    "models": "5K+"
+   }
+  },
+  {
+   "name": "GenAI",
+   "icon": "shield",
+   "title": "2023+ · A gateway in front of every LLM",
+   "show": [
+    "canvas",
+    "cp",
+    "off",
+    "on",
+    "gw",
+    "llm"
+   ],
+   "hide": [
+    "v1"
+   ],
+   "active": [
+    "gw",
+    "llm",
+    "on"
+   ],
+   "dim": [
+    "canvas",
+    "cp",
+    "off"
+   ],
+   "flows": [
+    {
+     "from": "on",
+     "to": "gw",
+     "label": "prompt",
+     "delay": 0.0
+    },
+    {
+     "from": "gw",
+     "to": "llm",
+     "label": "redacted",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Logging, cost guardrails, safety policy and PII redaction in one place.",
+   "explain": [
+    "External models for general reasoning; fine-tuned open models for cheaper Uber-specific tasks.",
+    "Plus a model catalog, prompt toolkit and LLM evaluation."
+   ],
+   "counters": {
+    "era": "generative",
+    "models": "5K+"
+   }
+  },
+  {
+   "name": "Scale",
+   "icon": "trending_up",
+   "title": "Today · One platform, three kinds of AI",
+   "show": [
+    "canvas",
+    "cp",
+    "off",
+    "on",
+    "gw",
+    "llm"
+   ],
+   "hide": [
+    "v1"
+   ],
+   "active": [
+    "canvas",
+    "cp",
+    "off",
+    "on",
+    "gw",
+    "llm"
+   ],
+   "flows": [],
+   "caption": "~400 projects, 20K+ training jobs a month, 10M predictions a second at peak.",
+   "explain": [
+    "Tabular, deep learning and generative workloads share one platform.",
+    "Plug-and-play design means new tech slots in without a rewrite."
+   ],
+   "counters": {
+    "era": "all three",
+    "models": "5K+"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

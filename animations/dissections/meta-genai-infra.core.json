@@ -1,0 +1,128 @@
+{
+  "title": "Building Meta's GenAI Infrastructure",
+  "team": "Meta",
+  "date": "Mar 2024",
+  "read": "10 min",
+  "link": "https://engineering.fb.com/2024/03/12/data-center-engineering/building-metas-genai-infrastructure/",
+  "hook": "What does it take to make 24,576 GPUs behave like one machine for Llama training?",
+  "learn": [
+    "Why a big cluster is **slower out of the box** than a small one",
+    "Building **two fabrics** (RoCE and InfiniBand) side by side to compare them",
+    "**Topology-aware scheduling** plus NCCL tuning to recover bandwidth",
+    "Storage and debugging tools for **thousands of ranks** at once"
+  ],
+  "about": [
+    "Meta built two clusters of **24,576 NVIDIA H100 GPUs** each for generative AI work, including Llama 3 training. They are identical except for the network: one uses **RoCE** (Ethernet), the other **InfiniBand**.",
+    "The post walks through the compute platform, the two fabrics, storage, and the software work needed before the clusters performed as well as small ones."
+  ],
+  "problem": {
+    "text": [
+      "**Scale hurt performance:** small clusters hit 90%+ of AllGather bandwidth out of the box; the big cluster was poor and inconsistent, anywhere from ~10% to 90%.",
+      "**Checkpoint storms:** thousands of GPUs save and load checkpoints at the same moment (a thundering herd).",
+      "**Debugging:** one bad GPU can stall a whole job, and finding it among thousands is hard.",
+      "**Slow startup:** PyTorch process-group initialization could take hours."
+    ],
+    "numbers": [
+      [
+        "24,576",
+        "H100s per cluster"
+      ],
+      [
+        "~10–90%",
+        "bandwidth, unoptimized"
+      ],
+      [
+        "hours",
+        "job startup"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Build on open hardware.** Both clusters use Grand Teton (Meta's open GPU server) and Open Rack, with 400 Gbps endpoints.",
+      "**Run two fabrics.** Cluster A uses RoCE on Arista 7800 with Wedge400 and Minipack2 switches; cluster B uses NVIDIA Quantum2 InfiniBand. Running both shows which design to use for future clusters.",
+      "**Make the scheduler topology-aware.** Placing jobs to keep traffic low in the network, plus routing changes tuned together with NVIDIA NCCL, brought large-cluster bandwidth back to 90%+.",
+      "**Two storage paths.** A FUSE API over flash-optimized Tectonic handles data loading and synchronized checkpoints; parallel NFS from Hammerspace makes code changes visible to every node at once for interactive debugging.",
+      "**Fix the software at scale.** Checkpointing across thousands of ranks in hundreds of milliseconds, faster process-group startup (hours to minutes), and desync-debug plus a distributed collective flight recorder to find stuck ranks."
+    ],
+    "scenes": "dissections/meta-genai-infra.scenes.json"
+  },
+  "takeaways": [
+    "**A big cluster is not a big small cluster.** Out-of-box performance collapses with scale; expect a full-system tuning effort.",
+    "**Co-design network, scheduler and collectives.** Topology-aware placement and NCCL tuning mattered as much as hardware.",
+    "**Build to compare when the answer is unclear.** Two fabrics side by side gave real data, not simulation guesses.",
+    "**Debuggability is a feature.** Flight recorders and desync detection save hours per incident at this scale."
+  ],
+  "numbers": [
+    [
+      "2 × 24,576",
+      "H100 GPUs"
+    ],
+    [
+      "400 Gbps",
+      "per endpoint"
+    ],
+    [
+      "90%+",
+      "bandwidth after tuning"
+    ],
+    [
+      "100s of ms",
+      "checkpoint across ranks"
+    ],
+    [
+      "350K",
+      "H100s planned by end of 2024"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Benchmark collectives (AllGather, AllReduce) at **full job size**, not on a small test cluster.",
+      "Give your scheduler **network topology** so jobs land on nearby racks.",
+      "Stagger or shard checkpoint writes so storage survives **every rank saving at once**.",
+      "Turn on NCCL / PyTorch **flight-recorder** style tracing before you need it."
+    ],
+    "tradeoffs": [
+      "RoCE reuses familiar Ethernet gear; InfiniBand offers mature full-bisection fabrics. Meta made both work, at the cost of tuning effort.",
+      "Two storage systems (Tectonic + NFS) means more to run, but each fits its job."
+    ],
+    "avoid": [
+      "Under a few hundred GPUs most of this tuning is unnecessary; managed cloud clusters already handle it."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why did the large cluster need extra work even with the same hardware as small clusters?",
+      "options": [
+        "The GPUs were slower",
+        "Out-of-box network bandwidth was poor and inconsistent at scale",
+        "PyTorch did not support H100",
+        "Storage was too small"
+      ],
+      "answer": 1,
+      "why": "AllGather bandwidth ranged ~10–90% until scheduling, routing and NCCL were tuned together."
+    },
+    {
+      "q": "What did topology-aware scheduling change?",
+      "options": [
+        "It placed jobs to reduce traffic in the upper network layers",
+        "It doubled GPU clocks",
+        "It replaced NCCL",
+        "It disabled checkpoints"
+      ],
+      "answer": 0,
+      "why": "Keeping a job's ranks close in the network topology cut cross-layer traffic and restored bandwidth."
+    },
+    {
+      "q": "Why did Meta run parallel NFS (Hammerspace) next to Tectonic?",
+      "options": [
+        "To store model weights cheaply",
+        "So code changes reach every node at once for interactive debugging",
+        "To replace checkpoints",
+        "Because Tectonic was too slow for data loading"
+      ],
+      "answer": 1,
+      "why": "Tectonic serves data and checkpoints; NFS gives developers instant code visibility across thousands of GPUs."
+    }
+  ]
+}

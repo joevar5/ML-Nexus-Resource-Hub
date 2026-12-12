@@ -1,0 +1,285 @@
+{
+ "title": "Stripe Radar",
+ "parts": [
+  {
+   "id": "buyer",
+   "label": "Customer",
+   "sub": "clicks Pay",
+   "icon": "",
+   "x": 110,
+   "y": 150,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "feats",
+   "label": "Signals",
+   "sub": "1,000+ per payment",
+   "icon": "fingerprint",
+   "x": 330,
+   "y": 130,
+   "color": "sky",
+   "kind": "db"
+  },
+  {
+   "id": "model",
+   "label": "Radar model",
+   "sub": "DNN · < 100 ms",
+   "icon": "shield",
+   "x": 580,
+   "y": 130,
+   "color": "violet"
+  },
+  {
+   "id": "decide",
+   "label": "Decision",
+   "sub": "allow · block · verify",
+   "icon": "rule",
+   "x": 830,
+   "y": 130,
+   "color": "teal",
+   "kind": "tool"
+  },
+  {
+   "id": "xgb",
+   "label": "XGBoost (wide)",
+   "sub": "slow to train",
+   "icon": "park",
+   "x": 330,
+   "y": 370,
+   "color": "peach",
+   "kind": "tool"
+  },
+  {
+   "id": "train",
+   "label": "Training",
+   "sub": "< 2 h, 10× data",
+   "icon": "model_training",
+   "x": 580,
+   "y": 370,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "explain",
+   "label": "Risk insights",
+   "sub": "why it was blocked",
+   "icon": "insights",
+   "x": 830,
+   "y": 370,
+   "color": "slate",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "buyer",
+   "feats"
+  ],
+  [
+   "feats",
+   "model"
+  ],
+  [
+   "model",
+   "decide"
+  ],
+  [
+   "xgb",
+   "model"
+  ],
+  [
+   "train",
+   "model"
+  ],
+  [
+   "decide",
+   "explain"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lat",
+   "label": "Decision time"
+  },
+  {
+   "id": "train",
+   "label": "Training time"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Checkout",
+   "icon": "flag",
+   "title": "A fraud score inside checkout",
+   "active": [
+    "buyer",
+    "feats",
+    "model",
+    "decide"
+   ],
+   "flows": [
+    {
+     "from": "buyer",
+     "to": "feats",
+     "label": "payment",
+     "delay": 0.0
+    },
+    {
+     "from": "feats",
+     "to": "model",
+     "label": "signals",
+     "delay": 0.8
+    },
+    {
+     "from": "model",
+     "to": "decide",
+     "label": "risk score",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "1,000+ signals, a decision in under 100 ms.",
+   "explain": [
+    "About **1 in 1,000** payments is fraud; Radar blocks **0.1%** of good ones by mistake.",
+    "Both errors cost money."
+   ],
+   "counters": {
+    "lat": "<100 ms",
+    "train": "overnight"
+   }
+  },
+  {
+   "name": "Old model",
+   "icon": "park",
+   "title": "Before · Wide & Deep: XGBoost + DNN",
+   "active": [
+    "model",
+    "xgb"
+   ],
+   "warn": [
+    "xgb"
+   ],
+   "flows": [
+    {
+     "from": "xgb",
+     "to": "model",
+     "label": "wide part",
+     "kind": "err",
+     "delay": 0.0
+    }
+   ],
+   "caption": "XGBoost memorized well but trained slowly and blocked new techniques.",
+   "explain": [
+    "XGBoost didn't parallelize, so retraining ran overnight.",
+    "It was hard to add transfer learning or embeddings."
+   ],
+   "counters": {
+    "lat": "<100 ms",
+    "train": "overnight"
+   }
+  },
+  {
+   "name": "DNN-only",
+   "icon": "hub",
+   "title": "Step 1 · One multi-branch DNN",
+   "show": [
+    "train"
+   ],
+   "hide": [
+    "xgb"
+   ],
+   "active": [
+    "model",
+    "train"
+   ],
+   "flows": [
+    {
+     "from": "train",
+     "to": "model",
+     "label": "new weights",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "A ResNeXt-inspired network recovers the memorization XGBoost gave.",
+   "explain": [
+    "Dropping XGBoost naively would have cut **recall by 1.5%**.",
+    "Branch outputs are summed; depth alone overfit."
+   ],
+   "counters": {
+    "lat": "<100 ms",
+    "train": "<2 h"
+   }
+  },
+  {
+   "name": "Data",
+   "icon": "dataset",
+   "title": "Step 2 · More data, better features",
+   "show": [
+    "train"
+   ],
+   "hide": [
+    "xgb"
+   ],
+   "active": [
+    "feats",
+    "train",
+    "model"
+   ],
+   "flows": [],
+   "caption": "Training 85% faster made 10× more data practical.",
+   "explain": [
+    "Features come from studying attacks: cards per IP, name–email match, payment velocity.",
+    "Experiments now run **several times a day**."
+   ],
+   "counters": {
+    "lat": "<100 ms",
+    "train": "<2 h"
+   }
+  },
+  {
+   "name": "Explain",
+   "icon": "insights",
+   "title": "Step 3 · Say why",
+   "show": [
+    "train",
+    "explain"
+   ],
+   "hide": [
+    "xgb"
+   ],
+   "active": [
+    "decide",
+    "explain"
+   ],
+   "dim": [
+    "train"
+   ],
+   "flows": [
+    {
+     "from": "decide",
+     "to": "explain",
+     "label": "top features",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Risk insights show which features drove a block.",
+   "explain": [
+    "Maps of purchase and shipping locations and related transactions help users decide.",
+    "Users can fix their data or write custom rules."
+   ],
+   "counters": {
+    "lat": "<100 ms",
+    "train": "<2 h"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

@@ -1,0 +1,84 @@
+{
+  "title": "Inside the Archive: The Tech Behind Your 2025 Wrapped Highlights",
+  "team": "Spotify",
+  "date": "Mar 2026",
+  "read": "12 min",
+  "link": "https://engineering.atspotify.com/2026/3/inside-the-archive-2025-wrapped",
+  "hook": "How do you write 1.4 billion personal stories with an LLM, and have every one ready at the same second?",
+  "learn": [
+    "Running an LLM as a giant **batch job**, not a chat endpoint",
+    "**Distilling** a frontier model into a cheaper one for one task",
+    "A storage layout that needs **no locks** for concurrent writes",
+    "**LLM-as-judge** evaluation, and fixing bad output with delete + replay"
+  ],
+  "about": [
+    "For 2025 Wrapped, Spotify added the **Wrapped Archive**: for each eligible listener it picks up to five \"remarkable days\" from the year and writes a short LLM-generated story about each one.",
+    "The post is about everything around the model call: picking the days, generating ~1.4 billion reports over four days, storing them safely, checking quality, and surviving a launch that happens everywhere at once."
+  ],
+  "problem": {
+    "text": [
+      "**Scale:** about 350 million eligible users, up to five reports each, all generated *before* launch day.",
+      "**Spike, not ramp:** Wrapped launches globally at one moment, so reactive autoscaling is too slow.",
+      "**Quality with no humans in the loop:** even a 0.1% failure rate means millions of broken stories, and nobody can read 1.4 billion reports.",
+      "**Cost:** running a frontier model for over a billion reports was, in their words, economically unfeasible."
+    ],
+    "numbers": [["~350M", "eligible users"], ["~1.4B", "reports"], ["0.1%", "failures = millions broken"]]
+  },
+  "how": {
+    "scenes": "dissections/spotify-wrapped-2025.scenes.json",
+    "steps": [
+      "**Pick the days.** A distributed pipeline scans hundreds of millions of listening events and scores candidate days with priority-ordered rules (biggest listening day, biggest discovery day, most nostalgic day, birthday and so on). Up to five per user.",
+      "**Queue the work.** Each user's days and listening history go to object storage; work items go to a message queue so generation runs asynchronously.",
+      "**Distill the model.** A frontier model wrote reference outputs; a curated gold set fine-tuned a smaller, faster model, then DPO on human preference data brought it to preference parity with the baseline.",
+      "**Generate in one batch.** Thousands of requests per second, four days without pause. A user's days are generated one at a time so earlier stories inform later ones.",
+      "**Store without locks.** One row per user, one column per day (keyed `YYYYMMDD`), so concurrent writes touch different cells. Report content is written first, then a small \"day complete\" marker, so users never see a pointer to a missing report.",
+      "**Judge and replay.** Larger models grade a ~165,000-report sample on accuracy, safety, tone and format; SQL and regex find similar failures across the corpus; bad reports are deleted and regenerated.",
+      "**Pre-warm for launch.** Compute and database capacity were scaled up hours early, and synthetic load ran in every region so connection pools and caches were warm. \"When real traffic arrived, nothing was cold.\""
+    ]
+  },
+  "takeaways": [
+    "**At this scale the LLM call is the easy part.** Capacity planning, replay, cost and safety loops are the real work.",
+    "**Distillation turns an unaffordable task into an affordable one** when the task is narrow and you have a gold set.",
+    "**Concurrency problems are often data-modeling problems.** Give each writer its own cell and you need no locks.",
+    "**Prompting doesn't scale without evaluation.** Design the prompt and the judge together.",
+    "**For a spike, pre-scale and pre-warm.** Autoscaling reacts too late."
+  ],
+  "numbers": [["~1.4B", "reports generated"], ["4 days", "nonstop generation"], ["1000s/s", "requests"], ["~165K", "reports judged"], ["4", "judge dimensions"], ["3+ months", "of prompt work"]],
+  "production": {
+    "apply": [
+      "Any \"generate something for every user\" feature (summaries, digests, onboarding notes) is a **batch pipeline**: queue, idempotent workers, progress dashboard, replay.",
+      "Store generated output under a **stable ID** (user + key) so you can bulk-delete and regenerate one slice when a bug turns up.",
+      "Before a known traffic spike, **pre-scale and run synthetic load** in each region; don't trust autoscaling.",
+      "Put the **numbers in the prompt** (a precomputed stats block) instead of asking the LLM to do math."
+    ],
+    "tradeoffs": [
+      "Distilled model: much cheaper per call, but you own a training pipeline and must re-check quality when the task changes.",
+      "Sampled LLM judging catches patterns, not every bad report; it needs corpus-wide search to find the rest.",
+      "Pre-generating everything spends compute on reports some users never open."
+    ],
+    "avoid": [
+      "If output must reflect data from seconds ago, pre-generation is the wrong shape: generate on request and cache.",
+      "At small scale (thousands of items), skip distillation and just call the bigger model."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why did Spotify fine-tune a smaller model instead of using the frontier model for every report?",
+      "options": ["The frontier model refused the task", "Running it for over a billion reports was too expensive", "The smaller model was more creative", "To avoid storing reports"],
+      "answer": 1,
+      "why": "The post calls running high-performance models for over a billion reports economically unfeasible; distillation plus DPO kept quality at preference parity."
+    },
+    {
+      "q": "How did the storage design avoid race conditions when several days for one user were written at once?",
+      "options": ["A global lock per user", "Read-modify-write with retries", "Each day writes its own column (keyed by date) in the user's row", "Writing all days in one transaction"],
+      "answer": 2,
+      "why": "Separate column qualifiers per day mean concurrent writes hit different cells, so no locks or read-modify-write are needed."
+    },
+    {
+      "q": "A timezone bug picked the wrong \"discovery day\" for some users. What was the fix?",
+      "options": ["Ask users to report it", "Fix the pipeline, bulk-delete the affected reports, and replay them", "Retrain the model", "Hide that report type"],
+      "answer": 1,
+      "why": "Reports were traceable by ID and metadata, so the team fixed the upstream pipeline, deleted the affected slice and regenerated it."
+    }
+  ]
+}

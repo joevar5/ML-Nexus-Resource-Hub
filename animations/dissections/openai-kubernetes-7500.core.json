@@ -1,0 +1,129 @@
+{
+  "title": "Scaling Kubernetes to 7,500 nodes",
+  "team": "OpenAI",
+  "date": "Jan 2021",
+  "read": "15 min",
+  "link": "https://openai.com/index/scaling-kubernetes-to-7500-nodes/",
+  "hook": "Can stock Kubernetes run research training on 7,500 nodes without researchers changing their code?",
+  "learn": [
+    "What breaks first in a huge cluster: **API servers, etcd and monitoring**",
+    "**Health checks** that pull bad GPUs out automatically",
+    "**Team quotas** with taints and borrowing",
+    "**Gang scheduling** and \"balloon\" pods for big MPI jobs"
+  ],
+  "about": [
+    "OpenAI trained models like GPT-3, CLIP and DALL·E on a single Kubernetes cluster that grew to **7,500 nodes**.",
+    "Their jobs are large MPI runs where one pod takes a whole node. This post lists what had to change, and what was still unsolved."
+  ],
+  "problem": {
+    "text": [
+      "**Spiky scheduling:** one job can create hundreds of pods at once; the pending backlog peaked above 500.",
+      "**Control-plane load:** watching Endpoints for node daemons grew as N², with responses over 1 GB/s.",
+      "**Monitoring fell over:** Prometheus ran out of memory and took hours to replay its WAL after restart.",
+      "**Bad GPUs:** in a semi-stateful MPI job, one failing pod halts the job until the last checkpoint."
+    ],
+    "numbers": [
+      [
+        "7,500",
+        "nodes"
+      ],
+      [
+        "500+",
+        "pending pods at peak"
+      ],
+      [
+        "1 GB/s+",
+        "endpoint watch traffic"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Flat pod networking.** Flannel couldn't keep up, so pods use native Azure IPs with no encapsulation (up to ~200,000 IPs on the largest clusters).",
+      "**Protect the control plane.** 5 API servers and 5 etcd nodes run on dedicated machines outside the cluster; EndpointSlices cut endpoint-watch load 1000×; node daemons avoid hitting the API server directly.",
+      "**Fix monitoring.** Patch Prometheus to time out unbounded queries; set GOMAXPROCS=24 to speed WAL replay.",
+      "**Health-check GPUs.** Passive checks (DCGM XID errors, disks, network) cordon and drain bad nodes; active GPU tests run at boot (preflight taint) and randomly via CronJob.",
+      "**Share fairly.** A team-resource-manager taints nodes per team, with a lower-priority toleration to borrow idle capacity; low-priority \"balloon\" pods keep warm nodes from scaling down; the Coscheduling plugin schedules all pods of a job together."
+    ],
+    "scenes": "dissections/openai-kubernetes-7500.scenes.json"
+  },
+  "takeaways": [
+    "**Keep API-server load proportional to the cluster,** not to nodes × watchers.",
+    "**Run the control plane outside the cluster** on dedicated machines.",
+    "**Automate bad-node removal.** At thousands of GPUs something is always broken.",
+    "**Gang-schedule** big jobs, or two half-scheduled jobs deadlock.",
+    "**Some problems stayed open** (metrics at scale, per-pod bandwidth), and they said so."
+  ],
+  "numbers": [
+    [
+      "7,500",
+      "nodes"
+    ],
+    [
+      "5 + 5",
+      "API servers + etcd"
+    ],
+    [
+      "70 GB",
+      "heap per API server"
+    ],
+    [
+      "1000×",
+      "less endpoint load"
+    ],
+    [
+      "~200K",
+      "pod IPs"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Use **EndpointSlices** and avoid DaemonSets that watch the API server; put a cache in front if they must.",
+      "Add a **preflight GPU test** (taint until it passes) and alert on **DCGM XID errors**.",
+      "Use the **Coscheduling** (gang) plugin or Kueue for multi-pod training jobs.",
+      "Alert on API server **429s and 5xx**, and bound expensive Prometheus queries."
+    ],
+    "tradeoffs": [
+      "No encapsulation keeps networking simple but pushes work to the cloud SDN and route limits.",
+      "Balloon pods cost money to keep nodes warm."
+    ],
+    "avoid": [
+      "For small clusters, default networking and scheduling are fine; this is advice for thousands of nodes."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "What cut the load from watching service endpoints by about 1000×?",
+      "options": [
+        "Adding more etcd nodes",
+        "EndpointSlices",
+        "Turning off Prometheus",
+        "Bigger API servers"
+      ],
+      "answer": 1,
+      "why": "EndpointSlices split endpoint updates so watchers no longer receive the whole object on every change."
+    },
+    {
+      "q": "Why use gang scheduling (Coscheduling) for MPI jobs?",
+      "options": [
+        "It makes pods smaller",
+        "So all pods of a job start together, avoiding two half-scheduled jobs deadlocking",
+        "To save IP addresses",
+        "To speed up image pulls"
+      ],
+      "answer": 1,
+      "why": "Without it, two competing jobs can each get part of their pods and both wait forever."
+    },
+    {
+      "q": "What do \"balloon\" pods do?",
+      "options": [
+        "Run health checks",
+        "Hold idle nodes so the autoscaler keeps them, then get evicted instantly for real work",
+        "Store checkpoints",
+        "Balance network traffic"
+      ],
+      "answer": 1,
+      "why": "Low-priority placeholders keep capacity warm without blocking real jobs."
+    }
+  ]
+}

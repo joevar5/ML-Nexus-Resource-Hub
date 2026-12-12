@@ -1,0 +1,227 @@
+{
+ "title": "Static vs continuous batching",
+ "parts": [
+  {
+   "id": "reqs",
+   "label": "Requests",
+   "sub": "1,000 · mixed lengths",
+   "icon": "",
+   "x": 110,
+   "y": 150,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "static",
+   "label": "Static batch",
+   "sub": "waits for the longest",
+   "icon": "hourglass_top",
+   "x": 330,
+   "y": 130,
+   "color": "peach",
+   "kind": "tool"
+  },
+  {
+   "id": "iter",
+   "label": "Iteration scheduler",
+   "sub": "refill every step",
+   "icon": "autorenew",
+   "x": 580,
+   "y": 130,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "gpu",
+   "label": "A100 40 GB",
+   "sub": "OPT-13B",
+   "icon": "memory",
+   "x": 580,
+   "y": 370,
+   "color": "violet",
+   "kind": "chip"
+  },
+  {
+   "id": "mem",
+   "label": "KV memory",
+   "sub": "~14K tokens free",
+   "icon": "grid_view",
+   "x": 330,
+   "y": 370,
+   "color": "slate",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "reqs",
+   "static"
+  ],
+  [
+   "static",
+   "gpu"
+  ],
+  [
+   "reqs",
+   "iter"
+  ],
+  [
+   "iter",
+   "gpu"
+  ],
+  [
+   "gpu",
+   "mem"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "tput",
+   "label": "Throughput vs naive"
+  },
+  {
+   "id": "policy",
+   "label": "Batching"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Memory",
+   "icon": "flag",
+   "title": "Memory, not compute, is the limit",
+   "hide": [
+    "static"
+   ],
+   "active": [
+    "gpu",
+    "mem"
+   ],
+   "flows": [],
+   "caption": "Weights take ~26 GB; ~14 GB is left for about 14K tokens of state.",
+   "explain": [
+    "A 13B model needs about **1 MB of state per token**.",
+    "At 512 tokens per sequence, that's roughly 28 sequences; at 2,048, about 7."
+   ],
+   "counters": {
+    "tput": "1×",
+    "policy": "static"
+   }
+  },
+  {
+   "name": "Static",
+   "icon": "hourglass_top",
+   "title": "Static batching: wait for the slowest",
+   "active": [
+    "reqs",
+    "static",
+    "gpu"
+   ],
+   "warn": [
+    "static"
+   ],
+   "flows": [
+    {
+     "from": "reqs",
+     "to": "static",
+     "label": "batch of 8",
+     "delay": 0.0
+    },
+    {
+     "from": "static",
+     "to": "gpu",
+     "label": "idle slots",
+     "kind": "err",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Short answers finish early and leave their slots idle.",
+   "explain": [
+    "The batch stays fixed until **every** sequence ends.",
+    "At high length variance, naive static batching fell to **81 tokens/s**."
+   ],
+   "counters": {
+    "tput": "1×",
+    "policy": "static"
+   }
+  },
+  {
+   "name": "Continuous",
+   "icon": "autorenew",
+   "title": "Continuous batching: refill every step",
+   "show": [
+    "iter"
+   ],
+   "hide": [
+    "static"
+   ],
+   "active": [
+    "reqs",
+    "iter",
+    "gpu"
+   ],
+   "flows": [
+    {
+     "from": "reqs",
+     "to": "iter",
+     "label": "next request",
+     "delay": 0.0
+    },
+    {
+     "from": "iter",
+     "to": "gpu",
+     "label": "fill slot",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "When a sequence ends, the next request joins at the very next iteration.",
+   "explain": [
+    "Scheduling happens **per token step** (Orca, OSDI '22).",
+    "Prefill vs decode is balanced by a knob (TGI's `waiting_served_ratio`)."
+   ],
+   "counters": {
+    "tput": "8×",
+    "policy": "continuous"
+   }
+  },
+  {
+   "name": "Paged",
+   "icon": "grid_view",
+   "title": "Add memory savings: batch even more",
+   "show": [
+    "iter"
+   ],
+   "hide": [
+    "static"
+   ],
+   "active": [
+    "iter",
+    "gpu",
+    "mem"
+   ],
+   "flows": [
+    {
+     "from": "mem",
+     "to": "gpu",
+     "label": "more slots",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "PagedAttention frees KV memory, so more sequences run at once.",
+   "explain": [
+    "vLLM more than doubled naive continuous batching on every dataset.",
+    "Near saturation it served about **1,900 tokens/s** at QPS 8 (anecdotal)."
+   ],
+   "counters": {
+    "tput": "23×",
+    "policy": "continuous + paged"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

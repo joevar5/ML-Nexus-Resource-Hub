@@ -1243,5 +1243,6 @@
         }
     }
 
-    window.LessonUI = { split, render, parseYaml, courseSteps };
+    // mountScenes/stopScenes: also used by the "Learn the core" panel (core-panel.js)
+    window.LessonUI = { split, render, parseYaml, courseSteps, mountScenes, stopScenes: () => activePlayer?.destroy() };
 })();

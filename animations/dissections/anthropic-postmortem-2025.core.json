@@ -1,0 +1,123 @@
+{
+  "title": "A postmortem of three recent issues",
+  "team": "Anthropic",
+  "date": "Sep 2025",
+  "read": "12 min",
+  "link": "https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues",
+  "hook": "How do three unrelated infrastructure bugs quietly make a model look worse, and why are they so hard to catch?",
+  "learn": [
+    "How **routing**, **misconfiguration** and a **compiler bug** each degraded output",
+    "Why **evals missed** the problems",
+    "Why **sticky routing** made some users hit a bug repeatedly",
+    "What to monitor on **production** systems, not just in tests"
+  ],
+  "about": [
+    "Between August and early September 2025, three separate infrastructure bugs intermittently degraded Claude's responses across Anthropic's API and partner platforms.",
+    "The post explains each bug, why they were hard to separate and detect, and what Anthropic changed. It states that model quality is never reduced because of demand or load."
+  ],
+  "problem": {
+    "text": [
+      "**Three bugs at once:** each had different symptoms on different platforms at different rates, producing contradictory reports.",
+      "**Evals didn't catch it:** the model often recovers from an isolated mistake, so benchmarks looked fine.",
+      "**Privacy limits debugging:** engineers can't read user conversations that weren't reported as feedback."
+    ],
+    "numbers": [
+      [
+        "3",
+        "overlapping bugs"
+      ],
+      [
+        "16%",
+        "Sonnet 4 requests misrouted (worst hour)"
+      ],
+      [
+        "~30%",
+        "Claude Code users with ≥1 misrouted message"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Bug 1, context-window routing.** From Aug 5, some Sonnet 4 requests went to servers set up for the upcoming 1M-token context (0.8% at first). A load-balancing change on Aug 29 raised it to 16% in the worst hour; sticky routing kept hitting the same wrong servers. Fixed Sep 4.",
+      "**Bug 2, output corruption.** A misconfiguration on TPU servers (Aug 25) sometimes gave high probability to unlikely tokens, such as Thai characters in English answers. Rolled back Sep 2; deployments now test for unexpected characters.",
+      "**Bug 3, approximate top-k miscompilation.** A sampling change exposed a latent XLA:TPU compiler bug: with mixed precision, approximate top-k sometimes dropped the most likely token. Switched to exact top-k and fp32 for some ops, accepting a small efficiency cost.",
+      "**Changes.** More sensitive evals that separate working from broken implementations, continuous quality evals on real production systems, and privacy-preserving tools to debug community reports faster."
+    ],
+    "scenes": "dissections/anthropic-postmortem-2025.scenes.json"
+  },
+  "takeaways": [
+    "**Infra bugs can look like model regressions.** Check routing, config and numerics before blaming the model.",
+    "**Sticky routing concentrates damage** on a subset of users.",
+    "**Evals on the dev stack aren't enough;** run them continuously against production.",
+    "**Numerical shortcuts can bite:** approximate ops and mixed precision need exactness tests.",
+    "**Overlapping incidents confuse diagnosis;** tie quality signals to specific deploys."
+  ],
+  "numbers": [
+    [
+      "0.8% → 16%",
+      "Sonnet 4 misrouting (start → worst hour)"
+    ],
+    [
+      "~30%",
+      "Claude Code users affected by bug 1"
+    ],
+    [
+      "Aug 5 – Sep 18",
+      "bug 1 to full fix"
+    ],
+    [
+      "3",
+      "platforms (API, Bedrock, Vertex)"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Run **canary evals on production endpoints** continuously, not only before release.",
+      "Tag every response with **server pool and deploy version** so quality complaints map to changes.",
+      "Add **output sanity checks** (unexpected scripts or characters, invalid syntax) to deploy gates.",
+      "Test **numerical kernels** (top-k, sampling) against an exact reference across batch sizes."
+    ],
+    "tradeoffs": [
+      "Exact top-k and fp32 cost some efficiency; correctness won.",
+      "Sticky routing helps caching but spreads a bad server's damage unevenly."
+    ],
+    "avoid": [
+      "Don't rely on aggregate benchmark scores to detect intermittent, partial-traffic bugs."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why did some users see the routing bug much more than others?",
+      "options": [
+        "They used longer prompts",
+        "Routing was sticky, so their follow-ups kept hitting the same misconfigured servers",
+        "They were on a free plan",
+        "Their region was slower"
+      ],
+      "answer": 1,
+      "why": "Sticky sessions sent a conversation back to the same wrong server pool again and again."
+    },
+    {
+      "q": "Why didn't standard evals catch the degradation?",
+      "options": [
+        "Evals were turned off",
+        "The model often recovers from isolated mistakes, so benchmark scores looked normal",
+        "The bugs only affected images",
+        "Evals ran on GPUs only"
+      ],
+      "answer": 1,
+      "why": "Intermittent, partial-traffic errors barely move aggregate scores."
+    },
+    {
+      "q": "How was the approximate top-k compiler bug fixed?",
+      "options": [
+        "Retraining the model",
+        "Switching to exact top-k and standardizing some operations on fp32",
+        "Removing sampling",
+        "Moving to GPUs"
+      ],
+      "answer": 1,
+      "why": "Exact top-k with higher precision removed the miscompiled path, at a small efficiency cost."
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "title": "From Predictive to Generative – How Michelangelo Accelerates Uber's AI Journey",
+  "team": "Uber",
+  "date": "May 2024",
+  "read": "25 min",
+  "link": "https://www.uber.com/blog/from-predictive-to-generative-ai/",
+  "hook": "How does an ML platform built for XGBoost grow into one that serves deep learning and LLMs?",
+  "learn": [
+    "The **three eras** of Michelangelo (2016 → 2019 → 2023)",
+    "Why 1.0 broke: **no tiers, weak DL support, fragmented tools**",
+    "Michelangelo 2.0: **control plane + offline + online** data planes",
+    "A **GenAI gateway** for safe, cost-tracked LLM access"
+  ],
+  "about": [
+    "Eight years after launch, Michelangelo supports about 400 active ML projects and 5,000+ production models at Uber.",
+    "The post traces how it evolved from tabular ML, to deep learning at scale, to generative AI, and the design principles behind each step."
+  ],
+  "problem": {
+    "text": [
+      "**No quality bar:** no definition of model quality or project importance, so effort spread thinly.",
+      "**Deep learning was second-class:** the Spark-only feature DSL couldn't run on GPUs.",
+      "**Poor collaboration:** UI and notebook changes had no code review or version control.",
+      "**Fragmented tools:** several separate UIs and libraries for the same workflow."
+    ],
+    "numbers": [
+      [
+        "~400",
+        "active ML projects"
+      ],
+      [
+        "5K+",
+        "models in production"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Tier projects.** Four tiers plus a Model Excellence Score, so support follows impact.",
+      "**Models as code.** Project Canvas brings a monorepo, Docker, CI/CD and declarative pipelines; MA Studio gives one UI for standard workflows.",
+      "**Three planes.** A Kubernetes-operator control plane (Project, Pipeline, Model, Deployment…), an offline plane on Ray and Spark, and an online plane for real-time inference and features.",
+      "**Deep learning first-class.** Transforms as Keras/PyTorch ops, Ray-based trainers, elastic Horovod, Triton replacing Neuropod, and a job federation layer over 5,000+ GPUs.",
+      "**GenAI gateway.** One interface to external and in-house LLMs with logging, cost guardrails, safety policy and **PII redaction**, plus a model catalog, prompt toolkit and LLM evaluation."
+    ],
+    "scenes": "dissections/uber-predictive-to-generative.scenes.json"
+  },
+  "takeaways": [
+    "**Tier your projects;** platform effort should follow business impact.",
+    "**Code-first beats UI-only** for collaboration and review; offer both.",
+    "**Plug-and-play architecture** lets you swap in new tech (Ray, Triton, LLMs) without a rewrite.",
+    "**Deep learning isn't always better:** XGBoost still wins on cost in several cases.",
+    "**Put a gateway in front of LLMs** before teams wire them up ad hoc."
+  ],
+  "numbers": [
+    [
+      "10M",
+      "real-time predictions / s at peak"
+    ],
+    [
+      "20K+",
+      "training jobs / month"
+    ],
+    [
+      "5K+",
+      "GPUs"
+    ],
+    [
+      ">60%",
+      "tier-1 models using DL"
+    ],
+    [
+      "20K+",
+      "features in the feature store"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Add an **LLM gateway** (logging, cost limits, PII redaction) before letting teams call external models.",
+      "Represent ML resources as **declarative objects** (pipelines, models, deployments) managed by controllers.",
+      "Keep a **project tier** so on-call, reviews and GPUs go to what matters.",
+      "Benchmark **XGBoost vs deep learning** on cost, not just accuracy."
+    ],
+    "tradeoffs": [
+      "External LLMs are stronger at general reasoning; fine-tuned open models are cheaper and faster for Uber-specific tasks. Uber uses both.",
+      "A unified platform is a big team investment."
+    ],
+    "avoid": [
+      "Small orgs should adopt managed pieces (Ray, KServe, an LLM gateway) rather than build a full Michelangelo."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why couldn't Michelangelo 1.0 serve deep learning well?",
+      "options": [
+        "It had no GPUs",
+        "Its Spark-only feature DSL couldn't run on GPUs, among other gaps",
+        "Deep learning was banned",
+        "It used Java"
+      ],
+      "answer": 1,
+      "why": "2.0 moved transforms into Keras/PyTorch operators and training to Ray."
+    },
+    {
+      "q": "What does Uber's GenAI gateway do before sending text to an external LLM?",
+      "options": [
+        "Translates it",
+        "Identifies and redacts PII",
+        "Compresses it",
+        "Caches it forever"
+      ],
+      "answer": 1,
+      "why": "The gateway enforces privacy, logging, cost and safety policies in one place."
+    },
+    {
+      "q": "Why tier ML projects?",
+      "options": [
+        "To rank engineers",
+        "So platform resources and support follow business impact",
+        "To limit GPU types",
+        "Because Kubernetes needs it"
+      ],
+      "answer": 1,
+      "why": "Tier 1 projects get the most rigor and support; effort isn't spread evenly."
+    }
+  ]
+}

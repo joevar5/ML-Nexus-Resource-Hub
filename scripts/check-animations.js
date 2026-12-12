@@ -253,6 +253,20 @@ function checkInterview(file, d) {
     if (I.clock(120) !== '2:00' || I.clock(-5) !== '-0:05') problems.push('interview.js: clock() format is wrong');
 }
 
+// "Learn the core" panel content (js/core-panel.js): every tab filled, quiz answers in range, scenes file exists
+function checkCore(file, d) {
+    for (const k of ['title', 'team', 'date', 'link', 'hook']) if (!d[k]) say(file, `missing "${k}"`);
+    for (const k of ['learn', 'about', 'takeaways', 'numbers', 'quiz']) if (!d[k]?.length) say(file, `"${k}" must be a non-empty list`);
+    if (!d.problem?.text?.length) say(file, 'problem.text must be a non-empty list');
+    if (!d.how?.steps?.length) say(file, 'how.steps must be a non-empty list');
+    if (d.how?.scenes && !fs.existsSync(path.join(ANIM, d.how.scenes))) say(file, `how.scenes: animations/${d.how.scenes} does not exist`);
+    if (!d.production?.apply?.length) say(file, 'production.apply must be a non-empty list');
+    (d.quiz || []).forEach((q, i) => {
+        if (!q.q || !(q.options?.length >= 2) || !q.why) say(file, `quiz ${i + 1}: needs q, options and why`);
+        if (!(q.answer >= 0 && q.answer < (q.options || []).length)) say(file, `quiz ${i + 1}: answer index out of range`);
+    });
+}
+
 // 1. every animation file parses and is internally consistent
 for (const file of walk(ANIM).filter(f => f.endsWith('.lab.js'))) checkLab(file);
 for (const file of walk(ANIM).filter(f => f.endsWith('.json'))) {
@@ -264,7 +278,8 @@ for (const file of walk(ANIM).filter(f => f.endsWith('.json'))) {
     else if (file.endsWith('.arena.json')) checkArena(file, d);
     else if (file.endsWith('.deck.json')) checkDeck(file, d);
     else if (file.endsWith('.interview.json')) checkInterview(file, d);
-    else say(file, 'name it *.scenes.json, *.game.json, *.sim.json, *.arena.json, *.deck.json or *.interview.json');
+    else if (file.endsWith('.core.json')) checkCore(file, d);
+    else say(file, 'name it *.scenes.json, *.game.json, *.sim.json, *.arena.json, *.deck.json, *.interview.json or *.core.json');
 }
 
 // 2. every lesson header points at a file that exists
