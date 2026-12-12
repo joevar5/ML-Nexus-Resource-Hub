@@ -130,7 +130,7 @@
 
     <!-- Custom CSS variables & Premium Styles -->
     <!-- Bump ?v= whenever styles.css / lesson-ui.js / app.js change, so browsers drop their cached copy -->
-    <link rel="stylesheet" href="css/styles.css?v=20261209-atlas">
+    <link rel="stylesheet" href="css/styles.css?v=20261212-accent">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
     <link rel="stylesheet" href="css/arena.css?v=20261209-gradic">
     <link rel="stylesheet" href="css/deck.css?v=20261208-8">
@@ -140,6 +140,9 @@
 
 <body class="bg-background text-on-surface overflow-x-hidden min-h-screen flex flex-col pt-16 animate-fade-in">
     <script>
+        // Home accent trial: ?accent=amber (default) | cyan | coral | lime (original)
+        const homeAccent = new URLSearchParams(location.search).get('accent') || 'amber';
+        if (homeAccent !== 'lime') document.documentElement.dataset.accent = homeAccent;
         // Check local storage immediately on script run to prevent visual flashing
         const storedTheme = localStorage.getItem('theme');
         const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -189,6 +192,7 @@
             </div>
             <a class="nav-link" href="#coding">Coding</a>
             <a class="nav-link" href="#projects">Projects</a>
+            <a class="nav-link" href="#papers">Papers</a>
             <a class="nav-link" href="#about">About</a>
         </nav>
 
@@ -267,14 +271,20 @@
                 </div>
             </button>
             <button onclick="navigateToCategory('Engineering Blog Dissections')"
-                class="cat-btn w-full flex items-center justify-between p-3 rounded-lg text-on-surface-variant/50 hover:bg-surface-container-high/30 transition-colors text-left cursor-not-allowed"
+                class="cat-btn w-full flex items-center justify-between p-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors text-left"
                 data-category="Engineering Blog Dissections">
                 <div class="flex items-center gap-2 overflow-hidden flex-1">
-                    <span class="material-symbols-outlined text-xl flex-shrink-0">lock</span>
+                    <span class="material-symbols-outlined text-xl flex-shrink-0">article</span>
                     <span class="font-label text-sm truncate">Engineering Blog Dissections</span>
                 </div>
-                <span
-                    class="font-label text-[9px] bg-red-500/10 text-red-500 border border-red-500/30 px-2 py-0.5 rounded-full uppercase font-bold tracking-wider whitespace-nowrap flex-shrink-0">Locked</span>
+            </button>
+            <button onclick="navigateToCategory('Research Papers')"
+                class="cat-btn w-full flex items-center justify-between p-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors text-left"
+                data-category="Research Papers">
+                <div class="flex items-center gap-2 overflow-hidden flex-1">
+                    <span class="material-symbols-outlined text-xl flex-shrink-0">menu_book</span>
+                    <span class="font-label text-sm truncate">Research Papers</span>
+                </div>
             </button>
         </nav>
 
@@ -559,13 +569,23 @@
                             <span class="material-symbols-outlined">arrow_forward</span>
                         </button>
                     </li>
-                    <li class="path-step is-locked">
+                    <li class="path-step">
                         <span class="path-num">5</span>
                         <h3>Engineering Blog Dissections</h3>
-                        <p class="path-tag">How real engineering teams solved hard problems.</p>
+                        <p class="path-tag">How real ML infra teams solved hard problems.</p>
                         <button type="button" class="path-card" onclick="navigateToCategory('Engineering Blog Dissections')">
-                            <span class="material-symbols-outlined path-card-icon">lock</span>
-                            <span class="path-card-body"><span class="path-meta">Coming soon · locked</span>Breaking down how Netflix, Uber, Stripe and OpenAI actually solved hard problems, instead of academic papers.</span>
+                            <span class="material-symbols-outlined path-card-icon">article</span>
+                            <span class="path-card-body"><span class="path-meta">Read it · field notes</span>How Meta, OpenAI, Uber, Character.AI and others built GPU clusters, LLM serving and ML platforms in production.</span>
+                            <span class="material-symbols-outlined">arrow_forward</span>
+                        </button>
+                    </li>
+                    <li class="path-step">
+                        <span class="path-num">6</span>
+                        <h3>Research Papers</h3>
+                        <p class="path-tag">The papers ML infrastructure is built on.</p>
+                        <button type="button" class="path-card" onclick="navigateToCategory('Research Papers')">
+                            <span class="material-symbols-outlined path-card-icon">menu_book</span>
+                            <span class="path-card-body"><span class="path-meta">Go deeper · reading list</span>From Megatron and ZeRO to FlashAttention, PagedAttention and FP8, grouped by domain. Tick them off as you read.</span>
                             <span class="material-symbols-outlined">arrow_forward</span>
                         </button>
                     </li>
@@ -831,11 +851,8 @@
                         Real-world builds that put ML and GenAI concepts into production. Pick a project, follow the
                         linked track, and ship something working end-to-end.
                     </p>
-                    <div class="ct-flap-row">
-                        <span class="ct-flap-label">Now building</span>
-                        <div class="ct-flap" id="projects-flap" aria-live="off"></div>
-                    </div>
                     <div class="ct-stats">
+                        <div class="ct-now"><span class="ct-flap-label">Now building</span><div class="ct-flap" id="projects-flap" aria-live="off"></div></div>
                         <div><b id="projects-count-total">0</b><span>projects</span></div>
                         <div><b id="projects-count-live">0</b><span>live</span></div>
                         <div><b>E2E</b><span>shipped</span></div>
@@ -879,11 +896,8 @@
                     <p class="text-base font-body text-on-surface-variant leading-relaxed">
                         Hand-picked practice platforms to get sharp at ML &amp; GenAI coding, and the core interview skills underneath it.
                     </p>
-                    <div class="ct-flap-row">
-                        <span class="ct-flap-label">Now training</span>
-                        <div class="ct-flap" id="coding-flap" aria-live="off"></div>
-                    </div>
                     <div class="ct-stats">
+                        <div class="ct-now"><span class="ct-flap-label">Now training</span><div class="ct-flap" id="coding-flap" aria-live="off"></div></div>
                         <div><b id="coding-count-total">0</b><span>platforms</span></div>
                         <div><b>2</b><span>tracks</span></div>
                         <div><b>400+</b><span>questions</span></div>
@@ -913,6 +927,34 @@
                     </header>
                     <div class="ct-grid" id="coding-generic-grid"></div>
                 </section>
+            </div>
+        </div>
+
+        <!-- 8. Engineering Blog Dissections View (cards from dissectionSections in app.js) -->
+        <div id="dissections-view" style="display: none;">
+            <div class="max-w-6xl mx-auto px-8 py-12">
+                <div class="projects-fade-item mb-6 max-w-2xl" style="animation-delay: 0.06s;">
+                    <span class="font-label text-xs uppercase tracking-[0.2em] text-tertiary font-semibold mb-4 block">Field Notes</span>
+                    <h2 class="text-3xl font-headline font-bold text-on-background mb-3">Engineering Blog Dissections</h2>
+                    <p class="text-base font-body text-on-surface-variant leading-relaxed">How real teams built ML infrastructure in production: the constraint they hit, the trade-off they made, and the idea worth stealing for your own systems.</p>
+                    <div class="ct-stats">
+                        <div class="ct-now"><span class="ct-flap-label">Now reading</span><div class="ct-flap" id="dissections-flap" aria-live="off"></div></div><div><b id="dissections-count-total">0</b><span>write-ups</span></div><div><b id="dissections-count-teams">0</b><span>teams</span></div><div><b id="dissections-count-sections">0</b><span>tracks</span></div></div>
+                </div>
+                <div id="dissections-sections"></div>
+            </div>
+        </div>
+
+        <!-- 9. Research Papers View (list from paperDomains in app.js; read state in localStorage) -->
+        <div id="papers-view" style="display: none;">
+            <div class="max-w-6xl mx-auto px-8 py-12">
+                <div class="projects-fade-item mb-6 max-w-2xl" style="animation-delay: 0.06s;">
+                    <span class="font-label text-xs uppercase tracking-[0.2em] text-tertiary font-semibold mb-4 block">Reading List</span>
+                    <h2 class="text-3xl font-headline font-bold text-on-background mb-3">Research Papers</h2>
+                    <p class="text-base font-body text-on-surface-variant leading-relaxed">The papers ML infrastructure is built on, grouped by domain. Each links to arXiv; tick them off as you go and your progress stays in this browser.</p>
+                    <div class="ct-stats">
+                        <div class="ct-now"><span class="ct-flap-label">Now reading</span><div class="ct-flap" id="papers-flap" aria-live="off"></div></div><div><b id="papers-count-read">0</b><span>read</span></div><div><b id="papers-count-total">0</b><span>papers</span></div><div><b id="papers-count-domains">0</b><span>domains</span></div></div>
+                </div>
+                <div id="papers-sections"></div>
             </div>
         </div>
 
@@ -952,7 +994,7 @@
     <script src="js/deck.js?v=20261209-search" defer></script>
     <script src="js/interview.js?v=20261212-shorturl" defer></script>
     <script src="js/lesson-ui.js?v=20261212-shorturl" defer></script>
-    <script src="js/app.js?v=20261212-shorturl" defer></script>
+    <script src="js/app.js?v=20261212-dissect2" defer></script>
 
     <!-- Magnifying Glass Lens -->
     <div id="mag-lens" class="mag-lens"></div>

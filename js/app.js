@@ -375,7 +375,8 @@ const categories = [
     { name: 'GenAI Atlas', dir: 'GenAI Atlas', icon: 'auto_awesome', visibleFolders: ['Agents'], blurb: 'Agents, RAG and LLM engineering lessons' },
     { name: 'Coding', dir: 'Coding', icon: 'code', customView: 'coding' },
     { name: 'The Build Lab', dir: 'ML and GenAI Projects', icon: 'terminal', customView: 'projects', blurb: 'Hands-on projects you build and ship' },
-    { name: 'Engineering Blog Dissections', dir: 'Engineering Blog Dissections', icon: 'description', locked: true, blurb: 'How Netflix, Uber and Stripe solved hard problems' }
+    { name: 'Engineering Blog Dissections', dir: 'Engineering Blog Dissections', icon: 'article', customView: 'dissections', blurb: 'How real teams built ML infra in production' },
+    { name: 'Research Papers', dir: 'Research Papers', icon: 'menu_book', customView: 'papers', blurb: 'The papers ML infrastructure is built on' }
 ];
 
 // Card data for the hand-built Projects view (#projects). Edit this array to add/remove cards —
@@ -545,7 +546,7 @@ function codingToolCardHtml(t, i, featured) {
             <span class="ct-tags">${(t.tags || []).map(x => `<span>${escapeHtml(x)}</span>`).join('')}</span>
             <span class="ct-foot">
                 <span class="ct-host">${escapeHtml(host)}</span>
-                <span class="ct-cta"><span class="ct-roll"><span>Visit</span><span aria-hidden="true">Visit</span></span><span class="material-symbols-outlined">arrow_outward</span></span>
+                <span class="ct-cta"><span class="ct-roll"><span>${t.cta || 'Visit'}</span><span aria-hidden="true">${t.cta || 'Visit'}</span></span><span class="material-symbols-outlined">arrow_outward</span></span>
             </span>
         </a>`;
 }
@@ -564,35 +565,16 @@ function renderCodingToolGrid(gridEl, tools) {
     gridEl.innerHTML = tools.map((t, i) => codingToolCardHtml(t, i, featured && i === 0)).join('');
 }
 
-const CODING_FLAP_WORDS = ['CUDA KERNELS', 'LLM CODING', 'AGENT LOOPS', 'RAG + EVALS', 'DSA', 'LOW-LEVEL DESIGN'];
-const FLAP_CHARS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ+-';
-const PROJECTS_FLAP_WORDS = ['CLASSICAL ML', 'RAG SYSTEMS', 'RECOMMENDERS', 'SMART COMPOSE', 'SAFETY MODELS'];
+const CODING_FLAP_WORDS = ['CUDA kernels', 'LLM coding', 'Agent loops', 'RAG + evals', 'DSA', 'Low-level design'];
+const PROJECTS_FLAP_WORDS = ['Classical ML', 'RAG systems', 'Recommenders', 'Smart Compose', 'Safety models'];
 
-// Split-flap ticker: each cell flips through letters until it lands on the next word.
+// "Now reading" chip: the current word slides up into place every few seconds.
 function startFlap(board, words) {
-    const len = Math.max(...words.map(w => w.length));
-    board.innerHTML = '<span></span>'.repeat(len);
-    const cells = [...board.children];
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let w = 0;
+        let w = 0;
     const show = () => {
-        const word = words[w++ % words.length].padEnd(len);
-        board.setAttribute('aria-label', word.trim());
-        cells.forEach((c, i) => {
-            if (reduce) c.textContent = word[i];
-        });
-        if (reduce) return;
-        // one timer for the whole board; no forced reflow
-        const left = cells.map((_, i) => 3 + i + Math.floor(Math.random() * 4));
-        const t = setInterval(() => {
-            let busy = false;
-            cells.forEach((c, i) => {
-                if (left[i] <= 0) return;
-                busy = true;
-                c.textContent = --left[i] > 0 ? FLAP_CHARS[Math.floor(Math.random() * FLAP_CHARS.length)] : word[i];
-            });
-            if (!busy) clearInterval(t);
-        }, 60);
+        const word = words[w++ % words.length];
+        board.setAttribute('aria-label', word);
+        board.innerHTML = `<span>${escapeHtml(word)}</span>`;
     };
     show();
     setInterval(() => { if (board.offsetParent) show(); }, 3200);
@@ -647,8 +629,289 @@ function renderCodingView() {
     initCardFx(document.getElementById('coding-view'), 'coding-flap', CODING_FLAP_WORDS);
 }
 
-// Display the hand-built Coding Toolkit view
-function showCodingView() {
+// ── Engineering Blog Dissections (#dissections) ──
+// Each post: { title, team, description (constraint → trade-off → what to steal), icon, tags, link }.
+// Rendered with the Coding view's card (codingToolCardHtml), so the look stays shared.
+const dissectionSections = [
+    {
+        title: 'Training at GPU-cluster scale',
+        blurb: 'What breaks when a training job spans thousands of GPUs: networks, schedulers, health checks and failures.',
+        posts: [
+            {
+                title: "Building Meta's GenAI infrastructure",
+                team: 'Meta',
+                description: 'Two 24,576-GPU H100 clusters built side by side, one on RoCE and one on InfiniBand, to learn which fabric holds up for Llama-scale training.',
+                icon: 'hub', tags: ['Meta', 'GPU clusters', 'Networking'],
+                link: 'https://engineering.fb.com/2024/03/12/data-center-engineering/building-metas-genai-infrastructure/'
+            },
+            {
+                title: 'How Meta trains large language models at scale',
+                team: 'Meta',
+                description: 'Moving from many small jobs to a few huge ones: hardware failures, checkpointing, scheduling and network changes that one giant job forces.',
+                icon: 'model_training', tags: ['Meta', 'Reliability', 'Training'],
+                link: 'https://engineering.fb.com/2024/06/12/data-infrastructure/training-large-language-models-at-scale-meta/'
+            },
+            {
+                title: 'Scaling Kubernetes to 7,500 nodes',
+                team: 'OpenAI',
+                description: 'Running research training on Kubernetes past its comfort zone: API server and etcd load, Prometheus limits, GPU health checks and team quotas.',
+                icon: 'deployed_code', tags: ['OpenAI', 'Kubernetes', 'Scheduling'],
+                link: 'https://openai.com/index/scaling-kubernetes-to-7500-nodes/'
+            }
+        ]
+    },
+    {
+        title: 'LLM inference and serving',
+        blurb: 'KV cache, batching, kernels and quantization: how teams cut the cost of every generated token.',
+        posts: [
+            {
+                title: 'Optimizing AI inference at Character.AI',
+                team: 'Character.AI',
+                description: 'Multi-query attention, hybrid local/global layers and cross-layer KV sharing shrink the KV cache, and a stateful cache reuses it across chat turns.',
+                icon: 'memory', tags: ['Character.AI', 'KV cache', 'Cost'],
+                link: 'https://web.archive.org/web/2024/https://research.character.ai/optimizing-inference/'
+            },
+            {
+                title: 'vLLM: easy, fast and cheap LLM serving',
+                team: 'vLLM',
+                description: 'PagedAttention stores the KV cache in fixed-size blocks like OS virtual memory, so fragmentation stops wasting GPU memory and batches get much larger.',
+                icon: 'view_module', tags: ['vLLM', 'PagedAttention', 'Serving'],
+                link: 'https://blog.vllm.ai/2023/06/20/vllm.html'
+            },
+            {
+                title: 'How continuous batching enables 23x throughput',
+                team: 'Anyscale',
+                description: 'Static batching waits on the longest request. Scheduling at the iteration level lets new requests join mid-batch, raising throughput and lowering latency.',
+                icon: 'stacked_line_chart', tags: ['Anyscale', 'Batching', 'Throughput'],
+                link: 'https://www.anyscale.com/blog/continuous-batching-llm-inference'
+            },
+            {
+                title: 'LLM inference performance engineering',
+                team: 'Databricks',
+                description: 'Decode is memory-bandwidth bound. TTFT, time per output token and model bandwidth utilization tell you whether batching or more GPUs will help.',
+                icon: 'speed', tags: ['Databricks', 'Latency', 'Metrics'],
+                link: 'https://www.databricks.com/blog/llm-inference-performance-engineering-best-practices'
+            },
+            {
+                title: 'Accelerating generative AI with PyTorch II: GPT, fast',
+                team: 'PyTorch',
+                description: 'About 10x faster Llama decoding in native PyTorch: torch.compile, int8/int4 weight-only quantization, speculative decoding and tensor parallelism.',
+                icon: 'bolt', tags: ['PyTorch', 'torch.compile', 'Quantization'],
+                link: 'https://pytorch.org/blog/accelerating-generative-ai-2/'
+            },
+            {
+                title: 'Fast and expressive LLM inference with SGLang',
+                team: 'LMSYS',
+                description: 'RadixAttention keeps KV cache in a radix tree so requests that share a prefix (system prompts, few-shot examples, agent loops) skip recomputing it.',
+                icon: 'account_tree', tags: ['LMSYS', 'Prefix caching', 'Agents'],
+                link: 'https://lmsys.org/blog/2024-01-17-sglang/'
+            },
+            {
+                title: 'A postmortem of three recent issues',
+                team: 'Anthropic',
+                description: 'Three overlapping infrastructure bugs (request routing, a TPU misconfiguration, a compiler bug in approximate top-k) quietly degraded output quality across hardware platforms.',
+                icon: 'report', tags: ['Anthropic', 'Incident', 'Evals'],
+                link: 'https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues'
+            }
+        ]
+    },
+    {
+        title: 'ML platforms and feature stores',
+        blurb: 'The internal platforms that take a model from notebook to production for hundreds of teams.',
+        posts: [
+            {
+                title: "Meet Michelangelo: Uber's machine learning platform",
+                team: 'Uber',
+                description: 'One end-to-end workflow for every team: manage data, train, evaluate, deploy, predict and monitor, with a shared feature store underneath.',
+                icon: 'hub', tags: ['Uber', 'ML platform', 'Feature store'],
+                link: 'https://www.uber.com/blog/michelangelo-machine-learning-platform/'
+            },
+            {
+                title: 'From predictive to generative AI',
+                team: 'Uber',
+                description: "How Michelangelo grew from classical models in 2016 to deep learning and then LLMs, and what had to change in the platform at each step.",
+                icon: 'auto_awesome', tags: ['Uber', 'Platform evolution', 'LLMs'],
+                link: 'https://www.uber.com/blog/from-predictive-to-generative-ai/'
+            },
+            {
+                title: 'How we built it: Stripe Radar',
+                team: 'Stripe',
+                description: 'A fraud model that scores every payment within the payment flow, and how its architecture changed to train faster and catch more fraud.',
+                icon: 'shield', tags: ['Stripe', 'Fraud', 'Real-time ML'],
+                link: 'https://stripe.com/blog/how-we-built-it-stripe-radar'
+            },
+            {
+                title: 'The winding road to better ML infrastructure',
+                team: 'Spotify',
+                description: 'Standardizing scattered ML workflows on TensorFlow Extended and Kubeflow Pipelines, and the platform trade-offs made along the way.',
+                icon: 'route', tags: ['Spotify', 'TFX', 'Kubeflow'],
+                link: 'https://engineering.atspotify.com/2019/12/the-winding-road-to-better-machine-learning-infrastructure-through-tensorflow-extended-and-kubeflow/'
+            },
+            {
+                title: 'Using CockroachDB to reduce feature store costs by 75%',
+                team: 'DoorDash',
+                description: 'A feature store that serves real-time ranking at huge read volume, and the storage change that cut its cost by three quarters.',
+                icon: 'database', tags: ['DoorDash', 'Feature store', 'Cost'],
+                link: 'https://doordash.engineering/2023/03/21/using-cockroachdb-to-reduce-feature-store-costs-by-75/'
+            }
+        ]
+    }
+];
+const DISSECTIONS_FLAP_WORDS = ['GPU clusters', 'KV cache', 'Batching', 'Feature store', 'Postmortems'];
+
+// One ct-section per group; ids let initCardFx find the .ct-reveal intros.
+function cardSectionHtml(i, title, blurb, count, inner) {
+    return `<section class="ct-section">
+        <header class="ct-head projects-fade-item" style="animation-delay: ${0.1 + i * 0.04}s;">
+            <div>
+                <span class="ct-eyebrow">${String(i + 1).padStart(2, '0')} / ${escapeHtml(title)}</span>
+                <h2 class="ct-title">${escapeHtml(title)}</h2>
+                <p class="ct-reveal">${escapeHtml(blurb)}</p>
+            </div>
+            <span class="ct-big" aria-hidden="true">${String(count).padStart(2, '0')}</span>
+        </header>${inner}</section>`;
+}
+
+function renderDissectionsView() {
+    const view = document.getElementById('dissections-view');
+    if (view.dataset.rendered) return;
+    view.dataset.rendered = '1';
+    const posts = dissectionSections.flatMap(d => d.posts);
+    document.getElementById('dissections-sections').innerHTML = dissectionSections.map((d, i) =>
+        cardSectionHtml(i, d.title, d.blurb, d.posts.length, `<div class="ct-grid"></div>`)).join('');
+    view.querySelectorAll('.ct-grid').forEach((grid, i) =>
+        renderCodingToolGrid(grid, dissectionSections[i].posts.map(p => ({ ...p, cta: 'Read' }))));
+    document.getElementById('dissections-count-total').textContent = posts.length;
+    document.getElementById('dissections-count-teams').textContent = new Set(posts.map(p => p.team)).size;
+    document.getElementById('dissections-count-sections').textContent = dissectionSections.length;
+    initCardFx(view, 'dissections-flap', DISSECTIONS_FLAP_WORDS);
+}
+
+// ── Research Papers (#papers) ──
+// Each paper: [arXiv id, title, "Authors · Org", year, one-line takeaway]. Links are built from the id.
+const paperDomains = [
+    {
+        title: 'Distributed training',
+        blurb: 'How one model gets split across thousands of GPUs: data, tensor, pipeline and sharded parallelism.',
+        papers: [
+            ['1706.03762', 'Attention Is All You Need', 'Vaswani et al. · Google', 2017, 'The transformer: the workload every system on this page exists to train and serve.'],
+            ['1710.03740', 'Mixed Precision Training', 'Micikevicius et al. · NVIDIA', 2017, 'FP16 math with FP32 master weights and loss scaling, the recipe that put Tensor Cores to work.'],
+            ['1811.06965', 'GPipe: Efficient Training of Giant Neural Networks using Pipeline Parallelism', 'Huang et al. · Google', 2018, 'Split layers across devices and feed micro-batches through to keep the pipeline busy.'],
+            ['1909.08053', 'Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism', 'Shoeybi et al. · NVIDIA', 2019, 'Tensor parallelism: split each layer\'s matrix multiplies across GPUs inside a node.'],
+            ['1910.02054', 'ZeRO: Memory Optimizations Toward Training Trillion Parameter Models', 'Rajbhandari et al. · Microsoft', 2019, 'Shard optimizer state, gradients and weights across data-parallel ranks instead of copying them.'],
+            ['2104.04473', 'Efficient Large-Scale Language Model Training on GPU Clusters Using Megatron-LM', 'Narayanan et al. · NVIDIA', 2021, 'Combine tensor, pipeline and data parallelism to train on thousands of GPUs efficiently.'],
+            ['2205.05198', 'Reducing Activation Recomputation in Large Transformer Models', 'Korthikanti et al. · NVIDIA', 2022, 'Sequence parallelism and selective recomputation cut activation memory without the full recompute cost.'],
+            ['2304.11277', 'PyTorch FSDP: Experiences on Scaling Fully Sharded Data Parallel', 'Zhao et al. · Meta', 2023, 'ZeRO-style sharding as a native PyTorch API, with lessons from running it in production.']
+        ]
+    },
+    {
+        title: 'Attention and GPU kernels',
+        blurb: 'Why memory movement, not FLOPs, sets the speed of attention, and the kernels that fixed it.',
+        papers: [
+            ['1805.02867', 'Online normalizer calculation for softmax', 'Milakov & Gimelshein · NVIDIA', 2018, 'Softmax in one pass over the data, the trick FlashAttention is built on.'],
+            ['2205.14135', 'FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness', 'Dao et al. · Stanford', 2022, 'Tile attention so it stays in on-chip SRAM: exact results, far less HBM traffic.'],
+            ['2307.08691', 'FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning', 'Dao · Academia', 2023, 'Better work split across thread blocks and warps, about twice as fast as v1.'],
+            ['2407.08608', 'FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision', 'Shah et al. · Academia & industry', 2024, 'Uses Hopper\'s asynchronous hardware and FP8 to push H100 utilization further.']
+        ]
+    },
+    {
+        title: 'LLM serving',
+        blurb: 'KV cache management, batching, disaggregation and speculative decoding.',
+        papers: [
+            ['2211.17192', 'Fast Inference from Transformers via Speculative Decoding', 'Leviathan et al. · Google', 2022, 'A small model drafts tokens and the large one checks them in parallel, with identical outputs.'],
+            ['2309.06180', 'Efficient Memory Management for Large Language Model Serving with PagedAttention', 'Kwon et al. · UC Berkeley', 2023, 'Page the KV cache like virtual memory: no fragmentation, bigger batches, shared prefixes.'],
+            ['2311.18677', 'Splitwise: Efficient generative LLM inference using phase splitting', 'Patel et al. · Microsoft', 2023, 'Run compute-bound prefill and memory-bound decode on separate machines suited to each.'],
+            ['2312.07104', 'SGLang: Efficient Execution of Structured Language Model Programs', 'Zheng et al. · Academia', 2023, 'RadixAttention reuses KV cache across calls that share a prefix.'],
+            ['2401.09670', 'DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving', 'Zhong et al. · Academia', 2024, 'Optimize for goodput: requests served within both TTFT and per-token latency targets.'],
+            ['2403.02310', 'Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve', 'Agrawal et al. · Microsoft', 2024, 'Chunked prefill lets long prompts share batches with decodes without stalling them.'],
+            ['2401.10774', 'Medusa: Simple LLM Inference Acceleration Framework with Multiple Decoding Heads', 'Cai et al. · Academia', 2024, 'Extra heads predict several future tokens: speculative decoding without a draft model.']
+        ]
+    },
+    {
+        title: 'Quantization and low precision',
+        blurb: 'Fewer bits per weight and activation, so models fit on fewer GPUs and decode faster.',
+        papers: [
+            ['2208.07339', 'LLM.int8(): 8-bit Matrix Multiplication for Transformers at Scale', 'Dettmers et al. · Academia & Meta', 2022, 'Outlier features break naive int8; keep them in FP16 and quantize the rest.'],
+            ['2209.05433', 'FP8 Formats for Deep Learning', 'Micikevicius et al. · NVIDIA, Arm, Intel', 2022, 'E4M3 and E5M2, the two FP8 formats Hopper GPUs run natively.'],
+            ['2210.17323', 'GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers', 'Frantar et al. · Academia', 2022, 'One-shot 3 to 4-bit weight quantization using second-order error correction.'],
+            ['2211.10438', 'SmoothQuant: Accurate and Efficient Post-Training Quantization for Large Language Models', 'Xiao et al. · MIT & NVIDIA', 2022, 'Shift activation outliers into the weights so both can run in int8.'],
+            ['2306.00978', 'AWQ: Activation-aware Weight Quantization for LLM Compression and Acceleration', 'Lin et al. · MIT', 2023, 'Protect the few weights that matter most, chosen by activation size, for low-loss 4-bit.'],
+            ['2305.14314', 'QLoRA: Efficient Finetuning of Quantized LLMs', 'Dettmers et al. · Academia', 2023, 'Fine-tune a 65B model on one 48 GB GPU: a 4-bit frozen base plus LoRA adapters.']
+        ]
+    },
+    {
+        title: 'Scaling and mixture of experts',
+        blurb: 'How much compute, data and hardware a model needs, and how sparse experts change the math.',
+        papers: [
+            ['2001.08361', 'Scaling Laws for Neural Language Models', 'Kaplan et al. · OpenAI', 2020, 'Loss falls as a power law in parameters, data and compute.'],
+            ['2203.15556', 'Training Compute-Optimal Large Language Models', 'Hoffmann et al. · DeepMind', 2022, 'Chinchilla: grow training tokens with parameters; most earlier models were undertrained.'],
+            ['2006.16668', 'GShard: Scaling Giant Models with Conditional Computation and Automatic Sharding', 'Lepikhin et al. · Google', 2020, 'Mixture-of-experts plus automatic sharding to train a 600B-parameter model.'],
+            ['2101.03961', 'Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity', 'Fedus et al. · Google', 2021, 'Route each token to one expert: simpler, cheaper and more stable MoE.'],
+            ['2407.21783', 'The Llama 3 Herd of Models', 'Grattafiori et al. · Meta', 2024, 'Read the infrastructure sections: 16K H100s, 4D parallelism and how often the job was interrupted.'],
+            ['2412.19437', 'DeepSeek-V3 Technical Report', 'DeepSeek-AI · DeepSeek', 2024, 'FP8 training, DualPipe and a 671B MoE trained for about 2.8M H800 GPU hours.']
+        ]
+    },
+    {
+        title: 'ML systems and frameworks',
+        blurb: 'The frameworks and runtimes the rest of the stack sits on.',
+        papers: [
+            ['1605.08695', 'TensorFlow: A system for large-scale machine learning', 'Abadi et al. · Google', 2016, 'Dataflow graphs mapped onto heterogeneous devices and clusters.'],
+            ['1612.03079', 'Clipper: A Low-Latency Online Prediction Serving System', 'Crankshaw et al. · UC Berkeley', 2016, 'An early model-serving layer: adaptive batching, caching and model selection behind one API.'],
+            ['1712.05889', 'Ray: A Distributed Framework for Emerging AI Applications', 'Moritz et al. · UC Berkeley', 2017, 'Tasks and actors on one runtime, the base for Ray Train and Ray Serve.'],
+            ['1912.01703', 'PyTorch: An Imperative Style, High-Performance Deep Learning Library', 'Paszke et al. · Meta', 2019, 'Eager execution that stays fast: the design choices behind PyTorch.']
+        ]
+    }
+];
+const PAPERS_FLAP_WORDS = ['ZeRO', 'FlashAttention', 'PagedAttention', 'Speculative decoding', 'FP8 training', 'Mixture of Experts'];
+const PAPERS_READ_KEY = 'papers_read';
+
+function renderPapersView() {
+    const view = document.getElementById('papers-view');
+    const total = paperDomains.reduce((n, d) => n + d.papers.length, 0);
+    let read;
+    try { read = new Set(JSON.parse(localStorage.getItem(PAPERS_READ_KEY)) || []); } catch (e) { read = new Set(); }
+    const update = () => {
+        document.getElementById('papers-count-read').textContent = read.size;
+        view.querySelector('.pp-bar span').style.width = `${(read.size / total) * 100}%`;
+        view.querySelector('.pp-progress small').textContent = `${read.size} / ${total} read · saved in this browser`;
+    };
+    if (view.dataset.rendered) return update();
+    view.dataset.rendered = '1';
+
+    let n = 0;
+    const row = ([id, title, by, year, note]) => `
+        <li class="pp-row${read.has(id) ? ' is-read' : ''}">
+            <span class="pp-num">${String(++n).padStart(2, '0')}</span>
+            <label class="pp-check"><input type="checkbox" data-id="${id}"${read.has(id) ? ' checked' : ''} aria-label="Mark “${escapeHtml(title)}” as read"></label>
+            <div class="pp-body">
+                <a class="pp-title" href="https://arxiv.org/abs/${id}" target="_blank" rel="noopener noreferrer">${escapeHtml(title)}</a>
+                <span class="pp-meta">${escapeHtml(by)} · ${year}</span>
+                <p>${escapeHtml(note)}</p>
+            </div>
+            <span class="pp-links">
+                <a href="https://arxiv.org/abs/${id}" target="_blank" rel="noopener noreferrer">Read</a>
+                <a href="https://arxiv.org/pdf/${id}" target="_blank" rel="noopener noreferrer">PDF</a>
+            </span>
+        </li>`;
+    document.getElementById('papers-sections').innerHTML =
+        `<div class="pp-progress projects-fade-item"><div class="pp-bar"><span></span></div><small></small></div>`
+        + paperDomains.map((d, i) => cardSectionHtml(i, d.title, d.blurb, d.papers.length, `<ol class="pp-list">${d.papers.map(row).join('')}</ol>`)).join('');
+    view.addEventListener('change', e => {
+        const id = e.target.dataset?.id;
+        if (!id) return;
+        e.target.checked ? read.add(id) : read.delete(id);
+        e.target.closest('.pp-row').classList.toggle('is-read', e.target.checked);
+        try { localStorage.setItem(PAPERS_READ_KEY, JSON.stringify([...read])); } catch (err) { /* storage blocked: progress just won't persist */ }
+        update();
+    });
+    document.getElementById('papers-count-total').textContent = total;
+    document.getElementById('papers-count-domains').textContent = paperDomains.length;
+    update();
+    initCardFx(view, 'papers-flap', PAPERS_FLAP_WORDS);
+}
+
+// Display one hand-built card view (Coding, Blog Dissections, Research Papers) and highlight its sidebar entry
+function showCardView(viewId, catName, render) {
     currentFilePath = '';
     setQuickReviseVisible(false);
 
@@ -657,8 +920,9 @@ function showCodingView() {
     document.getElementById('search-view').style.display = 'none';
     document.getElementById('error-view').style.display = 'none';
     document.getElementById('author-view').style.display = 'none';
-    document.getElementById('projects-view').style.display = 'none';
-    document.getElementById('coding-view').style.display = 'block';
+    ['projects-view', 'coding-view', 'dissections-view', 'papers-view'].forEach(id => {
+        document.getElementById(id).style.display = id === viewId ? 'block' : 'none';
+    });
     document.getElementById('sidebar-tree-container').style.display = 'none';
 
     document.querySelectorAll('.tree-file').forEach(el => {
@@ -667,7 +931,7 @@ function showCodingView() {
 
     const catBtns = document.querySelectorAll('.cat-btn');
     catBtns.forEach(btn => {
-        if (btn.dataset.category === 'Coding') {
+        if (btn.dataset.category === catName) {
             btn.className = "cat-btn w-full flex items-center justify-between p-3 rounded-lg bg-primary-container text-on-primary-container font-medium transition-all text-left";
         } else {
             btn.className = "cat-btn w-full flex items-center justify-between p-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors text-left";
@@ -675,11 +939,13 @@ function showCodingView() {
     });
     document.getElementById('about-author-link').className = 'flex items-center gap-md p-3 text-on-surface-variant hover:bg-surface-container-high rounded-lg transition-colors';
 
-    renderCodingView();
+    render();
 
     document.getElementById('progress-bar').style.width = '0%';
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+
+function showCodingView() { showCardView('coding-view', 'Coding', renderCodingView); }
 
 // Initialize App
 document.addEventListener('DOMContentLoaded', () => {
@@ -1000,6 +1266,8 @@ function navigateToCategory(categoryName) {
 // the right. Built from `categories` + structure.json, so new folders and unlocks appear on their own.
 function learnMenuParts(cat) {
     if (cat.customView === 'projects') return mlProjects.map(p => ({ label: p.title, hash: toHash(p.link) }));
+    if (cat.customView === 'dissections') return dissectionSections.map(d => ({ label: d.title, sub: `${d.posts.length} write-ups`, hash: 'dissections' }));
+    if (cat.customView === 'papers') return paperDomains.map(d => ({ label: d.title, sub: `${d.papers.length} papers`, hash: 'papers' }));
     const node = filesTree.find(n => n.name === cat.dir);
     return (node?.children || []).filter(n => n.type === 'directory').map(n => {
         const [label, sub] = (cat.labels?.[n.name] || n.name).replace(/^\d+\.\s*/, '').split(' - ');
@@ -1189,7 +1457,7 @@ async function loadStructure() {
 const SLUG_ROOTS = { 'AI Infrastructure Engineer': 'infra', 'GenAI Atlas': 'atlas', 'ML and GenAI System Design': 'sd', 'Engineering Blog Dissections': 'blogs' };
 const pathBySlug = new Map(), slugByPath = new Map();
 // Hash for a file path: its short slug, or the encoded path if it has none.
-function toHash(path) { return slugByPath.get(path) || toHash(path); }
+function toHash(path) { return slugByPath.get(path) || encodeURIComponent(path); }
 const slugFor = path => path.replace(/\.md$/i, '').split('/')
     .filter(s => !/^(lessons|lecture-notes)$/i.test(s))
     .map((s, i) => (i === 0 && SLUG_ROOTS[s]) || (/^Phase (\d+)\b/i.test(s) ? 'p' + s.match(/\d+/)[0]
@@ -1515,6 +1783,16 @@ function handleRouting() {
         return;
     }
 
+    if (decodedPath === 'dissections') {
+        showCardView('dissections-view', 'Engineering Blog Dissections', renderDissectionsView);
+        return;
+    }
+
+    if (decodedPath === 'papers') {
+        showCardView('papers-view', 'Research Papers', renderPapersView);
+        return;
+    }
+
     if (shouldShowPhase2PrereqModal(decodedPath)) {
         showPhase2PrereqModal(decodedPath);
         return;
@@ -1584,6 +1862,8 @@ function goHome() {
     document.getElementById('author-view').style.display = 'none';
     document.getElementById('projects-view').style.display = 'none';
     document.getElementById('coding-view').style.display = 'none';
+    document.getElementById('dissections-view').style.display = 'none';
+    document.getElementById('papers-view').style.display = 'none';
     document.getElementById('sidebar-tree-container').style.display = 'none';
 
     document.querySelectorAll('.tree-file').forEach(el => {
@@ -1614,6 +1894,8 @@ function showAuthorPage() {
     document.getElementById('author-view').style.display = 'block';
     document.getElementById('projects-view').style.display = 'none';
     document.getElementById('coding-view').style.display = 'none';
+    document.getElementById('dissections-view').style.display = 'none';
+    document.getElementById('papers-view').style.display = 'none';
     document.getElementById('sidebar-tree-container').style.display = 'none';
 
     // Reset files highlights
@@ -1839,6 +2121,8 @@ function showProjectsView() {
     document.getElementById('author-view').style.display = 'none';
     document.getElementById('projects-view').style.display = 'block';
     document.getElementById('coding-view').style.display = 'none';
+    document.getElementById('dissections-view').style.display = 'none';
+    document.getElementById('papers-view').style.display = 'none';
     document.getElementById('sidebar-tree-container').style.display = 'none';
 
     document.querySelectorAll('.tree-file').forEach(el => {
@@ -2841,6 +3125,8 @@ async function loadFile(filePath) {
     document.getElementById('author-view').style.display = 'none';
     document.getElementById('projects-view').style.display = 'none';
     document.getElementById('coding-view').style.display = 'none';
+    document.getElementById('dissections-view').style.display = 'none';
+    document.getElementById('papers-view').style.display = 'none';
     document.getElementById('sidebar-tree-container').style.display = 'block';
 
     // Reset About the Author link styles

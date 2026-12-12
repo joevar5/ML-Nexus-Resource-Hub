@@ -1,7 +1,5 @@
 # Engineering Blog Dissections
 
-**Status:** Locked — coming soon.
+How real teams built ML infrastructure in production (Meta, OpenAI, Uber, Character.AI, Stripe, Spotify and others): the constraint they hit, the trade-off they made, and the idea worth stealing.
 
-Breaking down how real engineering teams actually solved hard problems — Netflix, Uber, Stripe, OpenAI, and others — instead of academic papers. Each dissection will cover the actual constraint the team was under, the tradeoffs they made, and what's still worth stealing for your own systems.
-
-Nothing published yet. Check back once this section unlocks.
+The live list is in the site's **Engineering Blog Dissections** view (`#dissections`). Its data lives in `dissectionSections` in `js/app.js`.
