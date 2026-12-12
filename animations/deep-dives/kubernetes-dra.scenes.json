@@ -1,0 +1,370 @@
+{
+ "title": "Kubernetes DRA",
+ "parts": [
+  {
+   "id": "pod",
+   "label": "Pod",
+   "sub": "needs a GPU",
+   "icon": "deployed_code",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "plug",
+   "label": "Device plugin",
+   "sub": "count only",
+   "icon": "extension",
+   "x": 350,
+   "y": 130,
+   "color": "peach",
+   "kind": "tool"
+  },
+  {
+   "id": "claim",
+   "label": "ResourceClaim",
+   "sub": "CEL: memory ≥ 40Gi",
+   "icon": "assignment",
+   "x": 350,
+   "y": 130,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "class",
+   "label": "DeviceClass",
+   "sub": "e.g. gpu.vendor.com",
+   "icon": "category",
+   "x": 350,
+   "y": 370,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "sched",
+   "label": "Scheduler",
+   "sub": "allocates",
+   "icon": "calendar_month",
+   "x": 590,
+   "y": 130,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "drv",
+   "label": "DRA driver",
+   "sub": "on each node",
+   "icon": "memory_alt",
+   "x": 830,
+   "y": 370,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "slice",
+   "label": "ResourceSlices",
+   "sub": "devices + attributes",
+   "icon": "view_list",
+   "x": 590,
+   "y": 370,
+   "color": "slate",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "node",
+   "label": "Node",
+   "sub": "with the device",
+   "icon": "dns",
+   "x": 830,
+   "y": 130,
+   "color": "slate",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "pod",
+   "plug"
+  ],
+  [
+   "plug",
+   "node"
+  ],
+  [
+   "pod",
+   "claim"
+  ],
+  [
+   "claim",
+   "class"
+  ],
+  [
+   "claim",
+   "sched"
+  ],
+  [
+   "sched",
+   "slice"
+  ],
+  [
+   "drv",
+   "slice"
+  ],
+  [
+   "sched",
+   "node"
+  ],
+  [
+   "drv",
+   "node"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "req",
+   "label": "Request style"
+  },
+  {
+   "id": "state",
+   "label": "Pod"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Device plugins: just a number",
+   "active": [
+    "pod",
+    "plug",
+    "node"
+   ],
+   "warn": [
+    "plug"
+   ],
+   "flows": [
+    {
+     "from": "pod",
+     "to": "plug",
+     "label": "nvidia.com/gpu: 1",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Per-container counts, no sharing, no filtering by attributes.",
+   "explain": [
+    "You can't ask for \"a GPU with 40 Gi memory\".",
+    "Configuring a device per workload is awkward."
+   ],
+   "counters": {
+    "req": "count",
+    "state": "pending"
+   }
+  },
+  {
+   "name": "Publish",
+   "icon": "view_list",
+   "title": "Step 1 · Drivers publish devices",
+   "show": [
+    "drv",
+    "slice"
+   ],
+   "hide": [
+    "plug"
+   ],
+   "active": [
+    "drv",
+    "slice",
+    "node"
+   ],
+   "flows": [
+    {
+     "from": "drv",
+     "to": "slice",
+     "label": "devices on node",
+     "delay": 0.0
+    }
+   ],
+   "caption": "ResourceSlices tell Kubernetes what devices each node has.",
+   "explain": [
+    "Each device comes with attributes the scheduler can match.",
+    "Drivers keep slices up to date."
+   ],
+   "counters": {
+    "req": "attributes",
+    "state": "pending"
+   }
+  },
+  {
+   "name": "Classes",
+   "icon": "category",
+   "title": "Step 2 · Admins define classes",
+   "show": [
+    "class",
+    "drv",
+    "slice"
+   ],
+   "hide": [
+    "plug"
+   ],
+   "active": [
+    "class",
+    "slice"
+   ],
+   "flows": [],
+   "caption": "A DeviceClass groups devices of a kind, like a StorageClass.",
+   "explain": [
+    "Created by device owners or cluster admins.",
+    "Workloads request from a class."
+   ],
+   "counters": {
+    "req": "attributes",
+    "state": "pending"
+   }
+  },
+  {
+   "name": "Claim",
+   "icon": "assignment",
+   "title": "Step 3 · The workload claims a device",
+   "show": [
+    "claim",
+    "class",
+    "drv",
+    "slice"
+   ],
+   "hide": [
+    "plug"
+   ],
+   "active": [
+    "pod",
+    "claim",
+    "class"
+   ],
+   "flows": [
+    {
+     "from": "pod",
+     "to": "claim",
+     "label": "references",
+     "delay": 0.0
+    },
+    {
+     "from": "claim",
+     "to": "class",
+     "label": "from class + CEL",
+     "delay": 0.8
+    }
+   ],
+   "caption": "A ResourceClaim describes the device needed, like a PVC for storage.",
+   "explain": [
+    "CEL expressions filter on device attributes.",
+    "A ResourceClaimTemplate gives each Pod its own claim."
+   ],
+   "counters": {
+    "req": "claim",
+    "state": "pending"
+   }
+  },
+  {
+   "name": "Allocate",
+   "icon": "calendar_month",
+   "title": "Step 4 · Scheduler allocates and places",
+   "show": [
+    "claim",
+    "class",
+    "sched",
+    "drv",
+    "slice"
+   ],
+   "hide": [
+    "plug"
+   ],
+   "active": [
+    "claim",
+    "sched",
+    "slice",
+    "node"
+   ],
+   "flows": [
+    {
+     "from": "claim",
+     "to": "sched",
+     "label": "needs",
+     "delay": 0.0
+    },
+    {
+     "from": "sched",
+     "to": "slice",
+     "label": "match devices",
+     "delay": 0.8
+    },
+    {
+     "from": "sched",
+     "to": "node",
+     "label": "bind Pod",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Matching devices are allocated; the Pod goes where they are.",
+   "explain": [
+    "No preemption: if devices are busy, the Pod waits.",
+    "Prioritized lists of alternatives are tried in order (beta)."
+   ],
+   "counters": {
+    "req": "claim",
+    "state": "scheduled"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "Driver prepares, Pod runs",
+   "show": [
+    "claim",
+    "class",
+    "sched",
+    "drv",
+    "slice"
+   ],
+   "hide": [
+    "plug"
+   ],
+   "active": [
+    "drv",
+    "node",
+    "pod",
+    "sched"
+   ],
+   "dim": [
+    "class",
+    "slice",
+    "claim"
+   ],
+   "flows": [
+    {
+     "from": "drv",
+     "to": "node",
+     "label": "configure via CDI",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "The driver configures the device per claim and attaches it.",
+   "explain": [
+    "Core DRA APIs are GA since v1.34.",
+    "Kubelet reports DRA allocations through the PodResources API."
+   ],
+   "counters": {
+    "req": "claim",
+    "state": "running"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

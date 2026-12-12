@@ -1,0 +1,354 @@
+{
+ "title": "PostgreSQL 18 async I/O",
+ "parts": [
+  {
+   "id": "be",
+   "label": "Backend",
+   "sub": "your query",
+   "icon": "person",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "q",
+   "label": "Submission queue",
+   "sub": "shared memory",
+   "icon": "queue",
+   "x": 350,
+   "y": 130,
+   "color": "sky",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "w",
+   "label": "I/O workers",
+   "sub": "io_workers = 3",
+   "icon": "engineering",
+   "x": 590,
+   "y": 130,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "disk",
+   "label": "Cloud disk",
+   "sub": "~0.5–1 ms per read",
+   "icon": "hard_drive",
+   "x": 830,
+   "y": 130,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "buf",
+   "label": "Shared buffers",
+   "sub": "pages land here",
+   "icon": "memory",
+   "x": 590,
+   "y": 370,
+   "color": "teal",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "ring",
+   "label": "io_uring",
+   "sub": "Linux kernel ring",
+   "icon": "cycle",
+   "x": 350,
+   "y": 370,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "be",
+   "disk"
+  ],
+  [
+   "be",
+   "q"
+  ],
+  [
+   "q",
+   "w"
+  ],
+  [
+   "w",
+   "disk"
+  ],
+  [
+   "w",
+   "buf"
+  ],
+  [
+   "buf",
+   "be"
+  ],
+  [
+   "be",
+   "ring"
+  ],
+  [
+   "ring",
+   "disk"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "scan",
+   "label": "Cold scan (3.5 GB)"
+  },
+  {
+   "id": "flight",
+   "label": "Reads in flight"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Read, wait, read, wait",
+   "active": [
+    "be",
+    "disk"
+   ],
+   "warn": [
+    "be"
+   ],
+   "flows": [
+    {
+     "from": "be",
+     "to": "disk",
+     "label": "read 8 kB",
+     "delay": 0.0
+    },
+    {
+     "from": "disk",
+     "to": "be",
+     "label": "wait…",
+     "kind": "err",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Each read blocks the backend; on cloud disks the waits add up.",
+   "explain": [
+    "PG17 streaming I/O grouped reads (~30% faster) but still blocked.",
+    "Big sequential scans and VACUUM suffer most."
+   ],
+   "counters": {
+    "scan": "15.8 s",
+    "flight": "1"
+   }
+  },
+  {
+   "name": "Submit",
+   "icon": "queue",
+   "title": "Step 1 · Submit reads, keep going",
+   "show": [
+    "q"
+   ],
+   "active": [
+    "be",
+    "q"
+   ],
+   "flows": [
+    {
+     "from": "be",
+     "to": "q",
+     "label": "many read requests",
+     "delay": 0.0
+    }
+   ],
+   "caption": "The backend queues requests in shared memory instead of blocking.",
+   "explain": [
+    "io_method picks sync, worker (default) or io_uring.",
+    "If the queue is full, the read runs synchronously."
+   ],
+   "counters": {
+    "scan": "15.8 s",
+    "flight": "many"
+   }
+  },
+  {
+   "name": "Workers",
+   "icon": "engineering",
+   "title": "Step 2 · Workers do the waiting",
+   "show": [
+    "q",
+    "w"
+   ],
+   "active": [
+    "q",
+    "w",
+    "disk"
+   ],
+   "flows": [
+    {
+     "from": "q",
+     "to": "w",
+     "label": "wake one (+2 more)",
+     "delay": 0.0
+    },
+    {
+     "from": "w",
+     "to": "disk",
+     "label": "pread()",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Three I/O worker processes by default perform the blocking reads.",
+   "explain": [
+    "Workers reopen files themselves; they can't share the backend's descriptors.",
+    "A crashed worker is restarted by the postmaster."
+   ],
+   "counters": {
+    "scan": "10.1 s",
+    "flight": "many"
+   }
+  },
+  {
+   "name": "Complete",
+   "icon": "memory",
+   "title": "Step 3 · Pages land in shared buffers",
+   "show": [
+    "q",
+    "w",
+    "buf"
+   ],
+   "active": [
+    "w",
+    "buf",
+    "be"
+   ],
+   "flows": [
+    {
+     "from": "w",
+     "to": "buf",
+     "label": "blocks",
+     "delay": 0.0
+    },
+    {
+     "from": "buf",
+     "to": "be",
+     "label": "completion",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Workers post completions; the backend picks up ready pages.",
+   "explain": [
+    "effective_io_concurrency (now 16) sets read-ahead depth.",
+    "io_combine_limit groups pages into one request."
+   ],
+   "counters": {
+    "scan": "10.1 s",
+    "flight": "many"
+   }
+  },
+  {
+   "name": "io_uring",
+   "icon": "cycle",
+   "title": "Step 4 · Or skip workers with io_uring",
+   "show": [
+    "q",
+    "w",
+    "buf",
+    "ring"
+   ],
+   "active": [
+    "be",
+    "ring",
+    "disk"
+   ],
+   "dim": [
+    "w",
+    "q"
+   ],
+   "flows": [
+    {
+     "from": "be",
+     "to": "ring",
+     "label": "submit",
+     "delay": 0.0
+    },
+    {
+     "from": "ring",
+     "to": "disk",
+     "label": "kernel I/O",
+     "delay": 0.8
+    },
+    {
+     "from": "ring",
+     "to": "be",
+     "label": "completion",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "On Linux 5.1+, the kernel ring removes the worker hop.",
+   "explain": [
+    "Fastest in pganalyze's cold-cache test.",
+    "Often disabled in containers for security reasons."
+   ],
+   "counters": {
+    "scan": "5.7 s",
+    "flight": "many"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "Overlapped waits, faster scans",
+   "show": [
+    "q",
+    "w",
+    "buf",
+    "ring"
+   ],
+   "active": [
+    "be",
+    "ring",
+    "disk",
+    "buf"
+   ],
+   "dim": [
+    "w",
+    "q"
+   ],
+   "flows": [
+    {
+     "from": "be",
+     "to": "ring",
+     "label": "reads",
+     "delay": 0.0
+    },
+    {
+     "from": "ring",
+     "to": "disk",
+     "label": "in parallel",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Cold COUNT(*) on 3.5 GB: 15.8 s (PG17) to 5.7 s (io_uring).",
+   "explain": [
+    "Reads only: writes, WAL and B-tree index scans stay synchronous.",
+    "EXPLAIN I/O timings can now hide real I/O work."
+   ],
+   "counters": {
+    "scan": "5.7 s",
+    "flight": "many"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

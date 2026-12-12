@@ -1,0 +1,128 @@
+{
+  "title": "Redis 8: new I/O threading and dual-stream replication",
+  "team": "Redis",
+  "date": "May 2025",
+  "link": "https://redis.io/blog/redis-8-ga/",
+  "hook": "How does single-threaded Redis use more cores without changing how commands run?",
+  "learn": [
+    "Why Redis keeps **one main thread** for commands",
+    "What the **I/O threads** do: read, parse, write",
+    "Turning it on with **io-threads**",
+    "**Two replication streams** at once during full sync"
+  ],
+  "about": [
+    "Redis 8 (GA in May 2025) shipped more than 30 performance improvements. Two of them change the internals most: a new I/O threading design and a new full-sync replication flow.",
+    "This panel uses the GA post and the 8.0-M03 post, which describes the threading design step by step."
+  ],
+  "problem": {
+    "text": [
+      "**One thread does it all:** commands run on a single main thread so they never need locks.",
+      "**Network work is heavy:** reading sockets, parsing and writing replies compete with commands for that thread.",
+      "**Redis 6 threads fell short:** I/O threads existed since Redis 6 but didn't capture the full benefit.",
+      "**Slow full syncs:** a new replica waited for the snapshot before receiving changes, while the primary buffered them."
+    ],
+    "numbers": [
+      [
+        "1",
+        "thread runs commands"
+      ],
+      [
+        "23.24 GB",
+        "old peak replication buffer"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Assign clients to I/O threads.** The main thread hands each client connection to one I/O thread.",
+      "**Read and parse off the main thread.** The I/O thread reads the socket and parses the query.",
+      "**Notify the main thread.** When a query is parsed, the I/O thread tells the main thread it is ready.",
+      "**Execute on the main thread.** Commands still run one at a time on the main thread, which builds the replies.",
+      "**Write replies in parallel.** I/O threads write the replies back to clients.",
+      "**Replicate in two streams.** During a full sync, the snapshot and the changes made meanwhile travel at the same time."
+    ],
+    "scenes": "deep-dives/redis-8-io-threads.scenes.json"
+  },
+  "takeaways": [
+    "**Parallelize the I/O, not the logic:** command execution stays single-threaded and lock-free.",
+    "**It is opt-in:** io-threads defaults to 1.",
+    "**Gains depend on the command mix:** 37% to 112% with 8 threads.",
+    "**Overlapping phases** cut replication time and buffer memory."
+  ],
+  "numbers": [
+    [
+      "up to 112%",
+      "more throughput, 8 I/O threads"
+    ],
+    [
+      "up to 87%",
+      "faster commands"
+    ],
+    [
+      "18%",
+      "faster full sync"
+    ],
+    [
+      "35%",
+      "lower peak replication buffer"
+    ],
+    [
+      "30+",
+      "performance improvements"
+    ],
+    [
+      "90 of 149",
+      "tests got faster"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Benchmark your own workload with **io-threads** set to 4 or 8 on a multi-core host.",
+      "Watch **replication buffer** size during full syncs of large datasets.",
+      "Keep long-running commands rare: they still **block the main thread**.",
+      "Re-run latency tests after upgrading; gains vary by command."
+    ],
+    "tradeoffs": [
+      "More threads use more cores for the same instance.",
+      "Benchmarks here are vendor-reported."
+    ],
+    "avoid": [
+      "Small instances on one or two cores won't gain much from I/O threads."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "What still runs only on the main thread?",
+      "options": [
+        "Socket reads",
+        "Command execution",
+        "Reply writes",
+        "Query parsing"
+      ],
+      "answer": 1,
+      "why": "Keeping execution single-threaded means commands never need locks."
+    },
+    {
+      "q": "Why did the new replication flow cut peak buffer memory by 35%?",
+      "options": [
+        "Smaller snapshots",
+        "Changes stream to the replica during the snapshot instead of piling up on the primary",
+        "Compression",
+        "Fewer replicas"
+      ],
+      "answer": 1,
+      "why": "The second phase no longer waits for the first."
+    },
+    {
+      "q": "You set io-threads to 8. Why might throughput rise only 37%, not 112%?",
+      "options": [
+        "The setting is ignored",
+        "Gains depend on which commands run",
+        "Redis caps it",
+        "Replication slows it"
+      ],
+      "answer": 1,
+      "why": "The posts report 37%–112% depending on the commands executed."
+    }
+  ]
+}

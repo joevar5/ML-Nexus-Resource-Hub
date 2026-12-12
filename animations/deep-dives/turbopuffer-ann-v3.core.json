@@ -1,0 +1,132 @@
+{
+  "title": "ANN v3: 200ms p99 query latency over 100 billion vectors",
+  "team": "turbopuffer",
+  "date": "May 2026",
+  "link": "https://turbopuffer.com/blog/ann-v3",
+  "hook": "What limits vector search at 100 billion vectors: disk, memory, or CPU?",
+  "learn": [
+    "**Object storage first:** stateless nodes with a cache hierarchy",
+    "A **hierarchical centroid index** (SPFresh) sized to the memory hierarchy",
+    "**RaBitQ binary quantization** to cut bytes 16–32×",
+    "How the bottleneck **moved from disk to compute**"
+  ],
+  "about": [
+    "turbopuffer is a search engine that keeps all durable data in object storage and caches hot data on NVMe and in memory.",
+    "This post works through serving 100 billion 1024-dimension vectors (200 TiB) by finding and removing one bottleneck after another."
+  ],
+  "problem": {
+    "text": [
+      "**Huge data:** 100B vectors × 1024 dims × 2 bytes is 200 TiB.",
+      "**Object storage is slow:** each round-trip is ~100 ms, with under 5 GB/s of bandwidth.",
+      "**Disk-bound at first:** reading full-precision vectors from NVMe capped a machine near 100 queries per second.",
+      "**Target:** more than 1,000 QPS at 200 ms or less per query."
+    ],
+    "numbers": [
+      [
+        "200 TiB",
+        "of vectors"
+      ],
+      [
+        "~100 ms",
+        "per object-storage round-trip"
+      ],
+      [
+        "~100 qps",
+        "disk-bound estimate"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Keep state in object storage.** Query nodes are stateless; any node can serve any namespace, with memory and NVMe caches in front.",
+      "**Nest clusters in a tree.** An SPFresh-based index with ~100 children per node bounds cold reads to the tree height.",
+      "**Match levels to hardware.** Centroids fit in DRAM; data vectors sit on NVMe, roughly matching the DRAM-to-SSD size ratio.",
+      "**Quantize to 1 bit per dimension.** RaBitQ shrinks vectors 16–32×, so upper levels fit in L3 cache and data scans fit in DRAM.",
+      "**Rerank a sliver.** Error bounds pick candidates; under 1% of vectors are fetched at full precision to rerank.",
+      "**Fix the new bottleneck.** Now compute-bound, a core kernel moved to AVX-512 popcount; vectors are sharded randomly across machines."
+    ],
+    "scenes": "deep-dives/turbopuffer-ann-v3.scenes.json"
+  },
+  "takeaways": [
+    "**Work out which resource is the bottleneck** before optimizing anything.",
+    "**Size index levels to the memory hierarchy:** L3, DRAM, NVMe, object storage.",
+    "**Quantize, then rerank** a small set at full precision to keep recall.",
+    "**If a microbenchmark win shows up end to end,** you found the real bottleneck."
+  ],
+  "numbers": [
+    [
+      "100B",
+      "vectors"
+    ],
+    [
+      "16–32×",
+      "compression with RaBitQ"
+    ],
+    [
+      "<1%",
+      "vectors reranked"
+    ],
+    [
+      "~1,000 qps",
+      "measured saturation per machine"
+    ],
+    [
+      "+30%",
+      "kernel speed-up (AVX-512)"
+    ],
+    [
+      "256",
+      "max shards per namespace"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "For your vector index, write down **bytes read per query** at each tier.",
+      "Try **binary or low-bit quantization with reranking** before adding machines.",
+      "Check whether your search is **memory-, disk- or compute-bound** with a quick roofline estimate.",
+      "Use **cache warming** for namespaces that must be fast on first query."
+    ],
+    "tradeoffs": [
+      "Cold queries pay several ~100 ms object-storage round-trips.",
+      "Quantization adds a rerank step and tuning."
+    ],
+    "avoid": [
+      "Small datasets that fit in memory don't need this machinery."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why a tree with ~100 children per node?",
+      "options": [
+        "It is the HNSW default",
+        "It roughly matches the DRAM-to-SSD size ratio, so centroids fit in memory",
+        "Object storage needs it",
+        "For exact search"
+      ],
+      "answer": 1,
+      "why": "If all data vectors fit on SSD, all centroids fit in DRAM."
+    },
+    {
+      "q": "Binary quantization made the system compute-bound. Why?",
+      "options": [
+        "Vectors got bigger",
+        "Each byte now feeds many more operations, so bandwidth stopped being the limit",
+        "Reranking stopped",
+        "Disks got slower"
+      ],
+      "answer": 1,
+      "why": "Arithmetic intensity rose sharply once vectors shrank to 1 bit per dimension."
+    },
+    {
+      "q": "How is recall kept after 1-bit quantization?",
+      "options": [
+        "It isn't",
+        "Error bounds find candidates, and <1% are reranked at full precision",
+        "Training a new model",
+        "Doubling dimensions"
+      ],
+      "answer": 1,
+      "why": "Full-precision vectors are fetched only for the few candidates that could be in the top-k."
+    }
+  ]
+}

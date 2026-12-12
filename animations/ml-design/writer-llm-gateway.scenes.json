@@ -1,0 +1,382 @@
+{
+ "title": "WRITER LLM Gateway",
+ "parts": [
+  {
+   "id": "agent",
+   "label": "Agents · SDK",
+   "sub": "thousands",
+   "icon": "smart_toy",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "old",
+   "label": "Content Generation",
+   "sub": "hard-coded",
+   "icon": "code_blocks",
+   "x": 350,
+   "y": 130,
+   "color": "peach"
+  },
+  {
+   "id": "gw",
+   "label": "LLM Gateway",
+   "sub": "OpenAI-compatible",
+   "icon": "router",
+   "x": 350,
+   "y": 130,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "cfg",
+   "label": "Config DB",
+   "sub": "models, keys, splits",
+   "icon": "database",
+   "x": 350,
+   "y": 370,
+   "color": "teal",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "guard",
+   "label": "Guardrails",
+   "sub": "pre + post call",
+   "icon": "shield",
+   "x": 590,
+   "y": 370,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "prov",
+   "label": "Providers",
+   "sub": "Bedrock, others",
+   "icon": "cloud",
+   "x": 830,
+   "y": 130,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "log",
+   "label": "Request log",
+   "sub": "context + cost",
+   "icon": "receipt_long",
+   "x": 830,
+   "y": 370,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "agent",
+   "old"
+  ],
+  [
+   "old",
+   "prov"
+  ],
+  [
+   "agent",
+   "gw"
+  ],
+  [
+   "gw",
+   "prov"
+  ],
+  [
+   "cfg",
+   "gw"
+  ],
+  [
+   "guard",
+   "gw"
+  ],
+  [
+   "gw",
+   "log"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "add",
+   "label": "Add a model"
+  },
+  {
+   "id": "vis",
+   "label": "Per-request visibility"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "A hard-coded integration per provider",
+   "active": [
+    "agent",
+    "old",
+    "prov"
+   ],
+   "warn": [
+    "old"
+   ],
+   "flows": [
+    {
+     "from": "agent",
+     "to": "old",
+     "label": "request",
+     "delay": 0.0
+    },
+    {
+     "from": "old",
+     "to": "prov",
+     "label": "custom code",
+     "kind": "err",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Every provider, failover or guardrail meant new code and a deploy.",
+   "explain": [
+    "The Bedrock integration took much longer than expected.",
+    "Logs were scattered across GCP, CloudWatch and Grafana."
+   ],
+   "counters": {
+    "add": "weeks",
+    "vis": "scattered"
+   }
+  },
+  {
+   "name": "One API",
+   "icon": "router",
+   "title": "Step 1 · One API, config-driven",
+   "show": [
+    "gw",
+    "cfg"
+   ],
+   "hide": [
+    "old"
+   ],
+   "active": [
+    "agent",
+    "gw",
+    "cfg",
+    "prov"
+   ],
+   "flows": [
+    {
+     "from": "agent",
+     "to": "gw",
+     "label": "OpenAI-style call",
+     "delay": 0.0
+    },
+    {
+     "from": "cfg",
+     "to": "gw",
+     "label": "model config",
+     "delay": 0.8
+    },
+    {
+     "from": "gw",
+     "to": "prov",
+     "label": "route",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Every provider behind one OpenAI-compatible API.",
+   "explain": [
+    "Ready-built libraries replace hand-written integrations.",
+    "Existing agents keep working without changes."
+   ],
+   "counters": {
+    "add": "seconds",
+    "vis": "scattered"
+   }
+  },
+  {
+   "name": "Live config",
+   "icon": "tune",
+   "title": "Step 2 · Change without deploying",
+   "show": [
+    "gw",
+    "cfg"
+   ],
+   "hide": [
+    "old"
+   ],
+   "active": [
+    "cfg",
+    "gw"
+   ],
+   "flows": [
+    {
+     "from": "cfg",
+     "to": "gw",
+     "label": "new model · split",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Admins add a model with credentials and an id; it works on save.",
+   "explain": [
+    "Replicas, health checks and load balancing by default.",
+    "Traffic splits between model versions apply instantly."
+   ],
+   "counters": {
+    "add": "seconds",
+    "vis": "scattered"
+   }
+  },
+  {
+   "name": "Guard",
+   "icon": "shield",
+   "title": "Step 3 · Guardrails in the gateway",
+   "show": [
+    "gw",
+    "cfg",
+    "guard"
+   ],
+   "hide": [
+    "old"
+   ],
+   "active": [
+    "gw",
+    "guard",
+    "prov"
+   ],
+   "flows": [
+    {
+     "from": "guard",
+     "to": "gw",
+     "label": "pre-call check",
+     "delay": 0.0
+    },
+    {
+     "from": "gw",
+     "to": "prov",
+     "label": "completion",
+     "delay": 0.8
+    },
+    {
+     "from": "guard",
+     "to": "gw",
+     "label": "post-call check",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Pre- and post-call guardrails, reusable across any model.",
+   "explain": [
+    "Before, they lived inside providers and mostly just rejected.",
+    "Customers switch pre-tested guardrails on or off."
+   ],
+   "counters": {
+    "add": "seconds",
+    "vis": "scattered"
+   }
+  },
+  {
+   "name": "Supervise",
+   "icon": "receipt_long",
+   "title": "Step 4 · Log and cost every request",
+   "show": [
+    "gw",
+    "cfg",
+    "guard",
+    "log"
+   ],
+   "hide": [
+    "old"
+   ],
+   "active": [
+    "gw",
+    "log"
+   ],
+   "dim": [
+    "guard"
+   ],
+   "flows": [
+    {
+     "from": "gw",
+     "to": "log",
+     "label": "org, user, model, cost",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Full context per request, budgets and alerts at every level.",
+   "explain": [
+    "Credentials are encrypted and rotate with no restart.",
+    "Next: Prometheus and OpenTelemetry export."
+   ],
+   "counters": {
+    "add": "seconds",
+    "vis": "every request"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "From months to minutes",
+   "show": [
+    "gw",
+    "cfg",
+    "guard",
+    "log"
+   ],
+   "hide": [
+    "old"
+   ],
+   "active": [
+    "agent",
+    "gw",
+    "prov",
+    "log"
+   ],
+   "dim": [
+    "cfg",
+    "guard"
+   ],
+   "flows": [
+    {
+     "from": "agent",
+     "to": "gw",
+     "label": "request",
+     "delay": 0.0
+    },
+    {
+     "from": "gw",
+     "to": "prov",
+     "label": "route",
+     "delay": 0.8
+    },
+    {
+     "from": "gw",
+     "to": "log",
+     "label": "record",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "New providers and models are config; custom code becomes rare.",
+   "explain": [
+    "Next: caching repeated requests, connection pooling, async calls.",
+    "All agents that worked before still work."
+   ],
+   "counters": {
+    "add": "seconds",
+    "vis": "every request"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

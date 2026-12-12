@@ -1,0 +1,120 @@
+{
+  "title": "Intelligent Kubernetes Load Balancing at Databricks",
+  "team": "Databricks",
+  "date": "Sep 2025",
+  "link": "https://www.databricks.com/blog/intelligent-kubernetes-load-balancing-databricks",
+  "hook": "Why does gRPC traffic pile onto a few pods in Kubernetes, and how do you fix it?",
+  "learn": [
+    "Why **HTTP/2** defeats Kubernetes' **L4** load balancing",
+    "A control plane that streams endpoints over **xDS**",
+    "**Client-side, per-request** balancing with **Power of Two Choices**",
+    "Zone affinity, slow start, and why **CPU-based routing** failed"
+  ],
+  "about": [
+    "Databricks runs hundreds of stateless services that talk over gRPC inside each Kubernetes cluster.",
+    "This post explains why default service routing skewed their traffic and the client-side load balancing they built instead."
+  ],
+  "problem": {
+    "text": [
+      "**Long-lived connections:** gRPC uses HTTP/2, which keeps one connection open for many requests.",
+      "**Picked once:** kube-proxy balances per connection (L4), so a pod is chosen once and keeps all those requests.",
+      "**Skew:** some pods are overloaded while others idle, raising tail latency.",
+      "**Over-provisioning:** teams add pods to cover the hot ones; kube-proxy only offers round-robin or random."
+    ],
+    "numbers": [
+      [
+        "100s",
+        "of gRPC services per cluster"
+      ],
+      [
+        "1",
+        "backend choice per connection"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Watch Kubernetes.** A custom control plane (Endpoint Discovery Service) watches Services and EndpointSlices.",
+      "**Build rich endpoint lists.** It tracks every backend's zone, readiness and shard labels.",
+      "**Stream to clients over xDS.** The shared RPC client subscribes at startup and receives live endpoint updates.",
+      "**Balance per request.** Clients skip DNS and kube-proxy and pick a pod for each request with Power of Two Choices.",
+      "**Prefer the local zone.** Zone affinity keeps traffic local and spills to other zones when needed.",
+      "**Same data for ingress.** Envoy gets the same endpoints via xDS, so gateways and services agree."
+    ],
+    "scenes": "deep-dives/databricks-grpc-load-balancing.scenes.json"
+  },
+  "takeaways": [
+    "**L4 balancing + HTTP/2 = skew;** balance per request at L7.",
+    "**Power of Two Choices** is simple and avoids hot pods.",
+    "**Route on server health signals,** not CPU: CPU lags and misleads.",
+    "**New pods need a warmup ramp** before full traffic."
+  ],
+  "numbers": [
+    [
+      "~20%",
+      "fewer pods in several services"
+    ],
+    [
+      "2",
+      "random backends compared per request"
+    ],
+    [
+      "L4 → L7",
+      "balancing layer"
+    ],
+    [
+      "100s",
+      "of services"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Check per-pod QPS for a gRPC service; **uneven load** points at connection pinning.",
+      "Use your gRPC library's **round_robin or P2C** policy with a headless service as a first step.",
+      "Add **slow start** for new pods.",
+      "Base routing on **error rates and health**, not CPU."
+    ],
+    "tradeoffs": [
+      "You own a control plane and a client library.",
+      "Services in other languages or behind infra load balancers miss out."
+    ],
+    "avoid": [
+      "Short-lived HTTP/1.1 traffic already spreads fine with kube-proxy."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why did gRPC traffic skew across pods?",
+      "options": [
+        "gRPC is slow",
+        "HTTP/2 keeps one connection, and kube-proxy picks a pod once per connection",
+        "Pods had different CPUs",
+        "DNS was broken"
+      ],
+      "answer": 1,
+      "why": "All requests on that long-lived connection go to the same pod."
+    },
+    {
+      "q": "How does Power of Two Choices pick a backend?",
+      "options": [
+        "Always the first pod",
+        "Pick two at random and use the less loaded one",
+        "Round robin",
+        "Lowest CPU across all pods"
+      ],
+      "answer": 1,
+      "why": "Two random samples avoid hot pods without global coordination."
+    },
+    {
+      "q": "Why did Databricks drop CPU-based routing?",
+      "options": [
+        "CPU metrics cost money",
+        "CPU was a trailing signal and didn't match serving health",
+        "Kubernetes hides CPU",
+        "It was too accurate"
+      ],
+      "answer": 1,
+      "why": "They moved to server health signals such as error rates."
+    }
+  ]
+}

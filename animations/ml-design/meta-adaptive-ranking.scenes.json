@@ -1,0 +1,347 @@
+{
+ "title": "Meta Adaptive Ranking Model",
+ "parts": [
+  {
+   "id": "req",
+   "label": "Ad request",
+   "sub": "one user",
+   "icon": "person",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "route",
+   "label": "Router",
+   "sub": "adaptive complexity",
+   "icon": "alt_route",
+   "x": 350,
+   "y": 130,
+   "color": "sky",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "user",
+   "label": "User signals",
+   "sub": "once per request",
+   "icon": "person_search",
+   "x": 350,
+   "y": 370,
+   "color": "teal",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "model",
+   "label": "Ranking model",
+   "sub": "Wukong Turbo",
+   "icon": "neurology",
+   "x": 590,
+   "y": 130,
+   "color": "violet"
+  },
+  {
+   "id": "ads",
+   "label": "Ad candidates",
+   "sub": "scored",
+   "icon": "ads_click",
+   "x": 830,
+   "y": 130,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "prep",
+   "label": "GPU preprocessing",
+   "sub": "off the client",
+   "icon": "memory",
+   "x": 120,
+   "y": 370,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "emb",
+   "label": "Sharded embeddings",
+   "sub": "TB scale, multi-GPU",
+   "icon": "grid_view",
+   "x": 590,
+   "y": 370,
+   "color": "peach",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "req",
+   "route"
+  ],
+  [
+   "route",
+   "model"
+  ],
+  [
+   "user",
+   "model"
+  ],
+  [
+   "model",
+   "ads"
+  ],
+  [
+   "prep",
+   "user"
+  ],
+  [
+   "emb",
+   "model"
+  ],
+  [
+   "req",
+   "model"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "ctr",
+   "label": "Ad CTR"
+  },
+  {
+   "id": "lat",
+   "label": "Latency"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Score every user-ad pair",
+   "active": [
+    "req",
+    "model",
+    "ads"
+   ],
+   "warn": [
+    "model"
+   ],
+   "flows": [
+    {
+     "from": "req",
+     "to": "model",
+     "label": "user + ad ×N",
+     "kind": "err",
+     "delay": 0.0
+    },
+    {
+     "from": "model",
+     "to": "ads",
+     "label": "scores",
+     "delay": 0.8
+    }
+   ],
+   "caption": "The same user signals were recomputed for every ad candidate.",
+   "explain": [
+    "Ad selection must finish in under a second.",
+    "Adding hardware to scale is economically unsustainable."
+   ],
+   "counters": {
+    "ctr": "baseline",
+    "lat": "<1 s"
+   }
+  },
+  {
+   "name": "Once",
+   "icon": "person_search",
+   "title": "Step 1 · User work once per request",
+   "show": [
+    "user"
+   ],
+   "active": [
+    "user",
+    "model"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "model",
+     "label": "broadcast in kernel",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Long behaviour sequences run once and are shared by every candidate.",
+   "explain": [
+    "In-kernel broadcast shares request embeddings across ads.",
+    "User logs are joined from a central key-value store."
+   ],
+   "counters": {
+    "ctr": "rising",
+    "lat": "O(100 ms)"
+   }
+  },
+  {
+   "name": "Route",
+   "icon": "alt_route",
+   "title": "Step 2 · Match model to request",
+   "show": [
+    "route",
+    "user"
+   ],
+   "active": [
+    "req",
+    "route",
+    "model"
+   ],
+   "flows": [
+    {
+     "from": "req",
+     "to": "route",
+     "label": "request",
+     "delay": 0.0
+    },
+    {
+     "from": "route",
+     "to": "model",
+     "label": "right-sized model",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Each request goes to the model complexity it needs.",
+   "explain": [
+    "Wukong Turbo improves stability and throughput.",
+    "Model complexity reaches O(10 GFLOPs) per token."
+   ],
+   "counters": {
+    "ctr": "rising",
+    "lat": "O(100 ms)"
+   }
+  },
+  {
+   "name": "Feed GPU",
+   "icon": "memory",
+   "title": "Step 3 · Preprocess on GPUs, FP8 where safe",
+   "show": [
+    "route",
+    "user",
+    "prep"
+   ],
+   "active": [
+    "prep",
+    "user",
+    "model"
+   ],
+   "flows": [
+    {
+     "from": "prep",
+     "to": "user",
+     "label": "features",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Preprocessing left client CPUs; Top-K went from O(N log N) to O(N).",
+   "explain": [
+    "FP8 only in layers that tolerate precision loss.",
+    "Fused operators and grouped GEMMs cut overhead: **35%** MFU."
+   ],
+   "counters": {
+    "ctr": "rising",
+    "lat": "O(100 ms)"
+   }
+  },
+  {
+   "name": "Shard",
+   "icon": "grid_view",
+   "title": "Step 4 · Terabyte embeddings across GPUs",
+   "show": [
+    "route",
+    "user",
+    "prep",
+    "emb"
+   ],
+   "active": [
+    "emb",
+    "model"
+   ],
+   "dim": [
+    "prep"
+   ],
+   "flows": [
+    {
+     "from": "emb",
+     "to": "model",
+     "label": "lookups",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Tables near a terabyte are split across GPU cards.",
+   "explain": [
+    "Unused embeddings are pruned; features can share tables.",
+    "Models load in **under 10 minutes**."
+   ],
+   "counters": {
+    "ctr": "rising",
+    "lat": "O(100 ms)"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "LLM-scale ranking on Instagram",
+   "show": [
+    "route",
+    "user",
+    "prep",
+    "emb"
+   ],
+   "active": [
+    "req",
+    "route",
+    "model",
+    "ads",
+    "user"
+   ],
+   "dim": [
+    "prep",
+    "emb"
+   ],
+   "flows": [
+    {
+     "from": "req",
+     "to": "route",
+     "label": "request",
+     "delay": 0.0
+    },
+    {
+     "from": "route",
+     "to": "model",
+     "label": "route",
+     "delay": 0.8
+    },
+    {
+     "from": "model",
+     "to": "ads",
+     "label": "ranked",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "+5% ad CTR and +3% conversions for targeted users since Q4 2025.",
+   "explain": [
+    "O(1T) parameters inside a bounded latency.",
+    "Next: in-place weight updates for fresher models."
+   ],
+   "counters": {
+    "ctr": "+5%",
+    "lat": "O(100 ms)"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

@@ -1,0 +1,121 @@
+{
+  "title": "From Months to Minutes: Rebuilding Our AI Infrastructure for Scale",
+  "team": "WRITER",
+  "date": "Dec 2025",
+  "read": "11 min",
+  "link": "https://writer.com/engineering/rebuilding-ai-infrastructure-scale-llm-gateway",
+  "hook": "What should sit between your agents and every LLM provider you use?",
+  "learn": [
+    "Why **hard-coded provider integrations** don't scale",
+    "One **OpenAI-compatible API** in front of every model",
+    "**Config, not deploys:** add models and failover from an admin panel",
+    "**Guardrails, logs and cost** per request, in one place"
+  ],
+  "about": [
+    "WRITER runs thousands of agents for hundreds of companies. Its old \"Content Generation\" service hard-coded each model provider.",
+    "This post explains the LLM Gateway that replaced it, organized around three goals: Build, Activate, Supervise."
+  ],
+  "problem": {
+    "text": [
+      "**Hard-coded providers:** each integration (Bedrock took far longer than planned) meant learning a new interface.",
+      "**Changes need deploys:** adding a model, failover or a guardrail meant code changes and a full pipeline.",
+      "**Scattered visibility:** logs lived in GCP, CloudWatch and Grafana with no correlation per request.",
+      "**Slow credential rotation:** secrets, a Kubernetes PR, and a wait for deployment."
+    ],
+    "numbers": [
+      [
+        "weeks",
+        "of custom code per provider"
+      ],
+      [
+        "1000s",
+        "of agents across 100s of companies"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Replace hard-coding with config.** Ready-built provider libraries plus database-driven configuration.",
+      "**Expose one API.** Every provider sits behind a single OpenAI-compatible API.",
+      "**Add models in seconds.** Admins enter credentials and a model id; replicas, health checks and load balancing come by default.",
+      "**Change live.** Config changes apply instantly with no redeploy, which also enables traffic splitting between model versions.",
+      "**Make guardrails reusable.** Pre-call and post-call guardrails can be switched on per customer and combined with any model.",
+      "**Supervise every request.** Full-context logs, per-request cost with budgets and alerts, and encrypted credentials that rotate without restarts."
+    ],
+    "scenes": "ml-design/writer-llm-gateway.scenes.json"
+  },
+  "takeaways": [
+    "**Put a gateway between apps and models;** providers change faster than your code should.",
+    "**Make routine changes config, not deploys.**",
+    "**Own guardrails in the gateway,** so they work pre- and post-call on any provider.",
+    "**Cost and audit need one request log** with full context."
+  ],
+  "numbers": [
+    [
+      "seconds",
+      "to add a model"
+    ],
+    [
+      "1",
+      "API for every provider"
+    ],
+    [
+      "weeks → minutes",
+      "per integration"
+    ],
+    [
+      "0",
+      "restarts to rotate keys"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Route every LLM call through **one internal endpoint** before adding a second provider.",
+      "Log **org, user, model, cost and latency** for each call.",
+      "Set **budget alerts** per team or customer.",
+      "Keep **existing clients working** during migration, as WRITER did."
+    ],
+    "tradeoffs": [
+      "The gateway becomes a critical dependency on every call.",
+      "Migrating callers disrupts the whole org for a while."
+    ],
+    "avoid": [
+      "A single app on a single provider may not need its own gateway yet."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why an OpenAI-compatible API in front of every provider?",
+      "options": [
+        "OpenAI requires it",
+        "Developers learn one interface instead of one per provider",
+        "It is faster",
+        "It removes guardrails"
+      ],
+      "answer": 1,
+      "why": "It has become the industry norm, so tools and agents work unchanged."
+    },
+    {
+      "q": "What changed about adding failover or a new model?",
+      "options": [
+        "It needs a bigger cluster",
+        "It is a config change with no redeploy",
+        "It is no longer allowed",
+        "Only providers can do it"
+      ],
+      "answer": 1,
+      "why": "Database-driven config applies instantly."
+    },
+    {
+      "q": "Why move guardrails out of the providers?",
+      "options": [
+        "Providers charge for them",
+        "WRITER couldn't control whether they ran pre- or post-call",
+        "They were too strict",
+        "To lower latency"
+      ],
+      "answer": 1,
+      "why": "In the gateway, guardrails run pre-call and post-call on any model."
+    }
+  ]
+}

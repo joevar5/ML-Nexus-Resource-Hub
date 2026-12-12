@@ -1,0 +1,343 @@
+{
+ "title": "Ring multi-locale RAG",
+ "parts": [
+  {
+   "id": "cust",
+   "label": "Customer",
+   "sub": "any of 10 regions",
+   "icon": "person",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "lex",
+   "label": "Rule-based bot",
+   "sub": "Amazon Lex",
+   "icon": "smart_toy",
+   "x": 350,
+   "y": 130,
+   "color": "peach"
+  },
+  {
+   "id": "lambda",
+   "label": "Lambda",
+   "sub": "query handler",
+   "icon": "bolt",
+   "x": 350,
+   "y": 130,
+   "color": "sky",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "kb",
+   "label": "Knowledge Base",
+   "sub": "one, central",
+   "icon": "database",
+   "x": 590,
+   "y": 130,
+   "color": "teal",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "fm",
+   "label": "Foundation model",
+   "sub": "Bedrock",
+   "icon": "neurology",
+   "x": 830,
+   "y": 130,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "ingest",
+   "label": "Ingest + evaluate",
+   "sub": "locale tags",
+   "icon": "fact_check",
+   "x": 350,
+   "y": 370,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "promote",
+   "label": "Promote",
+   "sub": "only checked content",
+   "icon": "publish",
+   "x": 590,
+   "y": 370,
+   "color": "slate",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "cust",
+   "lex"
+  ],
+  [
+   "cust",
+   "lambda"
+  ],
+  [
+   "lambda",
+   "kb"
+  ],
+  [
+   "kb",
+   "fm"
+  ],
+  [
+   "ingest",
+   "promote"
+  ],
+  [
+   "promote",
+   "kb"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "cost",
+   "label": "Cost per new locale"
+  },
+  {
+   "id": "regions",
+   "label": "Regions"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Fixed rules, per-region setups",
+   "active": [
+    "cust",
+    "lex"
+   ],
+   "warn": [
+    "lex"
+   ],
+   "flows": [
+    {
+     "from": "cust",
+     "to": "lex",
+     "label": "question",
+     "delay": 0.0
+    },
+    {
+     "from": "lex",
+     "to": "cust",
+     "label": "scripted answer",
+     "kind": "err",
+     "delay": 0.8
+    }
+   ],
+   "caption": "A rule-based Lex bot, with infrastructure deployed per region.",
+   "explain": [
+    "Every new locale meant another deployment.",
+    "The team wanted to stop running infrastructure."
+   ],
+   "counters": {
+    "cost": "baseline",
+    "regions": "10"
+   }
+  },
+  {
+   "name": "Central",
+   "icon": "database",
+   "title": "Step 1 · One knowledge base",
+   "show": [
+    "lambda",
+    "kb"
+   ],
+   "hide": [
+    "lex"
+   ],
+   "active": [
+    "cust",
+    "lambda",
+    "kb"
+   ],
+   "flows": [
+    {
+     "from": "cust",
+     "to": "lambda",
+     "label": "question",
+     "delay": 0.0
+    },
+    {
+     "from": "lambda",
+     "to": "kb",
+     "label": "retrieve",
+     "delay": 0.8
+    }
+   ],
+   "caption": "A single central knowledge base replaces per-region copies.",
+   "explain": [
+    "Fully managed and serverless.",
+    "Every region shares the same system and quality."
+   ],
+   "counters": {
+    "cost": "falling",
+    "regions": "10"
+   }
+  },
+  {
+   "name": "Content",
+   "icon": "fact_check",
+   "title": "Step 2 · Ingest, evaluate, promote",
+   "show": [
+    "lambda",
+    "kb",
+    "ingest",
+    "promote"
+   ],
+   "hide": [
+    "lex"
+   ],
+   "active": [
+    "ingest",
+    "promote",
+    "kb"
+   ],
+   "flows": [
+    {
+     "from": "ingest",
+     "to": "promote",
+     "label": "passed checks",
+     "delay": 0.0
+    },
+    {
+     "from": "promote",
+     "to": "kb",
+     "label": "publish",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Content is tagged by locale and checked before going live.",
+   "explain": [
+    "Two processes: Ingestion & Evaluation, then Promotion.",
+    "Untested content never answers a customer."
+   ],
+   "counters": {
+    "cost": "falling",
+    "regions": "10"
+   }
+  },
+  {
+   "name": "Answer",
+   "icon": "filter_alt",
+   "title": "Step 3 · Filter by locale, then generate",
+   "show": [
+    "lambda",
+    "kb",
+    "fm",
+    "ingest",
+    "promote"
+   ],
+   "hide": [
+    "lex"
+   ],
+   "active": [
+    "lambda",
+    "kb",
+    "fm",
+    "cust"
+   ],
+   "dim": [
+    "ingest",
+    "promote"
+   ],
+   "flows": [
+    {
+     "from": "lambda",
+     "to": "kb",
+     "label": "locale = de-DE",
+     "delay": 0.0
+    },
+    {
+     "from": "kb",
+     "to": "fm",
+     "label": "matching chunks",
+     "delay": 0.8
+    },
+    {
+     "from": "fm",
+     "to": "cust",
+     "label": "answer",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Metadata filters return only the customer's regional content.",
+   "explain": [
+    "Region-specific answers from one central system.",
+    "Queries flow Lambda → Knowledge Base → model."
+   ],
+   "counters": {
+    "cost": "−21%",
+    "regions": "10"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "Cheaper to add a locale",
+   "show": [
+    "lambda",
+    "kb",
+    "fm",
+    "ingest",
+    "promote"
+   ],
+   "hide": [
+    "lex"
+   ],
+   "active": [
+    "cust",
+    "lambda",
+    "kb",
+    "fm"
+   ],
+   "dim": [
+    "ingest",
+    "promote"
+   ],
+   "flows": [
+    {
+     "from": "cust",
+     "to": "lambda",
+     "label": "question",
+     "delay": 0.0
+    },
+    {
+     "from": "fm",
+     "to": "cust",
+     "label": "answer",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Each new locale costs 21% less, with consistent answers everywhere.",
+   "explain": [
+    "A new locale is new tagged content, not a new deployment.",
+    "Engineers focus on the support experience."
+   ],
+   "counters": {
+    "cost": "−21%",
+    "regions": "10"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

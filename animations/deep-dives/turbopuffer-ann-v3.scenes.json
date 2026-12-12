@@ -1,0 +1,350 @@
+{
+ "title": "turbopuffer ANN v3",
+ "parts": [
+  {
+   "id": "q",
+   "label": "Query",
+   "sub": "top-k of 100B",
+   "icon": "search",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "node",
+   "label": "Query node",
+   "sub": "stateless",
+   "icon": "deployed_code",
+   "x": 350,
+   "y": 130,
+   "color": "sky"
+  },
+  {
+   "id": "l3",
+   "label": "L3 cache",
+   "sub": "quantized centroids",
+   "icon": "speed",
+   "x": 120,
+   "y": 370,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "dram",
+   "label": "DRAM",
+   "sub": "centroids",
+   "icon": "memory",
+   "x": 590,
+   "y": 130,
+   "color": "violet",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "nvme",
+   "label": "NVMe",
+   "sub": "data clusters",
+   "icon": "hard_drive",
+   "x": 590,
+   "y": 370,
+   "color": "teal",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "s3",
+   "label": "Object storage",
+   "sub": "source of truth",
+   "icon": "cloud",
+   "x": 830,
+   "y": 130,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "cpu",
+   "label": "AVX-512 kernel",
+   "sub": "popcount",
+   "icon": "developer_board",
+   "x": 350,
+   "y": 370,
+   "color": "slate",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "q",
+   "node"
+  ],
+  [
+   "node",
+   "s3"
+  ],
+  [
+   "node",
+   "dram"
+  ],
+  [
+   "dram",
+   "nvme"
+  ],
+  [
+   "node",
+   "l3"
+  ],
+  [
+   "cpu",
+   "node"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "qps",
+   "label": "QPS per machine"
+  },
+  {
+   "id": "limit",
+   "label": "Bottleneck"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Scale",
+   "icon": "flag",
+   "title": "200 TiB behind a stateless node",
+   "active": [
+    "q",
+    "node",
+    "s3"
+   ],
+   "flows": [
+    {
+     "from": "q",
+     "to": "node",
+     "label": "query",
+     "delay": 0.0
+    },
+    {
+     "from": "node",
+     "to": "s3",
+     "label": "~100 ms per trip",
+     "kind": "err",
+     "delay": 0.8
+    }
+   ],
+   "caption": "100B vectors × 1024 dims × 2 bytes, stored in object storage.",
+   "explain": [
+    "Target: over 1,000 QPS at 200 ms or less.",
+    "Object storage gives under 5 GB/s per machine."
+   ],
+   "counters": {
+    "qps": "?",
+    "limit": "object storage"
+   }
+  },
+  {
+   "name": "Tree",
+   "icon": "account_tree",
+   "title": "Step 1 · A tree sized to the hardware",
+   "show": [
+    "dram",
+    "nvme"
+   ],
+   "active": [
+    "node",
+    "dram",
+    "nvme"
+   ],
+   "flows": [
+    {
+     "from": "node",
+     "to": "dram",
+     "label": "centroids",
+     "delay": 0.0
+    },
+    {
+     "from": "dram",
+     "to": "nvme",
+     "label": "data clusters",
+     "delay": 0.8
+    }
+   ],
+   "caption": "SPFresh-based clusters, ~100 children each; centroids in DRAM.",
+   "explain": [
+    "Cold reads are bounded by the tree height.",
+    "The whole tree is kept on SSD; object storage is too slow."
+   ],
+   "counters": {
+    "qps": "~100",
+    "limit": "NVMe"
+   }
+  },
+  {
+   "name": "Disk-bound",
+   "icon": "warning",
+   "title": "NVMe caps it near 100 qps",
+   "show": [
+    "dram",
+    "nvme"
+   ],
+   "active": [
+    "nvme",
+    "node"
+   ],
+   "warn": [
+    "nvme"
+   ],
+   "flows": [
+    {
+     "from": "nvme",
+     "to": "node",
+     "label": "100 MB per query",
+     "kind": "err",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Reading full-precision data vectors at ~10 GB/s limits throughput.",
+   "explain": [
+    "About 500 clusters of 100 vectors per machine reach the recall target.",
+    "That is 100 MB per tree level."
+   ],
+   "counters": {
+    "qps": "~100",
+    "limit": "NVMe"
+   }
+  },
+  {
+   "name": "Quantize",
+   "icon": "compress",
+   "title": "Step 2 · 1 bit per dimension (RaBitQ)",
+   "show": [
+    "l3",
+    "dram",
+    "nvme"
+   ],
+   "active": [
+    "node",
+    "l3",
+    "dram",
+    "nvme"
+   ],
+   "flows": [
+    {
+     "from": "node",
+     "to": "l3",
+     "label": "quantized centroids",
+     "delay": 0.0
+    },
+    {
+     "from": "node",
+     "to": "dram",
+     "label": "quantized data",
+     "delay": 0.8
+    },
+    {
+     "from": "nvme",
+     "to": "node",
+     "label": "<1% rerank",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "16–32× smaller vectors; only <1% fetched at full precision.",
+   "explain": [
+    "Upper tree levels now fit in a 504 MiB L3 cache.",
+    "Theoretical limit moves from 100 to ~10,000 qps."
+   ],
+   "counters": {
+    "qps": "~1,000",
+    "limit": "CPU"
+   }
+  },
+  {
+   "name": "Compute",
+   "icon": "developer_board",
+   "title": "Step 3 · Now it's compute-bound",
+   "show": [
+    "l3",
+    "dram",
+    "nvme",
+    "cpu"
+   ],
+   "active": [
+    "cpu",
+    "node"
+   ],
+   "flows": [
+    {
+     "from": "cpu",
+     "to": "node",
+     "label": "VPOPCNTDQ",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "A core kernel moved to AVX-512 popcount: +30% in microbenchmarks.",
+   "explain": [
+    "Measured saturation was ~1,000 qps, 10% of the goal.",
+    "End-to-end throughput rose ~5%: the right bottleneck."
+   ],
+   "counters": {
+    "qps": "~1,000+",
+    "limit": "CPU"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "Shard, then search 100B vectors",
+   "show": [
+    "l3",
+    "dram",
+    "nvme",
+    "cpu"
+   ],
+   "active": [
+    "q",
+    "node",
+    "l3",
+    "dram",
+    "nvme",
+    "s3"
+   ],
+   "dim": [
+    "cpu"
+   ],
+   "flows": [
+    {
+     "from": "q",
+     "to": "node",
+     "label": "broadcast to shards",
+     "delay": 0.0
+    },
+    {
+     "from": "node",
+     "to": "q",
+     "label": "merged top-k",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Vectors shard randomly; queries fan out and merge the top-k.",
+   "explain": [
+    "Up to 256 shards per namespace.",
+    "Single-machine efficiency first, since cost scales with machines."
+   ],
+   "counters": {
+    "qps": "1,000s",
+    "limit": "balanced"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

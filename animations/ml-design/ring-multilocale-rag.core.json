@@ -1,0 +1,113 @@
+{
+  "title": "How Ring scales global customer support with Amazon Bedrock Knowledge Bases",
+  "team": "Ring / AWS",
+  "date": "Mar 2026",
+  "link": "https://aws.amazon.com/blogs/machine-learning/how-ring-scales-global-customer-support-with-amazon-bedrock-knowledge-bases",
+  "sourceNote": "The AWS page did not load for automated reading, so this panel was written from published summaries of the post. It sticks to the few facts they agree on.",
+  "hook": "Do you need a separate RAG system for every country you support?",
+  "learn": [
+    "From a **rule-based bot** to retrieval-augmented answers",
+    "**One knowledge base** with **locale metadata filters**",
+    "Separating **ingest + evaluate** from **promote**",
+    "Why a **managed, serverless** stack was the goal"
+  ],
+  "about": [
+    "Ring, Amazon's home security brand, runs a support chatbot across many international regions.",
+    "This AWS post, co-written with Ring engineers, covers moving it to RAG on Amazon Bedrock Knowledge Bases."
+  ],
+  "problem": {
+    "text": [
+      "**Rule-based start:** the original chatbot was built on Amazon Lex with fixed rules.",
+      "**Per-region copies:** deploying infrastructure per region raised the cost of every new locale.",
+      "**Consistency:** customers in every region should get the same quality of answers.",
+      "**Team focus:** engineers should improve the experience, not run infrastructure."
+    ],
+    "numbers": [
+      [
+        "10",
+        "international regions"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Centralize the content.** One knowledge base serves every region instead of a deployment per region.",
+      "**Tag content by locale.** Each document carries locale metadata.",
+      "**Filter at retrieval.** Queries filter on the customer's locale, so each region sees its own content.",
+      "**Ingest and evaluate first.** New content is ingested and checked before it can answer customers.",
+      "**Then promote.** Only evaluated content is promoted to the live knowledge base.",
+      "**Serve through Lambda.** A query flows through AWS Lambda to the knowledge base and then to a foundation model."
+    ],
+    "scenes": "ml-design/ring-multilocale-rag.scenes.json"
+  },
+  "takeaways": [
+    "**Filter, don't fork:** metadata filters replace per-region copies.",
+    "**Gate content like code:** evaluate before promoting.",
+    "**Managed services buy focus** for a small team.",
+    "**Consistency comes free** when every region shares one system."
+  ],
+  "numbers": [
+    [
+      "21%",
+      "lower cost per added locale"
+    ],
+    [
+      "10",
+      "international regions"
+    ],
+    [
+      "1",
+      "central knowledge base"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Add **locale or tenant metadata** to every chunk you index.",
+      "Use **metadata filters** at query time instead of separate indexes per market.",
+      "Create a **staging step** where new docs are evaluated before going live.",
+      "Measure **cost per new market** as a design metric."
+    ],
+    "tradeoffs": [
+      "One shared system means one shared failure domain.",
+      "Data residency rules may still force regional copies."
+    ],
+    "avoid": [
+      "Markets with strict data-residency laws that forbid central storage."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "How does one knowledge base serve region-specific answers?",
+      "options": [
+        "A separate model per region",
+        "Locale metadata tags, filtered at retrieval",
+        "Translating every answer",
+        "DNS routing"
+      ],
+      "answer": 1,
+      "why": "Each chunk is tagged; queries only retrieve chunks for the customer's locale."
+    },
+    {
+      "q": "Why split ingestion + evaluation from promotion?",
+      "options": [
+        "To save storage",
+        "So untested content never reaches customers",
+        "Lambda requires it",
+        "To speed up queries"
+      ],
+      "answer": 1,
+      "why": "Evaluation is a gate: only checked content is promoted."
+    },
+    {
+      "q": "What cut the cost of adding a locale by 21%?",
+      "options": [
+        "Cheaper models",
+        "Removing per-region infrastructure deployments",
+        "Fewer documents",
+        "Caching answers"
+      ],
+      "answer": 1,
+      "why": "A new locale is now new tagged content, not a new deployment."
+    }
+  ]
+}

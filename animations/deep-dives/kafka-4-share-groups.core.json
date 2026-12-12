@@ -1,0 +1,124 @@
+{
+  "title": "Apache Kafka 4.0 and KIP-932: Queues for Kafka",
+  "team": "Apache Kafka",
+  "date": "Mar 2025",
+  "link": "https://kafka.apache.org/blog/2025/03/18/apache-kafka-4.0.0-release-announcement/",
+  "hook": "Can a Kafka topic behave like a work queue without adding partitions?",
+  "learn": [
+    "Kafka 4.0 runs **without ZooKeeper** (KRaft only)",
+    "Why consumer groups force you to **over-partition**",
+    "**Share groups:** many consumers per partition",
+    "**Acquisition locks** and **delivery counts** for poison messages"
+  ],
+  "about": [
+    "Kafka 4.0 (March 2025) is the first major release that runs entirely without ZooKeeper, and it shipped early access to KIP-932, Queues for Kafka.",
+    "KIP-932 adds share groups: a new kind of group where consumers cooperatively read the same partitions and acknowledge records one by one."
+  ],
+  "problem": {
+    "text": [
+      "**Two systems to run:** Kafka needed a separate ZooKeeper ensemble for metadata for more than 10 years.",
+      "**Parallelism = partitions:** in a consumer group each partition goes to one consumer, so teams over-partition to get more workers.",
+      "**No per-message acks:** offsets move as a whole, so one bad record blocks or gets skipped.",
+      "**Poison messages:** a record that always fails needs special handling."
+    ],
+    "numbers": [
+      [
+        "10+ years",
+        "of ZooKeeper"
+      ],
+      [
+        "1",
+        "consumer per partition in a consumer group"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Run KRaft only.** Metadata lives in Kafka's own Raft quorum; there is no ZooKeeper to deploy.",
+      "**Join a share group.** Consumers heartbeat to the group coordinator, which assigns partitions; several consumers can share one partition.",
+      "**Fetch and acquire.** The share-partition leader (on the partition leader broker) hands out Available records, marks them Acquired and bumps a delivery count.",
+      "**Hold a lock.** Each acquired record has a time-limited lock (30 s by default); other consumers can't see it meanwhile.",
+      "**Accept, release or reject.** The consumer acknowledges each record; release puts it back, reject archives it, and an expired lock returns it.",
+      "**Stop poison loops.** After the delivery limit (5 by default) a failing record is archived instead of retried forever."
+    ],
+    "scenes": "deep-dives/kafka-4-share-groups.scenes.json"
+  },
+  "takeaways": [
+    "**Workers no longer depend on partition count** in a share group.",
+    "**Per-record acks** let one bad message fail alone.",
+    "**Delivery is at-least-once** and redeliveries can arrive out of order.",
+    "**One fewer system:** KRaft removes ZooKeeper from every deployment."
+  ],
+  "numbers": [
+    [
+      "4.0",
+      "first ZooKeeper-free release"
+    ],
+    [
+      "175",
+      "contributors to 4.0"
+    ],
+    [
+      "30 s",
+      "default acquisition lock"
+    ],
+    [
+      "5",
+      "default delivery attempts"
+    ],
+    [
+      "4",
+      "record states"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Plan your **ZooKeeper → KRaft migration** before upgrading to 4.0.",
+      "For task-style workloads, consider **share groups** instead of adding partitions.",
+      "Make consumers **idempotent**: share groups are at-least-once.",
+      "Alert on records **archived at the delivery limit**; they need a human."
+    ],
+    "tradeoffs": [
+      "No ordering guarantee across batches or redeliveries.",
+      "Early access in 4.0; check the feature's status in your version."
+    ],
+    "avoid": [
+      "Workloads that need strict per-key ordering: use a consumer group."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why do teams over-partition topics with consumer groups?",
+      "options": [
+        "For durability",
+        "Each partition is read by one consumer, so more workers need more partitions",
+        "To save disk",
+        "ZooKeeper requires it"
+      ],
+      "answer": 1,
+      "why": "Share groups break that link: consumers can exceed partitions."
+    },
+    {
+      "q": "A record keeps crashing the consumer. What do share groups do?",
+      "options": [
+        "Block the partition forever",
+        "Retry until the delivery limit, then archive it",
+        "Delete the topic",
+        "Move it to ZooKeeper"
+      ],
+      "answer": 1,
+      "why": "The delivery count catches poison messages automatically."
+    },
+    {
+      "q": "A consumer takes a record and dies without acknowledging. What happens?",
+      "options": [
+        "The record is lost",
+        "The lock expires and the record becomes Available again",
+        "The partition stops",
+        "It is archived at once"
+      ],
+      "answer": 1,
+      "why": "Acquisition locks are time-limited, so work is redelivered."
+    }
+  ]
+}

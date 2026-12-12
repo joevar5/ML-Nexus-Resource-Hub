@@ -1,0 +1,415 @@
+{
+ "title": "Kafka share groups",
+ "parts": [
+  {
+   "id": "zk",
+   "label": "ZooKeeper",
+   "sub": "separate ensemble",
+   "icon": "account_tree",
+   "x": 120,
+   "y": 130,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "kraft",
+   "label": "KRaft quorum",
+   "sub": "metadata in Kafka",
+   "icon": "hub",
+   "x": 120,
+   "y": 130,
+   "color": "teal",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "part",
+   "label": "Partition",
+   "sub": "one log",
+   "icon": "view_stream",
+   "x": 350,
+   "y": 130,
+   "color": "sky",
+   "kind": "db"
+  },
+  {
+   "id": "lead",
+   "label": "Share-partition leader",
+   "sub": "locks · counts",
+   "icon": "lock_clock",
+   "x": 590,
+   "y": 130,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "c1",
+   "label": "Consumer 1",
+   "sub": "share group",
+   "icon": "person",
+   "x": 350,
+   "y": 370,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "c2",
+   "label": "Consumer 2",
+   "sub": "same partition",
+   "icon": "person",
+   "x": 590,
+   "y": 370,
+   "color": "slate",
+   "kind": "person",
+   "hidden": true
+  },
+  {
+   "id": "c3",
+   "label": "Consumer 3",
+   "sub": "same partition",
+   "icon": "person",
+   "x": 830,
+   "y": 370,
+   "color": "slate",
+   "kind": "person",
+   "hidden": true
+  },
+  {
+   "id": "arch",
+   "label": "Archived",
+   "sub": "after 5 tries",
+   "icon": "inventory_2",
+   "x": 830,
+   "y": 130,
+   "color": "peach",
+   "kind": "chip",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "zk",
+   "part"
+  ],
+  [
+   "kraft",
+   "part"
+  ],
+  [
+   "part",
+   "lead"
+  ],
+  [
+   "part",
+   "c1"
+  ],
+  [
+   "lead",
+   "c2"
+  ],
+  [
+   "lead",
+   "c3"
+  ],
+  [
+   "lead",
+   "arch"
+  ],
+  [
+   "lead",
+   "c1"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "workers",
+   "label": "Workers per partition"
+  },
+  {
+   "id": "sys",
+   "label": "Systems to run"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "ZooKeeper, and one consumer per partition",
+   "active": [
+    "zk",
+    "part",
+    "c1"
+   ],
+   "warn": [
+    "zk"
+   ],
+   "flows": [
+    {
+     "from": "zk",
+     "to": "part",
+     "label": "metadata",
+     "delay": 0.0
+    },
+    {
+     "from": "part",
+     "to": "c1",
+     "label": "all records",
+     "delay": 0.8
+    }
+   ],
+   "caption": "More workers meant more partitions; metadata meant ZooKeeper.",
+   "explain": [
+    "ZooKeeper backed Kafka for **more than 10 years**.",
+    "Offsets move as a whole, so one bad record stalls the rest."
+   ],
+   "counters": {
+    "workers": "1",
+    "sys": "2"
+   }
+  },
+  {
+   "name": "KRaft",
+   "icon": "hub",
+   "title": "Step 1 · Kafka 4.0 is KRaft only",
+   "show": [
+    "kraft"
+   ],
+   "hide": [
+    "zk"
+   ],
+   "active": [
+    "kraft",
+    "part"
+   ],
+   "flows": [
+    {
+     "from": "kraft",
+     "to": "part",
+     "label": "metadata",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Metadata lives in Kafka's own Raft quorum; ZooKeeper is gone.",
+   "explain": [
+    "The first major release without ZooKeeper (March 2025).",
+    "Fewer moving parts to deploy and operate."
+   ],
+   "counters": {
+    "workers": "1",
+    "sys": "1"
+   }
+  },
+  {
+   "name": "Share",
+   "icon": "group",
+   "title": "Step 2 · Share groups",
+   "show": [
+    "kraft",
+    "lead",
+    "c2",
+    "c3"
+   ],
+   "hide": [
+    "zk"
+   ],
+   "active": [
+    "part",
+    "lead",
+    "c1",
+    "c2",
+    "c3"
+   ],
+   "flows": [
+    {
+     "from": "part",
+     "to": "lead",
+     "label": "records",
+     "delay": 0.0
+    },
+    {
+     "from": "lead",
+     "to": "c1",
+     "label": "batch A",
+     "delay": 0.8
+    },
+    {
+     "from": "lead",
+     "to": "c2",
+     "label": "batch B",
+     "delay": 1.6
+    },
+    {
+     "from": "lead",
+     "to": "c3",
+     "label": "batch C",
+     "delay": 2.4
+    }
+   ],
+   "caption": "Several consumers read the same partition; each record goes to one.",
+   "explain": [
+    "The share-partition leader sits on the partition's leader broker.",
+    "Consumers can now outnumber partitions."
+   ],
+   "counters": {
+    "workers": "3+",
+    "sys": "1"
+   }
+  },
+  {
+   "name": "Lock",
+   "icon": "lock_clock",
+   "title": "Step 3 · Acquire, lock, acknowledge",
+   "show": [
+    "kraft",
+    "lead",
+    "c2",
+    "c3"
+   ],
+   "hide": [
+    "zk"
+   ],
+   "active": [
+    "lead",
+    "c2"
+   ],
+   "flows": [
+    {
+     "from": "lead",
+     "to": "c2",
+     "label": "acquired · 30 s lock",
+     "delay": 0.0
+    },
+    {
+     "from": "c2",
+     "to": "lead",
+     "label": "accept",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Records are Acquired with a lock; consumers accept, release or reject.",
+   "explain": [
+    "An expired lock puts the record back to Available.",
+    "Delivery is at-least-once; redeliveries may be out of order."
+   ],
+   "counters": {
+    "workers": "3+",
+    "sys": "1"
+   }
+  },
+  {
+   "name": "Poison",
+   "icon": "warning",
+   "title": "Step 4 · Delivery count stops poison loops",
+   "show": [
+    "kraft",
+    "lead",
+    "c2",
+    "c3",
+    "arch"
+   ],
+   "hide": [
+    "zk"
+   ],
+   "active": [
+    "lead",
+    "c3",
+    "arch"
+   ],
+   "warn": [
+    "c3"
+   ],
+   "flows": [
+    {
+     "from": "c3",
+     "to": "lead",
+     "label": "release / crash",
+     "kind": "err",
+     "delay": 0.0
+    },
+    {
+     "from": "lead",
+     "to": "arch",
+     "label": "limit reached",
+     "delay": 0.8
+    }
+   ],
+   "caption": "After 5 attempts by default, the record is archived, not retried.",
+   "explain": [
+    "Each acquisition increments the delivery count.",
+    "Reject archives a record immediately."
+   ],
+   "counters": {
+    "workers": "3+",
+    "sys": "1"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "Queue semantics on a Kafka topic",
+   "show": [
+    "kraft",
+    "lead",
+    "c2",
+    "c3",
+    "arch"
+   ],
+   "hide": [
+    "zk"
+   ],
+   "active": [
+    "kraft",
+    "part",
+    "lead",
+    "c1",
+    "c2",
+    "c3"
+   ],
+   "dim": [
+    "arch"
+   ],
+   "flows": [
+    {
+     "from": "part",
+     "to": "lead",
+     "label": "records",
+     "delay": 0.0
+    },
+    {
+     "from": "lead",
+     "to": "c1",
+     "label": "work",
+     "delay": 0.8
+    },
+    {
+     "from": "lead",
+     "to": "c2",
+     "label": "work",
+     "delay": 1.6
+    },
+    {
+     "from": "lead",
+     "to": "c3",
+     "label": "work",
+     "delay": 2.4
+    }
+   ],
+   "caption": "Scale workers without partitions; bad records fail alone.",
+   "explain": [
+    "Early access in 4.0, preview in 4.1.",
+    "175 contributors worked on Kafka 4.0."
+   ],
+   "counters": {
+    "workers": "3+",
+    "sys": "1"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

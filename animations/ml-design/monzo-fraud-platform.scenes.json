@@ -1,0 +1,316 @@
+{
+ "title": "Monzo fraud platform",
+ "parts": [
+  {
+   "id": "pay",
+   "label": "Payment",
+   "sub": "card or transfer",
+   "icon": "payments",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "engine",
+   "label": "Engine",
+   "sub": "picks controls",
+   "icon": "settings",
+   "x": 350,
+   "y": 130,
+   "color": "sky"
+  },
+  {
+   "id": "feat",
+   "label": "Feature Loader",
+   "sub": "DAG · 3 freshness",
+   "icon": "account_tree",
+   "x": 350,
+   "y": 370,
+   "color": "teal",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "det",
+   "label": "Detectors",
+   "sub": "ML: fraud type",
+   "icon": "radar",
+   "x": 590,
+   "y": 130,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "sel",
+   "label": "Action selection",
+   "sub": "final decision",
+   "icon": "rule",
+   "x": 830,
+   "y": 130,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "apply",
+   "label": "Action Applier",
+   "sub": "rate-limited",
+   "icon": "block",
+   "x": 830,
+   "y": 370,
+   "color": "peach",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "bq",
+   "label": "BigQuery",
+   "sub": "every decision",
+   "icon": "query_stats",
+   "x": 590,
+   "y": 370,
+   "color": "slate",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "pay",
+   "engine"
+  ],
+  [
+   "engine",
+   "feat"
+  ],
+  [
+   "engine",
+   "det"
+  ],
+  [
+   "det",
+   "sel"
+  ],
+  [
+   "sel",
+   "apply"
+  ],
+  [
+   "det",
+   "bq"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "fraud",
+   "label": "Fraud rate"
+  },
+  {
+   "id": "ship",
+   "label": "New control"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Payment",
+   "icon": "flag",
+   "title": "Every payment, a fraud check",
+   "active": [
+    "pay",
+    "engine"
+   ],
+   "flows": [
+    {
+     "from": "pay",
+     "to": "engine",
+     "label": "payment",
+     "delay": 0.0
+    }
+   ],
+   "caption": "About 1 in 10,000 transactions is fraud, and tactics change fast.",
+   "explain": [
+    "Missing fraud hurts a customer; a false alarm adds friction.",
+    "It must run on millions of payments a day, fast."
+   ],
+   "counters": {
+    "fraud": "1 in 10,000",
+    "ship": "slow"
+   }
+  },
+  {
+   "name": "Features",
+   "icon": "account_tree",
+   "title": "Step 1 · Pick controls, load features",
+   "show": [
+    "feat"
+   ],
+   "active": [
+    "engine",
+    "feat"
+   ],
+   "flows": [
+    {
+     "from": "engine",
+     "to": "feat",
+     "label": "need these",
+     "delay": 0.0
+    },
+    {
+     "from": "feat",
+     "to": "engine",
+     "label": "values + errors",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "A DAG mixes just-in-time, near-real-time and batch features.",
+   "explain": [
+    "Near-real-time features are precomputed and cached.",
+    "Slow nodes time out; partial results come back with errors."
+   ],
+   "counters": {
+    "fraud": "1 in 10,000",
+    "ship": "slow"
+   }
+  },
+  {
+   "name": "Controls",
+   "icon": "radar",
+   "title": "Step 2 · Detect, propose, decide",
+   "show": [
+    "feat",
+    "det",
+    "sel",
+    "bq"
+   ],
+   "active": [
+    "engine",
+    "det",
+    "sel",
+    "bq"
+   ],
+   "flows": [
+    {
+     "from": "engine",
+     "to": "det",
+     "label": "run",
+     "delay": 0.0
+    },
+    {
+     "from": "det",
+     "to": "sel",
+     "label": "fraud type + confidence",
+     "delay": 0.8
+    },
+    {
+     "from": "det",
+     "to": "bq",
+     "label": "log",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Detectors predict; action controls propose; one control decides.",
+   "explain": [
+    "Controls are pure Starlark functions, so they can be backtested.",
+    "Each one logs inputs and outputs to BigQuery."
+   ],
+   "counters": {
+    "fraud": "1 in 10,000",
+    "ship": "fast"
+   }
+  },
+  {
+   "name": "Act",
+   "icon": "block",
+   "title": "Step 3 · Apply, within limits",
+   "show": [
+    "feat",
+    "det",
+    "sel",
+    "apply",
+    "bq"
+   ],
+   "active": [
+    "sel",
+    "apply"
+   ],
+   "flows": [
+    {
+     "from": "sel",
+     "to": "apply",
+     "label": "stop + notify",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Each action has a rate limit; past it, the Applier stops and alerts.",
+   "explain": [
+    "Guards against a bug sending every payment to investigation.",
+    "The Applier remembers past actions per payment and user."
+   ],
+   "counters": {
+    "fraud": "1 in 10,000",
+    "ship": "fast"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "Controls ship fast, safely",
+   "show": [
+    "feat",
+    "det",
+    "sel",
+    "apply",
+    "bq"
+   ],
+   "active": [
+    "pay",
+    "engine",
+    "det",
+    "sel",
+    "apply"
+   ],
+   "dim": [
+    "feat",
+    "bq"
+   ],
+   "flows": [
+    {
+     "from": "pay",
+     "to": "engine",
+     "label": "payment",
+     "delay": 0.0
+    },
+    {
+     "from": "det",
+     "to": "sel",
+     "label": "signal",
+     "delay": 0.8
+    },
+    {
+     "from": "sel",
+     "to": "apply",
+     "label": "action",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Any control can change alone without touching the rest.",
+   "explain": [
+    "New controls are backtested, logged and rate-limited.",
+    "UK fraud losses were £1.17B in 2024."
+   ],
+   "counters": {
+    "fraud": "watched",
+    "ship": "fast"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

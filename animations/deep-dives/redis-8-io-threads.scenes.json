@@ -1,0 +1,361 @@
+{
+ "title": "Redis 8 I/O threads",
+ "parts": [
+  {
+   "id": "cli",
+   "label": "Clients",
+   "sub": "many sockets",
+   "icon": "devices",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "io",
+   "label": "I/O threads",
+   "sub": "read · parse · write",
+   "icon": "swap_horiz",
+   "x": 350,
+   "y": 130,
+   "color": "sky",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "main",
+   "label": "Main thread",
+   "sub": "runs commands",
+   "icon": "memory",
+   "x": 590,
+   "y": 130,
+   "color": "violet"
+  },
+  {
+   "id": "data",
+   "label": "Dataset",
+   "sub": "in memory",
+   "icon": "database",
+   "x": 830,
+   "y": 130,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "rdb",
+   "label": "Snapshot stream",
+   "sub": "RDB",
+   "icon": "photo_camera",
+   "x": 590,
+   "y": 370,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "chg",
+   "label": "Change stream",
+   "sub": "at the same time",
+   "icon": "stream",
+   "x": 350,
+   "y": 370,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "rep",
+   "label": "Replica",
+   "sub": "full sync",
+   "icon": "content_copy",
+   "x": 830,
+   "y": 370,
+   "color": "slate",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "cli",
+   "io"
+  ],
+  [
+   "io",
+   "main"
+  ],
+  [
+   "cli",
+   "main"
+  ],
+  [
+   "main",
+   "data"
+  ],
+  [
+   "rdb",
+   "rep"
+  ],
+  [
+   "chg",
+   "rep"
+  ],
+  [
+   "data",
+   "rdb"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "tput",
+   "label": "Throughput"
+  },
+  {
+   "id": "buf",
+   "label": "Peak repl. buffer"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "One thread for everything",
+   "active": [
+    "cli",
+    "main",
+    "data"
+   ],
+   "warn": [
+    "main"
+   ],
+   "flows": [
+    {
+     "from": "cli",
+     "to": "main",
+     "label": "read + parse",
+     "delay": 0.0
+    },
+    {
+     "from": "main",
+     "to": "data",
+     "label": "execute",
+     "delay": 0.8
+    },
+    {
+     "from": "main",
+     "to": "cli",
+     "label": "write reply",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Socket I/O and commands compete for the same thread.",
+   "explain": [
+    "Single-threaded execution means no locks.",
+    "Redis 6 I/O threads didn't capture the full benefit."
+   ],
+   "counters": {
+    "tput": "1×",
+    "buf": "23.24 GB"
+   }
+  },
+  {
+   "name": "Assign",
+   "icon": "swap_horiz",
+   "title": "Step 1 · Hand clients to I/O threads",
+   "show": [
+    "io"
+   ],
+   "active": [
+    "cli",
+    "io",
+    "main"
+   ],
+   "flows": [
+    {
+     "from": "main",
+     "to": "io",
+     "label": "you own client X",
+     "delay": 0.0
+    },
+    {
+     "from": "cli",
+     "to": "io",
+     "label": "bytes",
+     "delay": 0.8
+    }
+   ],
+   "caption": "The main thread assigns each client to one I/O thread.",
+   "explain": [
+    "Enabled with io-threads (default 1).",
+    "Each I/O thread reads and parses its clients' queries."
+   ],
+   "counters": {
+    "tput": "rising",
+    "buf": "23.24 GB"
+   }
+  },
+  {
+   "name": "Execute",
+   "icon": "memory",
+   "title": "Step 2 · Parse there, execute here",
+   "show": [
+    "io"
+   ],
+   "active": [
+    "io",
+    "main",
+    "data"
+   ],
+   "flows": [
+    {
+     "from": "io",
+     "to": "main",
+     "label": "query ready",
+     "delay": 0.0
+    },
+    {
+     "from": "main",
+     "to": "data",
+     "label": "execute",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Commands still run one at a time on the main thread.",
+   "explain": [
+    "The I/O thread notifies the main thread when parsing finishes.",
+    "The main thread generates the replies."
+   ],
+   "counters": {
+    "tput": "rising",
+    "buf": "23.24 GB"
+   }
+  },
+  {
+   "name": "Reply",
+   "icon": "reply",
+   "title": "Step 3 · I/O threads write replies",
+   "show": [
+    "io"
+   ],
+   "active": [
+    "io",
+    "cli"
+   ],
+   "flows": [
+    {
+     "from": "io",
+     "to": "cli",
+     "label": "replies",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "With 8 threads: 37% to 112% more throughput, by command.",
+   "explain": [
+    "Measured on a multi-core Intel CPU.",
+    "Gains depend on the commands being executed."
+   ],
+   "counters": {
+    "tput": "up to +112%",
+    "buf": "23.24 GB"
+   }
+  },
+  {
+   "name": "Replicate",
+   "icon": "content_copy",
+   "title": "Step 4 · Two replication streams",
+   "show": [
+    "io",
+    "rdb",
+    "chg",
+    "rep"
+   ],
+   "active": [
+    "data",
+    "rdb",
+    "chg",
+    "rep"
+   ],
+   "flows": [
+    {
+     "from": "rdb",
+     "to": "rep",
+     "label": "snapshot",
+     "delay": 0.0
+    },
+    {
+     "from": "chg",
+     "to": "rep",
+     "label": "changes, meanwhile",
+     "delay": 0.8
+    }
+   ],
+   "caption": "The snapshot and new writes travel to the replica at the same time.",
+   "explain": [
+    "Test: 10 GB dataset plus 25 GB of changes during sync.",
+    "Sync took 101 s instead of 123 s."
+   ],
+   "counters": {
+    "tput": "up to +112%",
+    "buf": "15.16 GB"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "More cores, same simple model",
+   "show": [
+    "io",
+    "rdb",
+    "chg",
+    "rep"
+   ],
+   "active": [
+    "cli",
+    "io",
+    "main",
+    "data"
+   ],
+   "dim": [
+    "rdb",
+    "chg",
+    "rep"
+   ],
+   "flows": [
+    {
+     "from": "cli",
+     "to": "io",
+     "label": "read",
+     "delay": 0.0
+    },
+    {
+     "from": "io",
+     "to": "main",
+     "label": "parsed",
+     "delay": 0.8
+    },
+    {
+     "from": "io",
+     "to": "cli",
+     "label": "reply",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "18% faster full syncs and a 35% smaller peak buffer.",
+   "explain": [
+    "p50 latency fell 5.4%–87.4% in 90 of 149 tests.",
+    "Command semantics are unchanged."
+   ],
+   "counters": {
+    "tput": "up to +112%",
+    "buf": "−35%"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

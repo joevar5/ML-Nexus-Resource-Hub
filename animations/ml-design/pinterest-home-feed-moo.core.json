@@ -1,0 +1,118 @@
+{
+  "title": "Evolution of Multi-Objective Optimization at Pinterest Home Feed",
+  "team": "Pinterest",
+  "date": "Apr 2026",
+  "read": "8 min",
+  "link": "https://medium.com/pinterest-engineering/evolution-of-multi-objective-optimization-at-pinterest-home-feed-06657e33cd10",
+  "sourceNote": "Medium blocks automated reading, so this panel was written from a detailed third-party summary of the post (sysdesign-wiki). The post shares few numbers.",
+  "hook": "After ranking scores every Pin, who decides what the feed actually looks like?",
+  "learn": [
+    "The **blending layer**: the last stage of a ranking funnel",
+    "Why removing diversity **looked good on day 1** and hurt by week 2",
+    "Moving from **DPP to SSD** for diversity",
+    "**Soft-spacing** instead of filtering sensitive content"
+  ],
+  "about": [
+    "Pinterest's Home Feed runs retrieval, pre-ranking and ranking, then a multi-objective optimization (MOO) layer that composes the final feed.",
+    "This post traces that layer from 2021 to 2025: the diversity algorithm, the similarity signals, and where the code runs."
+  ],
+  "problem": {
+    "text": [
+      "**Ranking isn't composition:** top-scored Pins in a row can all look the same.",
+      "**Low intent:** Home Feed visitors browse, so the feed's mix shapes the whole session.",
+      "**Short-term trap:** removing diversity lifted day-1 engagement, then time spent per impression fell over 2% within a week.",
+      "**Slow to iterate:** blending logic lived as nodes in the backend and was hard to test locally."
+    ],
+    "numbers": [
+      [
+        ">2%",
+        "drop in time spent per impression without diversity"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Treat composition as its own stage.** The blender sits after ranking and decides the slate, not single scores.",
+      "**Start with DPP (2021).** A Determinantal Point Process trades relevance against pairwise similarity.",
+      "**Switch to SSD (early 2025).** Sliding Spectrum Decomposition looks at a sliding window of already-placed Pins and is cheaper and simpler than DPP.",
+      "**Enrich similarity.** Visual (PinCLIP from Q3 2025), text and GraphSage signals, plus Semantic ID overlap from Q4 2025.",
+      "**Space out, don't filter.** A soft-spacing penalty pushes sensitive Pins apart instead of removing them, so there's no empty backfill.",
+      "**Run it in PyTorch.** Blending moved from backend nodes to PyTorch on the shared model-serving cluster."
+    ],
+    "scenes": "ml-design/pinterest-home-feed-moo.scenes.json"
+  },
+  "takeaways": [
+    "**Diversity is a long-term lever;** short-term metrics will tell you to remove it.",
+    "**Composition needs its own stage** with its own objectives.",
+    "**Prefer penalties to hard filters** when there may be nothing to backfill.",
+    "**Put ranking logic where you can test it,** next to the models."
+  ],
+  "numbers": [
+    [
+      ">2%",
+      "time-spent drop, 1 week"
+    ],
+    [
+      "2021",
+      "DPP introduced"
+    ],
+    [
+      "early 2025",
+      "SSD adopted"
+    ],
+    [
+      "4",
+      "similarity signal types"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Run **long holdouts** (weeks) before removing a diversity rule.",
+      "Add a **re-ranking stage** after scoring instead of tuning scores to fake diversity.",
+      "Replace **hard filters** with distance penalties where empty slots hurt.",
+      "Move blending into the **model-serving stack** so it can be tested offline."
+    ],
+    "tradeoffs": [
+      "Diversity costs some short-term engagement.",
+      "More similarity signals mean more features to serve at request time."
+    ],
+    "avoid": [
+      "High-intent surfaces like search, where users want close matches."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Removing diversity raised day-1 engagement. Why did Pinterest keep it?",
+      "options": [
+        "It was cheap to run",
+        "Time spent per impression fell over 2% within a week",
+        "Advertisers asked for it",
+        "DPP was required by law"
+      ],
+      "answer": 1,
+      "why": "The short-term gain reversed; diversity protects long-term engagement."
+    },
+    {
+      "q": "Why replace DPP with SSD?",
+      "options": [
+        "SSD gives better recall",
+        "Lower cost and simpler numerics, and it fits PyTorch",
+        "DPP can't use embeddings",
+        "SSD needs no candidates"
+      ],
+      "answer": 1,
+      "why": "SSD avoids DPP's fragile decompositions and runs as standard linear algebra."
+    },
+    {
+      "q": "Why soft-spacing instead of filtering sensitive Pins?",
+      "options": [
+        "Filtering is slower",
+        "Filtering can leave nothing to backfill, hurting the feed",
+        "Regulators require it",
+        "It improves ranking scores"
+      ],
+      "answer": 1,
+      "why": "A penalty spreads such Pins out while keeping the feed full."
+    }
+  ]
+}

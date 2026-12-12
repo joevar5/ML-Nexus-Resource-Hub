@@ -1,0 +1,334 @@
+{
+ "title": "Pinterest Home Feed MOO",
+ "parts": [
+  {
+   "id": "ret",
+   "label": "Retrieval",
+   "sub": "candidates",
+   "icon": "search",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "rank",
+   "label": "Ranking",
+   "sub": "scores each Pin",
+   "icon": "leaderboard",
+   "x": 350,
+   "y": 130,
+   "color": "sky"
+  },
+  {
+   "id": "blend",
+   "label": "Blender (MOO)",
+   "sub": "composes the feed",
+   "icon": "tune",
+   "x": 590,
+   "y": 130,
+   "color": "violet"
+  },
+  {
+   "id": "feed",
+   "label": "Home Feed",
+   "sub": "what users see",
+   "icon": "view_quilt",
+   "x": 830,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "sim",
+   "label": "Similarity",
+   "sub": "PinCLIP · text · GraphSage",
+   "icon": "hub",
+   "x": 350,
+   "y": 370,
+   "color": "teal",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "space",
+   "label": "Soft-spacing",
+   "sub": "sensitive Pins",
+   "icon": "space_bar",
+   "x": 590,
+   "y": 370,
+   "color": "peach",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "torch",
+   "label": "PyTorch serving",
+   "sub": "shared cluster",
+   "icon": "deployed_code",
+   "x": 830,
+   "y": 370,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "ret",
+   "rank"
+  ],
+  [
+   "rank",
+   "blend"
+  ],
+  [
+   "blend",
+   "feed"
+  ],
+  [
+   "sim",
+   "blend"
+  ],
+  [
+   "space",
+   "blend"
+  ],
+  [
+   "torch",
+   "blend"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "div",
+   "label": "Diversity"
+  },
+  {
+   "id": "ts",
+   "label": "Time per impression"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Funnel",
+   "icon": "flag",
+   "title": "The last stage decides the slate",
+   "active": [
+    "ret",
+    "rank",
+    "blend",
+    "feed"
+   ],
+   "flows": [
+    {
+     "from": "ret",
+     "to": "rank",
+     "label": "candidates",
+     "delay": 0.0
+    },
+    {
+     "from": "rank",
+     "to": "blend",
+     "label": "scores",
+     "delay": 0.8
+    },
+    {
+     "from": "blend",
+     "to": "feed",
+     "label": "slate",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Ranking scores Pins; the blender decides what sits next to what.",
+   "explain": [
+    "Home Feed visitors browse with low intent.",
+    "So the feed's mix shapes the whole session."
+   ],
+   "counters": {
+    "div": "DPP",
+    "ts": "baseline"
+   }
+  },
+  {
+   "name": "Ablation",
+   "icon": "warning",
+   "title": "Remove diversity, and…",
+   "active": [
+    "blend",
+    "feed"
+   ],
+   "warn": [
+    "feed"
+   ],
+   "flows": [
+    {
+     "from": "blend",
+     "to": "feed",
+     "label": "top scores only",
+     "kind": "err",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Day-1 engagement rose, then turned negative by week 2.",
+   "explain": [
+    "Time spent per impression fell **over 2%** within a week.",
+    "Diversity is a long-term engagement lever."
+   ],
+   "counters": {
+    "div": "none",
+    "ts": "−2%+"
+   }
+  },
+  {
+   "name": "SSD",
+   "icon": "hub",
+   "title": "Step 1 · SSD with richer similarity",
+   "show": [
+    "sim"
+   ],
+   "active": [
+    "blend",
+    "sim"
+   ],
+   "flows": [
+    {
+     "from": "sim",
+     "to": "blend",
+     "label": "pairwise similarity",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Sliding Spectrum Decomposition scores a window of placed Pins.",
+   "explain": [
+    "Adopted early 2025: cheaper and simpler than DPP.",
+    "Signals: PinCLIP visuals, text, GraphSage, then Semantic ID."
+   ],
+   "counters": {
+    "div": "SSD",
+    "ts": "protected"
+   }
+  },
+  {
+   "name": "Spacing",
+   "icon": "space_bar",
+   "title": "Step 2 · Space out, don't filter",
+   "show": [
+    "sim",
+    "space"
+   ],
+   "active": [
+    "blend",
+    "space"
+   ],
+   "flows": [
+    {
+     "from": "space",
+     "to": "blend",
+     "label": "penalty if close",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Sensitive Pins get pushed apart instead of removed.",
+   "explain": [
+    "Hard filtering can leave nothing to backfill.",
+    "Late 2025: one config-based framework for these penalties."
+   ],
+   "counters": {
+    "div": "SSD",
+    "ts": "protected"
+   }
+  },
+  {
+   "name": "PyTorch",
+   "icon": "deployed_code",
+   "title": "Step 3 · Blend next to the models",
+   "show": [
+    "sim",
+    "space",
+    "torch"
+   ],
+   "active": [
+    "blend",
+    "torch"
+   ],
+   "dim": [
+    "space"
+   ],
+   "flows": [
+    {
+     "from": "torch",
+     "to": "blend",
+     "label": "serves SSD",
+     "delay": 0.0
+    }
+   ],
+   "caption": "Blending moved from backend nodes to PyTorch on the serving cluster.",
+   "explain": [
+    "Faster iteration and local testing.",
+    "Runs CPU-side on the company-wide model-serving cluster."
+   ],
+   "counters": {
+    "div": "SSD",
+    "ts": "protected"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "A feed composed on purpose",
+   "show": [
+    "sim",
+    "space",
+    "torch"
+   ],
+   "active": [
+    "rank",
+    "blend",
+    "feed",
+    "sim"
+   ],
+   "dim": [
+    "space",
+    "torch"
+   ],
+   "flows": [
+    {
+     "from": "rank",
+     "to": "blend",
+     "label": "scores",
+     "delay": 0.0
+    },
+    {
+     "from": "sim",
+     "to": "blend",
+     "label": "similarity",
+     "delay": 0.8
+    },
+    {
+     "from": "blend",
+     "to": "feed",
+     "label": "diverse slate",
+     "kind": "obs",
+     "delay": 1.6
+    }
+   ],
+   "caption": "Relevance, diversity and quality balanced in one stage.",
+   "explain": [
+    "Next: a generative post-ranking model and RL-based value models.",
+    "The post is a retrospective, not an A/B report."
+   ],
+   "counters": {
+    "div": "SSD + spacing",
+    "ts": "protected"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

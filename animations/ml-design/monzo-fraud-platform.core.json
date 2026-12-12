@@ -1,0 +1,124 @@
+{
+  "title": "Building a reactive Fraud Prevention Platform",
+  "team": "Monzo",
+  "date": "Jul 2025",
+  "link": "https://monzo.com/blog/build-a-reactive-fraud-prevention-platform",
+  "hook": "How do you ship new fraud controls weekly without risking every payment?",
+  "learn": [
+    "Controls as **pure functions** (Starlark) you can backtest",
+    "A network of **detectors, action controls and a selector**",
+    "Three feature freshness levels: **just-in-time, near-real-time, batch**",
+    "**Rate limits on actions** as a safety net"
+  ],
+  "about": [
+    "Monzo, a UK bank, rebuilt the platform that runs fraud controls on every payment.",
+    "The goals: add controls quickly, see how each one performs, and keep the payment path fast and fault tolerant."
+  ],
+  "problem": {
+    "text": [
+      "**Fast adversaries:** fraudsters change tactics quickly, so controls must change too.",
+      "**Rare events:** about 1 in 10,000 transactions is fraud.",
+      "**Two costs:** every missed fraud hurts a customer; every false alarm adds friction to a good payment.",
+      "**Scale:** millions of transactions a day, with minimal latency on the payment path."
+    ],
+    "numbers": [
+      [
+        "1 in 10,000",
+        "transactions are fraud"
+      ],
+      [
+        "£1.17B",
+        "UK fraud losses in 2024"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Pick the controls.** The Engine chooses which controls apply to this payment (e.g. a model only for bank transfers).",
+      "**Load features.** A Feature Loader computes them with a DAG: just-in-time, near-real-time (precomputed, cached) or batch.",
+      "**Run the control network.** Detectors (often ML models) predict fraud type and confidence; action controls propose actions; a selector decides.",
+      "**Log everything.** Each control emits inputs, outputs and metadata to BigQuery, so it can be monitored and backtested.",
+      "**Apply actions safely.** The Action Applier stops payments or warns users, with per-action rate limits that alert an engineer.",
+      "**Degrade gracefully.** The DAG returns whatever features it could load plus errors, and times out slow nodes."
+    ],
+    "scenes": "ml-design/monzo-fraud-platform.scenes.json"
+  },
+  "takeaways": [
+    "**Separate \"is it fraud?\" from \"what do we do?\"** so either can change alone.",
+    "**Pure functions make controls testable** on historic data before launch.",
+    "**Match feature freshness to cost:** batch features per payment would be too expensive.",
+    "**Rate-limit your own actions** so one bug can't freeze every payment."
+  ],
+  "numbers": [
+    [
+      "1 in 10,000",
+      "transactions are fraud"
+    ],
+    [
+      "3",
+      "control types"
+    ],
+    [
+      "3",
+      "feature freshness levels"
+    ],
+    [
+      "4",
+      "steps per payment"
+    ],
+    [
+      "£1.17B",
+      "UK losses, 2024"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Write rules or models as **pure functions** and backtest them on last month's data.",
+      "Log **every decision with its inputs** to your warehouse.",
+      "Add a **rate limit and alert** to any automated action that affects customers.",
+      "Let feature loading **return partial results** under a deadline."
+    ],
+    "tradeoffs": [
+      "Pure functions can't keep state or call services.",
+      "Partial features can lower decision quality during incidents."
+    ],
+    "avoid": [
+      "A handful of static rules doesn't need a control network."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Why are controls written as pure functions?",
+      "options": [
+        "They run faster",
+        "So they can be backtested on historic data",
+        "Starlark requires it",
+        "To avoid logging"
+      ],
+      "answer": 1,
+      "why": "No side effects means you can replay old payments and see what a control would have done."
+    },
+    {
+      "q": "What does the Action Applier's per-action rate limit protect against?",
+      "options": [
+        "Fraudsters",
+        "A buggy control putting every payment into investigation",
+        "Slow features",
+        "BigQuery costs"
+      ],
+      "answer": 1,
+      "why": "Past the limit it stops acting and alerts an engineer."
+    },
+    {
+      "q": "Why not compute every feature at payment time?",
+      "options": [
+        "It is less accurate",
+        "Batch features like last year's spend would be too costly per payment",
+        "The DAG can't",
+        "Regulations forbid it"
+      ],
+      "answer": 1,
+      "why": "Freshness costs money; only the features that need to be fresh are computed live."
+    }
+  ]
+}

@@ -1,0 +1,352 @@
+{
+ "title": "Databricks gRPC load balancing",
+ "parts": [
+  {
+   "id": "cli",
+   "label": "gRPC client",
+   "sub": "service A",
+   "icon": "person",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "kp",
+   "label": "kube-proxy",
+   "sub": "L4, per connection",
+   "icon": "lan",
+   "x": 350,
+   "y": 130,
+   "color": "peach",
+   "kind": "tool"
+  },
+  {
+   "id": "p1",
+   "label": "Pod 1",
+   "sub": "overloaded",
+   "icon": "dns",
+   "x": 830,
+   "y": 130,
+   "color": "peach"
+  },
+  {
+   "id": "p2",
+   "label": "Pod 2",
+   "sub": "idle",
+   "icon": "dns",
+   "x": 830,
+   "y": 370,
+   "color": "sky"
+  },
+  {
+   "id": "eds",
+   "label": "Control plane",
+   "sub": "EDS over xDS",
+   "icon": "hub",
+   "x": 350,
+   "y": 370,
+   "color": "violet",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "k8s",
+   "label": "Kubernetes API",
+   "sub": "EndpointSlices",
+   "icon": "deployed_code",
+   "x": 120,
+   "y": 370,
+   "color": "teal",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "p2c",
+   "label": "Client LB",
+   "sub": "P2C per request",
+   "icon": "balance",
+   "x": 590,
+   "y": 130,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "cli",
+   "kp"
+  ],
+  [
+   "kp",
+   "p1"
+  ],
+  [
+   "k8s",
+   "eds"
+  ],
+  [
+   "eds",
+   "cli"
+  ],
+  [
+   "cli",
+   "p2c"
+  ],
+  [
+   "p2c",
+   "p1"
+  ],
+  [
+   "p2c",
+   "p2"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "skew",
+   "label": "Load skew"
+  },
+  {
+   "id": "pods",
+   "label": "Pods needed"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "One connection, one pod",
+   "active": [
+    "cli",
+    "kp",
+    "p1",
+    "p2"
+   ],
+   "warn": [
+    "p1"
+   ],
+   "flows": [
+    {
+     "from": "cli",
+     "to": "kp",
+     "label": "HTTP/2 conn",
+     "delay": 0.0
+    },
+    {
+     "from": "kp",
+     "to": "p1",
+     "label": "every request",
+     "kind": "err",
+     "delay": 0.8
+    }
+   ],
+   "caption": "kube-proxy picks a pod once per connection; gRPC reuses it forever.",
+   "explain": [
+    "Some pods overload while others sit idle.",
+    "Teams over-provision to cover the hot pods."
+   ],
+   "counters": {
+    "skew": "high",
+    "pods": "baseline"
+   }
+  },
+  {
+   "name": "Watch",
+   "icon": "hub",
+   "title": "Step 1 · A control plane watches endpoints",
+   "show": [
+    "eds",
+    "k8s"
+   ],
+   "hide": [
+    "kp"
+   ],
+   "active": [
+    "k8s",
+    "eds"
+   ],
+   "flows": [
+    {
+     "from": "k8s",
+     "to": "eds",
+     "label": "EndpointSlices",
+     "delay": 0.0
+    }
+   ],
+   "caption": "It tracks each backend's zone, readiness and shard labels.",
+   "explain": [
+    "Built as an Endpoint Discovery Service.",
+    "One source of truth for clients and gateways."
+   ],
+   "counters": {
+    "skew": "high",
+    "pods": "baseline"
+   }
+  },
+  {
+   "name": "Stream",
+   "icon": "sync_alt",
+   "title": "Step 2 · Clients subscribe over xDS",
+   "show": [
+    "eds",
+    "k8s",
+    "p2c"
+   ],
+   "hide": [
+    "kp"
+   ],
+   "active": [
+    "eds",
+    "cli",
+    "p2c"
+   ],
+   "flows": [
+    {
+     "from": "eds",
+     "to": "cli",
+     "label": "live endpoints",
+     "kind": "obs",
+     "delay": 0.0
+    }
+   ],
+   "caption": "The shared RPC client keeps a live list of healthy endpoints.",
+   "explain": [
+    "No DNS lookups and no kube-proxy in the path.",
+    "Envoy ingress gets the same data via xDS."
+   ],
+   "counters": {
+    "skew": "falling",
+    "pods": "baseline"
+   }
+  },
+  {
+   "name": "P2C",
+   "icon": "balance",
+   "title": "Step 3 · Pick per request: Power of Two Choices",
+   "show": [
+    "eds",
+    "k8s",
+    "p2c"
+   ],
+   "hide": [
+    "kp"
+   ],
+   "active": [
+    "cli",
+    "p2c",
+    "p1",
+    "p2"
+   ],
+   "flows": [
+    {
+     "from": "cli",
+     "to": "p2c",
+     "label": "request",
+     "delay": 0.0
+    },
+    {
+     "from": "p2c",
+     "to": "p2",
+     "label": "less loaded of 2",
+     "kind": "obs",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Sample two backends, send to the one with less load.",
+   "explain": [
+    "Balancing moves from L4 per connection to L7 per request.",
+    "Zone affinity prefers local pods and spills over when needed."
+   ],
+   "counters": {
+    "skew": "low",
+    "pods": "falling"
+   }
+  },
+  {
+   "name": "Lessons",
+   "icon": "warning",
+   "title": "Step 4 · Warm up pods, ignore CPU",
+   "show": [
+    "eds",
+    "k8s",
+    "p2c"
+   ],
+   "hide": [
+    "kp"
+   ],
+   "active": [
+    "p2c",
+    "p2"
+   ],
+   "flows": [
+    {
+     "from": "p2c",
+     "to": "p2",
+     "label": "slow start",
+     "delay": 0.0
+    }
+   ],
+   "caption": "New pods ramp up gradually; routing uses health, not CPU.",
+   "explain": [
+    "CPU was a trailing indicator and misled routing.",
+    "Traffic is biased away from pods with higher error rates."
+   ],
+   "counters": {
+    "skew": "low",
+    "pods": "falling"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "Even load, fewer pods",
+   "show": [
+    "eds",
+    "k8s",
+    "p2c"
+   ],
+   "hide": [
+    "kp"
+   ],
+   "active": [
+    "cli",
+    "p2c",
+    "p1",
+    "p2",
+    "eds"
+   ],
+   "dim": [
+    "k8s"
+   ],
+   "flows": [
+    {
+     "from": "p2c",
+     "to": "p1",
+     "label": "share",
+     "delay": 0.0
+    },
+    {
+     "from": "p2c",
+     "to": "p2",
+     "label": "share",
+     "delay": 0.8
+    }
+   ],
+   "caption": "QPS evens out across pods; several services need ~20% fewer pods.",
+   "explain": [
+    "P90 latency became more stable.",
+    "Next: balancing across clusters and regions."
+   ],
+   "counters": {
+    "skew": "even",
+    "pods": "−20%"
+   }
+  }
+ ],
+ "width": 1000,
+ "height": 540,
+ "kind": "Flow",
+ "note": "Simplified from the post's description."
+}

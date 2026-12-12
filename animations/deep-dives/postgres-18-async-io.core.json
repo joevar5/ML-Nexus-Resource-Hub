@@ -1,0 +1,124 @@
+{
+  "title": "PostgreSQL 18 Asynchronous Disk I/O: Deep Dive Into Implementation",
+  "team": "credativ",
+  "date": "Dec 2025",
+  "link": "https://www.credativ.de/en/blog/postgresql-en/postgresql-18-asynchronous-disk-i-o-deep-dive-into-implementation/",
+  "hook": "Why does Postgres 18 read faster from cloud disks without changing your queries?",
+  "learn": [
+    "Why waiting on one read at a time hurts on **cloud storage**",
+    "The three **io_method** options: sync, worker, io_uring",
+    "How **I/O workers** and shared queues work",
+    "Which operations use AIO, and which **still don't**"
+  ],
+  "about": [
+    "PostgreSQL 18 adds asynchronous I/O for reads: a backend can keep many reads in flight instead of waiting on each one.",
+    "This panel uses credativ's implementation deep dive and pganalyze's benchmark of the same feature."
+  ],
+  "problem": {
+    "text": [
+      "**One read, one wait:** before PG17 Postgres read one 8 kB page at a time and blocked on each.",
+      "**PG17 helped a bit:** streaming I/O grouped reads (up to ~30% faster scans) but was still synchronous.",
+      "**Cloud latency adds up:** a block read on cloud volumes can take hundreds of microseconds to ~1 ms.",
+      "**Large scans suffer most:** sequential scans and VACUUM read huge numbers of pages."
+    ],
+    "numbers": [
+      [
+        "8 kB",
+        "per read before PG17"
+      ],
+      [
+        "~30%",
+        "PG17 streaming I/O gain"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Choose io_method.** sync behaves like PG17; worker (the default) uses I/O worker processes; io_uring uses the Linux kernel ring.",
+      "**Submit, don't wait.** A backend puts read requests into a shared submission queue (or a ring with io_uring) and keeps going.",
+      "**Workers do the blocking.** With worker, the postmaster starts io_workers processes (default 3); one wakes per request and can wake up to 2 more.",
+      "**Read into shared buffers.** The worker reopens the file, reads blocks into shared buffers and posts a completion.",
+      "**Combine and read ahead.** io_combine_limit groups pages; effective_io_concurrency (now 16) sets how far ahead to read.",
+      "**Watch it.** pg_aios lists in-flight I/O; workers show as \"io worker\" in pg_stat_activity."
+    ],
+    "scenes": "deep-dives/postgres-18-async-io.scenes.json"
+  },
+  "takeaways": [
+    "**AIO pays off on high-latency storage** by overlapping waits.",
+    "**Reads only:** writes, WAL and B-tree index scans are still synchronous in 18.",
+    "**io_uring was fastest in tests** but some environments disable it for security.",
+    "**EXPLAIN timings can hide I/O** once reads are asynchronous."
+  ],
+  "numbers": [
+    [
+      "15.8 s → 5.7 s",
+      "cold COUNT(*), PG17 vs io_uring"
+    ],
+    [
+      "10.1 s",
+      "same with 3 workers"
+    ],
+    [
+      "3",
+      "default io_workers"
+    ],
+    [
+      "16",
+      "new effective_io_concurrency default"
+    ],
+    [
+      "1 → 16",
+      "read-ahead default change"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "After upgrading, compare **sync vs worker vs io_uring** on a cold-cache scan of a big table.",
+      "On many-core hosts, try **io_workers** at ¼ to ½ of CPU threads.",
+      "Raise **effective_io_concurrency** on high-latency, high-IOPS cloud volumes and measure.",
+      "Add **pg_aios** to your debugging toolkit."
+    ],
+    "tradeoffs": [
+      "Worker mode adds context switches and queue contention.",
+      "io_uring needs Linux 5.1+ and liburing, and is often blocked in containers."
+    ],
+    "avoid": [
+      "OLTP workloads of single-page index lookups won't see much change."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "Which PG18 io_method behaves like Postgres 17?",
+      "options": [
+        "worker",
+        "sync",
+        "io_uring",
+        "none"
+      ],
+      "answer": 1,
+      "why": "sync runs reads synchronously; it is the fallback and regression-test option."
+    },
+    {
+      "q": "Why is worker the default and not io_uring?",
+      "options": [
+        "worker is faster",
+        "It works on every OS and avoids io_uring's security concerns",
+        "io_uring can't read",
+        "worker needs no memory"
+      ],
+      "answer": 1,
+      "why": "io_uring is Linux-only and often disabled in containers."
+    },
+    {
+      "q": "Your OLTP app does many single-row index lookups. What changes in PG18?",
+      "options": [
+        "They become async",
+        "Little: B-tree index scans are still synchronous",
+        "They need io_uring",
+        "They get slower"
+      ],
+      "answer": 1,
+      "why": "PG18 AIO covers sequential scans, bitmap heap scans and maintenance reads."
+    }
+  ]
+}

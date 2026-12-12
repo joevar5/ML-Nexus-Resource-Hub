@@ -1,0 +1,128 @@
+{
+  "title": "Meta Adaptive Ranking Model: Bending the Inference Scaling Curve",
+  "team": "Meta",
+  "date": "Mar 2026",
+  "link": "https://engineering.fb.com/2026/03/31/ml-applications/meta-adaptive-ranking-model-bending-the-inference-scaling-curve-to-serve-llm-scale-models-for-ads/",
+  "hook": "How do you serve an LLM-scale ads ranking model inside a sub-second budget?",
+  "learn": [
+    "The **inference trilemma**: complexity vs latency vs cost",
+    "**Request-oriented** compute: user work once per request, not per ad",
+    "**Selective FP8** and kernel fusion",
+    "Sharding **terabyte embeddings** across GPUs"
+  ],
+  "about": [
+    "Ads ranking scores many candidate ads per request. Meta wanted LLM-scale models there without blowing the latency or cost budget.",
+    "This post covers the model, system and serving changes, launched on Instagram in Q4 2025."
+  ],
+  "problem": {
+    "text": [
+      "**Redundancy:** classic models score every user-ad pair separately, recomputing the same user signals.",
+      "**Latency:** ad selection must finish in under a second.",
+      "**Cost:** adding hardware to scale is economically unsustainable.",
+      "**Data starvation:** preprocessing on client CPUs left GPUs waiting."
+    ],
+    "numbers": [
+      [
+        "<1 s",
+        "ad selection budget"
+      ],
+      [
+        "O(10 GFLOPs)",
+        "per token, LLM-like"
+      ]
+    ]
+  },
+  "how": {
+    "steps": [
+      "**Route by request.** The Adaptive Ranking Model sends each request to a model of matching complexity.",
+      "**Compute user signals once.** Long behaviour sequences and dense user features run once per request and are broadcast to every ad candidate inside the GPU kernel.",
+      "**Use Wukong Turbo.** An optimized runtime of Meta's Wukong architecture, with fixes for stability and throughput.",
+      "**Preprocess on GPUs.** Feature preprocessing moved from client CPUs to remote GPU hosts; Top-K went from O(N log N) to O(N).",
+      "**Co-design with hardware.** FP8 only in layers that tolerate it, plus fused operators and grouped GEMMs.",
+      "**Shard embeddings.** Terabyte-scale tables split across GPU cards; models load in under 10 minutes and autoscale on SM utilization."
+    ],
+    "scenes": "ml-design/meta-adaptive-ranking.scenes.json"
+  },
+  "takeaways": [
+    "**Find work that repeats per candidate** and do it once per request.",
+    "**Quantize selectively:** uniform low precision hurts ranking nuance.",
+    "**Feed the GPU:** move preprocessing where it can keep up.",
+    "**Scale by efficiency, not hardware,** when cost is a hard limit."
+  ],
+  "numbers": [
+    [
+      "+5%",
+      "ad CTR for targeted users"
+    ],
+    [
+      "+3%",
+      "ad conversions"
+    ],
+    [
+      "O(100 ms)",
+      "bounded latency"
+    ],
+    [
+      "35%",
+      "MFU across hardware"
+    ],
+    [
+      "O(1T)",
+      "parameters"
+    ],
+    [
+      "<10 min",
+      "model load time"
+    ]
+  ],
+  "production": {
+    "apply": [
+      "Profile your ranker for **per-candidate work that only depends on the user**.",
+      "Try **FP8 layer by layer** with a micro-benchmark instead of all at once.",
+      "Check if your GPUs **wait on preprocessing**; move it closer.",
+      "Track **model load time**; slow loads make rollouts and scaling risky."
+    ],
+    "tradeoffs": [
+      "Much more complex serving stack.",
+      "Selective quantization needs per-layer evaluation work."
+    ],
+    "avoid": [
+      "Small candidate sets where per-pair scoring is already cheap."
+    ]
+  },
+  "quiz": [
+    {
+      "q": "What is the biggest saving in \"request-oriented\" computation?",
+      "options": [
+        "Smaller ads",
+        "User signals are computed once per request, not once per ad",
+        "Fewer requests",
+        "Lower precision everywhere"
+      ],
+      "answer": 1,
+      "why": "The same user features were recomputed for every candidate ad."
+    },
+    {
+      "q": "Why FP8 only in some layers?",
+      "options": [
+        "FP8 is slow",
+        "Uniform low precision loses ranking nuance",
+        "Only some GPUs support it",
+        "To save memory only"
+      ],
+      "answer": 1,
+      "why": "Layers are picked where precision loss is tolerated."
+    },
+    {
+      "q": "Why move preprocessing to remote GPU hosts?",
+      "options": [
+        "To save network",
+        "Client CPUs couldn't keep the GPUs fed",
+        "GPUs are cheaper than CPUs",
+        "For security"
+      ],
+      "answer": 1,
+      "why": "Memory pressure and GPU starvation limited throughput."
+    }
+  ]
+}
