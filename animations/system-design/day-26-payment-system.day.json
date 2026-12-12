@@ -92,15 +92,75 @@
     ]
    },
    {
+    "title": "Pay-in flow, step by step",
+    "steps": [
+     "The buyer clicks *Place order*. A **payment event** is sent to the payment service, which stores it.",
+     "One checkout can pay several sellers, so the event contains several **payment orders**. Each goes to the payment executor.",
+     "The executor stores the order, then asks the PSP to process the card payment.",
+     "When the PSP succeeds, the payment service updates the **wallet** (seller balances) and then the **ledger**, recording each step’s status."
+    ],
+    "check": [
+     "Why can one payment event contain several payment orders?",
+     "A single checkout may include items from different sellers, and each seller’s share is a separate order."
+    ]
+   },
+   {
+    "title": "APIs and tables",
+    "table": [
+     [
+      "Item",
+      "Details"
+     ],
+     [
+      "POST /v1/payments",
+      "buyer info, checkout_id, payment_orders[] (seller, amount as a string, currency, payment_order_id)"
+     ],
+     [
+      "GET /v1/payments/{id}",
+      "Status of one payment order"
+     ],
+     [
+      "payment_event",
+      "checkout_id, buyer, is_payment_done"
+     ],
+     [
+      "payment_order",
+      "payment_order_id (unique: the idempotency key), amount, currency, status, ledger_updated, wallet_updated"
+     ]
+    ],
+    "after": "Amounts are **strings** (or integers in minor units), never floats: floats can’t represent 0.1 exactly, and rounding errors are unacceptable for money.",
+    "check": [
+     "Why are amounts stored as strings or integer cents?",
+     "Floating-point numbers can’t represent many decimal values exactly, so sums drift by fractions of a cent."
+    ]
+   },
+   {
     "title": "Card schemes and slow payments",
     "body": [
      "**Card schemes** (Visa, Mastercard and others) route card operations between banks; the PSP talks to them for you. Some payments take **hours or days**: manual risk review, or extra checks like 3D Secure. The PSP returns **pending**, the client shows a status page, and the PSP’s **webhook** reports the final outcome."
+    ],
+    "check": [
+     "A payment needs manual risk review. What does the buyer see?",
+     "A pending status page; the PSP’s webhook later reports the final result."
     ]
    },
    {
     "title": "Hosted payment page",
     "body": [
      "Don't let card numbers touch your servers. The PSP serves a **hosted payment page** (or iframe/SDK). The client gets a token for your payment ID and submits card details directly to the PSP. You avoid most PCI DSS scope and store only tokens."
+    ]
+   },
+   {
+    "title": "The hosted page, step by step",
+    "steps": [
+     "The payment service registers the payment with the PSP, sending a unique **nonce** (often the payment order ID).",
+     "The PSP returns a **token** for that registration, which the service stores.",
+     "The client renders the PSP’s hosted page with the token. The buyer types card details there, straight to the PSP.",
+     "The PSP charges the card and redirects back with a status. It also calls your **webhook** with the final result, which updates the payment order."
+    ],
+    "check": [
+     "What stops a retried registration from charging twice?",
+     "The nonce: the PSP sees the same nonce and returns the existing registration instead of creating a new one."
     ]
    },
    {
@@ -115,6 +175,36 @@
      "**Retries** (at least once): network timeouts are common, so retry with exponential backoff.",
      "**Idempotency** (at most once): every request carries an **idempotency key** (e.g. the payment order ID). The PSP and your own DB reject duplicates, so a retry returns the original result instead of charging again.",
      "Together: at least once + at most once = exactly once."
+    ]
+   },
+   {
+    "title": "Retries and pay-out",
+    "table": [
+     [
+      "Retry strategy",
+      "When"
+     ],
+     [
+      "Immediate",
+      "A one-off glitch"
+     ],
+     [
+      "Fixed interval",
+      "Steady, predictable recovery"
+     ],
+     [
+      "Incremental / exponential backoff",
+      "Unknown or overloaded downstream (the usual default)"
+     ],
+     [
+      "Cancel",
+      "Permanent errors, such as an invalid card"
+     ]
+    ],
+    "after": "**Pay-out** reverses the direction: the system periodically moves money from the marketplace’s account to sellers’ bank accounts, usually through a third-party payout provider that handles bank rails, tax forms and compliance.",
+    "check": [
+     "Which errors should never be retried?",
+     "Permanent ones, such as an invalid card or a declined payment, because retrying cannot succeed and may annoy the bank."
     ]
    },
    {
@@ -161,7 +251,11 @@
       "The queue buffers them"
      ]
     ],
-    "after": "Async comes in two forms: **single receiver** (a shared queue, one consumer per message) and **multiple receivers** (Kafka, where analytics, billing and accounting each read the same payment events)."
+    "after": "Async comes in two forms: **single receiver** (a shared queue, one consumer per message) and **multiple receivers** (Kafka, where analytics, billing and accounting each read the same payment events).",
+    "check": [
+     "Why does async communication isolate failures better?",
+     "Messages wait in a queue while a downstream service is down, instead of the whole chain failing."
+    ]
    },
    {
     "title": "Security checklist",
@@ -198,6 +292,10 @@
       "Fraud",
       "Address and CVV checks, behaviour analysis"
      ]
+    ],
+    "check": [
+     "How do you avoid storing card numbers at all?",
+     "Tokenization: store PSP tokens, and let the PSP hold the card data."
     ]
    }
   ]

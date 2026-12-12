@@ -65,10 +65,35 @@
     ]
    },
    {
+    "title": "Routing tiles in detail",
+    "steps": [
+     "The road network is a **graph**: intersections are nodes, roads are edges weighted by travel time.",
+     "A whole continent’s graph is too big to load at once, so it’s cut into **routing tiles** (geohash-like grid cells). Each tile lists its nodes and edges, plus links to neighbouring tiles.",
+     "There are three levels: small tiles with every local road, medium tiles with arterial roads, large tiles with only highways.",
+     "The shortest-path search starts in detailed tiles near the origin, climbs to highway tiles for the long middle, and drops back down near the destination. Tiles are loaded on demand from object storage and cached."
+    ],
+    "check": [
+     "Why does a long route move up to highway tiles?",
+     "Searching every local road across a country explores millions of nodes. Highway tiles contain far fewer nodes, so the middle of the route is found quickly."
+    ]
+   },
+   {
     "title": "Estimates",
     "steps": [
      "Navigation: `1B × 35 min/week ÷ 7` ≈ 5B minutes a day. With GPS sampled every second but sent in **batches every 15 s**, updates are about `5B × 60 ÷ 15 ÷ 86,400 ≈ 230K` requests a second.",
      "Tiles: a 256-px tile is ~100 KB. All zoom levels for the world are ~100 PB raw, but most is ocean or empty, so compress or skip it to ~a few PB."
+    ]
+   },
+   {
+    "title": "Tile and traffic numbers",
+    "steps": [
+     "Zoom 21 has ~4.4 trillion tiles. At ~100 KB each that’s ~440 PB, but ~90% of the world is ocean, desert or empty, which compresses to almost nothing. All zoom levels together come to roughly 50–100 PB.",
+     "Navigation: ~5 billion minutes a day. GPS every second would be ~3M requests a second; batching every 15 s cuts that to ~200K, with peaks ~5× higher.",
+     "CDN traffic: at ~1.25 MB of tiles per navigation minute, 5B minutes is ~6.25 PB a day, about 62 GB a second worldwide. Spread over ~200 CDN locations, that’s a few hundred MB a second each."
+    ],
+    "check": [
+     "Why doesn’t storage grow with every tile at zoom 21?",
+     "Most tiles show empty land or ocean and compress to almost nothing, so real storage is a small fraction of the raw total."
     ]
    },
    {
@@ -81,6 +106,16 @@
     "title": "Map rendering",
     "body": [
      "Tiles are **precomputed** for every zoom and served as static files from a **CDN**: the client computes the tile URL from location and zoom, which caches perfectly. **Vector tiles** (paths and polygons, drawn on the device) are much smaller than images and zoom smoothly, so they save bandwidth."
+    ]
+   },
+   {
+    "title": "How the app finds its tiles",
+    "body": [
+     "Tiles are precomputed on a fixed grid, so the client can calculate the tile ID itself from (lat, lng, zoom) and request `cdn.example.com/tiles/{zoom}/{x}/{y}`. Some teams add a small **tile URL service** instead, so the encoding can change without shipping a new app. **Vector tiles** (shapes drawn by the device) are far smaller than images and zoom smoothly."
+    ],
+    "check": [
+     "Why might you add a tile URL service rather than compute URLs in the app?",
+     "If the tiling scheme changes, you update one service instead of waiting for every user to install a new app version."
     ]
    },
    {
@@ -120,6 +155,35 @@
     "title": "Adaptive ETA and rerouting",
     "body": [
      "Track which users are on which routing tiles. When traffic changes on a tile, recompute ETAs (and possibly routes) for the users whose routes pass through it. Push updates to the phone over **WebSocket** or mobile push. Search a little ahead rather than across all active routes."
+    ]
+   },
+   {
+    "title": "Delivering live updates",
+    "table": [
+     [
+      "Option",
+      "Verdict"
+     ],
+     [
+      "Mobile push",
+      "Payload limited to a few KB and no web support: not enough for rerouting"
+     ],
+     [
+      "Long polling",
+      "Works, but heavier on servers"
+     ],
+     [
+      "Server-sent events",
+      "One-way only"
+     ],
+     [
+      "WebSocket",
+      "Chosen: bidirectional and light; the app also sends location over it"
+     ]
+    ],
+    "check": [
+     "Why is WebSocket preferred over mobile push for reroutes?",
+     "Push payloads are tiny and push isn’t available on the web. A WebSocket carries full route updates both ways with little overhead."
     ]
    }
   ]

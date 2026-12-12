@@ -111,15 +111,53 @@
     ]
    },
    {
+    "title": "The location cache in detail",
+    "body": [
+     "Each active user has one key, `location:{user_id}`, holding latitude, longitude and timestamp, with a TTL refreshed on every update."
+    ],
+    "steps": [
+     "Only the latest location matters for this feature, so there’s no need for a durable database on the hot path.",
+     "If a cache node dies, the next update (within 30 s) refills it. That’s an acceptable gap.",
+     "Shard the cache by user ID. ~10M active keys × ~100 bytes is only ~1 GB, but ~334K writes a second calls for several nodes."
+    ],
+    "check": [
+     "Why is it acceptable to lose the location cache?",
+     "It holds only the latest location, and every active user sends a fresh one within 30 seconds, so it refills almost immediately."
+    ]
+   },
+   {
     "title": "Initialisation",
     "body": [
      "When a client connects, its handler loads its friends list, reads their latest locations from the cache in a batch, sends back those nearby, and **subscribes** to every friend's channel (active or not, since channels are cheap)."
     ]
    },
    {
+    "title": "Scaling WebSocket servers",
+    "body": [
+     "WebSocket servers are **stateful**: each holds open connections. You can autoscale them by connection count, but to remove a server you first mark it **draining** at the load balancer: no new connections, and existing clients reconnect elsewhere over time. Only then shut it down."
+    ],
+    "check": [
+     "What must happen before a WebSocket server is removed?",
+     "Mark it draining so no new connections arrive, let existing clients move to other servers, then shut it down."
+    ]
+   },
+   {
     "title": "Scaling pub/sub",
     "body": [
      "Millions of channels and ~13M messages a second won't fit on one Redis. Shard channels by **user ID with consistent hashing** across a pub/sub cluster, with service discovery (ZooKeeper/etcd) holding the hash ring. The bottleneck is **CPU** for fan-out, not memory. Resizing the cluster causes mass resubscription, so do it rarely and during quiet hours."
+    ]
+   },
+   {
+    "title": "Resizing the pub/sub cluster",
+    "steps": [
+     "The hash ring of channels lives in **service discovery** (etcd or ZooKeeper). WebSocket handlers watch it.",
+     "Adding nodes moves many channels to new owners. Every handler subscribed to a moved channel must resubscribe, which produces a burst of load.",
+     "Updates sent during the move can be missed, so a few friends’ positions may jump.",
+     "So: over-provision, resize rarely, and do it at the quietest time of day."
+    ],
+    "check": [
+     "Why is the pub/sub cluster resized only during quiet hours?",
+     "Moving channels forces mass resubscription and can drop a few updates. At low traffic that burst and the glitches affect fewer users."
     ]
    },
    {
@@ -136,6 +174,10 @@
      "Pub/sub CPU: ~14M location pushes a second at ~100K per server ≈ 140 servers. CPU, not memory, decides the cluster size.",
      "**Adding or removing a friend**: the client tells its WebSocket handler, which subscribes to or unsubscribes from that friend’s channel.",
      "**Alternative**: Erlang/OTP processes, one per user, can replace Redis pub/sub if the team knows Erlang."
+    ],
+    "check": [
+     "What decides how many pub/sub servers you need: memory or CPU?",
+     "CPU: pushing ~14M location updates a second needs ~140 servers, while memory needs far fewer."
     ]
    }
   ]

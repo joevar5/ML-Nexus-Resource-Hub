@@ -96,9 +96,79 @@
     "after": "Inside the system you control the APIs. Only the edges speak SMTP to the rest of the internet."
    },
    {
+    "title": "Email APIs",
+    "table": [
+     [
+      "Endpoint",
+      "Does"
+     ],
+     [
+      "POST /v1/messages",
+      "Send a message (to, cc, bcc, subject, body, attachments)"
+     ],
+     [
+      "GET /v1/folders",
+      "List the user’s folders"
+     ],
+     [
+      "GET /v1/folders/{id}/messages",
+      "Messages in a folder, newest first, paged"
+     ],
+     [
+      "GET /v1/messages/{id}",
+      "One message, with headers and body"
+     ]
+    ],
+    "check": [
+     "Which API does opening the inbox call, and how is it ordered?",
+     "GET /v1/folders/{inbox_id}/messages, newest first and paged."
+    ]
+   },
+   {
     "title": "Traditional mail servers",
     "body": [
      "Classic mail servers stored each mailbox as files on local disk (**Maildir**: one file per message). That works for thousands of users, but disk I/O becomes the bottleneck at scale, a disk failure loses mail, and nothing is replicated. Attachments travel inside the message as **MIME** parts (base64), which is why they’re split out to object storage."
+    ],
+    "check": [
+     "Why don’t local Maildir servers scale to a billion users?",
+     "Disk I/O becomes the bottleneck and nothing is replicated, so disk failures lose mail."
+    ]
+   },
+   {
+    "title": "The distributed architecture",
+    "table": [
+     [
+      "Component",
+      "Role"
+     ],
+     [
+      "Web servers",
+      "Public request/response APIs: login, send, folders"
+     ],
+     [
+      "Real-time servers",
+      "WebSocket (long polling as fallback) to push new mail"
+     ],
+     [
+      "Metadata DB",
+      "Subject, body, sender, folders, read state"
+     ],
+     [
+      "Attachment store",
+      "Object storage (S3)"
+     ],
+     [
+      "Distributed cache",
+      "Recent emails in Redis: most reads are of new mail"
+     ],
+     [
+      "Search store",
+      "Full-text index"
+     ]
+    ],
+    "check": [
+     "Why cache recent emails specifically?",
+     "People mostly open new mail, so a cache of recent messages serves most reads without hitting the metadata DB."
     ]
    },
    {
@@ -127,6 +197,18 @@
     ]
    },
    {
+    "title": "Data model and threads",
+    "steps": [
+     "`emails_by_folder`: partition key (user_id, folder_id), clustering by email_id (a time-based UUID) descending, so a folder reads newest first from one partition.",
+     "Wide-column stores can’t filter cheaply on non-key columns like `is_read`, so **denormalise**: keep `read_emails` and `unread_emails` tables, and move a row when its state changes.",
+     "**Threads** are rebuilt from headers: every message has a `Message-Id`, and replies list it in `In-Reply-To` and `References`. Grouping by those links gives the conversation."
+    ],
+    "check": [
+     "Why keep separate read and unread tables instead of an is_read column?",
+     "Wide-column stores can only query efficiently by key. Separate tables make “show unread” a simple partition read."
+    ]
+   },
+   {
     "title": "Search",
     "body": [
      "Mail search is per-user and write-heavy (every message is indexed, but searches are rarer). Options: Elasticsearch, kept in sync from the mail stream through Kafka, or a **native per-user index** built into the storage layer (LSM-tree based), which scales better at this size but takes more engineering."
@@ -142,6 +224,20 @@
     "title": "Availability across regions",
     "body": [
      "Replicate mail data across several data centres. A user’s mail is mostly read by that user, so they’re served from the nearest data centre, and another region takes over if theirs fails."
+    ],
+    "check": [
+     "Where is a user’s mail served from?",
+     "The nearest data centre holding a replica, with another region taking over if it fails."
+    ]
+   },
+   {
+    "title": "Consistency over availability",
+    "body": [
+     "A mailbox must look the same on every device: a sent email can’t vanish, and read state can’t flip back. So each mailbox has a **single primary** replica. If that primary fails, the mailbox is briefly unavailable until another replica takes over. Email accepts that short unavailability in exchange for correctness."
+    ],
+    "check": [
+     "What does a user see if their mailbox’s primary replica fails?",
+     "Their mailbox is unavailable for a short time until failover completes; the design trades that for consistent data."
     ]
    }
   ]

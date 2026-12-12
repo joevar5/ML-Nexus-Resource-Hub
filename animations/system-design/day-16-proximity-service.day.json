@@ -127,6 +127,45 @@
      "Keep alternating, halving the box each time, appending one bit per split.",
      "Group the bits in fives and write each as a base-32 character: `9q8yy…`.",
      "Each extra character makes cells ~32× smaller. The same prefix means the same cell, so nearby points share prefixes — except across boundaries (search the neighbours), and two points can be close but share no prefix at all (at the equator or the prime meridian)."
+    ],
+    "check": [
+     "Two cafés 10 m apart get geohashes with no shared prefix. How?",
+     "They sit on either side of a major boundary (like the equator or prime meridian); always search neighbouring cells."
+    ]
+   },
+   {
+    "title": "Picking a geohash length",
+    "table": [
+     [
+      "Length",
+      "Cell size (approx.)",
+      "Fits a radius of"
+     ],
+     [
+      "4",
+      "39 km × 20 km",
+      "20 km"
+     ],
+     [
+      "5",
+      "4.9 km × 4.9 km",
+      "2–5 km"
+     ],
+     [
+      "6",
+      "1.2 km × 0.6 km",
+      "0.5–1 km"
+     ],
+     [
+      "7",
+      "150 m × 150 m",
+      "too small for this product"
+     ]
+    ],
+    "after": "Choose the shortest length whose cell still covers the search radius, then search the cell plus its 8 neighbours. If too few results come back, drop one character and search again in a cell 32× larger.",
+    "check": [
+     "A user searches with a 1 km radius. Which geohash length, and how many cells are queried?",
+     "Length 6 (cells ~1.2 × 0.6 km). You query 9 cells: the user’s cell and its 8 neighbours."
     ]
    },
    {
@@ -139,9 +178,50 @@
     ]
    },
    {
+    "title": "Storing the geo index",
+    "body": [
+     "Two ways to lay out the geohash → business mapping:"
+    ],
+    "table": [
+     [
+      "Design",
+      "Row",
+      "Trade-off"
+     ],
+     [
+      "One row per cell",
+      "geohash → JSON list of business IDs",
+      "Adding or removing a business rewrites the list, which needs locking"
+     ],
+     [
+      "One row per business",
+      "(geohash, business_id) as a compound key",
+      "Add or remove is a single-row insert or delete. Preferred"
+     ]
+    ],
+    "after": "The whole index is small (200M businesses × a few dozen bytes ≈ a few GB), so it fits on one database server. Scale it with **read replicas**, not sharding: sharding logic is complex, and the data isn’t big enough to need it.",
+    "check": [
+     "Why is the geo index replicated rather than sharded?",
+     "It’s only a few GB, so it fits on one server. Read replicas handle the read load without cross-shard query logic."
+    ]
+   },
+   {
     "title": "Quadtree in practice",
     "body": [
      "Build the tree in memory at startup: split until each leaf has ≤ ~100 businesses. 200M businesses → ~2M leaves, a few GB of RAM, built in a few minutes per server. Find k-nearest by walking up from the user's leaf. Updates are trickier (rebuild nightly, or update with locking). Rolling out new trees must be staggered so servers don't all rebuild at once."
+    ]
+   },
+   {
+    "title": "Quadtree numbers and operations",
+    "steps": [
+     "Split any cell with more than ~100 businesses into four. 200M businesses → ~2M leaves and ~0.7M internal nodes.",
+     "Each leaf stores its bounding box plus up to 100 IDs; internal nodes store a box and 4 child pointers. Total ≈ **2 GB** of memory per server.",
+     "Building it is O(n log n) and takes a few minutes, so a server can’t serve traffic until its tree is ready. Roll out new builds to a few servers at a time.",
+     "Owners’ edits can wait for the nightly rebuild. Updating the tree in place needs locking and gets complicated when nodes split."
+    ],
+    "check": [
+     "Why must quadtree server rollouts be staggered?",
+     "Each server spends minutes building its in-memory tree at startup. Restarting them all at once would leave no capacity to serve searches."
     ]
    },
    {
@@ -151,6 +231,49 @@
      "**Cache** `geohash → [business IDs]` for each precision (~5 GB in Redis), plus business objects by ID.",
      "Deploy the location service in multiple regions, close to users and compliant with local data laws.",
      "Filter by open hours and type in the service after the geo lookup."
+    ]
+   },
+   {
+    "title": "Who uses what",
+    "table": [
+     [
+      "Index",
+      "Strengths",
+      "Used by"
+     ],
+     [
+      "Geohash",
+      "Simple; works in any key-value store or database; easy to cache",
+      "Redis GEO, MongoDB, Lyft"
+     ],
+     [
+      "Quadtree",
+      "Adapts to density; good for k-nearest queries",
+      "Yext"
+     ],
+     [
+      "Google S2",
+      "Precise region cover, geofencing; maps a sphere to a Hilbert curve",
+      "Google Maps, Tinder"
+     ]
+    ],
+    "after": "In an interview, geohash or quadtree is usually enough. Mention S2 for geofencing or irregular shapes.",
+    "check": [
+     "You need to alert users when they enter a stadium’s irregular outline. Which index fits best?",
+     "Google S2: its region covering handles arbitrary shapes and geofencing well."
+    ]
+   },
+   {
+    "title": "A search, end to end",
+    "steps": [
+     "The client sends lat, lng and radius to the load balancer.",
+     "The location service picks the geohash length, computes the cell and 8 neighbours, and fetches business IDs for each from the cache (falling back to the replicas).",
+     "It loads business details by ID (cached separately, since they’re shared across searches).",
+     "It computes distances, drops anything outside the radius, filters by type or opening hours, sorts by distance, and returns a page of results."
+    ],
+    "check": [
+     "Why cache business objects separately from the geohash → IDs lists?",
+     "The same business appears in many searches and cells. Caching objects by ID stores each once and keeps list entries small."
     ]
    }
   ]

@@ -68,6 +68,35 @@
     ]
    },
    {
+    "title": "APIs",
+    "table": [
+     [
+      "Endpoint",
+      "Caller",
+      "Does"
+     ],
+     [
+      "POST /v1/scores",
+      "Game servers only (internal)",
+      "Add points for a win"
+     ],
+     [
+      "GET /v1/scores",
+      "Clients",
+      "Top 10"
+     ],
+     [
+      "GET /v1/scores/{user_id}",
+      "Clients",
+      "A user’s rank and score"
+     ]
+    ],
+    "check": [
+     "Why is POST /v1/scores internal only?",
+     "Only game servers, which saw the match, may change scores. Exposing it to clients would let cheaters post any score."
+    ]
+   },
+   {
     "title": "Why SQL struggles",
     "body": [
      "`SELECT rank … ORDER BY score DESC` over 25M rows means a sort or a full index walk on every rank query. Fine for a few thousand players, not for millions of real-time lookups. Caching the top 10 helps, but \"my rank\" is different for every player."
@@ -105,6 +134,16 @@
     "after": "A sorted set is a hash plus a **skip list** ordered by score, so rank queries are logarithmic."
    },
    {
+    "title": "How a skip list makes rank fast",
+    "body": [
+     "A sorted linked list makes inserts easy but searches O(n). A **skip list** adds express lanes: level 1 links every other node, level 2 every fourth, and so on. A search starts on the top lane and drops down when it would overshoot, so it touches O(log n) nodes. Redis sorted sets pair a skip list (ordered by score) with a hash (member → score), so both ZINCRBY and ZREVRANK are O(log n)."
+    ],
+    "check": [
+     "What does the hash inside a sorted set add to the skip list?",
+     "Direct lookup of a member’s current score, so an update can find and move the member without scanning."
+    ]
+   },
+   {
     "title": "Memory",
     "body": [
      "Each entry is ~26 bytes of data (ID + score). With skip-list and hash overhead, budget ~2× that: `25M × 26 B × 2 ≈ 650 MB`. One Redis node fits it easily, with a replica for failover and persistence (RDB/AOF) for restarts."
@@ -126,12 +165,54 @@
     ]
    },
    {
+    "title": "Sharding at 100× scale",
+    "body": [
+     "At 500M daily players the board needs ~65 GB and ~250K QPS, too much for one node."
+    ],
+    "table": [
+     [
+      "",
+      "Fixed partitions (by score range)",
+      "Hash partitions (Redis Cluster)"
+     ],
+     [
+      "Top 10",
+      "Read the highest-range shard",
+      "Ask every shard for its top 10, merge"
+     ],
+     [
+      "A user’s rank",
+      "Rank in shard + sizes of higher shards",
+      "Hard: scatter-gather and combine"
+     ],
+     [
+      "Score changes",
+      "Users move between shards as scores cross a boundary",
+      "No moves"
+     ],
+     [
+      "Extra state",
+      "Map of user → shard",
+      "None"
+     ]
+    ],
+    "after": "Fixed partitions usually win for leaderboards, because rank is what players care about.",
+    "check": [
+     "With fixed partitions, how is a player’s global rank computed?",
+     "Their rank within their shard plus the total number of players in all higher-scoring shards."
+    ]
+   },
+   {
     "title": "Ties, recovery and other stacks",
     "steps": [
      "**Ties**: store `user_id → time of last win` in a Redis hash. Equal scores rank the earlier achiever higher.",
      "**Disaster recovery**: Redis lost? Replay the wins table, calling ZINCRBY once per win, to rebuild the board.",
      "**Serverless option**: on AWS, API Gateway plus Lambda functions (fetch top 10, fetch rank, update score) with managed Redis, so you run no servers.",
      "**NoSQL option** (DynamoDB): partition key `game#month`, sort key score. One month = one hot partition, so add **write sharding** (`user_id % N` in the key) and read the top N with scatter-gather. Exact ranks get expensive, so show percentiles instead."
+    ],
+    "check": [
+     "Two players have 1,250 points. Who ranks higher?",
+     "Whoever reached that score first, using the timestamp stored in a Redis hash."
     ]
    }
   ]

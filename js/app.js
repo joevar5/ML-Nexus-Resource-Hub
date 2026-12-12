@@ -372,7 +372,7 @@ const categories = [
     // Only the Agents track (30-Day Agentic AI Interview Prep Path) is published so far —
     // visibleFolders restricts the sidebar tree to that one subfolder until the rest unlocks.
     { name: 'GenAI Atlas', dir: 'GenAI Atlas', icon: 'auto_awesome', group: 'Learn', visibleFolders: ['Agents'], blurb: 'Agents, RAG and LLM engineering lessons' },
-    { name: 'Deep Dives', dir: 'Deep Dives', icon: 'layers', group: 'Learn', customView: 'deep-dives', blurb: 'How Kafka, Redis, Postgres and friends work inside' },
+    { name: 'Deep Dives', dir: 'Deep Dives', icon: 'layers', group: 'Learn', customView: 'deep-dives', blurb: 'How vLLM, NCCL, torch.compile and the systems under them work inside' },
     { name: 'System Design', dir: 'System Design', icon: 'lan', group: 'Design', customView: 'system-design', blurb: 'Classic designs: rate limiters, feeds, chat, payments' },
     // cardView (not customView): the folder's lessons still open in the reader with their tree
     // and Quick Revise scope; only the category's landing page is the #ml-design card index.
@@ -968,7 +968,10 @@ const paperById = id => paperDomains.flatMap(d => d.papers).find(p => p[0] === i
 const paperRef = id => { const p = paperById(id); return p && { title: PAPER_SHORT[id] || p[1].split(':')[0], core: p[5], href: `https://arxiv.org/abs/${id}`, id }; };
 function paperLineage(coreId) {
     const me = paperDomains.flatMap(d => d.papers).find(p => p[5] === coreId);
-    if (!me) return null;
+    if (!me) { // a section card (e.g. a deep dive) lists the papers to read first in `papers`
+        const item = Object.values(SECTION_VIEWS).flatMap(v => v.sections.flatMap(s => s.items || [])).find(i => i.core === coreId);
+        return item?.papers ? { before: item.papers.map(paperRef).filter(Boolean), after: [] } : null;
+    }
     const before = [], after = [];
     for (const [, ids] of PAPER_PATHS) {
         const i = ids.indexOf(me[0]);
@@ -1072,6 +1075,13 @@ const SECTION_VIEWS = {
         cat: 'Deep Dives',
         sections: [
             {
+                title: 'Inside inference engines',
+                blurb: 'How the serving engines actually run a request: schedulers, KV-cache managers and the forward pass, read from the code.',
+                items: [
+                    { title: 'Inside the vLLM V1 engine', team: 'vLLM', description: 'One request through V1: split processes, a token-budget scheduler, 16-token KV blocks, hashed prefix caching and CUDA graphs.', icon: 'memory', tags: ['vLLM', '2025', 'Inference'], link: 'https://blog.vllm.ai/2025/09/05/anatomy-of-vllm.html', core: 'deep-dives/vllm-v1-engine', peek: 'Token budget, KV blocks, prefix hashing', papers: ['2309.06180', '2403.02310'] }
+                ]
+            },
+            {
                 title: 'Data and messaging',
                 blurb: 'The storage and streaming systems most ML platforms sit on, and what changed inside them in 2025.',
                 items: [
@@ -1113,6 +1123,7 @@ function sectionItems(sec) {
 }
 
 function renderSectionView(key) {
+    if (window.CorePanel) CorePanel.lineage = paperLineage;
     const view = document.getElementById(key + '-view');
     if (view.dataset.rendered) return;
     view.dataset.rendered = '1';

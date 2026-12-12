@@ -98,7 +98,11 @@
       "Top N ads in the last M minutes"
      ]
     ],
-    "after": "Aggregated rows look like `(ad_id, click_minute, filter_id, count)`. Filters (country, device, IP) are precomputed as extra dimensions — a **star schema** — so filtered queries stay fast without scanning raw data."
+    "after": "Aggregated rows look like `(ad_id, click_minute, filter_id, count)`. Filters (country, device, IP) are precomputed as extra dimensions — a **star schema** — so filtered queries stay fast without scanning raw data.",
+    "check": [
+     "How do filtered queries (by country) stay fast?",
+     "Filters are precomputed as dimensions (a star schema), so queries read aggregated rows, not raw events."
+    ]
    },
    {
     "title": "The pipeline",
@@ -110,9 +114,52 @@
     ]
    },
    {
+    "title": "Inside the aggregation DAG",
+    "steps": [
+     "**Map nodes** read events from Kafka, clean and filter them, and route each by `ad_id`.",
+     "**Aggregate nodes** keep in-memory counts per ad per minute, plus a heap of the current top 100.",
+     "**Reduce nodes** merge partial top-100 lists from many aggregate nodes into the global top 100.",
+     "Results go to a second Kafka topic and then to the aggregation database."
+    ],
+    "check": [
+     "Why does each aggregate node keep its own top-100 heap?",
+     "So reducers merge small partial lists instead of scanning every ad’s count, which keeps the global top 100 cheap to compute."
+    ]
+   },
+   {
     "title": "Time and windows",
     "body": [
      "Use **event time** (when the click happened), not processing time, or late events land in the wrong minute. Events arrive late (mobile networks, retries), so use a **watermark**: keep each window open a little longer (say 15 s) and accept a small trade-off between delay and completeness. Very late events can be corrected by a recalculation. Windows: **tumbling** (fixed minutes) for counts, and **sliding** for \"top N in the last M minutes\"."
+    ]
+   },
+   {
+    "title": "Streaming vs batch, lambda vs kappa",
+    "table": [
+     [
+      "",
+      "Streaming",
+      "Batch"
+     ],
+     [
+      "Input",
+      "Unbounded events",
+      "Bounded files"
+     ],
+     [
+      "Latency",
+      "Seconds",
+      "Minutes to hours"
+     ],
+     [
+      "Use here",
+      "Live aggregates",
+      "Reconciliation, history"
+     ]
+    ],
+    "after": "**Lambda architecture** runs two pipelines (batch and stream) and merges them, which means two codebases to keep in sync. **Kappa architecture** uses one streaming pipeline for both live data and replays (by re-reading raw events). This design leans Kappa: recalculation is the same streaming job fed historical data.",
+    "check": [
+     "What does Kappa remove compared with Lambda?",
+     "The separate batch pipeline: one streaming codebase handles both live processing and historical replays."
     ]
    },
    {
@@ -125,9 +172,25 @@
     ]
    },
    {
+    "title": "Hot ads and deduplication",
+    "steps": [
+     "**Hotspot**: a huge campaign sends far more events than one aggregate node can count. The node asks a resource manager for extra nodes, splits the events among them, and merges their counts.",
+     "**Duplicates from clients**: retries and click fraud resend the same click. Dedupe by event ID within a window, and use fraud detection for abuse.",
+     "**Duplicates from server failures**: store the upstream Kafka offset with each result (in the same transaction or in external storage like S3). After a crash, resume from that offset, so nothing is counted twice or missed."
+    ],
+    "check": [
+     "How does storing offsets with results prevent double counting?",
+     "On restart the aggregator resumes from the offset tied to the last saved result, so events before it aren’t processed again."
+    ]
+   },
+   {
     "title": "Fault tolerance",
     "body": [
      "Aggregation keeps its windows in memory, so a crashed node loses them. Periodically **snapshot** each aggregator’s state together with the Kafka offset it reached. On failure, a new node loads the latest snapshot and replays events from that offset, rebuilding exactly the state it lost."
+    ],
+    "check": [
+     "An aggregate node crashes. How is its state rebuilt?",
+     "Load its latest snapshot and replay events from the Kafka offset saved with it."
     ]
    },
    {

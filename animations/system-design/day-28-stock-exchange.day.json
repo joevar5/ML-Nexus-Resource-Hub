@@ -97,6 +97,10 @@
       "Broker / institutional client",
       "Retail apps route through brokers; institutions trade huge volumes, often via algorithms"
      ]
+    ],
+    "check": [
+     "A market order guarantees what, and gives up what?",
+     "It guarantees execution, but gives up control over the price."
     ]
    },
    {
@@ -125,11 +129,29 @@
     ]
    },
    {
+    "title": "An order’s life, step by step",
+    "steps": [
+     "The client places an order in the broker’s app; the broker sends it to the exchange (often over FIX).",
+     "The **client gateway** authenticates, validates, rate-limits and normalises it.",
+     "The **order manager** runs risk checks and checks the wallet, then the **sequencer** stamps a sequence ID.",
+     "The **matching engine** matches it against the book and emits executions (fills), also sequenced.",
+     "Executions go back through the order manager and gateway to the broker. The **market data publisher** turns them into order book and candlestick updates, and the **reporter** writes them to the database for settlement."
+    ],
+    "check": [
+     "Which components sit on the critical trading path?",
+     "Client gateway, order manager, sequencer and matching engine. Market data and reporting run off the critical path."
+    ]
+   },
+   {
     "title": "Order manager and event sourcing",
     "steps": [
      "The **order manager** sends each new order to risk checks (e.g. under $1M a day) and checks the **wallet** has funds (Day 27).",
      "It forwards a slimmed-down order to the sequencer, and later turns executions back into order state changes for the client.",
      "Its state comes from **event sourcing**: every order event is stored in sequence, so state can be rebuilt by replaying the event store, the same idea as Day 27."
+    ],
+    "check": [
+     "Why does the order manager use event sourcing?",
+     "Its order state can be rebuilt exactly by replaying the sequenced event store after a crash."
     ]
    },
    {
@@ -142,11 +164,48 @@
     ]
    },
    {
+    "title": "Data models",
+    "table": [
+     [
+      "Entity",
+      "Key fields"
+     ],
+     [
+      "Product",
+      "symbol, lot size, tick size, trading hours"
+     ],
+     [
+      "Order",
+      "order_id, symbol, side, price, quantity, type, status, sequence_id"
+     ],
+     [
+      "Execution (fill)",
+      "exec_id, order_id, price, quantity filled, sequence_id"
+     ],
+     [
+      "Order book",
+      "per symbol: price levels, each a FIFO list of orders; map order_id → node"
+     ],
+     [
+      "Candlestick",
+      "symbol, interval, open, high, low, close, volume"
+     ]
+    ],
+    "check": [
+     "Why does the order book keep a map from order ID to list node?",
+     "So cancelling an order finds and unlinks it in O(1) instead of scanning the price level."
+    ]
+   },
+   {
     "title": "Matching rules and security",
     "steps": [
      "**FIFO** (price-time) is the common rule: best price first, then earliest order. Some markets use **pro-rata**, where orders at a price level fill in proportion to their size.",
      "The matcher checks each event’s **sequence ID** and rejects out-of-order or invalid orders before matching.",
      "**DDoS defence**: isolate public services from the trading path, cache read-only market data, use cacheable URLs, allow-list and rate-limit API callers."
+    ],
+    "check": [
+     "How does pro-rata matching differ from FIFO?",
+     "Orders at a price level fill in proportion to their size, instead of oldest first."
     ]
    },
    {
@@ -165,12 +224,34 @@
     ]
    },
    {
+    "title": "The latency budget",
+    "body": [
+     "A request crossing a network hop costs on the order of hundreds of microseconds, and so does a disk write. A classic design (gateway → order manager → sequencer → matcher on separate servers, each persisting) easily reaches several milliseconds, with unpredictable jitter. Putting the critical path on **one server**, with components talking through shared memory and an mmap'd event store, removes the network hops and cuts the round trip to tens of microseconds."
+    ],
+    "check": [
+     "Where does most latency come from in a classic multi-server exchange design?",
+     "Network hops between components and disk writes, each costing hundreds of microseconds, plus their jitter."
+    ]
+   },
+   {
     "title": "Resilience and fairness",
     "steps": [
      "**Hot-warm** matching engines: the standby processes the same sequenced events but doesn't emit; on failure it takes over.",
      "Replicate the event log across machines (Raft) to survive a whole-server failure.",
      "**Fairness**: market data goes out to all subscribers at the same time (multicast), and colocation is offered equally.",
      "Risk checks (position limits, wallet balance) are fast, in-memory, and before matching."
+    ]
+   },
+   {
+    "title": "Market data, efficiently",
+    "steps": [
+     "The market data publisher rebuilds order books and candlesticks from the stream of executions.",
+     "Candlesticks are kept in **ring buffers** (a fixed-size array reused in a circle), so no memory is allocated on the hot path.",
+     "Results go to subscribers by **multicast** (everyone at once). Exchanges also offer **colocation**: brokers rent servers in the exchange’s data centre, at equal cable lengths, for fairness."
+    ],
+    "check": [
+     "Why use ring buffers for candlesticks?",
+     "They reuse a fixed block of memory, so the publisher never allocates or triggers garbage collection on the hot path."
     ]
    }
   ]

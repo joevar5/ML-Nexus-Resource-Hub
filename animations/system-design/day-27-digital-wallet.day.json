@@ -63,6 +63,16 @@
     ]
    },
    {
+    "title": "The transfer API",
+    "body": [
+     "`POST /v1/wallet/balance_transfer` with `from_account`, `to_account`, `amount` (a string), `currency` and a `transaction_id`. The transaction ID is the **idempotency key**: a retried request with the same ID is applied once."
+    ],
+    "check": [
+     "Why must the client generate the transaction ID?",
+     "So a retry after a timeout carries the same ID and the server can recognise and ignore the duplicate."
+    ]
+   },
+   {
     "title": "Option 1: in-memory sharding",
     "body": [
      "Shard balances across Redis nodes by account (ZooKeeper holds the mapping). It's fast, but a transfer touching two shards isn't atomic, and Redis isn't durable enough for money."
@@ -94,6 +104,19 @@
     ]
    },
    {
+    "title": "Two-phase commit, step by step",
+    "steps": [
+     "The coordinator sends **prepare** to both databases. Each runs its part (debit A, credit C) and holds its locks.",
+     "If both reply yes, the coordinator sends **commit**; if either says no, it sends **abort**.",
+     "Locks are held from prepare until commit, so slow participants slow everyone.",
+     "If the coordinator dies after prepare, participants wait with locks held. That blocking is 2PC’s big weakness."
+    ],
+    "check": [
+     "What happens if the 2PC coordinator crashes after prepare?",
+     "Participants are stuck holding locks, unable to commit or abort, until the coordinator recovers."
+    ]
+   },
+   {
     "title": "TC/C in detail",
     "steps": [
      "**Phase status table**: the coordinator records each transfer’s ID, the Try result per account and the second-phase status, in the same DB as the sender’s wallet, so a crash can resume.",
@@ -101,6 +124,49 @@
      "**Unbalanced state**: between phases, A has been debited but C not credited, so the total is briefly off. That’s expected and visible in the status table.",
      "**Out-of-order**: a Cancel can arrive before its Try (network delays). Record an out-of-order flag so the late Try is refused.",
      "Every operation is **idempotent**: retries carry the transfer ID and are applied once."
+    ],
+    "check": [
+     "Why does Try debit the sender rather than credit the receiver?",
+     "If the transfer is cancelled, a credit might already have been spent; a debit can simply be returned."
+    ]
+   },
+   {
+    "title": "Saga, and how it compares",
+    "steps": [
+     "A **saga** runs local transactions in a fixed order: debit A, then credit C. Each step has a **compensating** step (refund A).",
+     "If a step fails, compensations run in reverse order to undo what was done.",
+     "**Choreography**: services react to each other’s events. **Orchestration**: one coordinator tells each service what to do. Orchestration is easier to follow for wallets."
+    ],
+    "table": [
+     [
+      "",
+      "TC/C",
+      "Saga"
+     ],
+     [
+      "Execution",
+      "Any order",
+      "Linear order"
+     ],
+     [
+      "Undo",
+      "Cancel in phase 2",
+      "Compensating transactions"
+     ],
+     [
+      "Parallelism",
+      "Steps can run in parallel",
+      "Sequential"
+     ],
+     [
+      "Good for",
+      "Low latency",
+      "Microservices, few participants"
+     ]
+    ],
+    "check": [
+     "In a saga, debit A succeeded but credit C failed. What happens?",
+     "The compensating transaction refunds A, undoing the completed step."
     ]
    },
    {
@@ -110,6 +176,19 @@
      "A deterministic **state machine** validates each command and emits **events** (\"A −$1\", \"B +$1\").",
      "Events are applied to the **state** (balances).",
      "Because events are immutable and ordered, replaying them from the start **reproduces any balance at any time**. Auditors love this."
+    ]
+   },
+   {
+    "title": "Event sourcing, worked example",
+    "steps": [
+     "**Command**: “transfer $1 from A to C” arrives in the command queue. Commands are intents and may be rejected.",
+     "**State machine**: checks A has at least $1. This must be deterministic (no randomness, no clock reads), so replays give identical results.",
+     "**Events**: if valid, it emits facts: “A −$1” and “C +$1”. Events are immutable and are what get stored and replicated.",
+     "**State**: applying events updates balances. Replaying all events from the start, or from a snapshot, rebuilds the exact balances at any moment."
+    ],
+    "check": [
+     "Why store events rather than commands as the source of truth?",
+     "Events are validated, deterministic facts; replaying them always gives the same state. Commands may be rejected and depend on the state at the time."
     ]
    },
    {

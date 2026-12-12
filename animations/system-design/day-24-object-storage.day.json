@@ -95,6 +95,19 @@
     ]
    },
    {
+    "title": "Upload and download, step by step",
+    "steps": [
+     "**Upload**: the client PUTs the object. The API service authenticates and checks write access to the bucket.",
+     "It sends the bytes to the data store, which writes them and returns a new **object ID** (UUID).",
+     "The API service writes a metadata row: bucket, name, version, object ID.",
+     "**Download**: the API service looks up the object ID by bucket and name in metadata, then fetches the bytes from the data store by ID."
+    ],
+    "check": [
+     "Why does the data store return an ID instead of storing the object’s name?",
+     "Names are mutable and live in metadata. The data store only needs an immutable ID, which keeps it simple and lets names and versions change without moving bytes."
+    ]
+   },
+   {
     "title": "Data store internals",
     "steps": [
      "A **placement service** keeps a virtual cluster map (data centres, racks, nodes) and picks nodes so replicas land in different failure domains. It tracks node health by heartbeat.",
@@ -109,6 +122,10 @@
      "Small objects are appended to an active **read-write file**. When it reaches a size limit (a few GB), it’s sealed as **read-only** and a new one starts.",
      "Each node keeps an object lookup table `(object_id, file_name, start_offset, size)` in a local embedded DB (RocksDB or SQLite).",
      "**Consistency vs speed**: ack the write after all replicas store it (strong, slower) or after the primary only (faster, risk of loss)."
+    ],
+    "check": [
+     "When does an active read-write file become read-only?",
+     "When it reaches a size limit (a few GB); a new read-write file starts."
     ]
    },
    {
@@ -136,9 +153,73 @@
     "after": "Spread copies or chunks across racks and AZs so one failure can't take out several. Store a **checksum** with each object to catch silent corruption (bit rot) and repair from a good copy."
    },
    {
+    "title": "Replicas vs erasure coding, in numbers",
+    "table": [
+     [
+      "",
+      "3 replicas",
+      "Erasure coding 8+4"
+     ],
+     [
+      "Storage overhead",
+      "200%",
+      "50%"
+     ],
+     [
+      "Survives",
+      "2 lost copies",
+      "Any 4 lost chunks"
+     ],
+     [
+      "Durability (rough)",
+      "~6 nines",
+      "~11 nines"
+     ],
+     [
+      "Reads",
+      "From any one copy",
+      "Healthy: read data chunks. Failed: read 8 chunks and decode"
+     ],
+     [
+      "Compute",
+      "None",
+      "Encoding and decoding cost CPU"
+     ]
+    ],
+    "check": [
+     "Why might hot, frequently read data still use replication?",
+     "Replicas serve any read from one copy with no decoding, which is faster than reconstructing from chunks when nodes fail."
+    ]
+   },
+   {
     "title": "Metadata at scale",
     "body": [
      "Objects table: `bucket_id, object_name, object_version, object_id`. Shard by **hash(bucket_id, object_name)** so lookups go to one shard. Listing by prefix then has to query every shard and merge, which is slow, so keep a separate denormalised listing table if listing matters."
+    ]
+   },
+   {
+    "title": "The metadata schema",
+    "table": [
+     [
+      "Table",
+      "Columns",
+      "Sharded by"
+     ],
+     [
+      "bucket",
+      "bucket_name, bucket_id, owner_id, enable_versioning",
+      "Small; one DB plus replicas"
+     ],
+     [
+      "object",
+      "bucket_name, object_name, object_version, object_id",
+      "hash(bucket_name, object_name)"
+     ]
+    ],
+    "after": "Listing objects under a prefix (`abc/`) is easy on one database (`LIKE 'abc/%'`) but needs every shard on a sharded one: query all shards, merge, and page through results. A denormalised listing table sharded by bucket avoids the fan-out.",
+    "check": [
+     "Why is “list objects under a prefix” expensive with this sharding?",
+     "Objects are spread by hash of bucket + name, so matching names live on every shard and the query must ask all of them and merge."
     ]
    },
    {
@@ -147,6 +228,19 @@
      "**Versioning**: each upload with the same key adds a new version row; delete adds a **delete marker**.",
      "**Multipart upload**: split large objects into parts, upload them in parallel, retry failed parts, then the service assembles them.",
      "**Garbage collection**: deleted or orphaned objects are marked, and compaction later rewrites data files without them."
+    ]
+   },
+   {
+    "title": "Deleting and compacting",
+    "steps": [
+     "Delete is **lazy**: the object is marked deleted in metadata and becomes invisible at once.",
+     "Its bytes stay in a read-only data file until **garbage collection** runs.",
+     "GC copies the live objects from several old files into a new file, updates the object lookup table in one transaction, then deletes the old files.",
+     "GC also cleans up orphans (bytes whose metadata write failed) and corrupted data detected by checksums."
+    ],
+    "check": [
+     "Why not delete an object’s bytes immediately?",
+     "They sit inside a large shared read-only file. Rewriting it per delete is expensive, so deletes are batched into compaction."
     ]
    }
   ]

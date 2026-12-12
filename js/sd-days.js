@@ -205,7 +205,7 @@
                     ${s.steps ? `<ol class="sdd-steps">${s.steps.map(x => `<li>${fmt(x)}</li>`).join('')}</ol>` : ''}
                     ${s.table ? `<table class="sdd-table"><thead><tr>${s.table[0].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.table.slice(1).map(r => `<tr>${r.map(x => `<td>${fmt(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : ''}
                     ${s.after ? `<p class="sdd-p sdd-after">${fmt(s.after)}</p>` : ''}
-                    ${s.check ? `<details class="sdd-check"><summary><b>Check yourself</b> ${fmt(s.check[0])}</summary><p class="sdd-p">${fmt(s.check[1])}</p></details>` : ''}
+                    ${s.check ? `<details class="sdd-self"><summary><b>Check yourself</b> ${fmt(s.check[0])}</summary><p class="sdd-p">${fmt(s.check[1])}</p></details>` : ''}
                 </section>`).join('')}
                 <div class="sdd-ctarow"><button type="button" class="sdd-btn" data-tab="play">Test yourself · ${c.quiz.length} questions ${ico('arrow_forward')}</button></div>`);
             if (L.scenes) window.LessonUI?.mountScenes?.(view.querySelector('.sdd-scenes'), ANIM + L.scenes);

@@ -114,7 +114,11 @@
       "Checksum to detect corruption"
      ]
     ],
-    "after": "Producers, brokers and consumers agree on this exact format, so a message moves from network to disk to consumer **without being copied or rewritten** (zero-copy). Batches can be compressed end to end."
+    "after": "Producers, brokers and consumers agree on this exact format, so a message moves from network to disk to consumer **without being copied or rewritten** (zero-copy). Batches can be compressed end to end.",
+    "check": [
+     "What decides a message’s partition?",
+     "The hash of its key; with no key, the partition is chosen at random or round-robin."
+    ]
    },
    {
     "title": "Storage: the write-ahead log",
@@ -126,6 +130,18 @@
     "title": "Batching",
     "body": [
      "Producers batch messages per partition, and brokers write and send batches. Bigger batches mean higher throughput but more latency, so tune it per use case."
+    ]
+   },
+   {
+    "title": "Producer flow",
+    "steps": [
+     "The producer library holds a **routing layer**: it knows each partition’s leader from metadata, so it sends straight to the right broker.",
+     "Messages are **buffered** in memory and sent in batches per partition. The batch size and wait time tune throughput against latency.",
+     "The leader appends the batch to its log, followers copy it, and the leader acks according to the ack setting."
+    ],
+    "check": [
+     "Why put routing inside the producer instead of a separate proxy?",
+     "It saves a network hop, and the producer can batch per partition before sending, raising throughput."
     ]
    },
    {
@@ -160,6 +176,19 @@
     "after": "Most streaming systems pull. Consumers track **offsets** and commit them, so they can replay or resume."
    },
    {
+    "title": "Consumer rebalancing",
+    "steps": [
+     "Each consumer group has a **coordinator** broker. Consumers send it heartbeats.",
+     "When a consumer joins, leaves or misses heartbeats, the coordinator starts a rebalance: all members rejoin.",
+     "One member is chosen leader. It computes the partition assignment plan and sends it back through the coordinator, which hands each member its partitions.",
+     "During a rebalance the group pauses, so frequent membership changes hurt throughput."
+    ],
+    "check": [
+     "A consumer in a group stops sending heartbeats. What happens to its partitions?",
+     "The coordinator removes it and triggers a rebalance, and its partitions are reassigned to the remaining members."
+    ]
+   },
+   {
     "title": "Replication",
     "body": [
      "Each partition has a **leader** and followers on other brokers. Producers write to the leader, and followers in the **in-sync replica set (ISR)** copy it."
@@ -188,6 +217,18 @@
     ]
    },
    {
+    "title": "In-sync replicas, precisely",
+    "steps": [
+     "A follower is **in sync** if it’s within a configured lag of the leader (by time or message count).",
+     "A message is **committed** once every ISR member has it. Consumers can only read committed messages, so they never see data that could vanish in a failover.",
+     "If a follower falls behind, it drops out of the ISR until it catches up. That keeps a slow replica from stalling writes."
+    ],
+    "check": [
+     "Why can consumers read only committed messages?",
+     "An uncommitted message exists only on some replicas and could be lost if the leader fails, so reading it could show data that later disappears."
+    ]
+   },
+   {
     "title": "Delivery semantics",
     "steps": [
      "**At-most-once**: commit the offset before processing, ack=0. May lose, never duplicates. Fine for metrics.",
@@ -201,6 +242,10 @@
      "**Consumer state**: each group’s committed offset per partition. Read and written often, small, must be durable: a key-value store or an internal compacted topic.",
      "**Metadata**: topic configs and partition placement. Rarely changes, must be consistent.",
      "**Coordination service** (ZooKeeper, etcd): service discovery of live brokers and election of one active **controller** that assigns partitions."
+    ],
+    "check": [
+     "What does the coordination service elect, and why?",
+     "One active controller, which assigns partitions to brokers."
     ]
    },
    {
@@ -210,12 +255,29 @@
     ]
    },
    {
+    "title": "Scaling brokers and partitions",
+    "steps": [
+     "**Add a broker**: give it new partition replicas, let it catch up, then remove the extra replicas from old brokers. That moves data without downtime.",
+     "**Add partitions**: new messages spread across more partitions. Old data stays where it is, and consumers rebalance.",
+     "**Remove a partition**: stop writing to it, let consumers drain it, and delete it after the retention period.",
+     "Note: adding partitions changes which partition a key hashes to, so per-key ordering breaks across the change."
+    ],
+    "check": [
+     "Why must a partition’s data be kept until the retention period ends after it’s removed?",
+     "Consumers may still be behind, and some may need to replay it. Deleting early would lose messages they haven’t read."
+    ]
+   },
+   {
     "title": "Advanced features",
     "steps": [
      "**Filtering by tags**: consumers subscribe to a topic plus tags, and the broker filters, so they don’t fetch messages they’d throw away.",
      "**Delayed and scheduled messages**: e.g. \"close this order if unpaid in 30 min\". The broker parks them in temporary storage and moves them into the topic when time is up.",
      "**Retry consumption**: a failed message goes to a retry topic and, after several failures, to a **dead-letter queue**, so it doesn’t block the partition.",
      "**Archiving**: old segments go to cheap storage (HDFS, object storage) so consumers can replay beyond the retention window."
+    ],
+    "check": [
+     "An order must close if unpaid after 30 minutes. Which feature fits?",
+     "A delayed message: parked on the broker and delivered after 30 minutes to trigger the check."
     ]
    }
   ]

@@ -62,6 +62,21 @@
     ]
    },
    {
+    "title": "What a metric looks like",
+    "body": [
+     "A point in **line protocol** style reads `cpu.load,host=web-17,region=eu value=0.62 1734000000`: a name, labels, a value and a timestamp."
+    ],
+    "steps": [
+     "Writes are constant and heavy: every series, every interval, all day.",
+     "Reads are bursty: dashboards and alert rules query recent time ranges, often aggregating across many series (`avg by region`).",
+     "Old data is queried rarely and at coarse resolution, so it can be downsampled and moved to cold storage."
+    ],
+    "check": [
+     "Why are reads called “bursty” while writes are “constant”?",
+     "Every server sends metrics on a fixed interval nonstop, while queries come in spikes when people open dashboards or alerts evaluate."
+    ]
+   },
+   {
     "title": "Pull vs push",
     "table": [
      [
@@ -96,6 +111,19 @@
     "title": "Buffer with Kafka",
     "body": [
      "Put **Kafka** between collectors and the TSDB. It decouples them, absorbs spikes, and lets data be replayed if the database is down. Partition by metric name so aggregations can run per partition."
+    ]
+   },
+   {
+    "title": "Kafka in the metrics path",
+    "steps": [
+     "Partition the topic by **metric name** (with labels if needed) so each consumer aggregates whole series.",
+     "Use separate topics or priorities so critical metrics are processed first when the system is behind.",
+     "Consumers (or Flink jobs) read, optionally aggregate, and write to the TSDB in batches.",
+     "If the TSDB is down, data waits in Kafka, within its retention window."
+    ],
+    "check": [
+     "Why partition by metric name?",
+     "All points of a series land on one partition, so a single consumer can aggregate it without coordinating with others."
     ]
    },
    {
@@ -138,6 +166,19 @@
     ]
    },
    {
+    "title": "The alert flow",
+    "steps": [
+     "Alert rules live as config files (YAML) in version control and are loaded into the **alert manager**.",
+     "The alert manager queries the TSDB at intervals and evaluates each rule.",
+     "Firing alerts are deduped, grouped and recorded in an **alert store** (state: inactive, pending, firing, resolved).",
+     "They’re pushed to Kafka, and **alert consumers** deliver them to email, SMS, PagerDuty or webhooks, retrying until delivery succeeds."
+    ],
+    "check": [
+     "Why keep alert state in a store instead of in the alert manager’s memory?",
+     "If the alert manager restarts, it can tell which alerts already fired, so it neither loses them nor pages again."
+    ]
+   },
+   {
     "title": "Visualization",
     "body": [
      "Use a proven dashboard tool (Grafana) rather than building your own: zoom, compare, templated panels. The hard part is making queries fast, which downsampling and caching solve."
@@ -150,6 +191,10 @@
      "**Alternative to Kafka**: some teams run a large in-memory TSDB (Facebook’s Gorilla) that stays writable when other parts fail, avoiding Kafka’s operational load.",
      "**Cache layer**: cache recent query results so dashboards don’t hit the TSDB for the same panels again and again.",
      "**Alert delivery**: notifications are retried until they’re acknowledged, with alert state kept in a store so restarts don’t lose or repeat alerts."
+    ],
+    "check": [
+     "Why is `user_id` a bad metric label?",
+     "Each value creates a new series, so millions of users explode the series count and cost."
     ]
    }
   ]

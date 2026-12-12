@@ -75,6 +75,10 @@
      "Behind it: hotel service (mostly static, cacheable), rate service (prices per date), reservation service, payment service, and an internal-only hotel management service for staff.",
      "Key APIs: `GET /v1/hotels/{id}`, `GET /v1/rooms/{id}`, `POST /v1/reservations` with `{hotelID, roomTypeID, startDate, endDate, reservationID}`, `DELETE /v1/reservations/{id}`.",
      "The same design fits flights and movie tickets: inventory per (item, date), plus idempotency and concurrency control."
+    ],
+    "check": [
+     "Which field in the reservation request prevents double bookings on retry?",
+     "reservationID, the idempotency key."
     ]
    },
    {
@@ -101,6 +105,40 @@
      ]
     ],
     "after": "5,000 hotels × ~20 room types × 2 years of dates ≈ 73M rows, which fits one relational DB. A relational DB gives ACID transactions, which bookings need."
+   },
+   {
+    "title": "The reservation record",
+    "table": [
+     [
+      "Column",
+      "Notes"
+     ],
+     [
+      "reservation_id",
+      "Primary key; doubles as the idempotency key"
+     ],
+     [
+      "hotel_id, room_type_id",
+      "What was booked"
+     ],
+     [
+      "start_date, end_date",
+      "The stay"
+     ],
+     [
+      "guest_id",
+      "Who booked"
+     ],
+     [
+      "status",
+      "pending → paid → (refunded | canceled | rejected)"
+     ]
+    ],
+    "after": "Reserving and paying are separate steps, so the status column tracks where each booking is. A pending booking that never gets paid is released by a timeout job, returning its rooms to inventory.",
+    "check": [
+     "Why does a reservation start as “pending”?",
+     "Payment happens after the rooms are held. Pending marks the hold, so unpaid bookings can be released after a timeout."
+    ]
    },
    {
     "title": "Reservation check",
@@ -143,6 +181,19 @@
     "after": "Booking conflicts are rare (3 TPS spread over thousands of hotels), so **optimistic locking** or a constraint is the usual choice."
    },
    {
+    "title": "The three locking options, in SQL terms",
+    "steps": [
+     "**Pessimistic**: `SELECT … FOR UPDATE` locks the inventory rows until the transaction ends. Safe, but slow transactions block others, and locking several dates can deadlock.",
+     "**Optimistic**: read the row with its `version`, then `UPDATE … SET total_reserved = total_reserved + 1, version = version + 1 WHERE version = :v`. Zero rows updated means someone else won: re-read and retry.",
+     "**Constraint**: `CHECK (total_inventory * 1.1 - total_reserved >= 0)`. The database rejects the overbooking write. Simple, but not every database supports it and it’s easy to forget in code reviews."
+    ],
+    "after": "With low contention (a few bookings a second spread over thousands of hotels), optimistic locking or a constraint wins. During a flash sale on one hotel, many retries would fail, and pessimistic locking or a queue does better.",
+    "check": [
+     "Under which traffic pattern does optimistic locking work badly?",
+     "High contention on the same rows, such as a flash sale for one hotel: most writers conflict and keep retrying."
+    ]
+   },
+   {
     "title": "Scaling up",
     "steps": [
      "Shard by **hotel_id**: every query for a booking touches one hotel, so it stays on one shard.",
@@ -151,9 +202,26 @@
     ]
    },
    {
+    "title": "Caching inventory and scaling to 1,000×",
+    "steps": [
+     "Only today and future dates matter, so cache inventory in Redis as `hotel:roomtype:date → available` with old dates expiring.",
+     "Searches read the cache. Bookings still do the locked check in the database, which stays the source of truth.",
+     "Keep the cache in sync from the database’s change stream (CDC, e.g. Debezium), so a stale cache never decides a booking.",
+     "At travel-site scale (~30,000 QPS), shard by `hotel_id % 16`: ~1,900 QPS per shard, which one MySQL server handles."
+    ],
+    "check": [
+     "What happens if the cache shows a room that’s actually sold?",
+     "Nothing bad: the booking’s database check rejects it and the guest sees “sold out”. The cache only guides browsing."
+    ]
+   },
+   {
     "title": "Microservices and consistency",
     "body": [
      "Pure microservices give each service its own database, but a booking updates both inventory and the reservation. Across databases that needs **two-phase commit** (blocking, slow) or a **saga** of local transactions with compensations (eventually consistent, more complex). A pragmatic choice: keep reservation and inventory in **one** relational database so one ACID transaction covers both."
+    ],
+    "check": [
+     "Why keep reservation and inventory in one database?",
+     "One local ACID transaction covers both, avoiding slow 2PC or complex sagas."
     ]
    }
   ]
