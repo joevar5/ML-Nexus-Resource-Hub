@@ -93,7 +93,7 @@
         const list = flattenedFiles.filter(f => f.path.startsWith(root + '/') && f.path.toLowerCase().endsWith('.md'));
         const i = list.findIndex(f => f.path === filePath);
         if (i < 0) return '';
-        const link = (f, dir) => f ? `<a class="lesson-nav-${dir}" href="#${encodeURIComponent(f.path)}"><span>${dir === 'prev' ? 'Previous' : 'Next'} lesson</span>${esc(f.name.replace(/^Exercise\b/i, 'Build Lab'))}</a>` : '<span></span>';
+        const link = (f, dir) => f ? `<a class="lesson-nav-${dir}" href="#${toHash(f.path)}"><span>${dir === 'prev' ? 'Previous' : 'Next'} lesson</span>${esc(f.name.replace(/^Exercise\b/i, 'Build Lab'))}</a>` : '<span></span>';
         return `<nav class="lesson-nav">${link(list[i - 1], 'prev')}${link(list[i + 1], 'next')}</nav>`;
     }
 
@@ -147,8 +147,8 @@
         if (i < 0 && filePath !== plan.path) return;
         const cur = steps[i], prev = i > 0 ? steps[i - 1] : i === 0 ? { path: plan.path, name: 'Phase plan', kind: 'Overview' } : null, next = steps[i + 1];
         const nice = m => typeof prettyModule === 'function' ? prettyModule(m).replace(/^\d+ · /, '') : m;
-        if (cur) head.insertAdjacentHTML('afterbegin', `<p class="lesson-trail"><a href="#${encodeURIComponent(plan.path)}">Phase plan</a><span>/</span>${cur.final ? 'Final project' : `Mission ${cur.mission}`}<span>/</span>${esc(cur.kind === 'Project' ? steps.find(s => s.module === cur.module).name : nice(cur.module))}<span>/</span><b>${esc(cur.kind === 'Project' ? `Page ${cur.n} of ${cur.of}` : cur.kind + (cur.of > 1 ? ` ${cur.n} of ${cur.of}` : ''))}</b></p>`);
-        const link = (f, dir) => f ? `<a class="lesson-nav-${dir}" href="#${encodeURIComponent(f.path)}"><span>${dir === 'prev' ? 'Previous' : 'Next'} · ${esc(f.kind)}${f.mission && f.mission !== cur?.mission ? (f.final ? ' · Final project' : ` · Mission ${f.mission}`) : ''}</span>${esc(f.name.replace(/^Exercise\b/i, 'Build Lab'))}</a>` : '<span></span>';
+        if (cur) head.insertAdjacentHTML('afterbegin', `<p class="lesson-trail"><a href="#${toHash(plan.path)}">Phase plan</a><span>/</span>${cur.final ? 'Final project' : `Mission ${cur.mission}`}<span>/</span>${esc(cur.kind === 'Project' ? steps.find(s => s.module === cur.module).name : nice(cur.module))}<span>/</span><b>${esc(cur.kind === 'Project' ? `Page ${cur.n} of ${cur.of}` : cur.kind + (cur.of > 1 ? ` ${cur.n} of ${cur.of}` : ''))}</b></p>`);
+        const link = (f, dir) => f ? `<a class="lesson-nav-${dir}" href="#${toHash(f.path)}"><span>${dir === 'prev' ? 'Previous' : 'Next'} · ${esc(f.kind)}${f.mission && f.mission !== cur?.mission ? (f.final ? ' · Final project' : ` · Mission ${f.mission}`) : ''}</span>${esc(f.name.replace(/^Exercise\b/i, 'Build Lab'))}</a>` : '<span></span>';
         document.querySelector('.lesson-nav')?.remove();
         document.getElementById('reader-done-actions')?.insertAdjacentHTML('afterend', `<nav class="lesson-nav">${link(prev, 'prev')}${link(next, 'next')}</nav>`);
     }

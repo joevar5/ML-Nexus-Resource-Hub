@@ -284,7 +284,7 @@ function quickRevise() {
 
     pendingReviseTour = true;
     pendingReviseStatus = pick.status;
-    window.location.hash = encodeURIComponent(pick.file.path);
+    window.location.hash = toHash(pick.file.path);
 }
 
 // Guided driver.js recap tour: breadcrumb -> heading -> quiz (if the lesson has one).
@@ -991,7 +991,7 @@ function navigateToCategory(categoryName) {
         const visibleChildren = filterVisibleFolders(targetNode.children, cat.visibleFolders);
         const firstFile = findFirstFile(visibleChildren);
         if (firstFile) {
-            window.location.hash = encodeURIComponent(firstFile.path);
+            window.location.hash = toHash(firstFile.path);
         }
     }
 }
@@ -999,14 +999,14 @@ function navigateToCategory(categoryName) {
 // Learn mega-menu: sections on the left (categories with a blurb), the hovered section's parts on
 // the right. Built from `categories` + structure.json, so new folders and unlocks appear on their own.
 function learnMenuParts(cat) {
-    if (cat.customView === 'projects') return mlProjects.map(p => ({ label: p.title, hash: encodeURIComponent(p.link) }));
+    if (cat.customView === 'projects') return mlProjects.map(p => ({ label: p.title, hash: toHash(p.link) }));
     const node = filesTree.find(n => n.name === cat.dir);
     return (node?.children || []).filter(n => n.type === 'directory').map(n => {
         const [label, sub] = (cat.labels?.[n.name] || n.name).replace(/^\d+\.\s*/, '').split(' - ');
         const files = n.children || [];
         const entry = files.find(f => f.type === 'file' && /learning-plan\.md$/i.test(f.path)) || findFirstFile(files);
         const soon = cat.locked || (cat.visibleFolders && !cat.visibleFolders.includes(n.name));
-        return { label, sub, soon, hash: !soon && entry ? encodeURIComponent(entry.path) : '' };
+        return { label, sub, soon, hash: !soon && entry ? toHash(entry.path) : '' };
     }).sort((a, b) => a.soon - b.soon); // live parts first
 }
 
@@ -1127,7 +1127,7 @@ function resolveRelativePath(basePath, relativePath) {
 function navigateToResolvedPath(resolvedPath) {
     const exactFile = flattenedFiles.find(f => f.path === resolvedPath);
     if (exactFile) {
-        window.location.hash = encodeURIComponent(resolvedPath);
+        window.location.hash = toHash(resolvedPath);
         return;
     }
 
@@ -1142,7 +1142,7 @@ function navigateToResolvedPath(resolvedPath) {
     for (const rPath of readmeAlternatives) {
         const readmeFile = flattenedFiles.find(f => f.path === rPath);
         if (readmeFile) {
-            window.location.hash = encodeURIComponent(rPath);
+            window.location.hash = toHash(rPath);
             return;
         }
     }
@@ -1150,12 +1150,12 @@ function navigateToResolvedPath(resolvedPath) {
     const dirPrefix = resolvedPath.endsWith('/') ? resolvedPath : resolvedPath + '/';
     const childFile = flattenedFiles.find(f => f.path.startsWith(dirPrefix));
     if (childFile) {
-        window.location.hash = encodeURIComponent(childFile.path);
+        window.location.hash = toHash(childFile.path);
         return;
     }
 
     console.warn(`Could not resolve route for: ${resolvedPath}`);
-    window.location.hash = encodeURIComponent(resolvedPath);
+    window.location.hash = toHash(resolvedPath);
 }
 
 // Fetch structure.json and load app index
@@ -1184,11 +1184,27 @@ async function loadStructure() {
     }
 }
 
+// Short, readable URL hashes: "#infra/p1/mod-001-python-fundamentals/01-python-environment"
+// instead of the URL-encoded file path. Derived from the path, so nothing to maintain.
+const SLUG_ROOTS = { 'AI Infrastructure Engineer': 'infra', 'GenAI Atlas': 'atlas', 'ML and GenAI System Design': 'sd', 'Engineering Blog Dissections': 'blogs' };
+const pathBySlug = new Map(), slugByPath = new Map();
+// Hash for a file path: its short slug, or the encoded path if it has none.
+function toHash(path) { return slugByPath.get(path) || toHash(path); }
+const slugFor = path => path.replace(/\.md$/i, '').split('/')
+    .filter(s => !/^(lessons|lecture-notes)$/i.test(s))
+    .map((s, i) => (i === 0 && SLUG_ROOTS[s]) || (/^Phase (\d+)\b/i.test(s) ? 'p' + s.match(/\d+/)[0]
+        : s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')))
+    .join('/');
+
 // Flatten file nodes
 function flattenTree(nodes) {
     for (const node of nodes) {
         if (node.type === 'file') {
             flattenedFiles.push(node);
+            const slug = slugFor(node.path);
+            // Two paths with one slug: neither gets it, both keep their long URL.
+            if (pathBySlug.has(slug)) slugByPath.delete(pathBySlug.get(slug)), pathBySlug.set(slug, null);
+            else pathBySlug.set(slug, node.path), slugByPath.set(node.path, slug);
         } else if (node.type === 'directory' && node.children) {
             flattenTree(node.children);
         }
@@ -1407,7 +1423,7 @@ function renderSidebar(nodes, container, parentPath = '') {
                         }
 
                         if (readmeFile) {
-                            window.location.hash = encodeURIComponent(readmeFile.path);
+                            window.location.hash = toHash(readmeFile.path);
                         }
                     });
                 }
@@ -1422,7 +1438,7 @@ function renderSidebar(nodes, container, parentPath = '') {
             const isCompleted = completedFiles.has(node.path);
 
             fileLink.className = 'tree-file select-none flex items-start gap-2 p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors cursor-pointer text-sm font-label';
-            fileLink.href = `#${encodeURIComponent(node.path)}`;
+            fileLink.href = `#${toHash(node.path)}`;
             fileLink.dataset.filepath = node.path;
 
             const checkColor = isCompleted ? 'text-primary' : 'text-on-surface-variant/40';
@@ -1469,7 +1485,13 @@ function handleRouting() {
         return;
     }
 
-    const decodedPath = decodeURIComponent(hash);
+    const decodedPath = pathBySlug.get(hash) || decodeURIComponent(hash);
+
+    // Links are still built from full paths; swap them for the short form in the address bar.
+    if (slugByPath.has(decodedPath) && hash !== slugByPath.get(decodedPath)) {
+        window.location.replace('#' + slugByPath.get(decodedPath));
+        return;
+    }
 
     // MLSD folders were renumbered (Trust & Safety 4→2); keep old links working.
     const moved = decodedPath.replace('MLSD/4. Trust & Safety/', 'MLSD/2. Trust & Safety/');
@@ -1537,7 +1559,7 @@ function showPhase2PrereqModal(decodedPath) {
         modal.classList.add('is-closing');
         setTimeout(() => { modal.style.display = 'none'; modal.classList.remove('is-closing'); then(); }, 200);
     };
-    const back = () => close(() => { window.location.hash = encodeURIComponent(PHASE1_DIR + '/phase-1-learning-plan.md'); });
+    const back = () => close(() => { window.location.hash = toHash(PHASE1_DIR + '/phase-1-learning-plan.md'); });
     const onKey = e => { if (e.key === 'Escape') back(); };
     document.addEventListener('keydown', onKey);
     modal.onclick = e => { if (e.target === modal) back(); };
@@ -1735,7 +1757,7 @@ function initAboutFx() {
 
 // Navigate from a hand-built view (e.g. Projects cards) into a real content file
 function openDoc(path) {
-    window.location.hash = encodeURIComponent(path);
+    window.location.hash = toHash(path);
 }
 
 // Build a project card's inner HTML from its data object (see mlProjects / sideProjects).
@@ -3211,7 +3233,7 @@ function handleSearch(query) {
                 `;
 
         item.addEventListener('click', () => {
-            window.location.hash = encodeURIComponent(result.path);
+            window.location.hash = toHash(result.path);
             document.getElementById('search-input').value = '';
         });
 

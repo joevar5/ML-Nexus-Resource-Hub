@@ -19,7 +19,7 @@
     const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
     const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: progress just isn't kept */ } };
     const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const link = p => '#' + encodeURIComponent(p);
+    const link = p => '#' + toHash(p);
 
     async function mount(slot, url) {
         let d;
