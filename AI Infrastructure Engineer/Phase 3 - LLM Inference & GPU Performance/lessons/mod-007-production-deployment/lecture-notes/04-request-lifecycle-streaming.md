@@ -1,8 +1,17 @@
 # Lecture 04: The Request Lifecycle, Streaming and Cancellation
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Break TTFT into network, routing, tokenize, queue and prefill
+- Estimate prefill and decode time from model size and GPU specs
+- Stream tokens over SSE with heartbeats and no proxy buffering
+- Cancel generation end to end when a user disconnects
+
 Answers questions **1** (what happens between a request arriving and the first
 token leaving) and **2** (stream over SSE, handle disconnects, cancel in-flight
-generation) of [the 25 questions](../../../25-questions.md).
+generation) of [the 25 questions](../../../resources/interview-prep/mock-interview-25-questions.md).
 
 ## 1. From request to first token
 

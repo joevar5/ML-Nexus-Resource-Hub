@@ -1,8 +1,17 @@
 # Lecture 06: Capacity Planning and Cost — a Worked Design
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Turn 1M daily users into peak requests per second
+- Estimate one replica’s capacity from first principles
+- Size GPUs and cost per day, autoscaled versus fixed
+- Cut cost per token by 70% with levers that multiply
+
 Answers questions **25** (design ChatGPT-style inference for 1M daily users:
 peak QPS, GPU capacity, cost) and **24** (cut cost per million tokens by 70%
-without hurting quality) of [the 25 questions](../../../25-questions.md).
+without hurting quality) of [the 25 questions](../../../resources/interview-prep/mock-interview-25-questions.md).
 Exercise 06 makes you rebuild every number here in code.
 
 The method matters more than the numbers: **write the assumptions down, derive

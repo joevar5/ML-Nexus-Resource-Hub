@@ -2,7 +2,7 @@
 
 [Lesson 05](./05-llm-fine-tuning-infrastructure.md) taught you to fine-tune a model, and its evaluation step scored answers by exact match. That works when there is one right string. SQL isn't like that: `SELECT name FROM users WHERE age > 30` and `SELECT u.name FROM users u WHERE u.age > 30` are different text with the same answer. This lesson covers how to score SQL by what it *returns*, how to find out why a model fails, and how to stop it from running anything dangerous.
 
-It is the working guide for [Project 102](../../projects/project-102-text-to-sql-finetuning/README.md) and the capstone.
+It is the working guide for [Project 102](../../projects/project-102-text-to-sql-finetuning/arena.md) and the capstone.
 
 **Prerequisites:** [Lesson 05](./05-llm-fine-tuning-infrastructure.md) (fine-tuning and held-out evaluation), basic SQL.
 

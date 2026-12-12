@@ -1,0 +1,1216 @@
+{
+ "title": "GPU fundamentals: read the machine",
+ "note": "Specs are NVIDIA datasheet values; kernel speeds are typical, not measured.",
+ "levels": [
+  {
+   "id": "count",
+   "name": "Count it",
+   "icon": "calculate",
+   "color": "sky",
+   "goal": "turn a datasheet into the numbers that predict speed.",
+   "builds": "A one-page sizing sheet: peak FP32, peak tensor TFLOPS and bandwidth for the GPU you rent.",
+   "brief": "Your team rents an **A100 80GB SXM** and wants to know what \"fast\" should look like before anyone writes a kernel. The datasheet says *312 TFLOPS* in big letters.",
+   "requirements": [
+    "Peak FP32 derived from SMs, lanes and clock",
+    "Tensor-core number without the sparsity bonus",
+    "A rule for when the GPU beats the CPU"
+   ],
+   "counters": [
+    {
+     "id": "fp32",
+     "label": "Peak FP32"
+    },
+    {
+     "id": "tc",
+     "label": "Tensor BF16 (dense)"
+    },
+    {
+     "id": "fit",
+     "label": "Right device?"
+    }
+   ],
+   "parts": [
+    {
+     "id": "you",
+     "label": "You",
+     "x": 110,
+     "y": 430,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "sheet",
+     "label": "Datasheet",
+     "x": 360,
+     "y": 300,
+     "color": "peach",
+     "icon": "description",
+     "sub": "A100 SXM4 80GB"
+    },
+    {
+     "id": "sm",
+     "label": "108 SMs",
+     "x": 640,
+     "y": 300,
+     "color": "lime",
+     "icon": "developer_board",
+     "sub": "64 FP32 lanes each"
+    },
+    {
+     "id": "tc",
+     "label": "Tensor cores",
+     "x": 880,
+     "y": 300,
+     "color": "violet",
+     "icon": "grid_view",
+     "sub": "4 per SM",
+     "kind": "tool",
+     "hidden": true
+    },
+    {
+     "id": "cpu",
+     "label": "CPU",
+     "x": 640,
+     "y": 500,
+     "color": "slate",
+     "icon": "memory",
+     "sub": "branchy jobs",
+     "kind": "tool",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "you",
+     "sheet"
+    ],
+    [
+     "sheet",
+     "sm"
+    ],
+    [
+     "sm",
+     "tc"
+    ],
+    [
+     "sheet",
+     "cpu"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "you",
+     "sheet"
+    ],
+    "counters": {
+     "fp32": "?",
+     "tc": "\"312\"",
+     "fit": "?"
+    },
+    "badCounters": [
+     "fp32",
+     "tc",
+     "fit"
+    ],
+    "caption": "Derive the numbers. Don't trust the biggest one."
+   },
+   "missions": [
+    {
+     "name": "Peak FP32",
+     "ask": "The A100 has **108 SMs × 64 FP32 lanes** at a **1.41 GHz** boost clock. What is its peak FP32 throughput?",
+     "scene": {
+      "active": [
+       "sheet",
+       "sm"
+      ],
+      "caption": "SMs × lanes × FLOPs per lane × clock."
+     },
+     "files": {
+      "sizing.md": "# A100 SXM4 80GB\npeak FP32 = 108 SMs × 64 lanes × 2 (FMA) × 1.41 GHz = 19.5 TFLOPS"
+     },
+     "decision": "Peak FP32 = SMs × lanes × 2 × clock = 19.5 TFLOPS.",
+     "choices": [
+      {
+       "label": "108 × 64 × 1.41 GHz ≈ **9.7 TFLOPS**",
+       "why": "You counted one FLOP per lane per cycle. Each lane does a fused multiply-add: that is 2 FLOPs.",
+       "scene": {
+        "warn": [
+         "sm"
+        ],
+        "tags": [
+         {
+          "on": "sm",
+          "text": "forgot the FMA",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "fp32": "9.7 TFLOPS"
+        },
+        "badCounters": [
+         "fp32"
+        ],
+        "caption": "Half the real number."
+       }
+      },
+      {
+       "label": "108 × 64 × 2 (FMA) × 1.41 GHz ≈ **19.5 TFLOPS**",
+       "why": "Right. SMs × lanes × 2 FLOPs per FMA × clock, and it matches the datasheet's 19.5.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "sm",
+          "text": "19.5 TFLOPS FP32",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "sheet",
+          "to": "sm",
+          "label": "108 × 64 × 2 × 1.41 GHz"
+         }
+        ],
+        "counters": {
+         "fp32": "19.5 TFLOPS"
+        },
+        "caption": "Matches the datasheet."
+       }
+      },
+      {
+       "label": "108 × 64 × 2 × **2.0 GHz** ≈ 27.6 TFLOPS",
+       "why": "The boost clock is 1.41 GHz, not a round 2 GHz. Sizing with a made-up clock overstates the GPU by 40%.",
+       "scene": {
+        "warn": [
+         "sm"
+        ],
+        "tags": [
+         {
+          "on": "sm",
+          "text": "wrong clock",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "fp32": "27.6 TFLOPS"
+        },
+        "badCounters": [
+         "fp32"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The 312 on the box",
+     "ask": "The datasheet's biggest number is **\"BF16 Tensor Core 312 TFLOPS\"**, and another column says **624**. What should go in the plan?",
+     "scene": {
+      "show": [
+       "tc"
+      ],
+      "active": [
+       "sheet",
+       "tc"
+      ],
+      "caption": "Datasheets print the best case."
+     },
+     "adds": [
+      "tc"
+     ],
+     "files": {
+      "sizing.md": "# A100 SXM4 80GB\npeak FP32        = 19.5 TFLOPS   (108 × 64 × 2 × 1.41 GHz)\npeak BF16 tensor = 312 TFLOPS    (dense; 624 is the 2:4 sparsity column)\nHBM bandwidth    = 2,039 GB/s"
+     },
+     "decision": "Plan with dense tensor TFLOPS, and only for matmuls.",
+     "choices": [
+      {
+       "label": "624: it's the biggest number on the page",
+       "why": "That column is **with 2:4 sparsity**. Dense BF16 matmuls, which is what your model runs, never see it.",
+       "scene": {
+        "show": [
+         "tc"
+        ],
+        "warn": [
+         "tc"
+        ],
+        "tags": [
+         {
+          "on": "tc",
+          "text": "sparsity column",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "tc": "624"
+        },
+        "badCounters": [
+         "tc"
+        ]
+       }
+      },
+      {
+       "label": "312 TFLOPS dense BF16, and only for matmuls that use tensor cores",
+       "why": "Right. Tensor cores only help matrix multiplies in BF16/FP16/TF32/INT8. Elementwise work still runs on the 19.5 TFLOPS FP32 lanes.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "tc"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "tc",
+          "text": "312 dense · matmul only",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "sm",
+          "to": "tc",
+          "label": "mma.sync"
+         }
+        ],
+        "counters": {
+         "tc": "312 dense"
+        }
+       }
+      },
+      {
+       "label": "312 TFLOPS for every kernel in the model",
+       "why": "Softmax, LayerNorm and GELU don't run on tensor cores. Assuming 312 for them overestimates them 16×.",
+       "scene": {
+        "show": [
+         "tc"
+        ],
+        "warn": [
+         "tc"
+        ],
+        "tags": [
+         {
+          "on": "tc",
+          "text": "not for elementwise",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "tc": "312 for all"
+        },
+        "badCounters": [
+         "tc"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "CPU or GPU?",
+     "ask": "A teammate wants to move a **parser** to the GPU: 2,000 short strings per request, lots of `if` branches, one result needed in 1 ms. Good idea?",
+     "scene": {
+      "show": [
+       "cpu"
+      ],
+      "active": [
+       "cpu",
+       "sm"
+      ],
+      "caption": "Not every job belongs on the GPU."
+     },
+     "adds": [
+      "cpu"
+     ],
+     "decision": "GPU for big uniform work; small branchy work stays on the CPU.",
+     "choices": [
+      {
+       "label": "Yes: 6,912 resident warps will chew through 2,000 strings",
+       "why": "2,000 items fill a fraction of one wave, branches split warps, and the copy over PCIe alone costs more than the CPU takes.",
+       "scene": {
+        "warn": [
+         "sm"
+        ],
+        "tags": [
+         {
+          "on": "sm",
+          "text": "divergent + tiny",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "fit": "GPU: 3 ms"
+        },
+        "badCounters": [
+         "fit"
+        ]
+       }
+      },
+      {
+       "label": "No: it's small, branchy and latency-bound, so keep it on the CPU",
+       "why": "Right. GPUs win on big, uniform, data-parallel work. Small branchy work loses to transfer cost and divergence.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "cpu"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "cpu",
+          "text": "stays here · 0.4 ms",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "sheet",
+          "to": "cpu",
+          "label": "branchy, small"
+         }
+        ],
+        "counters": {
+         "fit": "CPU wins"
+        }
+       }
+      },
+      {
+       "label": "Yes, if you rewrite it with more threads per string",
+       "why": "More threads don't remove branches or the PCIe copy. The data is simply too small.",
+       "scene": {
+        "warn": [
+         "sm"
+        ],
+        "tags": [
+         {
+          "on": "sm",
+          "text": "still 3 ms",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "fit": "GPU: 3 ms"
+        },
+        "badCounters": [
+         "fit"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: you can read a GPU",
+    "counters": {
+     "fp32": "19.5 TFLOPS",
+     "tc": "312 dense",
+     "fit": "rule"
+    },
+    "caption": "Next: launch threads that actually fill it."
+   }
+  },
+  {
+   "id": "fill",
+   "name": "Fill it",
+   "icon": "apps",
+   "color": "violet",
+   "goal": "launch work that keeps every SM busy.",
+   "builds": "A launch plan and an occupancy check for a real kernel, plus a fix for warp divergence.",
+   "brief": "You're adding two arrays of **10,000,000** floats on the A100, then tuning a stencil kernel that only reaches 380 GB/s.",
+   "requirements": [
+    "Every element covered, nothing out of bounds",
+    "Occupancy limited by the right resource",
+    "No divergent branch inside a warp"
+   ],
+   "counters": [
+    {
+     "id": "cover",
+     "label": "Elements covered"
+    },
+    {
+     "id": "occ",
+     "label": "Occupancy"
+    },
+    {
+     "id": "bw",
+     "label": "Bandwidth"
+    }
+   ],
+   "parts": [
+    {
+     "id": "host",
+     "label": "Host",
+     "x": 110,
+     "y": 430,
+     "color": "slate",
+     "icon": "terminal",
+     "sub": "launch",
+     "kind": "tool"
+    },
+    {
+     "id": "grid",
+     "label": "Grid",
+     "x": 360,
+     "y": 300,
+     "color": "sky",
+     "icon": "apps",
+     "sub": "blocks of 256"
+    },
+    {
+     "id": "sm",
+     "label": "SM",
+     "x": 640,
+     "y": 300,
+     "color": "lime",
+     "icon": "developer_board",
+     "sub": "64 warps max"
+    },
+    {
+     "id": "regs",
+     "label": "Register file",
+     "x": 880,
+     "y": 300,
+     "color": "violet",
+     "icon": "bolt",
+     "sub": "65,536 per SM",
+     "kind": "chip"
+    },
+    {
+     "id": "warp",
+     "label": "Warp",
+     "x": 640,
+     "y": 500,
+     "color": "peach",
+     "icon": "view_module",
+     "sub": "32 lanes",
+     "kind": "chip",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "host",
+     "grid"
+    ],
+    [
+     "grid",
+     "sm"
+    ],
+    [
+     "sm",
+     "regs"
+    ],
+    [
+     "sm",
+     "warp"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "host",
+     "grid"
+    ],
+    "counters": {
+     "cover": "?",
+     "occ": "?",
+     "bw": "380 GB/s"
+    },
+    "badCounters": [
+     "bw"
+    ],
+    "caption": "Enough blocks, enough warps, no split warps."
+   },
+   "missions": [
+    {
+     "name": "How many blocks?",
+     "ask": "N = **10,000,000**, 256 threads per block. What grid do you launch?",
+     "scene": {
+      "active": [
+       "host",
+       "grid"
+      ],
+      "caption": "Round up, then guard."
+     },
+     "files": {
+      "vector_add.cu": "__global__ void vector_add(const float* a, const float* b, float* c, int n) {\n    int i = blockIdx.x * blockDim.x + threadIdx.x;\n    if (i < n) c[i] = a[i] + b[i];      // guard the last block\n}\n// host\nint block = 256;\nint grid  = (n + block - 1) / block;   // 39,063\nvector_add<<<grid, block>>>(a, b, c, n);"
+     },
+     "decision": "Grid = ceil(N / 256) with a bounds guard.",
+     "choices": [
+      {
+       "label": "`N / 256` = 39,062 blocks",
+       "why": "Integer division rounds down: the last 128 elements are never computed.",
+       "scene": {
+        "warn": [
+         "grid"
+        ],
+        "tags": [
+         {
+          "on": "grid",
+          "text": "128 elements missed",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "cover": "9,999,872"
+        },
+        "badCounters": [
+         "cover"
+        ]
+       }
+      },
+      {
+       "label": "`(N + 255) / 256` = **39,063** blocks, with `if (i < n)` in the kernel",
+       "why": "Right. Round up so every element has a thread; the guard stops the 128 extra threads in the last block.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "grid",
+          "text": "39,063 × 256",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "host",
+          "to": "grid",
+          "label": "<<<39063, 256>>>"
+         }
+        ],
+        "counters": {
+         "cover": "10,000,000"
+        }
+       }
+      },
+      {
+       "label": "108 blocks, one per SM, each looping",
+       "why": "It can work, but 108 blocks of 256 threads gives each SM only 8 warps: too few to hide memory latency. Grid-stride loops need ~2–4 blocks per SM.",
+       "scene": {
+        "warn": [
+         "sm"
+        ],
+        "tags": [
+         {
+          "on": "sm",
+          "text": "8 warps per SM",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "cover": "10,000,000",
+         "occ": "12.5%"
+        },
+        "badCounters": [
+         "occ"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "What limits occupancy?",
+     "ask": "The stencil kernel uses **512 threads/block** and **72 registers per thread**. Occupancy is **25%** and bandwidth 380 GB/s. Which resource binds?",
+     "scene": {
+      "active": [
+       "sm",
+       "regs"
+      ],
+      "warn": [
+       "sm"
+      ],
+      "counters": {
+       "occ": "25%"
+      },
+      "badCounters": [
+       "occ"
+      ],
+      "caption": "The smallest cap wins."
+     },
+     "files": {
+      "occupancy.md": "caps per SM (A100): 64 warps · 32 blocks · 65,536 regs · 164 KB shared\nv1: 512 thr × 72 regs → 1 block  → 16 warps = 25%   → 380 GB/s\nv2: 256 thr × 48 regs → 5 blocks → 40 warps = 62.5% → 1,400 GB/s"
+     },
+     "decision": "Find the binding cap (here registers) and trade it down.",
+     "choices": [
+      {
+       "label": "Shared memory: 32 KB per block is too much",
+       "why": "164 KB of shared memory fits 5 such blocks. It isn't the smallest cap.",
+       "scene": {
+        "warn": [
+         "sm"
+        ],
+        "tags": [
+         {
+          "on": "sm",
+          "text": "shared fits 5 blocks",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "occ": "25%"
+        },
+        "badCounters": [
+         "occ"
+        ]
+       }
+      },
+      {
+       "label": "Registers: 65,536 ÷ (512 × 72) = **1 block**. Use 256 threads and ~48 registers",
+       "why": "Right. The register file fits one block. At 256 threads × 48 registers, 5 blocks fit: 62.5% occupancy and 1.4 TB/s.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "regs",
+          "text": "binding cap",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "regs",
+          "to": "sm",
+          "label": "5 blocks fit"
+         }
+        ],
+        "counters": {
+         "occ": "62.5%",
+         "bw": "1,400 GB/s"
+        }
+       }
+      },
+      {
+       "label": "Threads: 512 is above the per-block limit",
+       "why": "The limit is 1,024 threads per block. 512 launches fine.",
+       "scene": {
+        "warn": [
+         "grid"
+        ],
+        "tags": [
+         {
+          "on": "grid",
+          "text": "512 ≤ 1,024",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "occ": "25%"
+        },
+        "badCounters": [
+         "occ"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Split warp",
+     "ask": "A kernel does `if (threadIdx.x % 2) heavy(); else light();`. It runs **almost 2× slower** than expected. Why, and what's the fix?",
+     "scene": {
+      "show": [
+       "warp"
+      ],
+      "active": [
+       "sm",
+       "warp"
+      ],
+      "warn": [
+       "warp"
+      ],
+      "counters": {
+       "bw": "760 GB/s"
+      },
+      "badCounters": [
+       "bw"
+      ],
+      "caption": "One instruction stream per warp."
+     },
+     "adds": [
+      "warp"
+     ],
+     "decision": "Branch per warp, not per lane.",
+     "choices": [
+      {
+       "label": "Odd threads are slower hardware; move them to another SM",
+       "why": "All lanes are identical. The warp runs both branches one after the other, masking half the lanes each time.",
+       "scene": {
+        "show": [
+         "warp"
+        ],
+        "warn": [
+         "warp"
+        ],
+        "tags": [
+         {
+          "on": "warp",
+          "text": "both paths run",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "bw": "760 GB/s"
+        },
+        "badCounters": [
+         "bw"
+        ]
+       }
+      },
+      {
+       "label": "Both branches run for every warp. Branch on warp index (`(threadIdx.x / 32) % 2`) so whole warps agree",
+       "why": "Right. Divergence costs only inside a warp. When all 32 lanes take the same side, the other side is skipped.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "warp"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "warp",
+          "text": "whole warps agree",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "bw": "1,400 GB/s"
+        }
+       }
+      },
+      {
+       "label": "Raise occupancy so the scheduler hides it",
+       "why": "More warps don't stop each warp from executing both paths. The work per warp is still doubled.",
+       "scene": {
+        "show": [
+         "warp"
+        ],
+        "warn": [
+         "warp"
+        ],
+        "tags": [
+         {
+          "on": "warp",
+          "text": "still 2× work",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "bw": "760 GB/s"
+        },
+        "badCounters": [
+         "bw"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: the GPU is full",
+    "counters": {
+     "cover": "10,000,000",
+     "occ": "62.5%",
+     "bw": "1,400 GB/s"
+    },
+    "caption": "Next: know which ceiling you are under."
+   }
+  },
+  {
+   "id": "roof",
+   "name": "Roofline it",
+   "icon": "show_chart",
+   "color": "peach",
+   "goal": "predict a kernel's speed limit before you optimize it.",
+   "builds": "A roofline sheet: arithmetic intensity, ridge point and the attainable speed for each kernel.",
+   "brief": "Three kernels sit on your profile: **vector add**, a **4096² GEMM** and **LLM decode** of an 8B model. Your manager asks which ones more FLOPs would speed up.",
+   "requirements": [
+    "Arithmetic intensity computed per kernel",
+    "Each kernel placed against the ridge",
+    "Decode explained with numbers"
+   ],
+   "counters": [
+    {
+     "id": "ai",
+     "label": "Intensity"
+    },
+    {
+     "id": "bound",
+     "label": "Bound by"
+    },
+    {
+     "id": "speed",
+     "label": "Attainable"
+    }
+   ],
+   "parts": [
+    {
+     "id": "k",
+     "label": "Kernel",
+     "x": 110,
+     "y": 430,
+     "color": "sky",
+     "icon": "functions",
+     "sub": "what it moves",
+     "kind": "chip"
+    },
+    {
+     "id": "ridge",
+     "label": "Ridge point",
+     "x": 400,
+     "y": 300,
+     "color": "violet",
+     "icon": "show_chart",
+     "sub": "19,500 ÷ 2,039 = 9.56"
+    },
+    {
+     "id": "hbm",
+     "label": "HBM",
+     "x": 700,
+     "y": 450,
+     "color": "peach",
+     "icon": "storage",
+     "sub": "2,039 GB/s",
+     "kind": "db"
+    },
+    {
+     "id": "alu",
+     "label": "FP32 lanes",
+     "x": 700,
+     "y": 200,
+     "color": "lime",
+     "icon": "grid_view",
+     "sub": "19.5 TFLOPS",
+     "kind": "chip"
+    },
+    {
+     "id": "h100",
+     "label": "H100",
+     "x": 900,
+     "y": 330,
+     "color": "teal",
+     "icon": "developer_board",
+     "sub": "3.35 TB/s",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "k",
+     "ridge"
+    ],
+    [
+     "ridge",
+     "hbm"
+    ],
+    [
+     "ridge",
+     "alu"
+    ],
+    [
+     "hbm",
+     "h100"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "k",
+     "ridge"
+    ],
+    "counters": {
+     "ai": "?",
+     "bound": "?",
+     "speed": "?"
+    },
+    "caption": "FLOPs per byte, then compare with 9.56."
+   },
+   "missions": [
+    {
+     "name": "Vector add",
+     "ask": "`c[i] = a[i] + b[i]` in FP32. What is its arithmetic intensity, and its best possible speed on the A100?",
+     "scene": {
+      "active": [
+       "k",
+       "hbm"
+      ],
+      "caption": "Count bytes moved, not bytes touched once."
+     },
+     "files": {
+      "roofline.md": "| kernel      | AI (FLOP/B) | bound   | attainable (A100) |\n|-------------|-------------|---------|-------------------|\n| vector add  | 0.083       | memory  | 170 GFLOPS        |"
+     },
+     "decision": "Vector add: AI 0.083, memory-bound, 170 GFLOPS max.",
+     "choices": [
+      {
+       "label": "1 FLOP per 4 bytes: AI 0.25, compute-bound",
+       "why": "It reads two floats and writes one: 12 bytes per FLOP. And 0.25 is far below 9.56, so it couldn't be compute-bound anyway.",
+       "scene": {
+        "warn": [
+         "alu"
+        ],
+        "tags": [
+         {
+          "on": "alu",
+          "text": "wrong ceiling",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "ai": "0.25",
+         "bound": "compute"
+        },
+        "badCounters": [
+         "ai",
+         "bound"
+        ]
+       }
+      },
+      {
+       "label": "1 FLOP per 12 bytes: AI **0.083**, memory-bound, at most 2,039 × 0.083 ≈ **170 GFLOPS**",
+       "why": "Right. Under 1% of peak FP32. The only lever is bandwidth: coalesced loads, or fusing it into a neighbour.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "hbm",
+          "text": "bandwidth ceiling",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "hbm",
+          "to": "ridge",
+          "label": "12 B per FLOP"
+         }
+        ],
+        "counters": {
+         "ai": "0.083",
+         "bound": "memory",
+         "speed": "170 GFLOPS"
+        }
+       }
+      },
+      {
+       "label": "Memory-bound, so it runs at 2,039 GFLOPS",
+       "why": "Bandwidth is bytes per second, not FLOPs. Multiply by the intensity: 2,039 GB/s × 0.083 FLOP/B.",
+       "scene": {
+        "warn": [
+         "hbm"
+        ],
+        "tags": [
+         {
+          "on": "hbm",
+          "text": "units mixed up",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "ai": "0.083",
+         "speed": "2,039"
+        },
+        "badCounters": [
+         "speed"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "GEMM",
+     "ask": "A 4096³ FP32 GEMM runs at **8.1 TFLOPS** with a tiled kernel. Is there room to go faster?",
+     "scene": {
+      "active": [
+       "k",
+       "alu"
+      ],
+      "caption": "Above the ridge, the math is the limit."
+     },
+     "files": {
+      "roofline.md": "| kernel      | AI (FLOP/B) | bound   | attainable (A100) |\n|-------------|-------------|---------|-------------------|\n| vector add  | 0.083       | memory  | 170 GFLOPS        |\n| GEMM 4096³  | ~680        | compute | 19.5 TFLOPS (now 8.1) |"
+     },
+     "decision": "GEMM: compute-bound; close the gap to the flat roof.",
+     "choices": [
+      {
+       "label": "Yes: AI ≈ 680, far above 9.56, so it's compute-bound at 42% of 19.5. Register tiling and tensor cores raise it",
+       "why": "Right. A compute-bound kernel should approach the flat roof; 42% means instruction overhead, not bytes, is the limit.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "alu",
+          "text": "8.1 of 19.5 TFLOPS",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "ridge",
+          "to": "alu",
+          "label": "above the ridge"
+         }
+        ],
+        "counters": {
+         "ai": "≈ 680",
+         "bound": "compute",
+         "speed": "room: 2.4×"
+        }
+       }
+      },
+      {
+       "label": "No: it's memory-bound, so 8.1 is the ceiling",
+       "why": "Each element is reused 4,096 times. With tiling it's far above the ridge, so bandwidth isn't the limit.",
+       "scene": {
+        "warn": [
+         "hbm"
+        ],
+        "tags": [
+         {
+          "on": "hbm",
+          "text": "not the limit",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "bound": "memory"
+        },
+        "badCounters": [
+         "bound"
+        ]
+       }
+      },
+      {
+       "label": "Buy an H100: more bandwidth fixes it",
+       "why": "More bandwidth helps memory-bound kernels. This one needs better math, not more bytes.",
+       "scene": {
+        "show": [
+         "h100"
+        ],
+        "warn": [
+         "h100"
+        ],
+        "tags": [
+         {
+          "on": "h100",
+          "text": "wrong lever",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "speed": "$$$"
+        },
+        "badCounters": [
+         "speed"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Decode",
+     "ask": "Batch-1 decode of an **8B BF16 model** (16 GB) on an H100 at 3.35 TB/s. What limits tokens per second?",
+     "scene": {
+      "active": [
+       "k",
+       "hbm"
+      ],
+      "caption": "Why LLM decode is memory-bound."
+     },
+     "adds": [
+      "h100"
+     ],
+     "files": {
+      "roofline.md": "| kernel      | AI (FLOP/B) | bound   | attainable |\n|-------------|-------------|---------|------------|\n| vector add  | 0.083       | memory  | 170 GFLOPS (A100) |\n| GEMM 4096³  | ~680        | compute | 19.5 TFLOPS (A100) |\n| decode, b=1 | ~1          | memory  | 16 GB / 3.35 TB/s = 4.8 ms/token (H100) |"
+     },
+     "decision": "Decode: memory-bound; batch it and shrink the weights.",
+     "choices": [
+      {
+       "label": "Tensor-core TFLOPS: 989 TFLOPS means thousands of tokens/s",
+       "why": "Each token reads all 16 GB of weights to do ~16 GFLOPs: AI ≈ 1. The tensor cores wait on memory.",
+       "scene": {
+        "warn": [
+         "alu"
+        ],
+        "tags": [
+         {
+          "on": "alu",
+          "text": "idle 99%",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "ai": "≈ 1",
+         "bound": "compute",
+         "speed": "60k tok/s"
+        },
+        "badCounters": [
+         "bound",
+         "speed"
+        ]
+       }
+      },
+      {
+       "label": "Bandwidth: 16 GB ÷ 3.35 TB/s ≈ **4.8 ms per token**, ~200 tokens/s at batch 1. Batching reuses each weight read",
+       "why": "Right. Decode is memory-bound. Batching (more tokens per weight read) and smaller weights (FP8, INT4) are the levers.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "h100"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "h100",
+          "text": "4.8 ms per token",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "hbm",
+          "to": "h100",
+          "label": "16 GB per step"
+         }
+        ],
+        "counters": {
+         "ai": "≈ 1",
+         "bound": "memory",
+         "speed": "~200 tok/s"
+        }
+       }
+      },
+      {
+       "label": "PCIe: weights stream from the host each token",
+       "why": "Weights stay in HBM after loading. PCIe only matters for loading the model.",
+       "scene": {
+        "warn": [
+         "hbm"
+        ],
+        "tags": [
+         {
+          "on": "hbm",
+          "text": "weights are resident",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "bound": "PCIe"
+        },
+        "badCounters": [
+         "bound"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: you can predict speed",
+    "counters": {
+     "ai": "per kernel",
+     "bound": "named",
+     "speed": "predicted"
+    },
+    "caption": "Module 1 complete. Next: write the kernels yourself in Module 2."
+   }
+  }
+ ]
+}

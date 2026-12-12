@@ -1,0 +1,996 @@
+{
+ "title": "Final Project: Inference for a Million Users",
+ "tagline": "Design, size, price and launch ChatGPT-style inference for 1M daily users with a 70B model, using everything from Missions 1–3. Then cut the bill by 70% without hurting quality.",
+ "outro": "You turned a product brief into 173.6 peak req/s, picked FP8 on H100 with TP=2, designed the path from gateway to two model pools, sized 124 GPUs at peak and 47 on average, cut the cost per token by 76% behind quality gates, and survived launch week. **$2,800 a day instead of $7,440, TTFT p99 under a second, and every number explained.**",
+ "ranks": [
+  {
+   "xp": 0,
+   "name": "Engineer"
+  },
+  {
+   "xp": 150,
+   "name": "Senior Engineer"
+  },
+  {
+   "xp": 330,
+   "name": "Staff Engineer"
+  },
+  {
+   "xp": 520,
+   "name": "Principal Engineer"
+  },
+  {
+   "xp": 700,
+   "name": "Inference Architect"
+  }
+ ],
+ "badges": [
+  {
+   "id": "assumptions",
+   "name": "Assumptions first",
+   "icon": "description",
+   "desc": "Turned the brief into peak load."
+  },
+  {
+   "id": "hardware",
+   "name": "Right hardware",
+   "icon": "developer_board",
+   "desc": "Picked the GPU, format and parallelism that fit."
+  },
+  {
+   "id": "architect",
+   "name": "Architect",
+   "icon": "account_tree",
+   "desc": "Designed a path with nothing missing and nothing extra."
+  },
+  {
+   "id": "sizer",
+   "name": "Sizer",
+   "icon": "calculate",
+   "desc": "Ordered the capacity plan first try."
+  },
+  {
+   "id": "cost-cutter",
+   "name": "Cost cutter",
+   "icon": "savings",
+   "desc": "Knew which levers need a quality gate."
+  },
+  {
+   "id": "launch",
+   "name": "Launch week",
+   "icon": "rocket_launch",
+   "desc": "Kept the SLO through launch week."
+  }
+ ],
+ "service": {
+  "viewBox": "20 40 540 280",
+  "parts": [
+   {
+    "id": "users",
+    "label": "1M users",
+    "icon": "groups",
+    "x": 70,
+    "y": 90,
+    "color": "slate",
+    "level": "brief"
+   },
+   {
+    "id": "gw",
+    "label": "Gateway",
+    "icon": "shield",
+    "x": 210,
+    "y": 90,
+    "color": "sky",
+    "level": "design"
+   },
+   {
+    "id": "router",
+    "label": "Router",
+    "icon": "alt_route",
+    "x": 350,
+    "y": 90,
+    "color": "violet",
+    "level": "design"
+   },
+   {
+    "id": "big",
+    "label": "70B FP8 · TP=2",
+    "icon": "neurology",
+    "x": 490,
+    "y": 90,
+    "color": "lime",
+    "level": "hardware"
+   },
+   {
+    "id": "small",
+    "label": "8B pool",
+    "icon": "neurology",
+    "x": 490,
+    "y": 200,
+    "color": "teal",
+    "level": "cut"
+   },
+   {
+    "id": "plan",
+    "label": "124 / 47 GPUs",
+    "icon": "calculate",
+    "x": 350,
+    "y": 200,
+    "color": "peach",
+    "level": "size"
+   },
+   {
+    "id": "launch",
+    "label": "Launch",
+    "icon": "rocket_launch",
+    "x": 210,
+    "y": 200,
+    "color": "rose",
+    "level": "launch"
+   }
+  ],
+  "links": [
+   [
+    "users",
+    "gw"
+   ],
+   [
+    "gw",
+    "router"
+   ],
+   [
+    "router",
+    "big"
+   ],
+   [
+    "router",
+    "small"
+   ],
+   [
+    "plan",
+    "big"
+   ],
+   [
+    "launch",
+    "gw"
+   ]
+  ]
+ },
+ "levels": [
+  {
+   "id": "brief",
+   "name": "Read the brief",
+   "icon": "description",
+   "color": "slate",
+   "goal": "Turn a product brief into peak load.",
+   "story": "Product: **1,000,000 daily users, 5 chats each**, ~1,500 tokens in (system prompt + history), ~400 out, a **3× peak-to-average** curve. SLO: TTFT p99 ≤ 1 s, TPOT p99 ≤ 50 ms.",
+   "done": "5M requests a day, 57.9 average and 173.6 peak req/s, ~69K output tokens/s at peak.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "Peak load",
+     "targets": [
+      "peak req/s",
+      "peak tokens/s"
+     ],
+     "ask": "Fill in the load calculation. Every number must come from the brief.",
+     "shell": "python: capacity.py",
+     "lines": [
+      [
+       "requests_day = 1_000_000 * ",
+       {
+        "id": "rpu",
+        "label": "requests per user",
+        "check": "Uses the brief's 5 chats per user",
+        "options": [
+         {
+          "v": "1",
+          "fail": "One request per user ignores 4 of every 5 chats.",
+          "out": [
+           "requests_day = 1,000,000 · 5× too low"
+          ]
+         },
+         {
+          "v": "5"
+         }
+        ]
+       }
+      ],
+      [
+       "peak_rps = requests_day / ",
+       {
+        "id": "sec",
+        "label": "seconds",
+        "check": "Averages over a full day",
+        "options": [
+         {
+          "v": "3_600",
+          "fail": "Dividing by one hour assumes the whole day's traffic in one hour.",
+          "out": [
+           "peak_rps = 4,167 · 24× too high"
+          ]
+         },
+         {
+          "v": "86_400"
+         }
+        ]
+       },
+       " * ",
+       {
+        "id": "pk",
+        "label": "peak factor",
+        "check": "Applies the 3× peak factor",
+        "options": [
+         {
+          "v": "1",
+          "fail": "Sizing for the average means the busiest hours break the SLO.",
+          "out": [
+           "peak_rps = 57.9 · TTFT p99 at 09:00: 14 s"
+          ]
+         },
+         {
+          "v": "3"
+         }
+        ]
+       }
+      ],
+      [
+       "peak_out_tok = peak_rps * ",
+       {
+        "id": "out",
+        "label": "tokens per request",
+        "check": "Output tokens drive decode",
+        "options": [
+         {
+          "v": "1_500",
+          "fail": "That's the input length. Decode load is set by output tokens.",
+          "out": [
+           "peak_out_tok = 260,400 · that is input, not output"
+          ]
+         },
+         {
+          "v": "400"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "requests_day = 5,000,000",
+      "average_rps  = 57.9",
+      "peak_rps     = 173.6",
+      "peak_out_tok = 69,400 tokens/s · peak_in_tok = 260,400 tokens/s"
+     ],
+     "learn": "Write the assumptions down and derive: **requests/day = DAU × requests per user**, **average = ÷ 86,400**, **peak = average × peak factor**, then multiply by input and output lengths. Every later number inherits these; re-plan when any drifts by ~20%.",
+     "hints": [
+      "Day, not hour. Peak, not average. Output, not input."
+     ],
+     "badge": "assumptions"
+    }
+   ],
+   "act": "Plan it"
+  },
+  {
+   "id": "hardware",
+   "name": "Pick the hardware",
+   "icon": "developer_board",
+   "color": "lime",
+   "goal": "Choose GPU, format and parallelism for a 70B model.",
+   "story": "Quality evals say the product needs a **70B dense** model. You can rent **H100 80GB at $2.50/hour** or **A100 80GB at $1.60/hour**.",
+   "done": "FP8 weights and KV on H100, TP=2 per replica, NVLink inside the node.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "The replica",
+     "targets": [
+      "fits with KV room",
+      "native format",
+      "fast link"
+     ],
+     "ask": "Configure one replica. It must fit with room for KV, use a format the GPU runs natively, and keep tensor-parallel traffic on NVLink.",
+     "shell": "zsh: infra@h100-node-01",
+     "lines": [
+      [
+       "vllm serve llama-3.3-70b-instruct ",
+       {
+        "id": "q",
+        "label": "format",
+        "check": "Native on this GPU, half the bytes",
+        "options": [
+         {
+          "v": "--dtype bfloat16",
+          "fail": "140 GB of BF16 weights: TP=2 leaves almost no KV room, and decode reads twice the bytes.",
+          "out": [
+           "weights 70 GB per GPU · KV room 4 GB per GPU · max concurrency 6"
+          ]
+         },
+         {
+          "v": "--quantization fp8 --kv-cache-dtype fp8"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "  ",
+       {
+        "id": "tp",
+        "label": "tensor parallel",
+        "check": "Fits with ~40 GB of KV per GPU",
+        "options": [
+         {
+          "v": "--tensor-parallel-size 1",
+          "fail": "70 GB of FP8 weights on one 80 GB GPU leaves ~5 GB for KV: a handful of users.",
+          "out": [
+           "KV room 5 GB · max concurrency 9 · TTFT p99 6 s at load"
+          ]
+         },
+         {
+          "v": "--tensor-parallel-size 2"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "  ",
+       {
+        "id": "gpu",
+        "label": "GPU pair",
+        "check": "All-reduce over NVLink",
+        "options": [
+         {
+          "v": "--devices 0,4   # different PCIe switches",
+          "fail": "GPUs 0 and 4 talk over PCIe/SYS on this node: every layer's all-reduce slows down.",
+          "out": [
+           "nccl: busbw 41 GB/s · TPOT 47 ms (SLO 50)"
+          ]
+         },
+         {
+          "v": "--devices 0,1   # NV18"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "weights 35 GB per GPU (FP8) · KV cache 41 GB per GPU (FP8)",
+      "nccl: busbw 370 GB/s over NVLink",
+      "decode step ≈ 20 ms at batch 64 · TPOT p99 31 ms",
+      "replica ready: 2× H100 · $5.00/hour"
+     ],
+     "learn": "Size the replica from bytes: **70B × 1 byte (FP8) = 70 GB**, split over **TP=2** leaves ~40 GB per GPU for an FP8 KV cache. FP8 needs **Hopper or Ada** (an A100 can't run it natively), and TP belongs on **NVLink**.",
+     "hints": [
+      "Check bytes per GPU after the split, and which GPUs are linked."
+     ],
+     "badge": "hardware"
+    }
+   ],
+   "act": "Plan it"
+  },
+  {
+   "id": "design",
+   "name": "Design the path",
+   "icon": "account_tree",
+   "color": "sky",
+   "goal": "Lay out what sits between users and the model.",
+   "story": "Requests arrive over HTTPS from the app. Some are long multi-turn chats sharing a system prompt; about half are easy questions a small model answers just as well.",
+   "done": "Users → gateway (auth, limits, SSE) → prefix-aware router → 70B pool and an 8B pool, with autoscaling and metrics.",
+   "challenges": [
+    {
+     "type": "design",
+     "title": "The inference path",
+     "targets": [
+      "HTTPS + limits",
+      "prefix-aware routing",
+      "autoscaled",
+      "no waste"
+     ],
+     "ask": "Design the serving path. Drag blocks onto the canvas and connect them from the caller to the thing it calls.",
+     "fixed": [
+      {
+       "id": "users",
+       "label": "App users",
+       "icon": "groups",
+       "sub": "1M a day",
+       "x": 24,
+       "y": 190,
+       "desc": "Phones and browsers sending chats."
+      }
+     ],
+     "palette": [
+      {
+       "id": "gw",
+       "label": "Gateway",
+       "icon": "shield",
+       "cost": 0,
+       "sub": "TLS · auth · limits · SSE",
+       "desc": "Terminates TLS, authenticates, rate-limits per tenant and relays SSE without buffering."
+      },
+      {
+       "id": "router",
+       "label": "Router",
+       "icon": "alt_route",
+       "cost": 0,
+       "sub": "prefix-aware · least-loaded",
+       "desc": "Sends each request to a replica that already holds its prefix, within a load cap; sends easy requests to the small pool."
+      },
+      {
+       "id": "api",
+       "label": "70B pool",
+       "icon": "neurology",
+       "cost": 0,
+       "sub": "FP8 · TP=2 replicas",
+       "desc": "The main model, autoscaled."
+      },
+      {
+       "id": "small",
+       "label": "8B pool",
+       "icon": "neurology",
+       "cost": 0,
+       "sub": "easy requests",
+       "desc": "About 1/6 the cost per request for questions it answers as well."
+      },
+      {
+       "id": "scaler",
+       "label": "Autoscaler",
+       "icon": "stacks",
+       "cost": 0,
+       "sub": "queue depth",
+       "desc": "Adds replicas on `num_requests_waiting`."
+      },
+      {
+       "id": "metrics",
+       "label": "Metrics",
+       "icon": "monitoring",
+       "cost": 0,
+       "sub": "TTFT · TPOT · $/1M tok",
+       "desc": "Histograms per model and replica."
+      },
+      {
+       "id": "rr",
+       "label": "Round-robin LB",
+       "icon": "shuffle",
+       "cost": 0,
+       "desc": "Equal counts per replica.",
+       "why": "Round-robin ignores load and scatters shared prefixes across caches; the router already does this job better."
+      },
+      {
+       "id": "cpu",
+       "label": "CPU fallback servers",
+       "icon": "memory",
+       "cost": 0,
+       "desc": "Run the model on CPUs during spikes.",
+       "why": "A 70B on CPUs takes seconds per token: it can't meet a 50 ms TPOT. Shed load instead."
+      },
+      {
+       "id": "cache",
+       "label": "Response cache",
+       "icon": "cached",
+       "cost": 0,
+       "desc": "Caches whole answers by prompt.",
+       "why": "Chats include personal history, so identical prompts almost never repeat. Prefix caching inside the engine gets the real reuse."
+      }
+     ],
+     "rules": [
+      {
+       "kind": "path",
+       "from": "users",
+       "to": "api",
+       "via": "gw",
+       "label": "Users reach the model through the gateway",
+       "msg": "Connect App users → Gateway → … → 70B pool. Nothing reaches the model without auth and limits."
+      },
+      {
+       "kind": "edge",
+       "from": "router",
+       "to": "api",
+       "label": "A router picks the 70B replica",
+       "msg": "Connect the Router to the 70B pool so requests land on warm prefix caches."
+      },
+      {
+       "kind": "edge",
+       "from": "router",
+       "to": "small",
+       "label": "Easy requests go to the 8B pool",
+       "msg": "Connect the Router to the 8B pool: half the traffic at a sixth of the cost."
+      },
+      {
+       "kind": "edge",
+       "from": "scaler",
+       "to": "api",
+       "label": "The 70B pool autoscales",
+       "msg": "Connect the Autoscaler to the 70B pool: you pay for the curve, not the peak."
+      },
+      {
+       "kind": "edge",
+       "from": "api",
+       "to": "metrics",
+       "label": "Metrics leave the pool",
+       "msg": "Connect the 70B pool to Metrics: TTFT, TPOT and $/1M tokens."
+      },
+      {
+       "kind": "none",
+       "ids": [
+        "rr",
+        "cpu",
+        "cache"
+       ],
+       "label": "Nothing that hurts the SLO or the bill"
+      }
+     ],
+     "answer": {
+      "nodes": [
+       "users",
+       "gw",
+       "router",
+       "api",
+       "small",
+       "scaler",
+       "metrics"
+      ],
+      "edges": [
+       [
+        "users",
+        "gw"
+       ],
+       [
+        "gw",
+        "router"
+       ],
+       [
+        "router",
+        "api"
+       ],
+       [
+        "router",
+        "small"
+       ],
+       [
+        "scaler",
+        "api"
+       ],
+       [
+        "api",
+        "metrics"
+       ]
+      ]
+     },
+     "learn": "A production LLM path: **gateway** (TLS, auth, per-tenant limits, unbuffered SSE) → **prefix- and load-aware router** → an **autoscaled main pool** plus a **small-model pool** for easy requests, with **metrics** on every pool. Round-robin, CPU fallbacks and whole-response caches don't fit LLM chat.",
+     "hints": [
+      "Every request passes the gateway first.",
+      "Which block decides which pool a request goes to?"
+     ],
+     "badge": "architect"
+    }
+   ],
+   "act": "Build it"
+  },
+  {
+   "id": "size",
+   "name": "Size it",
+   "icon": "calculate",
+   "color": "peach",
+   "goal": "Get from load to GPUs and dollars.",
+   "story": "One TP=2 replica: prefill ≈ 0.133 s of replica time per request, decode ≈ 20 ms per step at batch 64 for 400 tokens. Planned at 80% utilization.",
+   "done": "3.1 req/s per replica → 56 at peak → 124 GPUs with headroom; ~47 GPUs on average; ≈ $2,800/day.",
+   "challenges": [
+    {
+     "type": "pipeline",
+     "kind": "Capacity plan",
+     "title": "From load to dollars",
+     "targets": [
+      "6 steps",
+      "2 traps"
+     ],
+     "ask": "Order the capacity plan. Two blocks are traps.",
+     "blocks": [
+      {
+       "id": "rep",
+       "label": "Replica-seconds per request: 0.133 + 400 × 0.020 ÷ 64 = 0.258 s",
+       "icon": "timer",
+       "need": "Prefill plus this request's share of batched decode."
+      },
+      {
+       "id": "cap",
+       "label": "Capacity: 1 ÷ 0.258 = 3.9 req/s, plan at 80% → 3.1",
+       "icon": "speed",
+       "need": "Headroom inside each replica protects the SLO."
+      },
+      {
+       "id": "peak",
+       "label": "Peak replicas: ceil(173.6 ÷ 3.1) = 56",
+       "icon": "trending_up",
+       "need": "The busiest hour sets the maximum."
+      },
+      {
+       "id": "head",
+       "label": "+10% cold-start headroom: 62 replicas = 124 GPUs",
+       "icon": "add_box",
+       "need": "Covers growth while new replicas start."
+      },
+      {
+       "id": "avg",
+       "label": "Autoscaled average: ~1.25 × 18.7 ≈ 23.3 replicas ≈ 47 GPUs",
+       "icon": "show_chart",
+       "need": "You pay for the curve, not the peak."
+      },
+      {
+       "id": "cost",
+       "label": "Cost: 47 × 24 h × $2.50 ≈ $2,800/day",
+       "icon": "payments",
+       "need": "About $1.40 per 1M output tokens."
+      },
+      {
+       "id": "serial",
+       "label": "Decode time per request: 400 × 20 ms = 8 s → 0.12 req/s",
+       "icon": "hourglass_top",
+       "fail": "Decode steps are shared by the 64 requests in the batch. This overstates GPUs 30×.",
+       "metric": "1,450 replicas"
+      },
+      {
+       "id": "peakall",
+       "label": "Pay for 124 GPUs all day",
+       "icon": "warning",
+       "fail": "That's $7,440/day: 2.7× more for the same users.",
+       "metric": "$7,440/day"
+      }
+     ],
+     "answer": [
+      "rep",
+      "cap",
+      "peak",
+      "head",
+      "avg",
+      "cost"
+     ],
+     "checks": [
+      {
+       "label": "Batching shared correctly",
+       "steps": [
+        0,
+        1
+       ]
+      },
+      {
+       "label": "Paid for the curve, not the peak",
+       "steps": [
+        4,
+        5
+       ]
+      }
+     ],
+     "runLabel": "Replay a day of traffic",
+     "flow": "173.6 peak req/s → replicas → GPUs → $",
+     "metric": {
+      "label": "cost per day (TTFT p99 at peak)",
+      "ok": "$2,800 (0.7 s)",
+      "fail": "$7,440"
+     },
+     "learn": "**Replica-seconds per request → requests/s per replica at 80% → peak replicas + headroom → autoscaled average → dollars.** Then replace the estimate with a measured goodput number (`vllm bench serve` on your real trace) before you buy.",
+     "hints": [
+      "Decode steps are shared; the bill follows the average."
+     ],
+     "badge": "sizer"
+    }
+   ],
+   "act": "Build it"
+  },
+  {
+   "id": "cut",
+   "name": "Cut 70%",
+   "icon": "savings",
+   "color": "teal",
+   "goal": "Cut cost per token by 70% without hurting quality.",
+   "story": "Finance wants **−70%** against the naive baseline (BF16, provisioned for peak, no prefix caching, everything on the 70B). Some levers change outputs; some don't.",
+   "done": "Autoscaling and prefix caching first (no output change), then FP8 and routing behind quality gates: 0.38 × 0.63 = 0.24, a 76% cut.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Sort it",
+     "title": "Which levers, and how?",
+     "targets": [
+      "8 levers",
+      "≥ 6 right"
+     ],
+     "ask": "Stamp each lever: **do first** (doesn't change outputs), **needs a quality gate**, or **won't cut cost here**.",
+     "seconds": 12,
+     "pass": 0.75,
+     "stamps": [
+      {
+       "v": "free",
+       "label": "Do first",
+       "sub": "outputs unchanged"
+      },
+      {
+       "v": "gate",
+       "label": "Quality gate",
+       "sub": "evals + canary"
+      },
+      {
+       "v": "no",
+       "label": "Won't cut cost",
+       "sub": "at this load"
+      }
+     ],
+     "items": [
+      {
+       "name": "Autoscale to load",
+       "meta": "× 0.38",
+       "answer": "free",
+       "why": "Same model, same outputs; you stop paying for idle peak capacity.",
+       "icon": "stacks"
+      },
+      {
+       "name": "Prefix caching for chat history",
+       "meta": "× 0.74",
+       "answer": "free",
+       "why": "Reuses KV for identical prefixes: bit-identical outputs.",
+       "icon": "cached"
+      },
+      {
+       "name": "FP8 weights + FP8 KV",
+       "meta": "× 0.63",
+       "answer": "gate",
+       "why": "Changes numerics: task evals and a canary judged on quality.",
+       "icon": "memory"
+      },
+      {
+       "name": "Route easy 50% to an 8B",
+       "meta": "× 0.58",
+       "answer": "gate",
+       "why": "A different model answers: needs a router eval and quality monitoring.",
+       "icon": "alt_route"
+      },
+      {
+       "name": "Speculative decoding at peak",
+       "meta": "batch 64+",
+       "answer": "no",
+       "why": "Mostly cuts latency at low load; at high batch it can lower throughput.",
+       "icon": "edit_note"
+      },
+      {
+       "name": "Continuous batching",
+       "meta": "already on",
+       "answer": "no",
+       "why": "Every modern engine already does it; it's in the baseline.",
+       "icon": "view_agenda"
+      },
+      {
+       "name": "Spot GPUs for overnight batch evals",
+       "meta": "60–70% off",
+       "answer": "free",
+       "why": "Offline work tolerates interruptions; serving outputs don't change.",
+       "icon": "bolt"
+      },
+      {
+       "name": "INT4 weights on the 70B",
+       "meta": "× ~0.5",
+       "answer": "gate",
+       "why": "Bigger numeric change than FP8: evaluate carefully, especially at high batch.",
+       "icon": "compress"
+      }
+     ],
+     "learn": "Cost per token ∝ 1 ÷ useful tokens per GPU-hour, so levers that remove **different waste multiply**: autoscaling (0.38) × FP8 (0.63) ≈ 0.24, already **−76%**; add prefix caching and routing for ~−90%. Ship the output-preserving levers first; put FP8 and routing behind **evals and a canary**.",
+     "hints": [
+      "Does the user get the exact same tokens afterwards?"
+     ],
+     "badge": "cost-cutter"
+    }
+   ],
+   "act": "Run it"
+  },
+  {
+   "id": "launch",
+   "name": "Launch week",
+   "icon": "rocket_launch",
+   "color": "rose",
+   "goal": "Keep the SLO through the first week of real traffic.",
+   "story": "The product launches. Real traffic is burstier than the plan, prompts are longer, and finance watches $/1M tokens daily.",
+   "done": "Every incident fixed at its cause, SLO held, bill within plan.",
+   "challenges": [
+    {
+     "type": "incident",
+     "title": "Launch week",
+     "targets": [
+      "5 incidents",
+      "SLO held"
+     ],
+     "ask": "Each alert shows the dashboard and logs. Pick the fix before goodput drains. Wrong moves cost health and put that tool on cooldown.",
+     "startTitle": "Mon 08:00 · Launch",
+     "startLabel": "Open to everyone",
+     "startIcon": "rocket_launch",
+     "startLog": "08:00  70B FP8 TP=2 × 24 · 8B pool × 6 · router: prefix + load · autoscale on queue",
+     "endTitle": "Fri 20:00 · Week one done",
+     "endSay": "SLO held all week, and the bill came in at $2,750 a day.",
+     "dash": {
+      "ok": "Goodput",
+      "p95": "TTFT p99",
+      "mem": "$ per 1M tok"
+     },
+     "wrongDefault": "That doesn't fix this. Read the last log line.",
+     "wrongCost": 9,
+     "start": {
+      "ok": "98%",
+      "p95": "0.6 s",
+      "mem": "$1.40"
+     },
+     "actions": [
+      {
+       "id": "warm",
+       "label": "Warm spare node + weights on local NVMe",
+       "icon": "local_fire_department",
+       "cooldown": 4
+      },
+      {
+       "id": "chunk",
+       "label": "Chunked prefill + a long-context pool",
+       "icon": "view_agenda",
+       "cooldown": 4
+      },
+      {
+       "id": "prefix",
+       "label": "Fix the router's prefix hash",
+       "icon": "alt_route",
+       "cooldown": 4
+      },
+      {
+       "id": "abort",
+       "label": "Propagate client disconnects to the engine",
+       "icon": "link_off",
+       "cooldown": 4
+      },
+      {
+       "id": "rollback",
+       "label": "Roll the router's 8B threshold back",
+       "icon": "undo",
+       "cooldown": 4
+      },
+      {
+       "id": "peak",
+       "label": "Provision for peak all day",
+       "icon": "attach_money",
+       "cooldown": 5
+      },
+      {
+       "id": "restart",
+       "label": "Restart all replicas",
+       "icon": "restart_alt",
+       "cooldown": 5
+      }
+     ],
+     "incidents": [
+      {
+       "time": "Mon 09:04",
+       "title": "Morning ramp",
+       "alert": "Traffic doubles in 6 minutes; new replicas take **11 minutes**. TTFT p99 hits **7 s**.",
+       "logs": [
+        "autoscaler: desired 24 → 41 at 09:01",
+        "replica-31: pulling image 9.8 GB · downloading weights 71 GB",
+        "waiting: 380 · TTFT p99 7.2 s"
+       ],
+       "metrics": {
+        "ok": "71%",
+        "p95": "7.2 s",
+        "mem": "$1.52"
+       },
+       "bad": [
+        "ok",
+        "p95"
+       ],
+       "drain": 0.9,
+       "fix": "warm",
+       "fixed": "A warm spare node with the image pre-pulled and weights on local NVMe gets new replicas ready in ~2 minutes, inside the headroom.",
+       "wrong": {
+        "peak": "It works by paying $7,440 a day. Faster starts fix it for far less.",
+        "restart": "Restarts add more cold starts."
+       }
+      },
+      {
+       "time": "Tue 14:30",
+       "title": "Everyone's tokens stall",
+       "alert": "TPOT p99 spikes to **600 ms** for all users at random moments.",
+       "logs": [
+        "ITL spikes align with prompts of 80K–120K tokens (pasted documents)",
+        "prefill runs in one step for long prompts"
+       ],
+       "metrics": {
+        "ok": "82%",
+        "p95": "0.9 s",
+        "mem": "$1.41"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 0.9,
+       "fix": "chunk",
+       "fixed": "Chunked prefill interleaves long prompts with decode; a separate pool for >16K tokens keeps them away from chat.",
+       "wrong": {
+        "restart": "The next long document does it again.",
+        "warm": "Capacity isn't the problem; scheduling is."
+       }
+      },
+      {
+       "time": "Wed 10:15",
+       "title": "Cache hit rate collapses",
+       "alert": "Prefix hit rate fell from **78% to 9%** after a router deploy; TTFT p50 tripled.",
+       "logs": [
+        "router v1.4: hash(full prompt) instead of hash(system prompt + history prefix)",
+        "prefill tokens/s ×3.4"
+       ],
+       "metrics": {
+        "ok": "88%",
+        "p95": "0.95 s",
+        "mem": "$1.83"
+       },
+       "bad": [
+        "ok",
+        "mem"
+       ],
+       "drain": 0.9,
+       "fix": "prefix",
+       "fixed": "Hashing the full prompt makes every request unique. Hash the shared prefix again and the warm caches come back.",
+       "wrong": {
+        "warm": "More replicas just spread the misses.",
+        "rollback": "The 8B threshold didn't change; the hash did."
+       }
+      },
+      {
+       "time": "Thu 16:40",
+       "title": "Ghost generations",
+       "alert": "Generated tokens are **22% higher** than tokens delivered to clients.",
+       "logs": [
+        "gateway: client closed 41,200 streams early today",
+        "engine: aborted requests 0",
+        "KV use 97% · preemptions rising"
+       ],
+       "metrics": {
+        "ok": "90%",
+        "p95": "0.8 s",
+        "mem": "$1.71"
+       },
+       "bad": [
+        "mem"
+       ],
+       "drain": 0.9,
+       "fix": "abort",
+       "fixed": "The gateway didn't close its upstream when clients left, so the engine kept generating. Propagate the disconnect so the engine aborts and frees KV.",
+       "wrong": {
+        "restart": "Clears them once; the next closed tabs pile up again.",
+        "peak": "Paying for wasted tokens."
+       }
+      },
+      {
+       "time": "Fri 11:00",
+       "title": "Quality complaint",
+       "alert": "Thumbs-down rate rose **2.3×** on coding questions since the router change on Thursday.",
+       "logs": [
+        "router: 8B share 50% → 71% after threshold change",
+        "judge score on coding traffic: 8B 6.1 vs 70B 8.4"
+       ],
+       "metrics": {
+        "ok": "93%",
+        "p95": "0.6 s",
+        "mem": "$1.12"
+       },
+       "bad": [],
+       "drain": 0.6,
+       "fix": "rollback",
+       "fixed": "The router sent hard coding questions to the 8B. Roll the threshold back to the evaluated 50% and add coding to the router's eval set.",
+       "wrong": {
+        "restart": "Restarting keeps the bad threshold.",
+        "peak": "Capacity isn't the issue; routing quality is."
+       }
+      }
+     ],
+     "learn": "Launch problems map back to the course: **cold starts** (Mod 6), **long prefills stalling decode** (Mod 7), **cache-aware routing** (Mod 6), **cancellation** (Mod 7), and **quality gates on cost levers** (Mod 5 and 7). Fix the cause, then add the metric that would have caught it sooner.",
+     "hints": [
+      "Every log line names the module that covers it."
+     ],
+     "badge": "launch"
+    }
+   ],
+   "act": "Run it"
+  }
+ ]
+}

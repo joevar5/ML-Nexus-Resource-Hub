@@ -1,0 +1,496 @@
+{
+ "title": "Agents: 30-day path",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "user",
+   "label": "Reader",
+   "sub": "asks about saved articles",
+   "icon": "person",
+   "x": 110,
+   "y": 190,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "agent",
+   "label": "Agent loop",
+   "sub": "reason → act → observe",
+   "icon": "neurology",
+   "x": 360,
+   "y": 190,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "tools",
+   "label": "Tools",
+   "sub": "search · add · list",
+   "icon": "build",
+   "x": 610,
+   "y": 190,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "store",
+   "label": "Saved articles",
+   "sub": "12 articles, chunked",
+   "icon": "folder_open",
+   "x": 870,
+   "y": 190,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "mem",
+   "label": "Memory",
+   "sub": "prefers: agents, infra",
+   "icon": "psychology",
+   "x": 110,
+   "y": 400,
+   "color": "lime",
+   "hidden": true
+  },
+  {
+   "id": "guard",
+   "label": "Guardrails",
+   "sub": "validate · confirm",
+   "icon": "verified_user",
+   "x": 360,
+   "y": 400,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "evals",
+   "label": "Evals",
+   "sub": "6 test cases",
+   "icon": "fact_check",
+   "x": 610,
+   "y": 400,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "trace",
+   "label": "Traces",
+   "sub": "every call logged",
+   "icon": "monitoring",
+   "x": 870,
+   "y": 400,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  }
+ ],
+ "links": [
+  [
+   "user",
+   "agent"
+  ],
+  [
+   "agent",
+   "tools"
+  ],
+  [
+   "tools",
+   "store"
+  ],
+  [
+   "mem",
+   "agent"
+  ],
+  [
+   "guard",
+   "agent"
+  ],
+  [
+   "agent",
+   "evals"
+  ],
+  [
+   "tools",
+   "trace"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "phase",
+   "label": "Phase"
+  },
+  {
+   "id": "steps",
+   "label": "Agent work"
+  },
+  {
+   "id": "answer",
+   "label": "Answer"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "One agent, built over 30 days",
+   "show": [
+    "user",
+    "agent"
+   ],
+   "active": [
+    "user",
+    "agent"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "agent",
+     "label": "\"what did the chunking article say about overlap?\"",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "agent",
+     "to": "user",
+     "label": "a confident guess",
+     "delay": 1.6,
+     "dur": 3,
+     "kind": "err"
+    }
+   ],
+   "caption": "By Day 29 you build this agent. Today it can only guess.",
+   "explain": [
+    "The capstone is a **reading-list agent**: save articles, ask questions about them, get told what to read next.",
+    "A plain LLM call can't open your saved articles, so it invents an answer about overlap. Each phase adds the piece that fixes that."
+   ],
+   "counters": {
+    "phase": "—",
+    "steps": "1 call",
+    "answer": "guess"
+   },
+   "tags": [
+    {
+     "on": "agent",
+     "text": "no tools yet",
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "agent"
+   ]
+  },
+  {
+   "name": "Phase 1",
+   "icon": "loop",
+   "title": "Phase 1 · Agent Foundations (Days 1–5)",
+   "show": [
+    "user",
+    "agent"
+   ],
+   "active": [
+    "user",
+    "agent"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "agent",
+     "label": "goal",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "agent",
+     "to": "user",
+     "label": "\"I can't see your articles\"",
+     "delay": 2.2,
+     "dur": 3
+    }
+   ],
+   "caption": "An agent is a loop with a goal, state and a stop rule.",
+   "explain": [
+    "Days 1–5: the **reason → act → observe** loop, breaking a goal into steps, keeping state in the context, and the ways agents fail (loops that never stop, lost context).",
+    "With `max_steps = 5` and honest state, the agent stops guessing and says what it's missing."
+   ],
+   "counters": {
+    "phase": "1 Foundations",
+    "steps": "loop, max 5",
+    "answer": "honest \"can't see\""
+   },
+   "tags": [
+    {
+     "on": "agent",
+     "text": "max_steps = 5"
+    }
+   ]
+  },
+  {
+   "name": "Phase 2",
+   "icon": "build",
+   "title": "Phase 2 · Tools and Execution (Days 6–12)",
+   "show": [
+    "user",
+    "agent",
+    "tools",
+    "store"
+   ],
+   "active": [
+    "user",
+    "agent",
+    "tools",
+    "store"
+   ],
+   "flows": [
+    {
+     "from": "agent",
+     "to": "tools",
+     "label": "search_saved_articles(\"overlap\")",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "tools",
+     "to": "store",
+     "label": "query",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "tools",
+     "to": "agent",
+     "label": "timeout → retry → 3 hits",
+     "delay": 2.2,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Give the loop tools with schemas, and handle the failures.",
+   "explain": [
+    "Days 6–11: tool calling, **JSON schemas** checked before a call runs, errors returned as data instead of crashes, retries with backoff and structured output.",
+    "The first search times out; one retry returns 3 snippets. Day 12's mini project is a research assistant built this way."
+   ],
+   "counters": {
+    "phase": "2 Tools",
+    "steps": "3 calls",
+    "answer": "3 snippets"
+   },
+   "tags": [
+    {
+     "on": "tools",
+     "text": "schema ✓ · 1 retry"
+    }
+   ]
+  },
+  {
+   "name": "Phase 3",
+   "icon": "psychology",
+   "title": "Phase 3 · RAG, Memory and Evals (Days 13–20)",
+   "show": [
+    "user",
+    "agent",
+    "tools",
+    "store",
+    "mem",
+    "evals"
+   ],
+   "active": [
+    "user",
+    "agent",
+    "tools",
+    "store",
+    "mem",
+    "evals"
+   ],
+   "flows": [
+    {
+     "from": "store",
+     "to": "agent",
+     "label": "chunk a3: \"use 10–20% overlap\"",
+     "delay": 0,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "mem",
+     "to": "agent",
+     "label": "prefers: agents",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "agent",
+     "to": "user",
+     "label": "answer + [a3]",
+     "delay": 2,
+     "dur": 3
+    },
+    {
+     "from": "agent",
+     "to": "evals",
+     "label": "6 cases",
+     "delay": 2.8,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Answer from the article with a citation, remember the reader, and test it.",
+   "explain": [
+    "Days 13–17: chunking and retrieval quality, **citations** that point at the saved article, and memory that injects only relevant preferences.",
+    "Days 18–19: an eval suite. Here 6 of 6 cases pass, including \"say *I don't have that saved*\" when nothing matches. Day 20 builds a support agent with RAG."
+   ],
+   "counters": {
+    "phase": "3 RAG + memory",
+    "steps": "4 calls",
+    "answer": "cited [a3] ✓"
+   },
+   "tags": [
+    {
+     "on": "evals",
+     "text": "6 / 6 pass"
+    },
+    {
+     "on": "store",
+     "text": "chunk a3"
+    }
+   ]
+  },
+  {
+   "name": "Phase 4",
+   "icon": "shield",
+   "title": "Phase 4 · Production and Interviews (Days 21–30)",
+   "show": [
+    "user",
+    "agent",
+    "tools",
+    "store",
+    "mem",
+    "guard",
+    "evals",
+    "trace"
+   ],
+   "active": [
+    "user",
+    "agent",
+    "tools",
+    "store",
+    "mem",
+    "guard",
+    "evals",
+    "trace"
+   ],
+   "flows": [
+    {
+     "from": "guard",
+     "to": "agent",
+     "label": "add_article(\"not a url\") blocked",
+     "delay": 0,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "guard",
+     "to": "agent",
+     "label": "delete? ask the user first",
+     "delay": 1.2,
+     "dur": 3
+    },
+    {
+     "from": "tools",
+     "to": "trace",
+     "label": "4 calls · 2.1 s · $0.004",
+     "delay": 2.2,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Guard it, put a human on risky actions, and trace every call.",
+   "explain": [
+    "Days 21–25: guardrails that block bad tool input **before** the tool runs, confirmation before destructive actions, tracing, debugging from traces alone, cost and latency.",
+    "Days 26–30: agent architecture, interview design questions, a hard mixed problem, the **capstone** and a final review."
+   ],
+   "counters": {
+    "phase": "4 Production",
+    "steps": "4 calls · 2.1 s",
+    "answer": "safe + traced ✓"
+   },
+   "tags": [
+    {
+     "on": "guard",
+     "text": "blocked before the tool"
+    },
+    {
+     "on": "trace",
+     "text": "$0.004 / run"
+    }
+   ]
+  },
+  {
+   "name": "Capstone",
+   "icon": "emoji_events",
+   "title": "Day 29: the capstone is all of it",
+   "show": [
+    "user",
+    "agent",
+    "tools",
+    "store",
+    "mem",
+    "guard",
+    "evals",
+    "trace"
+   ],
+   "active": [
+    "user",
+    "agent",
+    "tools",
+    "store",
+    "mem",
+    "guard",
+    "evals",
+    "trace"
+   ],
+   "flows": [],
+   "caption": "Tools, RAG, memory, evals, guardrails and traces in one agent.",
+   "explain": [
+    "You present it the way you'd present a system you built at work: scope, architecture, safety and evals in under 5 minutes.",
+    "That walkthrough is the agentic AI interview."
+   ],
+   "counters": {
+    "phase": "all 4",
+    "steps": "whole loop",
+    "answer": "interview-ready"
+   },
+   "tags": [
+    {
+     "on": "agent",
+     "text": "Phase 1"
+    },
+    {
+     "on": "tools",
+     "text": "Phase 2"
+    },
+    {
+     "on": "mem",
+     "text": "Phase 3"
+    },
+    {
+     "on": "evals",
+     "text": "Phase 3"
+    },
+    {
+     "on": "guard",
+     "text": "Phase 4"
+    },
+    {
+     "on": "trace",
+     "text": "Phase 4"
+    }
+   ]
+  }
+ ]
+}

@@ -384,18 +384,18 @@
         const nextLevel = () => { const n = d.levels.findIndex((l, i) => unlocked(i) && !levelDone(l.id)); return n < 0 ? 0 : n; };
         function lobby(li = nextLevel(), focusRail = false) {
             run = null; sel = li; SND?.stopMusic();
-            const l = d.levels[li], r = logic.rank(prog.xp, d.ranks);
+            const l = d.levels[li], r = logic.rank(prog.xp, d.ranks), act = d.levels.slice(0, li + 1).findLast(x => x.act)?.act;
             const pct = r.next ? ((prog.xp - r.at) / (r.next.xp - r.at)) : 1;
             screen(`<div class="ar-ws is-lobby">
                 <aside class="ar-rail" aria-label="Levels">
                     <p class="ar-label">${icon('stairs')}${d.levels.length} levels · ★ ${totalStars()} / ${d.levels.length * 3}</p>
                     <ol class="ar-lvls">${d.levels.map((x, i) => { const p = prog.levels[x.id], open_ = unlocked(i);
-                        return `<li><button type="button" class="ar-lvl c-${x.color} ${p?.stars ? 'is-done' : ''} ${open_ ? '' : 'is-locked'}" data-ar="pick" data-i="${i}" ${i === li ? 'aria-current="true"' : ''} ${open_ ? '' : 'aria-disabled="true"'}>
+                        return `${x.act ? `<li class="ar-act">${esc(x.act)}</li>` : ''}<li><button type="button" class="ar-lvl c-${x.color} ${p?.stars ? 'is-done' : ''} ${open_ ? '' : 'is-locked'}" data-ar="pick" data-i="${i}" ${i === li ? 'aria-current="true"' : ''} ${open_ ? '' : 'aria-disabled="true"'}>
                             <span class="ar-lvl-n">${icon(open_ ? x.icon : 'lock')}</span><span class="ar-lvl-t"><small>Level ${i + 1}${x.boss ? ' · boss' : ''}</small><b>${esc(x.name)}</b></span>
                             <span class="ar-lvl-s" aria-label="${p?.stars || 0} stars">${starRow(p?.stars || 0)}</span></button></li>`; }).join('')}</ol>
                 </aside>
                 <section class="ar-stage c-${l.color}">
-                    <header class="ar-ch-head"><p class="ar-eyebrow">${icon(l.icon)}Level ${li + 1} of ${d.levels.length}${l.boss ? ' · boss level' : ''}${levelDone(l.id) ? ` · ${starRow(prog.levels[l.id].stars)}` : ''}</p>
+                    <header class="ar-ch-head"><p class="ar-eyebrow">${icon(l.icon)}${act ? esc(act) + ' · ' : ''}Level ${li + 1} of ${d.levels.length}${l.boss ? ' · boss level' : ''}${levelDone(l.id) ? ` · ${starRow(prog.levels[l.id].stars)}` : ''}</p>
                         <h2 class="ar-lobby-h" tabindex="-1">${esc(l.name)}</h2><p class="ar-ask">${md(l.story)}</p>
                         <p class="ar-goal">${icon('flag')}<span><b>Goal</b> ${md(l.goal)}</span></p></header>
                     <ol class="ar-chcards">${l.challenges.map((c, i) => `<li style="--i:${i}"><span class="ar-chcard-ico">${icon(TYPES[c.type][1])}</span><div><small>${i + 1} · ${kindOf(c)}</small><b>${esc(c.title)}</b>

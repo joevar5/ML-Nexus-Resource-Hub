@@ -1,5 +1,14 @@
 # Lecture 01: Tensor + Pipeline Parallelism
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Explain tensor parallelism and why it needs NVLink
+- Explain pipeline parallelism and its bubbles
+- Combine TP within a node with PP across nodes
+- Know when not to parallelize: replicate a model that fits on one GPU
+
 ## Tensor parallel (TP)
 
 Split each layer's weights across N GPUs. Each GPU computes its slice; an

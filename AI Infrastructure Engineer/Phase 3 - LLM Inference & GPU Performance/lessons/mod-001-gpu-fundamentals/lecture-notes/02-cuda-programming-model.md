@@ -1,4 +1,13 @@
-# Lecture 1.2 — CUDA Programming Model
+# Lecture 02: CUDA Programming Model
+
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Map threads, blocks, grids and warps onto the hardware
+- Write the global index and the boundary check for a 1D kernel
+- Pick a grid size for any N and a block size that is a multiple of 32
+- Move data across the host/device boundary and synchronize at the right level
 
 > Lesson 2 of 6. Plan for ~75 minutes of reading. The code in this
 > lecture is meant to be *read*, not *run* — this module is

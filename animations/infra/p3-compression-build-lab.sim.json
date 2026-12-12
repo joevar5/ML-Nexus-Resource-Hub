@@ -1,0 +1,1151 @@
+{
+ "title": "Model compression: smaller, same answers",
+ "note": "Eval scores and speed-ups are illustrative; always run your own task eval.",
+ "levels": [
+  {
+   "id": "quant",
+   "name": "Quantize it",
+   "icon": "memory",
+   "color": "sky",
+   "goal": "pick a format your GPU runs natively and prove the quality held.",
+   "builds": "A quantized checkpoint, served by vLLM, with a before/after eval.",
+   "brief": "You serve **Qwen2.5-7B** (14 GB in BF16). The bill is too high and long chats run out of KV memory.",
+   "requirements": [
+    "Format the GPU supports natively",
+    "Quality measured, not assumed",
+    "Room for the KV cache"
+   ],
+   "counters": [
+    {
+     "id": "size",
+     "label": "Weights"
+    },
+    {
+     "id": "qual",
+     "label": "Task eval"
+    },
+    {
+     "id": "kv",
+     "label": "KV room"
+    }
+   ],
+   "parts": [
+    {
+     "id": "you",
+     "label": "You",
+     "x": 110,
+     "y": 430,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "model",
+     "label": "Qwen2.5-7B",
+     "x": 380,
+     "y": 300,
+     "color": "sky",
+     "icon": "neurology",
+     "sub": "BF16 · 14 GB"
+    },
+    {
+     "id": "tool",
+     "label": "llm-compressor",
+     "x": 640,
+     "y": 200,
+     "color": "violet",
+     "icon": "compress",
+     "sub": "oneshot()",
+     "kind": "tool",
+     "hidden": true
+    },
+    {
+     "id": "gpu",
+     "label": "GPU",
+     "x": 880,
+     "y": 300,
+     "color": "lime",
+     "icon": "developer_board",
+     "sub": "which one?"
+    },
+    {
+     "id": "eval",
+     "label": "Eval set",
+     "x": 640,
+     "y": 450,
+     "color": "peach",
+     "icon": "fact_check",
+     "sub": "500 task prompts",
+     "kind": "tool",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "you",
+     "model"
+    ],
+    [
+     "model",
+     "tool"
+    ],
+    [
+     "tool",
+     "gpu"
+    ],
+    [
+     "model",
+     "eval"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "model",
+     "gpu"
+    ],
+    "counters": {
+     "size": "14 GB",
+     "qual": "?",
+     "kv": "50 GB"
+    },
+    "caption": "Smaller weights, if the GPU can use them."
+   },
+   "missions": [
+    {
+     "name": "On an H100",
+     "ask": "The fleet is **H100s**. Which format first?",
+     "scene": {
+      "active": [
+       "model",
+       "gpu"
+      ],
+      "caption": "Hopper has FP8 tensor cores."
+     },
+     "adds": [
+      "tool"
+     ],
+     "files": {
+      "quantize.py": "from llmcompressor import oneshot\nfrom llmcompressor.modifiers.quantization import QuantizationModifier\n\noneshot(model=\"Qwen/Qwen2.5-7B-Instruct\",\n        recipe=QuantizationModifier(targets=\"Linear\", scheme=\"FP8_DYNAMIC\", ignore=[\"lm_head\"]),\n        output_dir=\"qwen2.5-7b-fp8\")"
+     },
+     "decision": "FP8 W8A8 on Hopper/Ada.",
+     "choices": [
+      {
+       "label": "**FP8 W8A8** (`FP8_DYNAMIC`, keep `lm_head` in BF16): no calibration data, native FP8 tensor cores",
+       "why": "Right. Half the bytes, faster GEMMs, usually within noise of BF16 on Hopper.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "tool"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "FP8 tensor cores",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "model",
+          "to": "tool",
+          "label": "FP8_DYNAMIC"
+         },
+         {
+          "from": "tool",
+          "to": "gpu",
+          "label": "vllm serve"
+         }
+        ],
+        "counters": {
+         "size": "7 GB",
+         "kv": "57 GB"
+        }
+       }
+      },
+      {
+       "label": "INT4 AWQ: the smallest wins",
+       "why": "At high batch on Hopper, INT4 weight-only dequantizes to BF16 math and can be slower than FP8. Start with FP8.",
+       "scene": {
+        "show": [
+         "tool"
+        ],
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "slower at batch 64",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "size": "4 GB"
+        }
+       }
+      },
+      {
+       "label": "INT2: even smaller",
+       "why": "INT2 and INT3 are experimental with large accuracy loss.",
+       "scene": {
+        "show": [
+         "tool"
+        ],
+        "warn": [
+         "model"
+        ],
+        "tags": [
+         {
+          "on": "model",
+          "text": "quality collapses",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "size": "2 GB",
+         "qual": "−18 pp"
+        },
+        "badCounters": [
+         "qual"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "On an A10G",
+     "ask": "A second region runs **A10G (Ampere)** cards at batch 1–4. The FP8 checkpoint fails to load. What now?",
+     "scene": {
+      "active": [
+       "gpu"
+      ],
+      "warn": [
+       "gpu"
+      ],
+      "caption": "Ampere: no FP8 tensor cores."
+     },
+     "files": {
+      "quantize.py": "from llmcompressor import oneshot\nfrom llmcompressor.modifiers.quantization import QuantizationModifier\n\n# H100 fleet: FP8, no calibration data\noneshot(model=\"Qwen/Qwen2.5-7B-Instruct\",\n        recipe=QuantizationModifier(targets=\"Linear\", scheme=\"FP8_DYNAMIC\", ignore=[\"lm_head\"]),\n        output_dir=\"qwen2.5-7b-fp8\")\n\n# A10G fleet: INT4 weight-only, needs calibration data\noneshot(model=\"Qwen/Qwen2.5-7B-Instruct\", dataset=\"ultrachat_200k\", num_calibration_samples=512,\n        recipe=QuantizationModifier(targets=\"Linear\", scheme=\"W4A16\", ignore=[\"lm_head\"]),\n        output_dir=\"qwen2.5-7b-w4a16\")"
+     },
+     "decision": "INT4 weight-only on Ampere at small batch.",
+     "choices": [
+      {
+       "label": "Force FP8 with `--quantization fp8`",
+       "why": "Ampere has no FP8 tensor cores: compute capability 8.6 < 8.9.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "fp8 not supported (8.6)",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "size": "7 GB"
+        }
+       }
+      },
+      {
+       "label": "**INT4 weight-only** (W4A16, GPTQ/AWQ style, group 128) with a calibration set",
+       "why": "Right. At small batch decode is memory-bound, so 4× fewer weight bytes is the win, and Ampere runs it with Marlin kernels.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "W4A16 · Marlin",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "size": "4.5 GB",
+         "kv": "17 GB on 24 GB"
+        }
+       }
+      },
+      {
+       "label": "Stay in BF16",
+       "why": "14 GB of weights on a 24 GB card leaves ~8 GB of KV: few users and slow decode.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "8 GB KV left",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "size": "14 GB",
+         "kv": "8 GB"
+        },
+        "badCounters": [
+         "kv"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Did quality hold?",
+     "ask": "Perplexity on WikiText moved from **6.85 to 6.91**. Ship the INT4 model?",
+     "scene": {
+      "show": [
+       "eval"
+      ],
+      "active": [
+       "model",
+       "eval"
+      ],
+      "caption": "Measure the loss on your task."
+     },
+     "adds": [
+      "eval"
+     ],
+     "decision": "Ship only after a task eval within budget.",
+     "choices": [
+      {
+       "label": "Yes: +0.06 perplexity is nothing",
+       "why": "Perplexity on generic text can hide task losses, especially code, maths or domain answers.",
+       "scene": {
+        "warn": [
+         "model"
+        ],
+        "tags": [
+         {
+          "on": "model",
+          "text": "task loss hidden",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "qual": "unknown"
+        },
+        "badCounters": [
+         "qual"
+        ]
+       }
+      },
+      {
+       "label": "Run your own task eval on both models (500 real prompts), and ship only if the drop is within budget",
+       "why": "Right. Here BF16 scores 81.4%, INT4 80.9%, FP8 81.3%: inside a 1-point budget.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "eval"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "eval",
+          "text": "81.4 → 80.9%",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "model",
+          "to": "eval",
+          "label": "same 500 prompts"
+         }
+        ],
+        "counters": {
+         "qual": "−0.5 pp"
+        }
+       }
+      },
+      {
+       "label": "Ask a few users if answers feel worse",
+       "why": "Anecdotes miss systematic drops. Use a fixed eval set.",
+       "scene": {
+        "show": [
+         "eval"
+        ],
+        "warn": [
+         "eval"
+        ],
+        "tags": [
+         {
+          "on": "eval",
+          "text": "not measurable",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "qual": "vibes"
+        },
+        "badCounters": [
+         "qual"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: half the bytes, same answers",
+    "counters": {
+     "size": "7 / 4.5 GB",
+     "qual": "−0.5 pp",
+     "kv": "57 GB"
+    },
+    "caption": "Next: sparsity and smaller students."
+   }
+  },
+  {
+   "id": "prune",
+   "name": "Prune and distill",
+   "icon": "grid_on",
+   "color": "violet",
+   "goal": "pick the compression that actually speeds up your hardware.",
+   "builds": "A 2:4-sparse layer and a distilled student, each measured end to end.",
+   "brief": "Your **BERT-base** intent classifier runs 40M requests a day on A100s. You need it cheaper.",
+   "requirements": [
+    "Speed-up the hardware can deliver",
+    "Accuracy recovered",
+    "Right tool for the goal"
+   ],
+   "counters": [
+    {
+     "id": "speed",
+     "label": "End-to-end speed"
+    },
+    {
+     "id": "acc",
+     "label": "Accuracy"
+    },
+    {
+     "id": "size",
+     "label": "Size"
+    }
+   ],
+   "parts": [
+    {
+     "id": "bert",
+     "label": "BERT-base",
+     "x": 110,
+     "y": 430,
+     "color": "sky",
+     "icon": "neurology",
+     "sub": "110M params"
+    },
+    {
+     "id": "prune",
+     "label": "Pruner",
+     "x": 400,
+     "y": 300,
+     "color": "violet",
+     "icon": "content_cut",
+     "sub": "which pattern?",
+     "kind": "tool"
+    },
+    {
+     "id": "a100",
+     "label": "A100",
+     "x": 680,
+     "y": 300,
+     "color": "lime",
+     "icon": "developer_board",
+     "sub": "Sparse Tensor Cores"
+    },
+    {
+     "id": "student",
+     "label": "Student",
+     "x": 900,
+     "y": 450,
+     "color": "teal",
+     "icon": "school",
+     "sub": "6 layers",
+     "kind": "chip",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "bert",
+     "prune"
+    ],
+    [
+     "prune",
+     "a100"
+    ],
+    [
+     "bert",
+     "student"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "bert"
+    ],
+    "counters": {
+     "speed": "1×",
+     "acc": "91.2%",
+     "size": "440 MB"
+    },
+    "caption": "Cheaper inference without losing the task."
+   },
+   "missions": [
+    {
+     "name": "Which zeros?",
+     "ask": "You prune **50% of weights by magnitude** (any position). The model is half zeros, but latency doesn't move. Why?",
+     "scene": {
+      "active": [
+       "prune",
+       "a100"
+      ],
+      "caption": "Zeros only help when the hardware skips them."
+     },
+     "files": {
+      "sparsify.py": "from torch.sparse import to_sparse_semi_structured\n# W already follows 2:4 (prune, then fine-tune to recover accuracy)\nfor lin in model.linear_layers():\n    lin.weight = torch.nn.Parameter(to_sparse_semi_structured(lin.weight.half().cuda()))"
+     },
+     "decision": "2:4 structured sparsity, then fine-tune.",
+     "choices": [
+      {
+       "label": "You need 90% sparsity to see gains",
+       "why": "Unstructured sparsity barely speeds up dense GPU kernels at any level short of extreme, and accuracy collapses long before.",
+       "scene": {
+        "warn": [
+         "a100"
+        ],
+        "tags": [
+         {
+          "on": "a100",
+          "text": "still dense math",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "speed": "1.0×",
+         "acc": "74%"
+        },
+        "badCounters": [
+         "speed",
+         "acc"
+        ]
+       }
+      },
+      {
+       "label": "GPUs only skip **2:4** structured zeros (2 of every 4). Prune to 2:4, fine-tune to recover, convert with `to_sparse_semi_structured`",
+       "why": "Right. Up to 2× on the matmuls, about 1.1–1.5× end to end.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "a100",
+          "text": "2:4 · 1.3× end to end",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "prune",
+          "to": "a100",
+          "label": "2:4 pattern"
+         }
+        ],
+        "counters": {
+         "speed": "1.3×",
+         "acc": "90.8%"
+        }
+       }
+      },
+      {
+       "label": "Store the weights in CSR format",
+       "why": "Sparse formats help at very high sparsity on CPUs; on GPU tensor cores CSR at 50% is slower than dense.",
+       "scene": {
+        "warn": [
+         "a100"
+        ],
+        "tags": [
+         {
+          "on": "a100",
+          "text": "0.6× (slower)",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "speed": "0.6×"
+        },
+        "badCounters": [
+         "speed"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Stack it",
+     "ask": "You also want a smaller download. 2:4 sparse plus **INT8**: how small, compared with FP16?",
+     "scene": {
+      "active": [
+       "a100"
+      ],
+      "caption": "Different waste, so the savings multiply."
+     },
+     "decision": "INT8 + 2:4 ≈ 3.5× smaller than FP16.",
+     "choices": [
+      {
+       "label": "About **3.5× smaller**: INT8 halves the bytes, 2:4 halves them again, minus ~12% index metadata",
+       "why": "Right. The two compose because they remove different bytes.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "a100",
+          "text": "INT8 + 2:4",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "size": "≈ 125 MB"
+        }
+       }
+      },
+      {
+       "label": "8× smaller: 2 × 2 × 2",
+       "why": "There are only two halvings, and the 2:4 index metadata costs something.",
+       "scene": {
+        "warn": [
+         "a100"
+        ],
+        "tags": [
+         {
+          "on": "a100",
+          "text": "double-counted",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "size": "55 MB (?)"
+        },
+        "badCounters": [
+         "size"
+        ]
+       }
+      },
+      {
+       "label": "No smaller: sparsity and quantization can't combine",
+       "why": "They combine fine on Ampere and later: sparse INT8 tensor cores exist.",
+       "scene": {
+        "warn": [
+         "a100"
+        ],
+        "tags": [
+         {
+          "on": "a100",
+          "text": "they combine",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "size": "440 MB"
+        },
+        "badCounters": [
+         "size"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Distill",
+     "ask": "Product wants **2× lower latency**, not 1.3×. The teacher (BERT-base) scores 91.2%. What gets there?",
+     "scene": {
+      "show": [
+       "student"
+      ],
+      "active": [
+       "bert",
+       "student"
+      ],
+      "caption": "A different architecture needs distillation."
+     },
+     "adds": [
+      "student"
+     ],
+     "files": {
+      "distill.py": "T = 2.0\nloss = 0.5 * F.cross_entropy(student_logits, labels) \\\n     + 0.5 * F.kl_div(F.log_softmax(student_logits / T, -1),\n                      F.softmax(teacher_logits / T, -1), reduction=\"batchmean\") * T * T"
+     },
+     "decision": "Distill to a smaller architecture for big latency cuts.",
+     "choices": [
+      {
+       "label": "Distill from a bigger, untuned model",
+       "why": "Distillation copies the teacher; a teacher that hasn't learned your intents teaches the wrong thing.",
+       "scene": {
+        "show": [
+         "student"
+        ],
+        "warn": [
+         "student"
+        ],
+        "tags": [
+         {
+          "on": "student",
+          "text": "bad teacher",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "acc": "84%"
+        },
+        "badCounters": [
+         "acc"
+        ]
+       }
+      },
+      {
+       "label": "Distill a **6-layer student** from your fine-tuned BERT: loss = α·CE(labels) + β·KL(student, teacher)",
+       "why": "Right. Half the layers, ~2× faster; task-specific distillation keeps most of the accuracy (DistilBERT kept ~97% of GLUE).",
+       "correct": true,
+       "scene": {
+        "show": [
+         "student"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "student",
+          "text": "2× faster · 90.4%",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "bert",
+          "to": "student",
+          "label": "soft targets"
+         }
+        ],
+        "counters": {
+         "speed": "2.0×",
+         "acc": "90.4%",
+         "size": "264 MB"
+        }
+       }
+      },
+      {
+       "label": "Prune 75% of the weights unstructured",
+       "why": "No hardware speed-up, and accuracy falls fast.",
+       "scene": {
+        "show": [
+         "student"
+        ],
+        "warn": [
+         "bert"
+        ],
+        "tags": [
+         {
+          "on": "bert",
+          "text": "1.0× · 68%",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "speed": "1.0×",
+         "acc": "68%"
+        },
+        "badCounters": [
+         "speed",
+         "acc"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: compression that the GPU can use",
+    "counters": {
+     "speed": "2.0×",
+     "acc": "90.4%",
+     "size": "264 MB"
+    },
+    "caption": "Next: many fine-tunes on one GPU."
+   }
+  },
+  {
+   "id": "lora",
+   "name": "Adapters",
+   "icon": "extension",
+   "color": "peach",
+   "goal": "fine-tune cheaply and serve many variants on one base model.",
+   "builds": "A QLoRA fine-tune and a vLLM server that hot-swaps adapters per request.",
+   "brief": "Three teams (SQL, legal, support) each want their own fine-tuned **Llama-3.1-8B**. You have one GPU budget.",
+   "requirements": [
+    "Fine-tune fits one GPU",
+    "One base model in memory",
+    "Each request picks its adapter"
+   ],
+   "counters": [
+    {
+     "id": "train",
+     "label": "Training GPU"
+    },
+    {
+     "id": "mem",
+     "label": "Serving memory"
+    },
+    {
+     "id": "route",
+     "label": "Per-request adapter"
+    }
+   ],
+   "parts": [
+    {
+     "id": "base",
+     "label": "Base 8B",
+     "x": 110,
+     "y": 430,
+     "color": "sky",
+     "icon": "neurology",
+     "sub": "frozen"
+    },
+    {
+     "id": "lora",
+     "label": "LoRA A·B",
+     "x": 400,
+     "y": 300,
+     "color": "violet",
+     "icon": "extension",
+     "sub": "r = 16",
+     "kind": "chip"
+    },
+    {
+     "id": "vllm",
+     "label": "vLLM",
+     "x": 680,
+     "y": 300,
+     "color": "lime",
+     "icon": "rocket_launch",
+     "sub": "--enable-lora",
+     "kind": "tool",
+     "hidden": true
+    },
+    {
+     "id": "teams",
+     "label": "Teams",
+     "x": 900,
+     "y": 450,
+     "color": "slate",
+     "icon": "groups",
+     "sub": "sql · legal · support",
+     "kind": "person",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "base",
+     "lora"
+    ],
+    [
+     "lora",
+     "vllm"
+    ],
+    [
+     "teams",
+     "vllm"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "base",
+     "lora"
+    ],
+    "counters": {
+     "train": "?",
+     "mem": "?",
+     "route": "?"
+    },
+    "caption": "Train small updates, share the big model."
+   },
+   "missions": [
+    {
+     "name": "How much to train?",
+     "ask": "LoRA trains `W + A·B`. With **rank 16** on the attention q and v projections of an 8B model, how many parameters do you train?",
+     "scene": {
+      "active": [
+       "lora"
+      ],
+      "caption": "r << d."
+     },
+     "files": {
+      "train.py": "from peft import LoraConfig, get_peft_model\nfrom transformers import AutoModelForCausalLM, BitsAndBytesConfig\n\nbnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=\"bfloat16\")   # QLoRA\nmodel = AutoModelForCausalLM.from_pretrained(\"meta-llama/Llama-3.1-8B-Instruct\",\n                                             quantization_config=bnb, device_map=\"auto\")\nmodel = get_peft_model(model, LoraConfig(r=16, lora_alpha=32, target_modules=[\"q_proj\", \"v_proj\"]))"
+     },
+     "decision": "LoRA r=16: ~8M trainable params.",
+     "choices": [
+      {
+       "label": "About **8M**: 0.1% of the model",
+       "why": "Right. On all linear layers it's ~40M. Either way, optimizer state is tiny and one GPU is enough.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "lora",
+          "text": "~8M trainable",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "train": "1 GPU"
+        }
+       }
+      },
+      {
+       "label": "All 8B: LoRA just trains faster",
+       "why": "The base is frozen; only the small A and B matrices train.",
+       "scene": {
+        "warn": [
+         "base"
+        ],
+        "tags": [
+         {
+          "on": "base",
+          "text": "frozen, not trained",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "train": "8 GPUs"
+        },
+        "badCounters": [
+         "train"
+        ]
+       }
+      },
+      {
+       "label": "16: one per rank",
+       "why": "Each adapted layer gets A (d × 16) and B (16 × d). That's millions, not 16.",
+       "scene": {
+        "warn": [
+         "lora"
+        ],
+        "tags": [
+         {
+          "on": "lora",
+          "text": "d × r per matrix",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "train": "?"
+        },
+        "badCounters": [
+         "train"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Serve three",
+     "ask": "How do you serve the three fine-tunes?",
+     "scene": {
+      "active": [
+       "lora"
+      ],
+      "caption": "One base, many adapters."
+     },
+     "adds": [
+      "vllm"
+     ],
+     "files": {
+      "serve.sh": "vllm serve meta-llama/Llama-3.1-8B-Instruct \\\n  --enable-lora \\\n  --lora-modules sql=adapters/sql legal=adapters/legal support=adapters/support \\\n  --max-loras 4 --max-lora-rank 16"
+     },
+     "decision": "Multi-LoRA serving on one base model.",
+     "choices": [
+      {
+       "label": "Merge each adapter and run three 8B servers",
+       "why": "Three copies of 16 GB of weights for what is 16 MB of difference each.",
+       "scene": {
+        "warn": [
+         "base"
+        ],
+        "tags": [
+         {
+          "on": "base",
+          "text": "3 × 16 GB",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "mem": "48 GB"
+        },
+        "badCounters": [
+         "mem"
+        ]
+       }
+      },
+      {
+       "label": "One vLLM server: `--enable-lora --lora-modules sql=… legal=… support=…`",
+       "why": "Right. The base loads once; adapters swap per request at small cost.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "vllm"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "vllm",
+          "text": "1 base + 3 adapters",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "lora",
+          "to": "vllm",
+          "label": "hot-swap"
+         }
+        ],
+        "counters": {
+         "mem": "16 GB + 48 MB"
+        }
+       }
+      },
+      {
+       "label": "Fine-tune one model on all three datasets",
+       "why": "The tasks pull against each other and each team loses quality; adapters keep them separate.",
+       "scene": {
+        "show": [
+         "vllm"
+        ],
+        "warn": [
+         "lora"
+        ],
+        "tags": [
+         {
+          "on": "lora",
+          "text": "tasks interfere",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "mem": "16 GB"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "Pick per request",
+     "ask": "How does a request from the legal team get the legal adapter?",
+     "scene": {
+      "show": [
+       "teams"
+      ],
+      "active": [
+       "teams",
+       "vllm"
+      ],
+      "caption": "The request names its adapter."
+     },
+     "adds": [
+      "teams"
+     ],
+     "decision": "Requests choose an adapter by model name.",
+     "choices": [
+      {
+       "label": "Set `\"model\": \"legal\"` in the OpenAI-style request",
+       "why": "Right. vLLM exposes each adapter as a model name.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "teams"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "teams",
+          "text": "\"model\": \"legal\"",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "teams",
+          "to": "vllm",
+          "label": "\"model\": \"legal\""
+         }
+        ],
+        "counters": {
+         "route": "by model name"
+        }
+       }
+      },
+      {
+       "label": "Restart vLLM with the legal adapter merged",
+       "why": "Restarts drop every other team's requests.",
+       "scene": {
+        "show": [
+         "teams"
+        ],
+        "warn": [
+         "vllm"
+        ],
+        "tags": [
+         {
+          "on": "vllm",
+          "text": "downtime",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "route": "restart"
+        },
+        "badCounters": [
+         "route"
+        ]
+       }
+      },
+      {
+       "label": "Put \"use the legal adapter\" in the system prompt",
+       "why": "The model can't choose its own weights from text.",
+       "scene": {
+        "show": [
+         "teams"
+        ],
+        "warn": [
+         "teams"
+        ],
+        "tags": [
+         {
+          "on": "teams",
+          "text": "ignored",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "route": "none"
+        },
+        "badCounters": [
+         "route"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: three fine-tunes, one GPU",
+    "counters": {
+     "train": "1 GPU",
+     "mem": "16 GB + 48 MB",
+     "route": "by model name"
+    },
+    "caption": "Module 5 complete. Mission 2's project is next: the optimization pipeline."
+   }
+  }
+ ]
+}

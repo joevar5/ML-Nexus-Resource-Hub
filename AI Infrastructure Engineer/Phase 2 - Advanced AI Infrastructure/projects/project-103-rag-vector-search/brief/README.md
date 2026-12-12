@@ -5,6 +5,12 @@ Build retrieval that finds the right documents or tables, and measure how good i
 **What's new vs Phase 1:** Embeddings, hybrid search, reranking, retrieval evaluation
 **Prep:** Lessons 03 and 04 of mod-10
 
+## What you bring in
+
+**Final Project · Stage 1 of 4.** Index the **schemas of the database from [Project 102](../project-102-text-to-sql-finetuning/arena.md)**, not random documents: Stage 3 uses this retriever to pick the right tables for each question. Embeddings can run on the cluster from [Project 105](../project-105-gpu-cluster-autoscaling/arena.md).
+
+**Next:** [Stage 2 · Project 104 Gateway](../project-104-llm-gateway-multitenant/arena.md)
+
 ## Lessons that prepare you
 
 - [Lesson 03: RAG Systems](../../lessons/mod-10-llm-infrastructure/03-rag-systems.md)

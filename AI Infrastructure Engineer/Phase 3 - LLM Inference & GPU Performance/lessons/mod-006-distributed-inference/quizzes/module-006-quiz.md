@@ -1,65 +1,137 @@
-# Module 06 — Quiz
+# Module 006 Quiz: Distributed inference
 
-10 questions. 70% pass.
+10 questions. Pick an answer to see if you were right and why.
 
-### 1. Tensor parallelism is the right tool when:
-- a) The model doesn't fit on one GPU AND fast interconnect (NVLink) is available
-- b) The model fits comfortably on one GPU but you want redundancy
-- c) Single-GPU latency is the only concern
-- d) Storage I/O is the bottleneck
+**Passing Score**: 70%
 
-### 2. Pipeline parallelism vs tensor parallelism:
-- a) Always faster than TP
-- b) Lower communication cost than TP, but pipeline bubbles add latency
-- c) Functionally identical
-- d) Never used in production
+---
 
-### 3. 3D parallelism is:
-- a) Three independent TP groups
-- b) Three different model architectures stacked
-- c) Tensor-parallel within a node + pipeline-parallel across nodes + data-parallel across replicas
-- d) Random per-layer sharding
+### Question 1
+Tensor parallelism is the right tool when:
 
-### 4. Configuring HPA on CPU utilization for GPU inference is:
-- a) The default best practice
-- b) Required by the Kubernetes spec
-- c) Mandatory for any GPU workload
-- d) Poor — CPU is rarely the bottleneck on GPU-saturated serving
+A) The model doesn't fit on one GPU AND fast interconnect (NVLink) is available
+B) The model fits comfortably on one GPU but you want redundancy
+C) Single-GPU latency is the only concern
+D) Storage I/O is the bottleneck
 
-### 5. The right autoscaling metric for a vLLM deployment is:
-- a) `vllm:num_requests_waiting` (queue depth) or generated tokens/s
-- b) CPU utilization
-- c) Container memory utilization
-- d) Disk I/O latency
+**Answer**: A
+**Explanation**: TP requires high-bandwidth interconnect (NVLink) on every layer. Only worth the comm overhead when the model can't fit on one GPU.
 
-### 6. Cold start time for a 70B LLM deployment is typically:
-- a) Sub-second
-- b) Minutes: node provisioning, image pull, weight download, 30–90 s weight load, then warmup
-- c) Several hours
-- d) Not measurable in practice
+---
 
-### 7. Round-robin load balancing for LLM serving is:
-- a) The recommended best practice
-- b) Required by HTTP/2
-- c) Poor — request cost varies wildly with generation length
-- d) Identical to least-loaded routing
+### Question 2
+Pipeline parallelism vs tensor parallelism:
 
-### 8. Prefix-aware routing helps most when:
-- a) Always; it's a universal optimization
-- b) Only for embedding workloads
-- c) Required by Kubernetes service mesh
-- d) Many requests share a system prompt — route to the replica with the cached prefix
+A) Always faster than TP
+B) Lower communication cost than TP, but pipeline bubbles add latency
+C) Functionally identical
+D) Never used in production
 
-### 9. How should you size spare GPU capacity (headroom) above current load?
-- a) From scale-up time: enough to absorb the traffic growth that can arrive while a new replica starts
-- b) Always 200% above peak (run at one-third utilization)
-- c) Zero — run at peak to minimize cost
-- d) A fixed 10% regardless of workload
+**Answer**: B
+**Explanation**: PP saves activation-transfer bandwidth but creates "bubbles" at pipeline boundaries where some stages idle.
 
-### 10. When NOT to tensor-parallel a 7B model:
-- a) Always TP regardless of size
-- b) When it fits on one GPU; replicate to N pods instead of TP-sharding across N GPUs
-- c) Only on H100 hardware
-- d) Required for accuracy
+---
 
-Answers: [quiz-answers.md](quiz-answers.md)
+### Question 3
+3D parallelism is:
+
+A) Three independent TP groups
+B) Three different model architectures stacked
+C) Tensor-parallel within a node + pipeline-parallel across nodes + data-parallel across replicas
+D) Random per-layer sharding
+
+**Answer**: C
+**Explanation**: 3D = TP (within node) + PP (across nodes) + DP (across replicas). Required for 100B+ models on multi-node clusters.
+
+---
+
+### Question 4
+Configuring HPA on CPU utilization for GPU inference is:
+
+A) The default best practice
+B) Required by the Kubernetes spec
+C) Mandatory for any GPU workload
+D) Poor — CPU is rarely the bottleneck on GPU-saturated serving
+
+**Answer**: D
+**Explanation**: GPU jobs typically run at <10% CPU; CPU-based HPA never triggers. Use queue-based metrics instead.
+
+---
+
+### Question 5
+The right autoscaling metric for a vLLM deployment is:
+
+A) `vllm:num_requests_waiting` (queue depth) or generated tokens/s
+B) CPU utilization
+C) Container memory utilization
+D) Disk I/O latency
+
+**Answer**: A
+**Explanation**: `vllm:num_requests_waiting` is the canonical metric; tokens/s also works. Both reflect actual saturation.
+
+---
+
+### Question 6
+Cold start time for a 70B LLM deployment is typically:
+
+A) Sub-second
+B) Minutes: node provisioning, image pull, weight download, 30–90 s weight load, then warmup
+C) Several hours
+D) Not measurable in practice
+
+**Answer**: B
+**Explanation**: Node provisioning + image pull + weight download + weight load + warmup add up to several minutes on a cold node; local weight caches and warm pools cut it to under a minute.
+
+---
+
+### Question 7
+Round-robin load balancing for LLM serving is:
+
+A) The recommended best practice
+B) Required by HTTP/2
+C) Poor — request cost varies wildly with generation length
+D) Identical to least-loaded routing
+
+**Answer**: C
+**Explanation**: RR distributes request *count* evenly. LLM requests vary 10-100× in cost. Least-loaded or token-aware routing is needed.
+
+---
+
+### Question 8
+Prefix-aware routing helps most when:
+
+A) Always; it's a universal optimization
+B) Only for embedding workloads
+C) Required by Kubernetes service mesh
+D) Many requests share a system prompt — route to the replica with the cached prefix
+
+**Answer**: D
+**Explanation**: Routing a shared prefix to the replica that already holds it skips that prefill and cuts TTFT; pure hashing can overload one replica, so real routers also weigh load.
+
+---
+
+### Question 9
+How should you size spare GPU capacity (headroom) above current load?
+
+A) From scale-up time: enough to absorb the traffic growth that can arrive while a new replica starts
+B) Always 200% above peak (run at one-third utilization)
+C) Zero — run at peak to minimize cost
+D) A fixed 10% regardless of workload
+
+**Answer**: A
+**Explanation**: Headroom only has to cover the growth during one cold start. Faster starts (Lecture 02) mean less idle capacity to pay for.
+
+---
+
+### Question 10
+When NOT to tensor-parallel a 7B model:
+
+A) Always TP regardless of size
+B) When it fits on one GPU; replicate to N pods instead of TP-sharding across N GPUs
+C) Only on H100 hardware
+D) Required for accuracy
+
+**Answer**: B
+**Explanation**: TP costs comm overhead. A 7B model that fits on one GPU should be replicated horizontally; you get redundancy + throughput without the comm tax.
+
+---

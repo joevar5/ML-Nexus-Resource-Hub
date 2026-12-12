@@ -45,7 +45,7 @@ flowchart LR
     K --> N
 ```
 
-The exercises build on each other more than the numbers suggest. Start with 03 and 04, do the capstones last, and treat 05 as a side path that connects to [Project 104](../../../projects/project-102-text-to-sql-finetuning/README.md).
+The exercises build on each other more than the numbers suggest. Start with 03 and 04, do the capstones last, and treat 05 as a side path that connects to [Project 104](../../../projects/project-102-text-to-sql-finetuning/arena.md).
 
 ## Tools you will need
 

@@ -1,4 +1,13 @@
-# Lecture 1.3 — CUDA Memory Hierarchy
+# Lecture 03: CUDA Memory Hierarchy
+
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Rank registers, shared memory, L2 and HBM by latency and bandwidth
+- Write coalesced global loads and explain the 8–32× cost of strided ones
+- Use shared memory as a software cache and pad it to avoid bank conflicts
+- Count the bytes a tiled matmul moves compared with a naive one
 
 > Lesson 3 of 6. Plan for ~90 minutes. This is the lecture you'll
 > reference most often for the rest of the curriculum. Performance

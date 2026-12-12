@@ -1,5 +1,14 @@
 # Lecture 02: Bottleneck Identification
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Classify a kernel as memory-bound, compute-bound or latency-bound
+- Read the Speed of Light section: % of peak FLOPs and % of peak bandwidth
+- Match an nsys symptom to its fix: syncs, launch overhead, fusion, transfers
+- Mark your own code phases on the timeline with NVTX ranges
+
 ## The roofline model
 
 Plot kernel performance against arithmetic intensity (FLOPS/byte). A kernel

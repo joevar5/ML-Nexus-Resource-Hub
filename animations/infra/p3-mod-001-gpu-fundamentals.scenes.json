@@ -1,0 +1,603 @@
+{
+ "title": "GPU fundamentals",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "ker",
+   "label": "c = a + b",
+   "x": 500,
+   "y": 300,
+   "color": "sky",
+   "icon": "functions",
+   "sub": "10M floats",
+   "hidden": true
+  },
+  {
+   "id": "cpu",
+   "label": "CPU core",
+   "x": 140,
+   "y": 200,
+   "color": "slate",
+   "icon": "memory",
+   "sub": "few fast cores",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "h100",
+   "label": "H100 SXM5",
+   "x": 500,
+   "y": 200,
+   "color": "lime",
+   "icon": "developer_board",
+   "sub": "132 SMs",
+   "hidden": true
+  },
+  {
+   "id": "lanes",
+   "label": "FP32 lanes",
+   "x": 860,
+   "y": 200,
+   "color": "violet",
+   "icon": "grid_view",
+   "sub": "132 × 128",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "grid",
+   "label": "Grid",
+   "x": 140,
+   "y": 200,
+   "color": "sky",
+   "icon": "apps",
+   "sub": "39,063 blocks",
+   "hidden": true
+  },
+  {
+   "id": "blk",
+   "label": "Block",
+   "x": 500,
+   "y": 200,
+   "color": "violet",
+   "icon": "view_module",
+   "sub": "256 threads = 8 warps",
+   "hidden": true
+  },
+  {
+   "id": "sm",
+   "label": "SM",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "developer_board",
+   "sub": "runs warps of 32",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "hbm",
+   "label": "HBM",
+   "x": 140,
+   "y": 200,
+   "color": "peach",
+   "icon": "storage",
+   "sub": "2 TB/s · ~500 cycles",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "smem",
+   "label": "Shared memory",
+   "x": 500,
+   "y": 200,
+   "color": "teal",
+   "icon": "grid_on",
+   "sub": "~20–30 cycles",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "reg",
+   "label": "Registers",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "bolt",
+   "sub": "~1 cycle",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "stencil",
+   "label": "Stencil kernel",
+   "x": 140,
+   "y": 200,
+   "color": "sky",
+   "icon": "functions",
+   "sub": "512 threads · 72 regs",
+   "hidden": true
+  },
+  {
+   "id": "occ",
+   "label": "Occupancy",
+   "x": 500,
+   "y": 200,
+   "color": "violet",
+   "icon": "speed",
+   "sub": "active warps ÷ 64",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "bw",
+   "label": "Bandwidth",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "monitoring",
+   "sub": "of 2,000 GB/s",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "vadd",
+   "label": "Vector add",
+   "x": 140,
+   "y": 200,
+   "color": "peach",
+   "icon": "add",
+   "sub": "AI 0.083 FLOP/B",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "ridge",
+   "label": "A100 ridge",
+   "x": 500,
+   "y": 200,
+   "color": "violet",
+   "icon": "show_chart",
+   "sub": "9.56 FLOP/byte",
+   "hidden": true
+  },
+  {
+   "id": "gemm",
+   "label": "GEMM 8192³",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "grid_view",
+   "sub": "AI 1,365 FLOP/B",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "a100",
+   "label": "A100",
+   "x": 140,
+   "y": 200,
+   "color": "slate",
+   "icon": "developer_board",
+   "sub": "2.0 TB/s · no FP8",
+   "hidden": true
+  },
+  {
+   "id": "h100b",
+   "label": "H100",
+   "x": 500,
+   "y": 200,
+   "color": "lime",
+   "icon": "developer_board",
+   "sub": "3.35 TB/s · FP8",
+   "hidden": true
+  },
+  {
+   "id": "l40s",
+   "label": "L40S",
+   "x": 860,
+   "y": 200,
+   "color": "teal",
+   "icon": "developer_board",
+   "sub": "864 GB/s · FP8 · 48 GB",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "cpu",
+   "h100"
+  ],
+  [
+   "h100",
+   "lanes"
+  ],
+  [
+   "grid",
+   "blk"
+  ],
+  [
+   "blk",
+   "sm"
+  ],
+  [
+   "hbm",
+   "smem"
+  ],
+  [
+   "smem",
+   "reg"
+  ],
+  [
+   "stencil",
+   "occ"
+  ],
+  [
+   "occ",
+   "bw"
+  ],
+  [
+   "vadd",
+   "ridge"
+  ],
+  [
+   "ridge",
+   "gemm"
+  ],
+  [
+   "a100",
+   "h100b"
+  ],
+  [
+   "h100b",
+   "l40s"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lesson",
+   "label": "Lesson"
+  },
+  {
+   "id": "gpu",
+   "label": "GPU"
+  },
+  {
+   "id": "num",
+   "label": "Key number"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "Module 001 · GPU fundamentals: six lessons",
+   "show": [
+    "ker"
+   ],
+   "flows": [],
+   "caption": "One small kernel. Six ways to ask why it runs as fast as it does.",
+   "explain": [
+    "Most scenes follow **c = a + b on 10 million floats**: the simplest kernel there is, and already full of GPU lessons.",
+    "By the end you can say, with numbers, whether a kernel is limited by math or by memory."
+   ],
+   "counters": {
+    "lesson": "0/6",
+    "gpu": "—",
+    "num": "—"
+   },
+   "active": [
+    "ker"
+   ]
+  },
+  {
+   "name": "Lesson 1",
+   "icon": "developer_board",
+   "title": "Lesson 1 · GPU Architecture Deep Dive",
+   "show": [
+    "cpu",
+    "h100",
+    "lanes"
+   ],
+   "flows": [
+    {
+     "from": "cpu",
+     "to": "h100",
+     "label": "branchy, serial → CPU",
+     "delay": 0.0,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "h100",
+     "to": "lanes",
+     "label": "16,896 FMAs / cycle",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "A GPU trades fast single threads for thousands of lanes.",
+   "explain": [
+    "A CPU spends silicon on making **one thread fast**. A GPU spends it on **many simple lanes**: an H100 has **132 SMs × 128 FP32 lanes = 16,896**.",
+    "Each lane does one FMA (2 FLOPs) per cycle: 16,896 × 2 × 1.98 GHz ≈ **67 TFLOPS FP32**, exactly the datasheet number."
+   ],
+   "counters": {
+    "lesson": "1/6",
+    "gpu": "H100",
+    "num": "67 TFLOPS"
+   },
+   "tags": [
+    {
+     "on": "lanes",
+     "text": "× 2 FLOPs × 1.98 GHz",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "cpu",
+    "h100",
+    "lanes"
+   ]
+  },
+  {
+   "name": "Lesson 2",
+   "icon": "apps",
+   "title": "Lesson 2 · CUDA Programming Model",
+   "show": [
+    "grid",
+    "blk",
+    "sm"
+   ],
+   "flows": [
+    {
+     "from": "grid",
+     "to": "blk",
+     "label": "blockIdx.x",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "blk",
+     "to": "sm",
+     "label": "8 warps of 32",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "Threads → blocks → grid. The hardware runs them in warps of 32.",
+   "explain": [
+    "For N = 10,000,000 and 256 threads per block: ceil(N / 256) = **39,063 blocks**. The last 128 threads hit the `if (i < n)` guard and exit.",
+    "An A100 holds 6,912 warps at once; this grid has 312,500. **45× oversubscribed**: plenty of work to keep every SM busy."
+   ],
+   "counters": {
+    "lesson": "2/6",
+    "gpu": "A100",
+    "num": "39,063 blocks"
+   },
+   "tags": [
+    {
+     "on": "blk",
+     "text": "i = blockIdx.x*256 + threadIdx.x",
+     "kind": "ok"
+    }
+   ],
+   "callouts": [
+    {
+     "on": "grid",
+     "title": "vector_add.cu",
+     "code": "int i = blockIdx.x * blockDim.x + threadIdx.x;\nif (i < n) c[i] = a[i] + b[i];\nvector_add<<<39063, 256>>>(a, b, c, n);",
+     "width": 480,
+     "dx": -60,
+     "dy": 297
+    }
+   ],
+   "active": [
+    "grid",
+    "blk",
+    "sm"
+   ]
+  },
+  {
+   "name": "Lesson 3",
+   "icon": "storage",
+   "title": "Lesson 3 · CUDA Memory Hierarchy",
+   "show": [
+    "hbm",
+    "smem",
+    "reg"
+   ],
+   "flows": [
+    {
+     "from": "hbm",
+     "to": "smem",
+     "label": "tile once",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "smem",
+     "to": "reg",
+     "label": "reuse 32×",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "Every level up is ~10× faster and ~10× smaller.",
+   "explain": [
+    "A naive 4096² matmul re-reads A and B from HBM **4,096 times**: 540 GB of reads, ~270 ms before any math.",
+    "Load 32×32 tiles into **shared memory** once and reuse them: **17.2 GB**, a 31× cut, ~9 ms. Coalesced loads (32 threads, one 128-byte line) make each trip count."
+   ],
+   "counters": {
+    "lesson": "3/6",
+    "gpu": "A100",
+    "num": "540 → 17.2 GB"
+   },
+   "tags": [
+    {
+     "on": "hbm",
+     "text": "naive: 540 GB",
+     "kind": "err"
+    },
+    {
+     "on": "smem",
+     "text": "tiled: 17.2 GB",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "hbm",
+    "smem",
+    "reg"
+   ]
+  },
+  {
+   "name": "Lesson 4",
+   "icon": "speed",
+   "title": "Lesson 4 · Warps and Occupancy",
+   "show": [
+    "stencil",
+    "occ",
+    "bw"
+   ],
+   "flows": [
+    {
+     "from": "stencil",
+     "to": "occ",
+     "label": "regs cap blocks",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "occ",
+     "to": "bw",
+     "label": "more warps in flight",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "Warps hide memory latency by taking turns.",
+   "explain": [
+    "72 registers × 512 threads uses all 65,536 registers: **1 block, 25% occupancy**, and only 380 GB/s.",
+    "Cut to 256 threads and 48 registers: **5 blocks, 62.5% occupancy, 1.4 TB/s** (70% of peak). Past that, returns shrink: occupancy is a tool, not the goal."
+   ],
+   "counters": {
+    "lesson": "4/6",
+    "gpu": "A100",
+    "num": "380 → 1,400 GB/s"
+   },
+   "tags": [
+    {
+     "on": "occ",
+     "text": "25% → 62.5%",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "stencil",
+    "occ",
+    "bw"
+   ]
+  },
+  {
+   "name": "Lesson 5",
+   "icon": "show_chart",
+   "title": "Lesson 5 · The Roofline Performance Model",
+   "show": [
+    "vadd",
+    "ridge",
+    "gemm"
+   ],
+   "flows": [
+    {
+     "from": "vadd",
+     "to": "ridge",
+     "label": "memory-bound",
+     "delay": 0.0,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "gemm",
+     "to": "ridge",
+     "label": "compute-bound",
+     "delay": 0.7,
+     "dur": 3,
+     "kind": "ok"
+    }
+   ],
+   "caption": "FLOPs per byte decides which ceiling you hit.",
+   "explain": [
+    "Vector add does 1 FLOP per 12 bytes: AI = **0.083**, far below the A100 ridge of **9.56**. Its best case is 2,039 GB/s × 0.083 ≈ **170 GFLOPS**, under 1% of peak.",
+    "An 8192³ GEMM has AI ≈ **1,365**: compute-bound. LLM **decode** reads every weight for ~2 FLOPs each, so it sits on the memory slope too."
+   ],
+   "counters": {
+    "lesson": "5/6",
+    "gpu": "A100",
+    "num": "ridge 9.56"
+   },
+   "tags": [
+    {
+     "on": "vadd",
+     "text": "≤ 170 GFLOPS",
+     "kind": "err"
+    }
+   ],
+   "active": [
+    "vadd",
+    "ridge",
+    "gemm"
+   ]
+  },
+  {
+   "name": "Lesson 6",
+   "icon": "compare",
+   "title": "Lesson 6 · GPU Generations and Specs",
+   "show": [
+    "a100",
+    "h100b",
+    "l40s"
+   ],
+   "flows": [
+    {
+     "from": "a100",
+     "to": "h100b",
+     "label": "1.7× bandwidth",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "h100b",
+     "to": "l40s",
+     "label": "cheaper, PCIe, no NVLink",
+     "delay": 0.7,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Pick the GPU by the bottleneck, not the headline TFLOPS.",
+   "explain": [
+    "Decode is memory-bound, so **bandwidth** decides tokens/s: A100 2.0 TB/s, H100 **3.35 TB/s**, L40S 864 GB/s.",
+    "Formats arrive with hardware: **FP8** needs Ada or Hopper, **FP4** needs Blackwell. Datasheet numbers marked \"with sparsity\" are 2× what dense math gets."
+   ],
+   "counters": {
+    "lesson": "6/6",
+    "gpu": "compare",
+    "num": "3.35 TB/s"
+   },
+   "tags": [
+    {
+     "on": "h100b",
+     "text": "decode winner",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "a100",
+    "h100b",
+    "l40s"
+   ]
+  }
+ ]
+}

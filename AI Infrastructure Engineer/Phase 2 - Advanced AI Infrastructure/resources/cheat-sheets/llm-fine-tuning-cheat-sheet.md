@@ -183,5 +183,5 @@ def correct(db, pred_sql, gold_sql):
 ## See Also
 
 - Lessons: [Fine-tuning infrastructure](../../lessons/mod-10-llm-infrastructure/05-llm-fine-tuning-infrastructure.md) · [Text-to-SQL eval](../../lessons/mod-10-llm-infrastructure/10-text-to-sql-and-execution-eval.md) · [DPO](../../lessons/mod-10-llm-infrastructure/12-preference-tuning-dpo.md)
-- Cheat sheets: [Data quality](data-quality-cheat-sheet.md) · [MLOps](mlops-cheat-sheet.md)
+- Cheat sheets: [vLLM](vllm-cheat-sheet.md) · [LLM platform](llm-platform-cheat-sheet.md)
 - TRL docs: https://huggingface.co/docs/trl · PEFT docs: https://huggingface.co/docs/peft

@@ -1,5 +1,14 @@
 # Lecture 01: Quantization
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Compare FP16, BF16, FP8, INT8 and INT4 on size and accuracy
+- Pick a format for your GPU: FP8 on Ada/Hopper, INT8 or INT4 on Ampere, NVFP4 on Blackwell
+- Quantize a model with llm-compressor and serve it with vLLM
+- Know when not to quantize
+
 ## Why quantize
 
 A 7B fp16 model = ~14 GB. At int8 = 7 GB. At int4 (AWQ/GPTQ) = ~4 GB. Smaller

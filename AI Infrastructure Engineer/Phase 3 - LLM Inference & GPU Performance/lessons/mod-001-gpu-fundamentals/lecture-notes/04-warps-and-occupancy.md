@@ -1,4 +1,13 @@
-# Lecture 1.4 — Warps and Occupancy
+# Lecture 04: Warps and Occupancy
+
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Explain how warps hide memory latency by switching, not waiting
+- Calculate occupancy from the thread, register and shared-memory caps
+- Measure the cost of branch divergence inside a warp
+- Use warp shuffles and votes, and know when low occupancy is fine
 
 > Lesson 4 of 6. Plan for ~75 minutes. This is the lecture that
 > ties the architecture (Lecture 1) and memory hierarchy (Lecture 3)

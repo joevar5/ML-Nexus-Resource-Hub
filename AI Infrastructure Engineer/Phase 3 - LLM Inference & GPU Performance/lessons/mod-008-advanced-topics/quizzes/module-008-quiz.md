@@ -1,65 +1,137 @@
-# Module 08 — Quiz
+# Module 008 Quiz: Advanced topics
 
-10 questions. 70% pass.
+10 questions. Pick an answer to see if you were right and why.
 
-### 1. CUDA Graphs primarily eliminate:
-- a) GPU memory pressure
-- b) GPU thermal throttling
-- c) Per-kernel-launch overhead by capturing an op sequence + replaying it
-- d) Inter-kernel synchronization
+**Passing Score**: 70%
 
-### 2. CUDA streams enable:
-- a) Overlapping independent operations (e.g., compute on one stream while copying on another)
-- b) Reduced GPU memory consumption
-- c) A requirement for any GPU code (they aren't)
-- d) Higher numeric precision
+---
 
-### 3. NVLink vs PCIe (for GPU-to-GPU communication):
-- a) Roughly the same speed
-- b) PCIe is the faster option
-- c) NVLink is a software-only abstraction
-- d) NVLink is ~10× faster than PCIe; effectively required for in-node tensor parallelism
+### Question 1
+CUDA Graphs primarily eliminate:
 
-### 4. InfiniBand's role in distributed ML training:
-- a) A storage-only protocol
-- b) Inter-node fabric with RDMA + low latency for multi-node collectives
-- c) A replacement for NVLink within a node
-- d) Required even for single-GPU training
+A) GPU memory pressure
+B) GPU thermal throttling
+C) Per-kernel-launch overhead by capturing an op sequence + replaying it
+D) Inter-kernel synchronization
 
-### 5. GPUDirect RDMA is:
-- a) A replacement for NCCL
-- b) Requires local SSDs
-- c) Remote GPU memory access without involving the CPU on either side
-- d) Identical to PCIe peer access
+**Answer**: C
+**Explanation**: CUDA Graphs capture an op sequence and replay it as a single launch, amortizing per-kernel overhead. Big win for short-kernel workloads.
 
-### 6. MIG (Multi-Instance GPU) partitioning:
-- a) Splits one A100/H100 into hardware-isolated independent GPU instances
-- b) A multi-GPU NCCL configuration
-- c) A software-only sharing scheme
-- d) Always degrades performance vs full GPU
+---
 
-### 7. FP8 training on H100 with Transformer Engine typically yields (vs BF16):
-- a) Same speed as bf16
-- b) Always significant accuracy loss
-- c) 30-50% training speedup with minimal accuracy loss
-- d) Is required for any inference workload
+### Question 2
+CUDA streams enable:
 
-### 8. The dynamic range issue with FP8:
-- a) Same range as fp16
-- b) Not a real concern
-- c) Wider range than bf16
-- d) Narrow range and few mantissa bits — scaling factors (per tensor, per row or per block) are required
+A) Overlapping independent operations (e.g., compute on one stream while copying on another)
+B) Reduced GPU memory consumption
+C) A requirement for any GPU code (they aren't)
+D) Higher numeric precision
 
-### 9. CUDA Graph capture is bounded by:
-- a) GPU hardware model
-- b) Input shape — new shapes require recapture
-- c) NVIDIA driver version
-- d) Container runtime version
+**Answer**: A
+**Explanation**: Independent ops on separate streams execute concurrently — overlap compute with H2D/D2H transfers to hide them.
 
-### 10. The right first diagnostic for "slow distributed training":
-- a) Replace the model architecture
-- b) Add more GPUs
-- c) Switch frameworks
-- d) Run nccl-tests (all-reduce benchmark) — rules out interconnect-fabric issues
+---
 
-Answers: [quiz-answers.md](quiz-answers.md)
+### Question 3
+NVLink vs PCIe (for GPU-to-GPU communication):
+
+A) Roughly the same speed
+B) PCIe is the faster option
+C) NVLink is a software-only abstraction
+D) NVLink is ~10× faster than PCIe; effectively required for in-node tensor parallelism
+
+**Answer**: D
+**Explanation**: NVLink 4 ≈ 900 GB/s per GPU (450 each way); PCIe Gen5 x16 ≈ 64 GB/s each way, Gen4 ≈ 32. TP across PCIe is rarely worth it.
+
+---
+
+### Question 4
+InfiniBand's role in distributed ML training:
+
+A) A storage-only protocol
+B) Inter-node fabric with RDMA + low latency for multi-node collectives
+C) A replacement for NVLink within a node
+D) Required even for single-GPU training
+
+**Answer**: B
+**Explanation**: InfiniBand is the standard inter-node fabric for HPC and ML training clusters — RDMA + low latency.
+
+---
+
+### Question 5
+GPUDirect RDMA is:
+
+A) A replacement for NCCL
+B) Requires local SSDs
+C) Remote GPU memory access without involving the CPU on either side
+D) Identical to PCIe peer access
+
+**Answer**: C
+**Explanation**: GPUDirect RDMA moves data directly between GPU memories across nodes without staging via CPU memory.
+
+---
+
+### Question 6
+MIG (Multi-Instance GPU) partitioning:
+
+A) Splits one A100/H100 into hardware-isolated independent GPU instances
+B) A multi-GPU NCCL configuration
+C) A software-only sharing scheme
+D) Always degrades performance vs full GPU
+
+**Answer**: A
+**Explanation**: MIG provides true hardware isolation — different MIG instances can run different workloads with no contention for compute, memory bandwidth, or cache.
+
+---
+
+### Question 7
+FP8 training on H100 with Transformer Engine typically yields (vs BF16):
+
+A) Same speed as bf16
+B) Always significant accuracy loss
+C) 30-50% training speedup with minimal accuracy loss
+D) Is required for any inference workload
+
+**Answer**: C
+**Explanation**: FP8 with Transformer Engine routinely shows 30-50% speedup with sub-1pp accuracy delta on transformer benchmarks.
+
+---
+
+### Question 8
+The dynamic range issue with FP8:
+
+A) Same range as fp16
+B) Not a real concern
+C) Wider range than bf16
+D) Narrow range and few mantissa bits — scaling factors (per tensor, per row or per block) are required
+
+**Answer**: D
+**Explanation**: E4M3 has 3 mantissa bits and a max of 448; E5M2 has 2 bits and max 57,344. Values must be scaled into range — TE, vLLM and llm-compressor manage the scales.
+
+---
+
+### Question 9
+CUDA Graph capture is bounded by:
+
+A) GPU hardware model
+B) Input shape — new shapes require recapture
+C) NVIDIA driver version
+D) Container runtime version
+
+**Answer**: B
+**Explanation**: Captured graphs are shape-specific; dynamic-shape workloads need either recapture per shape or fallback to eager mode.
+
+---
+
+### Question 10
+The right first diagnostic for "slow distributed training":
+
+A) Replace the model architecture
+B) Add more GPUs
+C) Switch frameworks
+D) Run nccl-tests (all-reduce benchmark) — rules out interconnect-fabric issues
+
+**Answer**: D
+**Explanation**: nccl-tests immediately answers "is the fabric slow?" — rule out hardware/interconnect before debugging model code.
+
+---

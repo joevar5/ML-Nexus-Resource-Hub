@@ -3,7 +3,7 @@
 **Goal:** be able to size an LLM deployment on a whiteboard: KV cache, how many
 users fit, the decode speed ceiling, and whether speculative decoding pays.
 These are the numbers behind questions 3, 10, 12 and 25 of
-[the 25 questions](../../../../25-questions.md).
+[the 25 questions](../../../../resources/interview-prep/mock-interview-25-questions.md).
 **Time:** ~2 h. **Needs:** Python 3 only.
 
 ## What to do

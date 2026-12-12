@@ -1,29 +1,60 @@
-# Module 06: Distributed Inference
+---
+level: Advanced
+read: 2
+scenes: infra/p3-mod-006-distributed-inference.scenes.json
+knows:
+  - compression (module 005)
+  - Kubernetes autoscaling (Phase 2)
+---
 
-**Duration**: ~30h
-**Prerequisites**: mod-001-005
+# Distributed Inference
 
-Tensor parallel, pipeline parallel, expert parallel, multi-replica auto-
-scaling. Make models that don't fit on one GPU serve fast across many.
+**Why this module.** One model too big for one GPU, and traffic too big for one copy. This module covers splitting a model across GPUs, scaling replicas on the right signal and routing requests where their prefix is already cached.
 
-| Exercise | Answers question | Needs |
-|---|---|---|
-| [02 Parallelism math](exercises/exercise-02-parallelism-math/) | 22, 23 | **CPU — auto-graded, do it first** |
-| [04 Prefix-aware routing](exercises/exercise-04-prefix-aware-routing/) | 8 | **CPU — auto-graded** (optional real-vLLM part) |
-| [01 Tensor parallelism](exercises/exercise-01-tensor-parallel.md) | 23 | 2 GPUs |
-| [03 Autoscaling headroom](exercises/exercise-03-custom-hpa-metric.md) | 20 | Python; cluster optional |
-| [05 Cold-start breakdown](exercises/exercise-05-cold-start-mitigation.md) | 20 | 1 GPU |
+**By the end you can:**
 
-Autoscaling *mechanics* (KEDA/HPA on queue depth, spot nodes) were built in
-Phase 2 project 105; this module covers the performance side.
-
-```
-mod-006/
-├── README.md, lecture-notes/ (3), exercises/ (5), quiz.md, quiz-answers.md, resources.md
-```
+- Choose TP, PP or plain replicas for a model and a node
+- Scale on queue depth and shorten cold starts
+- Size headroom from scale-up time
+- Route by load and by prompt prefix
 
 ---
 
-## Advanced layer: source digest
+## 1. Lessons
 
-[source-digest.md](source-digest.md) summarizes what the linked sources (papers, docs, worklogs) actually say, as steps and numbers, with anything not read marked. Read it after the lecture notes.
+Read these in order. Each one is split into short sections, so you see one idea at a time.
+
+<ol class="step-list">
+  <li><a href="lecture-notes/01-tensor-pipeline-parallel.md"><b>Tensor and pipeline parallelism</b><span>TP inside a node, PP across nodes, and when not to split.</span></a></li>
+  <li><a href="lecture-notes/02-multi-replica-autoscaling.md"><b>Multi-replica autoscaling</b><span>Scale signals, cold starts and headroom.</span></a></li>
+  <li><a href="lecture-notes/03-load-balancing.md"><b>Load balancing for LLM inference</b><span>Least-loaded, power of two, prefix-aware routing and failure modes.</span></a></li>
+</ol>
+
+---
+
+## 2. Build Lab
+
+One lab, 3 levels, played on a map: **Split the model → Scale replicas → Route it**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
+
+<ol class="step-list">
+  <li><a href="build-lab/p3-distributed-build-lab.md"><b>Distributed Inference Build Lab: Split, Scale, Route</b><span>TP vs PP vs replicas, queue-depth scaling, cold starts, headroom, load-aware and prefix-aware routing.</span><em>3 levels · ~36 min</em></a></li>
+</ol>
+
+---
+
+## 3. Check yourself
+
+<ol class="step-list">
+  <li><a href="quizzes/module-006-quiz.md"><b>Module quiz</b><span>10 questions on everything above. Pass mark 70%. Already know this? Take it first and skip ahead if you pass.</span><em>Quiz</em></a></li>
+</ol>
+
+---
+
+## Keep open while you work
+
+- [Source digest](source-digest.md): what the papers, docs and worklogs behind this module actually say, as steps and numbers. Read it after the lessons.
+- [Resources](resources.md): docs, tools and articles to go deeper.
+
+## What this module unlocks
+
+This module feeds [**Project 203: LLM Serving Engine**](../../projects/project-203-llm-serving-engine/arena.md), where you build the scheduler and KV manager these routers sit in front of.

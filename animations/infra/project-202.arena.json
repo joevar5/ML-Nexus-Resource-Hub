@@ -1,0 +1,657 @@
+{
+ "title": "Project 202 Arena: Custom GPU Kernels",
+ "tagline": "Write the four hottest kernels of a Llama-style block (GELU, LayerNorm, fused RoPE and FlashAttention), beat PyTorch, and prove every speed-up with a profile.",
+ "outro": "You placed each kernel on the roofline, vectorized GELU to 91% of HBM bandwidth, wrote a one-pass Welford LayerNorm, fused RoPE into the QKV epilogue, built FlashAttention with an online softmax, and benchmarked it all honestly. **The 7B block forward runs 2.6× faster than unfused PyTorch, and Nsight explains why.**",
+ "ranks": [
+  {
+   "xp": 0,
+   "name": "Kernel Intern"
+  },
+  {
+   "xp": 150,
+   "name": "CUDA Developer"
+  },
+  {
+   "xp": 330,
+   "name": "Performance Engineer"
+  },
+  {
+   "xp": 520,
+   "name": "Senior Perf Engineer"
+  },
+  {
+   "xp": 700,
+   "name": "Kernel Lead"
+  }
+ ],
+ "badges": [
+  {
+   "id": "roof-reader",
+   "name": "Roof reader",
+   "icon": "show_chart",
+   "desc": "Placed every kernel on the right side of the ridge."
+  },
+  {
+   "id": "vector-mover",
+   "name": "Vector mover",
+   "icon": "linear_scale",
+   "desc": "Found every bug in the float4 GELU."
+  },
+  {
+   "id": "one-pass",
+   "name": "One pass",
+   "icon": "functions",
+   "desc": "Built LayerNorm with a single read of the data."
+  },
+  {
+   "id": "rotator",
+   "name": "Rotator",
+   "icon": "rotate_right",
+   "desc": "Fused RoPE so its kernel disappears."
+  },
+  {
+   "id": "online-softmax",
+   "name": "Online softmax",
+   "icon": "blur_on",
+   "desc": "Ordered the FlashAttention loop first try."
+  },
+  {
+   "id": "honest-bench",
+   "name": "Honest bench",
+   "icon": "bar_chart",
+   "desc": "Ran a benchmark you can defend."
+  }
+ ],
+ "service": {
+  "viewBox": "20 40 540 280",
+  "parts": [
+   {
+    "id": "roof",
+    "label": "Roofline",
+    "icon": "show_chart",
+    "x": 70,
+    "y": 90,
+    "color": "sky",
+    "level": "roof"
+   },
+   {
+    "id": "gelu",
+    "label": "GELU float4",
+    "icon": "linear_scale",
+    "x": 210,
+    "y": 90,
+    "color": "lime",
+    "level": "gelu"
+   },
+   {
+    "id": "ln",
+    "label": "Welford LN",
+    "icon": "functions",
+    "x": 350,
+    "y": 90,
+    "color": "lime",
+    "level": "norm"
+   },
+   {
+    "id": "rope",
+    "label": "QKV + RoPE",
+    "icon": "rotate_right",
+    "x": 210,
+    "y": 200,
+    "color": "violet",
+    "level": "rope"
+   },
+   {
+    "id": "fa",
+    "label": "FlashAttention",
+    "icon": "blur_on",
+    "x": 350,
+    "y": 200,
+    "color": "violet",
+    "level": "flash"
+   },
+   {
+    "id": "bench",
+    "label": "2.6× block",
+    "icon": "bar_chart",
+    "x": 490,
+    "y": 150,
+    "color": "peach",
+    "level": "prove"
+   }
+  ],
+  "links": [
+   [
+    "roof",
+    "gelu"
+   ],
+   [
+    "gelu",
+    "ln"
+   ],
+   [
+    "rope",
+    "fa"
+   ],
+   [
+    "ln",
+    "bench"
+   ],
+   [
+    "fa",
+    "bench"
+   ]
+  ]
+ },
+ "levels": [
+  {
+   "id": "roof",
+   "name": "Place the kernels",
+   "icon": "show_chart",
+   "color": "sky",
+   "goal": "Know which kernels are bandwidth-bound and which are compute-bound before writing any.",
+   "story": "Your block runs at seq 4,096, head dim 128, 32 heads, BF16, on an **H100** (3.35 TB/s, 989 TFLOPS dense BF16, ridge ≈ 295 FLOP/byte). Targets depend on the bound: % of HBM peak for memory-bound kernels, % of tensor-core peak for compute-bound ones.",
+   "done": "GELU, LayerNorm, RoPE and decode attention are memory-bound; prefill attention and the GEMMs are compute-bound.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Sort it",
+     "title": "Which roof?",
+     "targets": [
+      "8 kernels",
+      "≥ 6 right"
+     ],
+     "ask": "Stamp each kernel: limited by **memory bandwidth** or by **compute**?",
+     "seconds": 11,
+     "pass": 0.75,
+     "stamps": [
+      {
+       "v": "mem",
+       "label": "Memory-bound",
+       "sub": "judge by % of HBM"
+      },
+      {
+       "v": "comp",
+       "label": "Compute-bound",
+       "sub": "judge by % of tensor cores"
+      }
+     ],
+     "items": [
+      {
+       "name": "GELU (tanh)",
+       "meta": "~8 FLOPs per 4 bytes",
+       "answer": "mem",
+       "why": "A few FLOPs per element read and written: AI ≈ 2, far below 295.",
+       "icon": "functions"
+      },
+      {
+       "name": "LayerNorm",
+       "meta": "read, reduce, write",
+       "answer": "mem",
+       "why": "Two reductions and a scale per element: still a handful of FLOPs per byte.",
+       "icon": "functions"
+      },
+      {
+       "name": "RoPE on Q and K",
+       "meta": "rotate pairs",
+       "answer": "mem",
+       "why": "Elementwise rotation: bytes dominate.",
+       "icon": "rotate_right"
+      },
+      {
+       "name": "Attention prefill, bs 16, 4K",
+       "meta": "QKᵀ and PV tiles",
+       "answer": "comp",
+       "why": "Each K/V tile is reused by a whole Q tile: hundreds of FLOPs per byte.",
+       "icon": "blur_on"
+      },
+      {
+       "name": "Attention decode, bs 1, +1 token",
+       "meta": "reads the whole KV",
+       "answer": "mem",
+       "why": "One query reads 4,096 keys and values once: AI ≈ 1.",
+       "icon": "blur_on"
+      },
+      {
+       "name": "QKV projection, bs 16 × 4K tokens",
+       "meta": "65K × 4K × 12K GEMM",
+       "answer": "comp",
+       "why": "A large GEMM: far above the ridge.",
+       "icon": "grid_view"
+      },
+      {
+       "name": "Decode GEMV, bs 1",
+       "meta": "weights read per token",
+       "answer": "mem",
+       "why": "Each weight is used once per token.",
+       "icon": "grid_view"
+      },
+      {
+       "name": "FFN GEMM, prefill",
+       "meta": "4K × 4K × 11K",
+       "answer": "comp",
+       "why": "Large GEMM, tensor-core bound.",
+       "icon": "grid_view"
+      }
+     ],
+     "learn": "Compute **FLOPs per byte** and compare with the ridge (peak FLOPs ÷ bandwidth ≈ 295 on H100 BF16). Below it, judge a kernel by **% of HBM bandwidth**; above it, by **% of tensor-core peak**. That decides every target in this project.",
+     "hints": [
+      "Elementwise ops and anything at batch 1 read each byte once."
+     ],
+     "badge": "roof-reader"
+    }
+   ]
+  },
+  {
+   "id": "gelu",
+   "name": "Vectorize GELU",
+   "icon": "linear_scale",
+   "color": "lime",
+   "goal": "Hit 90% of HBM bandwidth on a purely memory-bound kernel.",
+   "story": "Your first GELU kernel reaches 61% of peak bandwidth. You rewrote it with `float4` loads (8 BF16 values per 16-byte load). It's faster, but the test fails on some shapes.",
+   "done": "Vector loads with a scalar tail, aligned pointers, FP32 math, one read and one write per element.",
+   "challenges": [
+    {
+     "type": "spot",
+     "title": "Bugs in the float4 GELU",
+     "targets": [
+      "3 bugs"
+     ],
+     "file": "gelu.cu",
+     "ask": "Click the **3 lines** that make this kernel wrong or slow.",
+     "code": "__global__ void gelu_vec(const __nv_bfloat16* x, __nv_bfloat16* y, int n) {\n  int i = (blockIdx.x * blockDim.x + threadIdx.x) * 8;\n  if (i >= n) return;\n  float4 raw = *reinterpret_cast<const float4*>(x + i);   // 8 bf16 values\n  __nv_bfloat16* v = reinterpret_cast<__nv_bfloat16*>(&raw);\n  for (int k = 0; k < 8; k++) {\n    __nv_bfloat16 t = v[k];\n    __nv_bfloat16 u = t * t * t;\n    v[k] = 0.5f * t * (1.f + tanhf(0.7978845f * (t + 0.044715f * u)));\n  }\n  *reinterpret_cast<float4*>(y + i) = raw;\n}\n// launch: gelu_vec<<<n / 8 / 256, 256>>>(x, y, n);",
+     "bugs": [
+      {
+       "line": 4,
+       "why": "When `n` isn't a multiple of 8, the last load reads past the end. Guard with `i + 8 <= n` and handle the tail element by element."
+      },
+      {
+       "line": 8,
+       "why": "The cube is computed in BF16: 8 bits of mantissa lose too much. Convert to float first and do all the math in FP32."
+      },
+      {
+       "line": 13,
+       "why": "`n / 8 / 256` rounds down: the last partial block never runs. Use `(n / 8 + 255) / 256` plus a tail path."
+      }
+     ],
+     "notes": {
+      "2": "Each thread handles 8 elements: right for a 16-byte load.",
+      "3": "Correct early exit for threads past the end.",
+      "5": "Reinterpreting the 16 bytes as 8 BF16 values is fine.",
+      "9": "This is the tanh approximation of GELU, matching `F.gelu(approximate=\"tanh\")`.",
+      "11": "One 16-byte store: coalesced."
+     },
+     "learn": "Vectorized memory-bound kernels: **16-byte loads and stores**, a **scalar tail** for the last `n % 8` elements, a **rounded-up grid**, and **FP32 math** in registers. With those, GELU reaches ~91% of HBM peak, about 2.1× `F.gelu`.",
+     "hints": [
+      "What happens on the last block when n = 4,097?",
+      "Which type is the arithmetic done in?"
+     ],
+     "badge": "vector-mover"
+    }
+   ]
+  },
+  {
+   "id": "norm",
+   "name": "One-pass LayerNorm",
+   "icon": "functions",
+   "color": "lime",
+   "goal": "Read each element once and stay numerically stable.",
+   "story": "`torch.nn.LayerNorm` launches separate passes. Your target is **3× faster and ≥ 80% of HBM peak**, matching PyTorch within 1e-2 in BF16.",
+   "done": "Vector load → per-thread Welford → warp merge → block merge → normalize from registers.",
+   "challenges": [
+    {
+     "type": "pipeline",
+     "kind": "Kernel plan",
+     "title": "Welford LayerNorm",
+     "targets": [
+      "5 steps",
+      "2 traps"
+     ],
+     "ask": "Order the steps of a one-pass LayerNorm for one row per block. Two blocks are traps.",
+     "blocks": [
+      {
+       "id": "load",
+       "label": "Load the row with float4 into registers",
+       "icon": "download",
+       "need": "One read of the row from HBM; everything after works from registers."
+      },
+      {
+       "id": "welford",
+       "label": "Each thread runs Welford over its values (count, mean, M2)",
+       "icon": "functions",
+       "need": "Welford updates mean and variance together without catastrophic cancellation."
+      },
+      {
+       "id": "warp",
+       "label": "Merge Welford states across the warp with shuffles",
+       "icon": "swap_horiz",
+       "need": "Five shuffle steps combine 32 partial states with no memory traffic."
+      },
+      {
+       "id": "block",
+       "label": "Merge the warp results through shared memory",
+       "icon": "grid_on",
+       "need": "One small shared step combines the 8 warps."
+      },
+      {
+       "id": "norm",
+       "label": "Normalize from registers, apply γ and β, store once",
+       "icon": "upload",
+       "need": "The values are still in registers: one write per element."
+      },
+      {
+       "id": "twopass",
+       "label": "Read the row again from HBM to compute the variance",
+       "icon": "replay",
+       "fail": "A second pass over HBM doubles the bytes moved: memory-bound kernels pay for every byte.",
+       "metric": "42% of peak"
+      },
+      {
+       "id": "naive",
+       "label": "Compute E[x²] − E[x]² in BF16",
+       "icon": "warning",
+       "fail": "Subtracting two large, nearly equal numbers loses precision: variance can even go negative.",
+       "metric": "max err 0.31"
+      }
+     ],
+     "answer": [
+      "load",
+      "welford",
+      "warp",
+      "block",
+      "norm"
+     ],
+     "checks": [
+      {
+       "label": "Row read from HBM once",
+       "steps": [
+        0,
+        4
+       ]
+      },
+      {
+       "label": "Stable variance",
+       "steps": [
+        1,
+        2
+       ]
+      }
+     ],
+     "runLabel": "Benchmark 4096 × 4096 BF16",
+     "flow": "rows → one block each → y",
+     "metric": {
+      "label": "% of HBM peak (speed-up)",
+      "ok": "84% (3.2×)",
+      "fail": "42%"
+     },
+     "learn": "A memory-bound reduction should touch HBM **once in and once out**. **Welford** keeps mean and variance stable in one pass, **warp shuffles** merge partial states in registers, and normalization reuses the values already loaded.",
+     "hints": [
+      "Everything after the first load should come from registers or shared memory."
+     ],
+     "badge": "one-pass"
+    }
+   ]
+  },
+  {
+   "id": "rope",
+   "name": "Fuse RoPE",
+   "icon": "rotate_right",
+   "color": "violet",
+   "goal": "Make the standalone RoPE kernel disappear from the timeline.",
+   "story": "After the QKV GEMM writes Q and K to HBM, a separate RoPE kernel reads them, rotates them and writes them back. You want it **fused into the GEMM epilogue** for ≥ 3.5× on that path.",
+   "done": "Rotate Q and K in the epilogue while they're in registers, with the right positions and pairs.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "Configure the fused epilogue",
+     "targets": [
+      "RoPE kernel gone",
+      "matches reference"
+     ],
+     "ask": "Build and test the fused QKV + RoPE kernel. Pick the settings that are both **fast** and **correct** against the HF reference.",
+     "shell": "zsh: perf@h100 · kernels/",
+     "lines": [
+      [
+       "python build.py --kernel qkv_rope ",
+       {
+        "id": "where",
+        "label": "where RoPE runs",
+        "check": "RoPE applied in the epilogue",
+        "options": [
+         {
+          "v": "--rope separate",
+          "fail": "Still a separate kernel: Q and K make an extra round trip through HBM.",
+          "out": [
+           "nsys: qkv_gemm 1.21 ms · rope_kernel 0.38 ms · speed-up 1.0×"
+          ]
+         },
+         {
+          "v": "--rope epilogue"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "  ",
+       {
+        "id": "rot",
+        "label": "rotate which",
+        "check": "Only Q and K are rotated",
+        "options": [
+         {
+          "v": "--rotate q,k,v",
+          "fail": "RoPE never touches V. Rotating it changes the attention output.",
+          "out": [
+           "test: max abs err 2.7 vs reference (tol 1e-2) · FAIL"
+          ]
+         },
+         {
+          "v": "--rotate q,k"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "  ",
+       {
+        "id": "pos",
+        "label": "position index",
+        "check": "Positions come from the token's place in its sequence",
+        "options": [
+         {
+          "v": "--pos blockIdx.x",
+          "fail": "The block index isn't the token position. With batching, each sequence restarts at position 0.",
+          "out": [
+           "test: seq 2 tokens rotated with wrong angles · max abs err 1.9 · FAIL"
+          ]
+         },
+         {
+          "v": "--pos position_ids"
+         }
+        ]
+       }
+      ],
+      [
+       "python -m pytest tests/test_qkv_rope.py --dtype bf16"
+      ]
+     ],
+     "success": [
+      "build: qkv_rope (epilogue fusion) ok",
+      "test: max abs err 6.1e-3 · rel 4e-4 · PASS",
+      "nsys: qkv_rope 1.24 ms · rope_kernel: (none)",
+      "speed-up vs GEMM + RoPE: 3.7×"
+     ],
+     "learn": "Fusing an elementwise op into a GEMM **epilogue** applies it while the outputs are still in registers, so the extra HBM round trip vanishes. RoPE rotates **only Q and K**, by each token's **position in its own sequence**.",
+     "hints": [
+      "V carries values, not positions.",
+      "In a batch, where does each sequence start counting?"
+     ],
+     "badge": "rotator"
+    }
+   ]
+  },
+  {
+   "id": "flash",
+   "name": "FlashAttention",
+   "icon": "blur_on",
+   "color": "violet",
+   "goal": "Never write the N×N scores to HBM.",
+   "story": "Prefill at batch 16 and 4K tokens: the math-backend SDPA writes a 4,096 × 4,096 score matrix per head. Your kernel must reach **≥ 3× faster** and stay within 15% of upstream `flash-attn`.",
+   "done": "Q tile in SRAM, stream K/V tiles, online softmax with rescaling, normalize once at the end.",
+   "challenges": [
+    {
+     "type": "pipeline",
+     "kind": "Kernel loop",
+     "title": "The online-softmax loop",
+     "targets": [
+      "6 steps",
+      "2 traps"
+     ],
+     "ask": "Order one thread block's work for a tile of queries. Two blocks are traps.",
+     "blocks": [
+      {
+       "id": "q",
+       "label": "Load a Q tile into shared memory once",
+       "icon": "download",
+       "need": "The Q tile is reused against every K/V tile."
+      },
+      {
+       "id": "s",
+       "label": "For each K/V tile: S = Q·Kᵀ (tensor cores)",
+       "icon": "grid_view",
+       "need": "Scores for this tile only, in registers."
+      },
+      {
+       "id": "m",
+       "label": "Update the running row max m_new = max(m, rowmax(S))",
+       "icon": "trending_up",
+       "need": "Needed for a stable exp()."
+      },
+      {
+       "id": "scale",
+       "label": "Rescale l and O by exp(m − m_new), then P = exp(S − m_new)",
+       "icon": "tune",
+       "need": "Earlier partial sums were computed with an older max: rescale them so everything shares one reference."
+      },
+      {
+       "id": "pv",
+       "label": "O += P·V and l += rowsum(P)",
+       "icon": "add",
+       "need": "Accumulate the output and the softmax denominator."
+      },
+      {
+       "id": "final",
+       "label": "After the last tile, O = O / l and write O once",
+       "icon": "upload",
+       "need": "One normalization and one write per output row."
+      },
+      {
+       "id": "writes",
+       "label": "Write S to HBM, then run softmax in a second kernel",
+       "icon": "storage",
+       "fail": "That is the unfused version: 4,096² scores per head go through HBM.",
+       "metric": "1.0×"
+      },
+      {
+       "id": "noscale",
+       "label": "Skip rescaling: use each tile's own max",
+       "icon": "warning",
+       "fail": "Tiles with different maxima are summed on different scales: the output is wrong.",
+       "metric": "max err 0.8"
+      }
+     ],
+     "answer": [
+      "q",
+      "s",
+      "m",
+      "scale",
+      "pv",
+      "final"
+     ],
+     "checks": [
+      {
+       "label": "Scores never leave the chip",
+       "steps": [
+        1,
+        4
+       ]
+      },
+      {
+       "label": "Softmax is exact",
+       "steps": [
+        2,
+        3,
+        5
+       ]
+      }
+     ],
+     "runLabel": "Run bs 16 · seq 4,096 · 32 heads",
+     "flow": "Q tile × K/V tiles → O",
+     "metric": {
+      "label": "speed-up vs SDPA math (vs flash-attn)",
+      "ok": "3.4× (−11%)",
+      "fail": "1.0×"
+     },
+     "learn": "FlashAttention is **tiling plus an online softmax**: keep a running max and denominator, **rescale** earlier partial sums when the max changes, and normalize once at the end. The N×N matrix never reaches HBM, so memory is O(N) and the kernel is compute-bound.",
+     "hints": [
+      "If the max grows, what happens to everything you summed before?"
+     ],
+     "badge": "online-softmax"
+    }
+   ]
+  },
+  {
+   "id": "prove",
+   "name": "Prove it",
+   "icon": "bar_chart",
+   "color": "peach",
+   "goal": "Report numbers that survive review.",
+   "story": "Your summary says **\"FlashAttention: 7.9× faster\"**. The reviewer asks to see `bench.py`.",
+   "done": "Warm up, synchronize, same dtype and baseline, median plus p95, correctness checked first.",
+   "challenges": [
+    {
+     "type": "spot",
+     "title": "The benchmark script",
+     "targets": [
+      "4 problems"
+     ],
+     "file": "bench.py",
+     "ask": "Click the **4 lines** that make this benchmark unfair or wrong.",
+     "code": "q, k, v = make_qkv(bs=16, seq=4096, heads=32, dim=128, dtype=torch.bfloat16)\nref = F.scaled_dot_product_attention(q.float(), k.float(), v.float(), is_causal=True)\nout = my_ops.flash_attn(q, k, v, causal=True)\nt0 = time.perf_counter()\nmy_ops.flash_attn(q, k, v, causal=True)\nt1 = time.perf_counter()\nwith sdpa_kernel(SDPBackend.MATH):\n    base = timeit(lambda: F.scaled_dot_product_attention(q, k, v, is_causal=True), warmup=10, rep=100)\nprint(f\"speed-up: {base / (t1 - t0):.1f}x\")\nprint(f\"max abs err: {(out.float() - ref).abs().max():.2e}\")",
+     "bugs": [
+      {
+       "line": 4,
+       "why": "No warmup: the first call includes JIT and allocator growth. Time a warmed loop."
+      },
+      {
+       "line": 6,
+       "why": "No `torch.cuda.synchronize()` before the second timestamp: you measured the launch, not the kernel. Use CUDA events."
+      },
+      {
+       "line": 9,
+       "why": "One sample against a median of 100: compare like with like and report median and p95."
+      },
+      {
+       "line": 10,
+       "why": "Correctness is checked after the speed claim is printed and has no tolerance. Assert `max abs err <= 1e-2` first."
+      }
+     ],
+     "notes": {
+      "1": "Same BF16 inputs for both kernels: fair.",
+      "2": "An FP32 reference for correctness is the right idea.",
+      "7": "The project baseline is the math backend: correct.",
+      "8": "Warmup and repetitions for the baseline: good."
+     },
+     "learn": "A defensible benchmark: **check correctness first**, same dtype and shapes, **warm up**, time with **CUDA events or a synchronize**, report the **median and p95** of many runs, and back it with an Nsight profile that explains the mechanism.",
+     "hints": [
+      "Treat both sides the same way.",
+      "Kernel launches are asynchronous."
+     ],
+     "badge": "honest-bench"
+    }
+   ]
+  }
+ ]
+}

@@ -2,7 +2,7 @@
 
 **Goal:** see the two phases of inference on a real timeline and find out
 what limits decode. Answers question 1 and part of 13 in
-[the 25 questions](../../../25-questions.md).
+[the 25 questions](../../../resources/interview-prep/mock-interview-25-questions.md).
 **Time:** ~3 h. **Needs:** NVIDIA GPU, `nsys`, `transformers`.
 
 ## Setup

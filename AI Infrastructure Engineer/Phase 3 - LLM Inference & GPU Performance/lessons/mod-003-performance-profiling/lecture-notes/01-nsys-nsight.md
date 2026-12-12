@@ -1,5 +1,14 @@
 # Lecture 01: nsys + Nsight Compute
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Choose between Nsight Systems (timeline) and Nsight Compute (one kernel)
+- Capture a trace with `nsys profile` and read the kernel and API views
+- Dig into one kernel with `ncu --set full`
+- Use the PyTorch profiler for PyTorch-only workloads
+
 ## Two profilers
 
 | Tool | Granularity | Use for |

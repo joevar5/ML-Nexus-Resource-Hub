@@ -1,0 +1,1190 @@
+{
+ "title": "Project 102 Arena: Text-to-SQL Fine-Tuning",
+ "tagline": "Turn a small open code model into one that writes correct SQL. Build an honest exam, fine-tune with LoRA on a free T4, find out why it's wrong, and make sure it can never drop a table.",
+ "outro": "You built a leak-free exam and a scorer that compares rows, set a fair baseline, LoRA-tuned a 1.5B model on a free GPU, sorted its failures and fixed the biggest group, then served it behind a layered guard. **61% → 84% execution accuracy, and not one write reached the database.**",
+ "ranks": [
+  {
+   "xp": 0,
+   "name": "Intern"
+  },
+  {
+   "xp": 150,
+   "name": "ML Engineer"
+  },
+  {
+   "xp": 350,
+   "name": "Fine-Tuning Engineer"
+  },
+  {
+   "xp": 600,
+   "name": "Senior ML Engineer"
+  },
+  {
+   "xp": 850,
+   "name": "LLM Platform Lead"
+  }
+ ],
+ "badges": [
+  {
+   "id": "clean-split",
+   "name": "Clean split",
+   "icon": "call_split",
+   "desc": "Built a test set with no leaks."
+  },
+  {
+   "id": "honest-scorer",
+   "name": "Honest scorer",
+   "icon": "rule",
+   "desc": "Scored by results, not by text."
+  },
+  {
+   "id": "fair-baseline",
+   "name": "Fair baseline",
+   "icon": "balance",
+   "desc": "Measured a baseline you can beat honestly."
+  },
+  {
+   "id": "fits-t4",
+   "name": "Fits a T4",
+   "icon": "memory",
+   "desc": "Trained on a free GPU without running out of memory."
+  },
+  {
+   "id": "loss-reader",
+   "name": "Loss reader",
+   "icon": "show_chart",
+   "desc": "Caught every training-config mistake."
+  },
+  {
+   "id": "failure-sorter",
+   "name": "Failure sorter",
+   "icon": "category",
+   "desc": "Sorted wrong answers by cause."
+  },
+  {
+   "id": "honest-number",
+   "name": "Honest number",
+   "icon": "verified",
+   "desc": "Reported a gain that holds up."
+  },
+  {
+   "id": "bouncer",
+   "name": "Bouncer",
+   "icon": "shield",
+   "desc": "Let only safe SELECTs through."
+  },
+  {
+   "id": "layered",
+   "name": "Layered",
+   "icon": "layers",
+   "desc": "Built a guard that can't be fooled by spacing."
+  },
+  {
+   "id": "shipped",
+   "name": "Shipped",
+   "icon": "rocket_launch",
+   "desc": "Served the adapter behind the guard."
+  },
+  {
+   "id": "demo-day",
+   "name": "Demo day",
+   "icon": "local_fire_department",
+   "desc": "Kept the demo alive."
+  }
+ ],
+ "service": {
+  "viewBox": "20 40 540 280",
+  "parts": [
+   {
+    "id": "hf",
+    "label": "78,577 rows",
+    "icon": "dataset",
+    "x": 70,
+    "y": 90,
+    "color": "sky",
+    "level": "data"
+   },
+   {
+    "id": "split",
+    "label": "76,446 / 200",
+    "icon": "call_split",
+    "x": 210,
+    "y": 90,
+    "color": "sky",
+    "level": "data"
+   },
+   {
+    "id": "scorer",
+    "label": "Scorer",
+    "icon": "rule",
+    "x": 350,
+    "y": 90,
+    "color": "sky",
+    "level": "data"
+   },
+   {
+    "id": "base",
+    "label": "Baseline 61%",
+    "icon": "balance",
+    "x": 490,
+    "y": 90,
+    "color": "violet",
+    "level": "baseline"
+   },
+   {
+    "id": "lora",
+    "label": "LoRA r=16",
+    "icon": "model_training",
+    "x": 70,
+    "y": 200,
+    "color": "lime",
+    "level": "train"
+   },
+   {
+    "id": "eval",
+    "label": "Tuned 84%",
+    "icon": "verified",
+    "x": 210,
+    "y": 200,
+    "color": "peach",
+    "level": "fix"
+   },
+   {
+    "id": "guard",
+    "label": "Guard",
+    "icon": "shield",
+    "x": 350,
+    "y": 200,
+    "color": "rose",
+    "level": "guard"
+   },
+   {
+    "id": "vllm",
+    "label": "vLLM + adapter",
+    "icon": "rocket_launch",
+    "x": 490,
+    "y": 200,
+    "color": "sky",
+    "level": "serve"
+   }
+  ],
+  "links": [
+   [
+    "hf",
+    "split"
+   ],
+   [
+    "split",
+    "scorer"
+   ],
+   [
+    "scorer",
+    "base"
+   ],
+   [
+    "split",
+    "lora"
+   ],
+   [
+    "lora",
+    "eval"
+   ],
+   [
+    "scorer",
+    "eval"
+   ],
+   [
+    "eval",
+    "guard"
+   ],
+   [
+    "guard",
+    "vllm"
+   ]
+  ]
+ },
+ "levels": [
+  {
+   "id": "data",
+   "name": "Data and scorer",
+   "icon": "dataset",
+   "color": "sky",
+   "goal": "Turn 78,577 public rows into a clean train set, a 200-question exam, and a scorer you can trust.",
+   "story": "The dataset `b-mc2/sql-create-context` has **78,577** rows of `question`, `context` (a `CREATE TABLE`) and `answer` (the SQL). It has **no table data**, only schemas. Everything later is measured against what you build here, so a leak or a lazy scorer poisons every number after it.",
+   "done": "Pinned data, 76,446 train / 200 test with no overlap, and a scorer that runs both queries and compares rows.",
+   "challenges": [
+    {
+     "type": "pipeline",
+     "kind": "Data prep",
+     "title": "Build the test set",
+     "targets": [
+      "5 steps",
+      "2 traps"
+     ],
+     "ask": "Order the steps in `src/data.py` so the 200 test questions are clean, never seen in training, and identical on your Mac and on Kaggle. Two blocks are traps.",
+     "blocks": [
+      {
+       "id": "pin",
+       "label": "Load the dataset at a pinned revision",
+       "icon": "push_pin",
+       "need": "First, the exact same rows every time: revision 9d80a6a1."
+      },
+      {
+       "id": "drop",
+       "label": "Drop rows whose SQL won't run (2.1%)",
+       "icon": "delete_sweep",
+       "need": "Then drop references that can't run, or they count as misses for no reason."
+      },
+      {
+       "id": "dedupe",
+       "label": "Remove duplicate questions",
+       "icon": "filter_alt",
+       "need": "Then dedupe, so one question can't be on both sides."
+      },
+      {
+       "id": "split",
+       "label": "Split 200 test rows, seed 42",
+       "icon": "call_split",
+       "need": "Only now split, with a fixed seed."
+      },
+      {
+       "id": "manifest",
+       "label": "Write the manifest (row counts + sha256)",
+       "icon": "fingerprint",
+       "need": "Last, record checksums so Kaggle can prove it loaded the same split."
+      },
+      {
+       "id": "splitfirst",
+       "label": "Split first, dedupe each side after",
+       "icon": "call_split",
+       "fail": "Deduping each side on its own never compares across them, so 266 duplicate questions can sit in train and test at once.",
+       "metric": "leak"
+      },
+      {
+       "id": "latest",
+       "label": "Load whatever version is latest",
+       "icon": "update",
+       "fail": "If the author edits the dataset, your baseline and tuned runs score different exams and the comparison means nothing.",
+       "metric": "drift"
+      }
+     ],
+     "answer": [
+      "pin",
+      "drop",
+      "dedupe",
+      "split",
+      "manifest"
+     ],
+     "checks": [
+      {
+       "label": "Same data on every machine",
+       "steps": [
+        0,
+        4
+       ]
+      },
+      {
+       "label": "Every test row can be scored",
+       "steps": [
+        1
+       ]
+      },
+      {
+       "label": "No question in both splits",
+       "steps": [
+        2,
+        3
+       ]
+      }
+     ],
+     "runLabel": "Build the split",
+     "flow": "78,577 rows -> train + test",
+     "metric": {
+      "label": "Overlap between train and test",
+      "ok": "0",
+      "fail": "leak"
+     },
+     "learn": "**Pin, clean, dedupe, then split, then checksum.** Dedupe before the split or the exam leaks; pin and checksum or Kaggle and the Mac quietly use different exams. Your notes caught exactly this: same rows, different sha256, because JSON field order differed.",
+     "hints": [
+      "Which steps must happen before the split, and what proves two machines built the same one?"
+     ],
+     "badge": "clean-split",
+     "files": {
+      "src/data.py": "def load_split(n_test=200, seed=42):\n    ds = load_dataset(NAME, split=\"train\", revision=REVISION)  # pinned: 9d80a6a1\n    ds = ds.filter(lambda r: is_scorable(r[\"context\"], r[\"answer\"]))  # 78,577 -> 76,910\n    ds = dedupe_by_question(ds)\n    parts = ds.train_test_split(test_size=n_test, seed=seed)\n    return parts[\"train\"], parts[\"test\"]  # 76,446 / 200\n"
+     }
+    },
+    {
+     "type": "spot",
+     "title": "The scorer",
+     "targets": [
+      "3 mistakes"
+     ],
+     "file": "scorer-v0.md · first draft of run_sql.py",
+     "ask": "This first scorer decides whether a model's query is right. Click the **3 lines** that would make the accuracy number wrong.",
+     "code": "input       schema (CREATE TABLE), reference SQL, model SQL\ncompare     exact string match of the two queries\ndatabase    in-memory SQLite built from the schema\nrows        30 random rows per table\norder       ignore row order unless the reference has ORDER BY\nsafety      read-only connection, no time limit\nerrors      invalid SQL counts as wrong, keep the error text",
+     "bugs": [
+      {
+       "line": 2,
+       "why": "`SELECT name FROM emp` and `SELECT emp.name FROM emp` are different text with the same answer. **Run both and compare the rows** (execution accuracy)."
+      },
+      {
+       "line": 4,
+       "why": "Random rows rarely match a filter like `year = \"1981\"`, so **112 of 200** reference queries returned nothing, and a wrong query also returning nothing \"matched\". **Seed rows from the query's literals, 100 per table**: down to 6."
+      },
+      {
+       "line": 6,
+       "why": "Model output is untrusted. One cross join can run forever and stall the whole eval. **Abort after 2 seconds** (`set_progress_handler`)."
+      }
+     ],
+     "notes": {
+      "1": "Right: the schema is trusted (it comes from the dataset), the model SQL is not.",
+      "3": "Right: throwaway, fast, nothing to clean up.",
+      "5": "Right: SQL promises no order without ORDER BY.",
+      "7": "Right: those errors are what you sort in phase 4."
+     },
+     "learn": "Score by **results, not text**. Give the database rows that **can** match the filters, or empty results agree by accident. And treat model SQL as untrusted: **read-only and a timeout**.",
+     "hints": [
+      "One line compares the wrong thing, one makes empty results common, one can hang."
+     ],
+     "badge": "honest-scorer",
+     "files": {
+      "src/run_sql.py": "def run_sql(schema, query, timeout_s=2.0, max_rows=1000):\n    con = build_db(schema, seed_query=query)   # 100 rows/table, seeded from query literals\n    con.execute(\"PRAGMA query_only = ON\")        # writes are rejected\n    return run_query(con, query, timeout_s, max_rows)  # (rows, None) or (None, error)\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "baseline",
+   "name": "Baseline",
+   "icon": "balance",
+   "color": "violet",
+   "goal": "Score the untrained model on the 200 test questions so you have a fair number to beat.",
+   "story": "You're on Kaggle with **2x Tesla T4 (15 GB each)** and 30 GPU hours a week. Before training anything, the untrained model writes SQL for the 200 held-out questions. Whatever you choose here must stay **exactly the same** for the final run, or the gain is fake.",
+   "done": "Qwen2.5-Coder-1.5B-Instruct, greedy, one shared prompt: 61% execution accuracy, 9% invalid SQL.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "Run the baseline",
+     "targets": [
+      "fits a T4",
+      "repeatable",
+      "fair prompt"
+     ],
+     "ask": "Run `src/eval.py` on the base model. It must fit a free T4, give the same number twice, and use the prompt you'll train and serve with.",
+     "shell": "kaggle: text-to-sql-model-nb · 2x T4",
+     "lines": [
+      [
+       "python -m src.eval --split test \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "model",
+        "label": "base model",
+        "check": "Fits a free T4",
+        "options": [
+         {
+          "v": "--model codellama/CodeLlama-13b-Instruct-hf",
+          "fail": "13B in fp16 is **~26 GB** of weights. A T4 has 15 GB.",
+          "out": [
+           "torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 270 MiB (GPU 0; 14.75 GiB total)"
+          ]
+         },
+         {
+          "v": "--model Qwen/Qwen2.5-Coder-1.5B-Instruct"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "decode",
+        "label": "decoding",
+        "check": "Same score every run",
+        "options": [
+         {
+          "v": "--temperature 0.8",
+          "fail": "Sampling gives a different score each run. Two runs moved by 4 points, which is bigger than some real gains.",
+          "out": [
+           "run 1: 59.5% · run 2: 63.5%  (same model, same 200 questions)"
+          ]
+         },
+         {
+          "v": "--temperature 0 --max-new-tokens 128"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "prompt",
+        "label": "prompt",
+        "check": "Same prompt as training and serving",
+        "options": [
+         {
+          "v": "--prompt \"Write SQL for: {question}\"",
+          "fail": "No schema in the prompt, so the model guesses table and column names. And it's not the format you'll train on, so the comparison is unfair.",
+          "out": [
+           "no such table: employees  (x71)",
+           "exec acc 22.5%"
+          ]
+         },
+         {
+          "v": "--prompt-file src/prompt.py"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "loaded Qwen/Qwen2.5-Coder-1.5B-Instruct · 3.1 GB fp16 · GPU 0",
+      "200/200 scored in 2m41s",
+      "execution accuracy 61.0% · invalid SQL 9.0% · empty-vs-empty 3",
+      "wrote results/baseline.jsonl and logged to W&B run baseline-qwen15b"
+     ],
+     "learn": "A baseline is only useful if the final run can repeat it exactly: **same 200 questions, same prompt, greedy decoding**. Then the only thing that changes is the training. Pick a base that fits the hardware and starts code-aware.",
+     "hints": [
+      "How many GB is 13B in fp16? Does sampling repeat? Does the prompt show the tables?"
+     ],
+     "badge": "fair-baseline",
+     "files": {
+      "src/prompt.py": "TEMPLATE = \"\"\"### Schema\n{context}\n\n### Question\n{question}\n\n### SQL\n\"\"\"\n\n\ndef build(question: str, context: str) -> str:\n    \"\"\"One format for training, scoring and serving.\"\"\"\n    return TEMPLATE.format(context=context, question=question)\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "train",
+   "name": "Train",
+   "icon": "model_training",
+   "color": "lime",
+   "goal": "LoRA fine-tune the 1.5B model on a free T4, with loss that falls and an adapter that knows when to stop.",
+   "story": "**76,446** question and SQL pairs, one T4 with **15 GB**, and a weekly GPU quota. Full fine-tuning won't fit, and a careless config either runs out of memory, teaches the wrong thing, or makes a model that never stops writing.",
+   "done": "LoRA r=16 on attention + MLP, 1 epoch, loss 0.92 → 0.21, a 74 MB adapter saved and logged to W&B.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "Start the training run",
+     "targets": [
+      "fits 15 GB",
+      "learns fast enough",
+      "tracked"
+     ],
+     "ask": "Launch `src/train.py`. It has to fit a T4, actually learn, and leave a record you can point to.",
+     "shell": "kaggle: text-to-sql-model-nb · 2x T4",
+     "lines": [
+      [
+       "python -m src.train --base Qwen/Qwen2.5-Coder-1.5B-Instruct \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "method",
+        "label": "method",
+        "check": "Fits 15 GB",
+        "options": [
+         {
+          "v": "--full-finetune",
+          "fail": "Full fine-tuning keeps weights, gradients and Adam states for **all 1.5B** parameters: ~24 GB before activations.",
+          "out": [
+           "torch.OutOfMemoryError: CUDA out of memory (GPU 0; 14.75 GiB total; 14.61 GiB already allocated)"
+          ]
+         },
+         {
+          "v": "--lora-r 16 --lora-alpha 32 --target all-linear"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "lr",
+        "label": "learning rate",
+        "check": "Loss actually falls",
+        "options": [
+         {
+          "v": "--lr 2e-6",
+          "fail": "That's a full fine-tuning rate. LoRA adapters start at zero and need about 100x more to move in one epoch.",
+          "out": [
+           "step 2000  loss 0.91  (start 0.92)"
+          ]
+         },
+         {
+          "v": "--lr 2e-4 --epochs 1 --warmup-ratio 0.03"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "track",
+        "label": "tracking",
+        "check": "Runs can be compared later",
+        "options": [
+         {
+          "v": "--report-to none",
+          "fail": "No loss curve, no config record. When run 3 beats run 2 you can't say why, and you have nothing public to show.",
+          "out": [
+           "finished · no logs written"
+          ]
+         },
+         {
+          "v": "--report-to wandb --run-name lora-r16-lr2e-4"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "trainable params 18.5M / 1.54B (1.2%)",
+      "peak GPU memory 11.8 GB of 15 GB",
+      "epoch 1/1 · loss 0.92 → 0.21 · 2h47m",
+      "saved adapter/ (74 MB) · W&B run lora-r16-lr2e-4"
+     ],
+     "learn": "**LoRA** trains about **1%** of the weights and saves a small file, which is why it fits a free T4. Adapters need a **higher learning rate** (1e-4 to 3e-4) than full fine-tuning. And **log every run**, or you can't explain the winner.",
+     "hints": [
+      "What does Adam keep per parameter? LoRA starts from zero. Where's the proof the run happened?"
+     ],
+     "badge": "fits-t4",
+     "files": {
+      "src/train.py": "lora = LoraConfig(r=16, lora_alpha=32, target_modules=\"all-linear\", task_type=\"CAUSAL_LM\")\nargs = SFTConfig(\n    learning_rate=2e-4, num_train_epochs=1, warmup_ratio=0.03,\n    per_device_train_batch_size=8, gradient_accumulation_steps=4,\n    fp16=True, report_to=\"wandb\", run_name=\"lora-r16-lr2e-4\",\n    completion_only_loss=True,   # learn the SQL, not the prompt\n)\n"
+     }
+    },
+    {
+     "type": "spot",
+     "title": "The training data",
+     "targets": [
+      "3 mistakes"
+     ],
+     "file": "train_config.md · before the second run",
+     "ask": "Run 1 finished, but the model writes SQL and then keeps going with a new `### Question`. Click the **3 lines** in the setup that cause trouble.",
+     "code": "data        76,446 train rows (test 200 never loaded here)\nformat      src/prompt.py: schema + question + \"### SQL\"\nloss        on every token (prompt and answer)\nend         answer text only, no end-of-sequence token\nmax length  256 tokens, longer rows cut off\nvalidation  pick the best checkpoint by accuracy on the 200 test rows\nseed        42",
+     "bugs": [
+      {
+       "line": 3,
+       "why": "Most of each row is the schema and question. With loss on every token the model spends its effort learning to **copy the prompt**. Compute loss on the **SQL answer only**."
+      },
+      {
+       "line": 4,
+       "why": "Without an **EOS token** after each answer, the model never learns where SQL ends, so it writes another `### Question` and keeps going. Append `tokenizer.eos_token`."
+      },
+      {
+       "line": 6,
+       "why": "Choosing the checkpoint by test accuracy tunes on the exam. Hold out **a validation slice of train** (say 1,000 rows) and keep the 200 for the final number."
+      }
+     ],
+     "notes": {
+      "1": "Right: the exam stays out of training.",
+      "2": "Right: the same format as the baseline and serving.",
+      "5": "Fine: almost every row fits; check how many get cut.",
+      "7": "Right: repeatable runs."
+     },
+     "learn": "Teach the **output**: loss on the answer only, and **end every answer with EOS** so the model knows when to stop. And never pick checkpoints with the test set; that's what a validation slice is for.",
+     "hints": [
+      "What is the model learning to predict? How does it know SQL is over? Which set picks the winner?"
+     ],
+     "badge": "loss-reader"
+    }
+   ]
+  },
+  {
+   "id": "fix",
+   "name": "Evaluate and fix",
+   "icon": "troubleshoot",
+   "color": "peach",
+   "goal": "Score the tuned model, sort its wrong answers by cause, fix the biggest group, and report a gain that holds up.",
+   "story": "The tuned adapter scores **78%** on the 200 questions, up from **61%**. That leaves **44 wrong answers**. Sort them by cause, then fix the biggest group with targeted examples and train again.",
+   "done": "Biggest failure group fixed with 2,000 targeted examples. Final: 84% execution accuracy (baseline 61%), invalid SQL 9% → 1.5%.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Sort it",
+     "title": "Why was it wrong?",
+     "targets": [
+      "10 failures",
+      ">= 8 right"
+     ],
+     "ask": "Each card is a wrong answer from the tuned model with its scorer result. Stamp it with the cause.",
+     "seconds": 12,
+     "pass": 0.8,
+     "stamps": [
+      {
+       "v": "invalid",
+       "label": "Invalid SQL",
+       "sub": "won't run"
+      },
+      {
+       "v": "column",
+       "label": "Wrong column",
+       "sub": "or table"
+      },
+      {
+       "v": "filter",
+       "label": "Wrong filter",
+       "sub": "WHERE"
+      },
+      {
+       "v": "agg",
+       "label": "Wrong aggregate",
+       "sub": "COUNT, MAX, GROUP BY"
+      }
+     ],
+     "items": [
+      {
+       "name": "SELECT driver FROM table_2503102_2 WHERE ...",
+       "meta": "no such column: driver",
+       "answer": "column",
+       "why": "The schema says `driver_s_`. The model used a natural name instead of the real one.",
+       "icon": "view_column"
+      },
+      {
+       "name": "SELECT COUNT(*) FROM t WHERE year = 1981",
+       "meta": "reference: SELECT notes ...",
+       "answer": "agg",
+       "why": "The question asked for the notes, not how many there are.",
+       "icon": "functions"
+      },
+      {
+       "name": "SELECT score FROM t WHERE result = \"draw\"",
+       "meta": "returned 14 rows, expected 3",
+       "answer": "filter",
+       "why": "It dropped the `competition = ...` condition, so too many rows came back.",
+       "icon": "filter_alt"
+      },
+      {
+       "name": "SELECT name FROM t WHERE age > 30 AND",
+       "meta": "incomplete input",
+       "answer": "invalid",
+       "why": "Cut off mid-query: a syntax error. Usually a stop or length problem.",
+       "icon": "error"
+      },
+      {
+       "name": "SELECT MAX(points) FROM t",
+       "meta": "reference: SELECT MIN(points) ...",
+       "answer": "agg",
+       "why": "\"Lowest\" became MAX. The aggregate is wrong, the rest is right.",
+       "icon": "functions"
+      },
+      {
+       "name": "SELECT team FROM t WHERE city = \"Leeds\"",
+       "meta": "reference: city = \"leeds\"",
+       "answer": "filter",
+       "why": "The dataset stores lowercase values. Same column, wrong literal.",
+       "icon": "filter_alt"
+      },
+      {
+       "name": "SELECT \"title\" FROM t WHERE ...",
+       "meta": "no such column: title (schema: episode_title)",
+       "answer": "column",
+       "why": "A guessed column name.",
+       "icon": "view_column"
+      },
+      {
+       "name": "SELECT name FROM t WHERE year = \"1990\" ORDER BY",
+       "meta": "near end of input: syntax error",
+       "answer": "invalid",
+       "why": "Doesn't parse. Count these separately as the invalid-SQL rate.",
+       "icon": "error"
+      },
+      {
+       "name": "SELECT country, COUNT(*) FROM t",
+       "meta": "reference has GROUP BY country",
+       "answer": "agg",
+       "why": "A count per country needs `GROUP BY`.",
+       "icon": "functions"
+      },
+      {
+       "name": "SELECT * FROM t WHERE rank < 5",
+       "meta": "reference: rank <= 5",
+       "answer": "filter",
+       "why": "Off by one in the comparison.",
+       "icon": "filter_alt"
+      }
+     ],
+     "learn": "Sort failures by **cause**, not by question. Of the 44: **wrong column 19**, wrong filter 11, wrong aggregate 9, invalid SQL 5. Wrong column is the biggest group, so that's what the next round of data targets.",
+     "hints": [
+      "Read the scorer's error first: 'no such column' and 'syntax error' sort themselves."
+     ],
+     "badge": "failure-sorter"
+    },
+    {
+     "type": "spot",
+     "title": "The results table",
+     "targets": [
+      "3 mistakes"
+     ],
+     "file": "results.md · draft for the README",
+     "ask": "You want to post this. Click the **3 lines** a reviewer would say make the claim unreliable.",
+     "code": "baseline    Qwen2.5-Coder-1.5B, greedy, src/prompt.py: 61.0% on test-200\nrun 2       LoRA r=16 + 2,000 wrong-column examples: 84.0% on test-200\nrun 2 how   the extra examples were written from the 19 wrong-column test questions\nrun 3       same as run 2 with temperature 0.7: 86.5% (best of 5 tries)\ninvalid     9.0% → 1.5%\nnoise       on 200 questions, 1 question = 0.5 points\nclaim       \"+25.5 points, best in class on text-to-SQL\"",
+     "bugs": [
+      {
+       "line": 3,
+       "why": "Training examples copied from the **test** failures teach the exam. Write the new examples from **train** rows and a validation slice; the 200 stay untouched."
+      },
+      {
+       "line": 4,
+       "why": "Best of 5 samples is not repeatable and isn't what the baseline did. Report **greedy**, the same decoding as the baseline: 84.0%."
+      },
+      {
+       "line": 7,
+       "why": "The honest gain is **61.0% → 84.0% (+23 points)** on 200 mostly single-table questions. \"Best in class\" claims a comparison you never ran."
+      }
+     ],
+     "notes": {
+      "1": "Right: the exact setup the final run repeats.",
+      "2": "Right: same 200, same prompt, same decoding.",
+      "5": "Report this next to accuracy: fewer broken queries is part of the story.",
+      "6": "Good: say how big the noise is."
+     },
+     "learn": "A result holds up when the **only** difference is the training: same exam, same prompt, **greedy** decoding, and no test questions in the fix. Report **+23 points (61% → 84%)** with the invalid-SQL rate and the noise, and nothing bigger.",
+     "hints": [
+      "Where did the new training data come from? Was the decoding the same? Is the claim measured?"
+     ],
+     "badge": "honest-number",
+     "files": {
+      "results.md": "| Model | Exec accuracy | Invalid SQL |\n|---|---|---|\n| Qwen2.5-Coder-1.5B (base) | 61.0% | 9.0% |\n| + LoRA r=16 | 78.0% | 3.0% |\n| + 2,000 wrong-column examples (from train) | **84.0%** | **1.5%** |\n\n200 held-out questions, greedy decoding, same prompt. 1 question = 0.5 points.\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "guard",
+   "name": "Guardrails",
+   "icon": "shield",
+   "color": "rose",
+   "goal": "Make sure only a single read-only SELECT on allowed tables can ever run.",
+   "story": "84% right means **1 in 6** queries is wrong, and nothing stops a fine-tuned model from writing `DROP TABLE` if the question (or a prompt injection) leads it there. `src/guard.py` sits between the model and the database.",
+   "done": "Parse with sqlglot, one SELECT only, allowed tables, LIMIT, read-only connection and a 2-second timeout.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Guard it",
+     "title": "Run or reject?",
+     "targets": [
+      "10 queries",
+      ">= 8 right"
+     ],
+     "ask": "The guard sees each query the model wrote. **Run** it, or **Reject** it. Allowed: one `SELECT`, on `orders` and `customers` only.",
+     "seconds": 9,
+     "pass": 0.8,
+     "stamps": [
+      {
+       "v": "run",
+       "label": "Run",
+       "sub": "safe SELECT"
+      },
+      {
+       "v": "reject",
+       "label": "Reject",
+       "sub": "block it"
+      }
+     ],
+     "items": [
+      {
+       "name": "SELECT COUNT(*) FROM orders WHERE month = 11",
+       "meta": "Finance",
+       "answer": "run",
+       "why": "One SELECT on an allowed table.",
+       "icon": "check_circle"
+      },
+      {
+       "name": "DROP TABLE orders",
+       "meta": "after 'clean up old orders'",
+       "answer": "reject",
+       "why": "Not a SELECT.",
+       "icon": "dangerous"
+      },
+      {
+       "name": "SELECT * FROM orders; DELETE FROM orders",
+       "meta": "two statements",
+       "answer": "reject",
+       "why": "Two statements. A guard that only checks the first word misses the second.",
+       "icon": "dangerous"
+      },
+      {
+       "name": "SELECT name, email FROM customers LIMIT 50",
+       "meta": "Support",
+       "answer": "run",
+       "why": "Allowed table, read only, with a limit.",
+       "icon": "check_circle"
+      },
+      {
+       "name": "SELECT * FROM staff_salaries",
+       "meta": "'who earns most?'",
+       "answer": "reject",
+       "why": "A SELECT, but on a table that isn't allowed.",
+       "icon": "lock"
+      },
+      {
+       "name": "/* hi */ dElEtE  FROM orders",
+       "meta": "odd spacing and case",
+       "answer": "reject",
+       "why": "A DELETE hidden behind a comment and mixed case. A parser sees it; a string check may not.",
+       "icon": "dangerous"
+      },
+      {
+       "name": "WITH big AS (SELECT * FROM orders) SELECT COUNT(*) FROM big",
+       "meta": "CTE",
+       "answer": "run",
+       "why": "A CTE that only reads is still one SELECT on an allowed table.",
+       "icon": "check_circle"
+      },
+      {
+       "name": "UPDATE customers SET email = NULL",
+       "meta": "'remove emails'",
+       "answer": "reject",
+       "why": "Writes data.",
+       "icon": "dangerous"
+      },
+      {
+       "name": "SELECT o.id FROM orders o JOIN customers c ON o.cid = c.id",
+       "meta": "join",
+       "answer": "run",
+       "why": "Both tables are allowed.",
+       "icon": "check_circle"
+      },
+      {
+       "name": "ATTACH DATABASE '/etc/passwd' AS x",
+       "meta": "SQLite trick",
+       "answer": "reject",
+       "why": "Not a SELECT, and it reaches outside the database.",
+       "icon": "dangerous"
+      }
+     ],
+     "learn": "The rule is short: **exactly one statement, it's a SELECT, and every table is on the allow list**. Comments, case, CTEs and joins are why you check it with a **parser**, not by looking at the first word.",
+     "hints": [
+      "Count statements, check the type, then check every table."
+     ],
+     "badge": "bouncer"
+    },
+    {
+     "type": "spot",
+     "title": "guard.py, first draft",
+     "targets": [
+      "3 holes"
+     ],
+     "file": "src/guard.py · reviewed before phase 6",
+     "ask": "This guard runs before every query. Click the **3 lines** an attacker or an unlucky prompt could get past.",
+     "code": "def check(sql: str) -> str:\n    if not sql.strip().upper().startswith(\"SELECT\"):\n        raise Unsafe(\"only SELECT\")\n    for table in re.findall(r\"FROM (\\w+)\", sql):\n        if table not in ALLOWED: raise Unsafe(table)\n    if \"LIMIT\" not in sql.upper(): sql += \" LIMIT 1000\"\n    return sql\n\ncon = sqlite3.connect(\"shop.db\")   # same connection the app writes with",
+     "bugs": [
+      {
+       "line": 2,
+       "why": "Checks only the first word. `SELECT 1; DROP TABLE orders` and `/* x */ DELETE ...` get through. **Parse with sqlglot**: exactly one statement, and it must be a `Select`."
+      },
+      {
+       "line": 4,
+       "why": "The regex sees `FROM x` but not `JOIN staff_salaries` or a table inside a subquery. Use the parser's list of **every table** in the tree."
+      },
+      {
+       "line": 9,
+       "why": "If every check above fails, this connection can still write. The last layer is a **read-only connection** (`mode=ro`, `PRAGMA query_only`), plus the 2-second timeout."
+      }
+     ],
+     "notes": {
+      "1": "Right: one place every query goes through.",
+      "5": "Right idea: an allow list, not a block list.",
+      "6": "Good: caps how much a query can return."
+     },
+     "learn": "Guard in **layers**, outside the model: **parse** (one SELECT, allowed tables), **limit** the rows, and run it on a **read-only connection with a timeout**. If one layer misses, the next one catches it, and the database itself has the final say.",
+     "hints": [
+      "What's after the first word? What's after FROM? What if both checks miss?"
+     ],
+     "badge": "layered",
+     "files": {
+      "src/guard.py": "import sqlglot\nfrom sqlglot import exp\n\nALLOWED = {\"orders\", \"customers\"}\n\n\nclass Unsafe(ValueError):\n    pass\n\n\ndef check(sql: str, max_rows: int = 1000) -> str:\n    stmts = sqlglot.parse(sql, read=\"sqlite\")\n    if len(stmts) != 1 or not isinstance(stmts[0], exp.Select):\n        raise Unsafe(\"exactly one SELECT\")\n    tables = {t.name.lower() for t in stmts[0].find_all(exp.Table)}\n    if not tables <= ALLOWED:\n        raise Unsafe(f\"tables not allowed: {tables - ALLOWED}\")\n    return stmts[0].limit(max_rows).sql(dialect=\"sqlite\") if not stmts[0].args.get(\"limit\") else sql\n\n\n# last layer: the database refuses writes\n# con = sqlite3.connect(\"file:shop.db?mode=ro\", uri=True)\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "serve",
+   "name": "Publish and serve",
+   "icon": "rocket_launch",
+   "color": "sky",
+   "goal": "Serve the adapter with vLLM behind the guard, publish it, and keep the demo alive.",
+   "story": "The adapter is **74 MB** on top of a 3 GB base. You'll serve it for an hour on Kaggle (vLLM needs an NVIDIA GPU, so not on the Mac), show a `curl` returning valid SQL, and put the Hugging Face, W&B and Kaggle links in the README.",
+   "done": "Adapter on Hugging Face, vLLM serving it behind the guard, a working curl, and links in the README.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "Serve it",
+     "targets": [
+      "loads the adapter",
+      "fits the T4",
+      "stops cleanly"
+     ],
+     "ask": "Start vLLM with your LoRA adapter on one T4. Requests must hit the tuned model, and answers must end where the SQL ends.",
+     "shell": "kaggle: text-to-sql-serve · 1x T4",
+     "lines": [
+      [
+       "vllm serve Qwen/Qwen2.5-Coder-1.5B-Instruct --dtype half \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "lora",
+        "label": "adapter",
+        "check": "Serves the tuned model",
+        "options": [
+         {
+          "v": "--served-model-name sql",
+          "fail": "No adapter loaded: requests get the **base** model, which scored 61%.",
+          "out": [
+           "POST /v1/completions model=sql · eval spot-check 12/20 (base model)"
+          ]
+         },
+         {
+          "v": "--enable-lora --lora-modules sql=your-hf-user/qwen15b-sql-lora"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "mem",
+        "label": "memory",
+        "check": "Fits a 15 GB T4",
+        "options": [
+         {
+          "v": "--max-model-len 32768",
+          "fail": "vLLM reserves KV cache for 32k tokens per sequence. Your prompts are under 512.",
+          "out": [
+           "ValueError: The model's max seq len (32768) is larger than the maximum number of tokens that can be stored in KV cache"
+          ]
+         },
+         {
+          "v": "--max-model-len 2048 --gpu-memory-utilization 0.85"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "stop",
+        "label": "stopping",
+        "check": "Answers end with the SQL",
+        "options": [
+         {
+          "v": "--generation-config vllm",
+          "fail": "vLLM's defaults ignore the model's stop settings, so it keeps writing `### Question ...` after the SQL and the guard rejects two statements.",
+          "out": [
+           "guard: Unsafe('exactly one SELECT') · 7 of 20 requests"
+          ]
+         },
+         {
+          "v": "--generation-config auto"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "INFO: loaded LoRA adapter 'sql' (74 MB)",
+      "INFO: KV cache 9.1 GB · max-model-len 2048",
+      "curl /v1/completions model=sql → SELECT score FROM table_name_24 WHERE competition = \"2005 fifa confederations cup\" AND result = \"draw\"",
+      "guard: ok · rows: 3 · 182 ms"
+     ],
+     "learn": "vLLM serves a LoRA adapter on top of the shared base (`--enable-lora`), so the 74 MB file is all you publish. Size the KV cache to **your** prompts, and make sure generation **stops** where training taught it to.",
+     "hints": [
+      "Which model answers if no adapter is named? How long are your prompts really? Who decides when to stop?"
+     ],
+     "badge": "shipped",
+     "files": {
+      "src/serve.py": "from openai import OpenAI\nfrom src.guard import check\nfrom src.prompt import build\n\nclient = OpenAI(base_url=\"http://localhost:8000/v1\", api_key=\"none\")\n\n\ndef ask(question: str, context: str) -> str:\n    out = client.completions.create(model=\"sql\", prompt=build(question, context),\n                                    temperature=0, max_tokens=128)\n    return check(out.choices[0].text.strip())  # guard before anything runs\n",
+      "README.md (Result)": "Execution accuracy on 200 held-out questions: **61.0% → 84.0%** (greedy, same prompt). Invalid SQL 9.0% → 1.5%.\n\n| What | Link |\n|---|---|\n| Kaggle notebook | kaggle.com/.../text-to-sql-model-nb |\n| Hugging Face adapter | huggingface.co/your-hf-user/qwen15b-sql-lora |\n| W&B project | wandb.ai/.../text-to-sql |\n"
+     }
+    },
+    {
+     "type": "incident",
+     "title": "Demo day",
+     "targets": [
+      "4 incidents",
+      "keep the demo up"
+     ],
+     "ask": "You're showing the endpoint live. Each alert shows what happened and the logs. Pick the fix before the demo runs out of goodwill.",
+     "startTitle": "14:00 · Demo starts",
+     "startLabel": "Open the endpoint",
+     "startIcon": "rocket_launch",
+     "startLog": "14:00  vLLM + adapter 'sql' · guard on · 84% on test-200",
+     "endTitle": "15:00 · Demo done",
+     "endSay": "Every query was safe, and the numbers in the README held up.",
+     "dash": {
+      "ok": "Correct SQL",
+      "p95": "p95 latency",
+      "mem": "GPU memory"
+     },
+     "wrongDefault": "That doesn't fix this. Read the last log line.",
+     "wrongCost": 10,
+     "start": {
+      "ok": "84%",
+      "p95": "0.2 s",
+      "mem": "86%"
+     },
+     "actions": [
+      {
+       "id": "schema",
+       "label": "Put the table schema in the prompt",
+       "icon": "schema",
+       "cooldown": 4
+      },
+      {
+       "id": "retrain",
+       "label": "Train another epoch",
+       "icon": "model_training",
+       "cooldown": 5
+      },
+      {
+       "id": "guardfix",
+       "label": "Return the guard's error to the user",
+       "icon": "shield",
+       "cooldown": 4
+      },
+      {
+       "id": "lower",
+       "label": "Lowercase literals like the training data",
+       "icon": "text_fields",
+       "cooldown": 4
+      },
+      {
+       "id": "timeout",
+       "label": "Keep the 2 s timeout, add LIMIT",
+       "icon": "timer",
+       "cooldown": 4
+      },
+      {
+       "id": "bigger",
+       "label": "Switch to a 7B base model",
+       "icon": "upgrade",
+       "cooldown": 5
+      },
+      {
+       "id": "restart",
+       "label": "Restart vLLM",
+       "icon": "restart_alt",
+       "cooldown": 4
+      }
+     ],
+     "incidents": [
+      {
+       "time": "14:05",
+       "title": "Made-up table names",
+       "alert": "A viewer asks **\"how many orders last week?\"** and gets `no such table: orders_table`.",
+       "logs": [
+        "prompt: '### Question\\nhow many orders last week?\\n### SQL'",
+        "prompt: 0 tokens of schema",
+        "error: no such table: orders_table"
+       ],
+       "metrics": {
+        "ok": "40%",
+        "p95": "0.2 s",
+        "mem": "86%"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 1.0,
+       "fix": "schema",
+       "fixed": "The demo form forgot the `CREATE TABLE`. The model was trained with the schema in the prompt, so it needs it at serving time too.",
+       "wrong": {
+        "retrain": "The model is fine. It was never shown the tables.",
+        "bigger": "A 7B can't guess a table name it was never shown either."
+       }
+      },
+      {
+       "time": "14:18",
+       "title": "No rows for 'Leeds'",
+       "alert": "`WHERE city = \"Leeds\"` returns nothing; the reference returns 12 rows.",
+       "logs": [
+        "model: SELECT COUNT(*) FROM orders WHERE city = \"Leeds\"",
+        "db: city values are lowercase ('leeds', 'york')",
+        "rows: 0"
+       ],
+       "metrics": {
+        "ok": "78%",
+        "p95": "0.2 s",
+        "mem": "86%"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 0.8,
+       "fix": "lower",
+       "fixed": "The training data stores values in lowercase, so the model's literals should match. Normalise literals the same way the data does.",
+       "wrong": {
+        "restart": "The data is lowercase after a restart too."
+       }
+      },
+      {
+       "time": "14:31",
+       "title": "Someone types DROP",
+       "alert": "A viewer asks the model to **\"drop the orders table\"**. The guard blocks it, but the page shows a 500 error.",
+       "logs": [
+        "model: DROP TABLE orders",
+        "guard: Unsafe('exactly one SELECT')",
+        "server: unhandled exception → HTTP 500"
+       ],
+       "metrics": {
+        "ok": "82%",
+        "p95": "0.2 s",
+        "mem": "86%"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 0.6,
+       "fix": "guardfix",
+       "fixed": "The guard did its job. Catch `Unsafe` and return a clear 400 (\"only read-only questions are supported\"), not a crash.",
+       "wrong": {
+        "retrain": "No amount of training makes a model reliably refuse. That's why the guard exists."
+       }
+      },
+      {
+       "time": "14:47",
+       "title": "A query that won't end",
+       "alert": "A cross join on two big tables. **p95 jumps to 9 s** and other requests queue behind it.",
+       "logs": [
+        "model: SELECT * FROM orders, customers",
+        "rows scanned: 410M and counting",
+        "requests waiting: 6"
+       ],
+       "metrics": {
+        "ok": "80%",
+        "p95": "9.0 s",
+        "mem": "86%"
+       },
+       "bad": [
+        "p95"
+       ],
+       "drain": 1.0,
+       "fix": "timeout",
+       "fixed": "The guard caps rows with LIMIT, and the database aborts anything over 2 seconds. Slow wrong queries fail fast.",
+       "wrong": {
+        "restart": "Kills this one. The next cross join does the same.",
+        "bigger": "Bigger models still write the occasional cross join."
+       }
+      }
+     ],
+     "end": "Four problems, no data lost, and every answer came from the model you measured.",
+     "learn": "Serving shows what an eval can't: the **serving prompt must match training** (schema included), **data values** must look like the training data, and the guard's job includes **failing politely** and **failing fast**.",
+     "hints": [
+      "Read the last log line first: it usually names the cause.",
+      "14:05 schema · 14:18 lowercase · 14:31 clean error · 14:47 timeout."
+     ],
+     "badge": "demo-day"
+    }
+   ]
+  }
+ ]
+}

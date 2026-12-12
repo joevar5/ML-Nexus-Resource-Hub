@@ -1,0 +1,644 @@
+{
+ "title": "GenAI Atlas",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "user",
+   "label": "Customer",
+   "sub": "order #4821",
+   "icon": "person",
+   "x": 110,
+   "y": 190,
+   "color": "slate",
+   "hidden": true,
+   "kind": "person"
+  },
+  {
+   "id": "app",
+   "label": "Support app",
+   "sub": "builds the prompt",
+   "icon": "tune",
+   "x": 360,
+   "y": 190,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "llm",
+   "label": "LLM",
+   "sub": "predicts next token",
+   "icon": "neurology",
+   "x": 610,
+   "y": 190,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "tools",
+   "label": "Tools",
+   "sub": "get_order() · refund()",
+   "icon": "build",
+   "x": 870,
+   "y": 190,
+   "color": "peach",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "docs",
+   "label": "Policy docs",
+   "sub": "1,200 help pages",
+   "icon": "folder_open",
+   "x": 110,
+   "y": 400,
+   "color": "slate",
+   "hidden": true
+  },
+  {
+   "id": "idx",
+   "label": "Embed + index",
+   "sub": "vector search",
+   "icon": "scatter_plot",
+   "x": 360,
+   "y": 400,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "tune",
+   "label": "Fine-tune",
+   "sub": "LoRA on transcripts",
+   "icon": "model_training",
+   "x": 610,
+   "y": 400,
+   "color": "lime",
+   "hidden": true,
+   "kind": "tool"
+  },
+  {
+   "id": "eval",
+   "label": "Evals + traces",
+   "sub": "200 test questions",
+   "icon": "fact_check",
+   "x": 870,
+   "y": 400,
+   "color": "teal",
+   "hidden": true,
+   "kind": "tool"
+  }
+ ],
+ "links": [
+  [
+   "user",
+   "app"
+  ],
+  [
+   "app",
+   "llm"
+  ],
+  [
+   "llm",
+   "tools"
+  ],
+  [
+   "docs",
+   "idx"
+  ],
+  [
+   "idx",
+   "app"
+  ],
+  [
+   "tune",
+   "llm"
+  ],
+  [
+   "llm",
+   "eval"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "track",
+   "label": "Track"
+  },
+  {
+   "id": "answer",
+   "label": "Bot says"
+  },
+  {
+   "id": "right",
+   "label": "Correct?"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "One question, seven tracks",
+   "show": [
+    "user",
+    "llm"
+   ],
+   "active": [
+    "user",
+    "llm"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "llm",
+     "label": "40-day-old order",
+     "delay": 0,
+     "dur": 3
+    }
+   ],
+   "caption": "Every track answers one question: how do we make this answer right?",
+   "explain": [
+    "A customer types: *\"Can I return order #4821? I bought it 40 days ago.\"* The store allows returns for **30 days**, so the right answer is no, with an offer of store credit.",
+    "We'll follow this one question across the map. Each scene adds the piece one GenAI Atlas track teaches."
+   ],
+   "counters": {
+    "track": "map",
+    "answer": "—",
+    "right": "—"
+   }
+  },
+  {
+   "name": "Foundations",
+   "icon": "neurology",
+   "title": "1 · LLM Foundations",
+   "show": [
+    "user",
+    "llm"
+   ],
+   "active": [
+    "user",
+    "llm"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "llm",
+     "label": "15 tokens",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "llm",
+     "to": "user",
+     "label": "\"Yes, returns are easy!\"",
+     "delay": 1.4,
+     "dur": 3,
+     "kind": "err"
+    }
+   ],
+   "caption": "A base LLM only predicts the next likely token.",
+   "explain": [
+    "The question becomes **15 tokens**. The model reads them through attention and writes the most likely next token, one at a time.",
+    "It has never seen order #4821 or this store's policy, so it writes a fluent guess: **\"Yes, returns are easy!\"** Wrong."
+   ],
+   "counters": {
+    "track": "1 Foundations",
+    "answer": "\"Yes, easy!\"",
+    "right": "✗"
+   },
+   "tags": [
+    {
+     "on": "llm",
+     "text": "guesses",
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "llm"
+   ]
+  },
+  {
+   "name": "Fine-tune",
+   "icon": "model_training",
+   "title": "2 · Fine-Tuning & Alignment",
+   "show": [
+    "user",
+    "llm",
+    "tune"
+   ],
+   "active": [
+    "user",
+    "llm",
+    "tune"
+   ],
+   "flows": [
+    {
+     "from": "tune",
+     "to": "llm",
+     "label": "2,000 transcripts",
+     "delay": 0,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "user",
+     "to": "llm",
+     "label": "question",
+     "delay": 1.2,
+     "dur": 3
+    },
+    {
+     "from": "llm",
+     "to": "user",
+     "label": "polite, on-brand, still wrong",
+     "delay": 2.2,
+     "dur": 3,
+     "kind": "err"
+    }
+   ],
+   "caption": "Fine-tuning changes how it talks, not what it knows today.",
+   "explain": [
+    "A LoRA pass on **2,000 past support chats** teaches the store's tone and reply format.",
+    "The answer now sounds like your support team, but it still doesn't know this order's date. Fine-tuning shapes **behaviour**; it is the wrong tool for fresh facts."
+   ],
+   "counters": {
+    "track": "2 Fine-tuning",
+    "answer": "polite guess",
+    "right": "✗"
+   },
+   "tags": [
+    {
+     "on": "tune",
+     "text": "tone ✓ facts ✗"
+    }
+   ],
+   "warn": [
+    "llm"
+   ]
+  },
+  {
+   "name": "Prompt",
+   "icon": "tune",
+   "title": "5 · Prompt Engineering",
+   "show": [
+    "user",
+    "app",
+    "llm",
+    "tune"
+   ],
+   "active": [
+    "user",
+    "app",
+    "llm",
+    "tune"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "app",
+     "label": "question",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "app",
+     "to": "llm",
+     "label": "rules + 3 examples + JSON",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "llm",
+     "to": "app",
+     "label": "{\"decision\": \"unsure\"}",
+     "delay": 2.2,
+     "dur": 3
+    }
+   ],
+   "caption": "The app wraps the question in instructions the model must follow.",
+   "explain": [
+    "The system prompt says: *answer only from the policy and order data you are given; reply as JSON; say \"unsure\" if you lack facts.*",
+    "Three worked examples pin the format. The model stops guessing and admits it doesn't know. Better, but not yet useful."
+   ],
+   "counters": {
+    "track": "5 Prompting",
+    "answer": "\"unsure\"",
+    "right": "~"
+   },
+   "tags": [
+    {
+     "on": "app",
+     "text": "prompt = code"
+    }
+   ]
+  },
+  {
+   "name": "RAG",
+   "icon": "travel_explore",
+   "title": "4 · RAG & Retrieval",
+   "show": [
+    "user",
+    "app",
+    "llm",
+    "tune",
+    "docs",
+    "idx"
+   ],
+   "active": [
+    "user",
+    "app",
+    "llm",
+    "tune",
+    "docs",
+    "idx"
+   ],
+   "flows": [
+    {
+     "from": "docs",
+     "to": "idx",
+     "label": "chunk + embed",
+     "delay": 0,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "user",
+     "to": "app",
+     "label": "question",
+     "delay": 0.8,
+     "dur": 3
+    },
+    {
+     "from": "idx",
+     "to": "app",
+     "label": "\"returns within 30 days\"",
+     "delay": 1.6,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "app",
+     "to": "llm",
+     "label": "prompt + policy chunk",
+     "delay": 2.4,
+     "dur": 3
+    }
+   ],
+   "caption": "Fetch the right policy page, then answer from it.",
+   "explain": [
+    "**1,200 help pages** were split into chunks and embedded ahead of time. The question pulls back the top 3 chunks, led by *\"Returns are accepted within 30 days of purchase.\"*",
+    "The model now knows the rule. It still doesn't know *when this order was bought*, because that lives in a database, not a document."
+   ],
+   "counters": {
+    "track": "4 RAG",
+    "answer": "knows the 30-day rule",
+    "right": "~"
+   },
+   "tags": [
+    {
+     "on": "idx",
+     "text": "top 3 of 1,200"
+    }
+   ]
+  },
+  {
+   "name": "Agent",
+   "icon": "build",
+   "title": "3 · Agents (live)",
+   "show": [
+    "user",
+    "app",
+    "llm",
+    "tune",
+    "docs",
+    "idx",
+    "tools"
+   ],
+   "active": [
+    "user",
+    "app",
+    "llm",
+    "tune",
+    "docs",
+    "idx",
+    "tools"
+   ],
+   "flows": [
+    {
+     "from": "llm",
+     "to": "tools",
+     "label": "get_order(4821)",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "tools",
+     "to": "llm",
+     "label": "bought 40 days ago",
+     "delay": 1.2,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "llm",
+     "to": "user",
+     "label": "past 30 days → store credit",
+     "delay": 2.4,
+     "dur": 3
+    }
+   ],
+   "caption": "Let the model call tools, read the result and decide the next step.",
+   "explain": [
+    "The LLM calls **get_order(4821)** and gets back the purchase date: 40 days ago. 40 > 30, so it skips **refund()** and offers store credit.",
+    "That loop of think → call a tool → read → decide is an **agent**. The Agents track is live: 30 days, from the agent loop to production."
+   ],
+   "counters": {
+    "track": "3 Agents",
+    "answer": "no refund, store credit",
+    "right": "✓"
+   },
+   "tags": [
+    {
+     "on": "tools",
+     "text": "40 > 30"
+    }
+   ]
+  },
+  {
+   "name": "Models",
+   "icon": "compare_arrows",
+   "title": "6 · Model Landscape",
+   "show": [
+    "user",
+    "app",
+    "llm",
+    "tools",
+    "docs",
+    "idx",
+    "tune"
+   ],
+   "active": [
+    "user",
+    "app",
+    "llm",
+    "tools",
+    "docs",
+    "idx",
+    "tune"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "llm",
+     "label": "FAQ → small model",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "app",
+     "to": "llm",
+     "label": "dispute → large model",
+     "delay": 1.4,
+     "dur": 3
+    }
+   ],
+   "caption": "Pick the model per job: quality, speed and price differ by 10×+.",
+   "explain": [
+    "Simple FAQ questions go to a **small, cheap model**. Refund disputes go to a **large model** that is better at multi-step tool use.",
+    "Which model, from which provider, at what context length and cost is the Model Landscape track."
+   ],
+   "counters": {
+    "track": "6 Models",
+    "answer": "same answer, cheaper",
+    "right": "✓"
+   },
+   "tags": [
+    {
+     "on": "llm",
+     "text": "small · large · router"
+    }
+   ]
+  },
+  {
+   "name": "Evals",
+   "icon": "fact_check",
+   "title": "7 · Evals & Observability",
+   "show": [
+    "user",
+    "app",
+    "llm",
+    "tools",
+    "docs",
+    "idx",
+    "tune",
+    "eval"
+   ],
+   "active": [
+    "user",
+    "app",
+    "llm",
+    "tools",
+    "docs",
+    "idx",
+    "tune",
+    "eval"
+   ],
+   "flows": [
+    {
+     "from": "llm",
+     "to": "eval",
+     "label": "trace every call",
+     "delay": 0,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "eval",
+     "to": "tune",
+     "label": "failures → next fix",
+     "delay": 1.4,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Prove it works on 200 questions, not one.",
+   "explain": [
+    "A set of **200 real support questions** with known answers runs on every change. An LLM judge scores faithfulness; this version gets **188/200 (94%)**.",
+    "Traces log every prompt, tool call and answer, so the 12 failures point at the next fix."
+   ],
+   "counters": {
+    "track": "7 Evals",
+    "answer": "188 / 200",
+    "right": "94%"
+   },
+   "tags": [
+    {
+     "on": "eval",
+     "text": "94% faithful"
+    }
+   ]
+  },
+  {
+   "name": "Map",
+   "icon": "map",
+   "title": "The whole atlas on one system",
+   "show": [
+    "user",
+    "app",
+    "llm",
+    "tools",
+    "docs",
+    "idx",
+    "tune",
+    "eval"
+   ],
+   "active": [
+    "user",
+    "app",
+    "llm",
+    "tools",
+    "docs",
+    "idx",
+    "tune",
+    "eval"
+   ],
+   "flows": [],
+   "caption": "Seven tracks, one system. Start with the box you're building.",
+   "explain": [
+    "**1** the LLM itself · **2** fine-tune its behaviour · **3** agents: tools and loops · **4** retrieval · **5** the prompt · **6** which model · **7** evals and traces.",
+    "Building tool-calling loops or prepping for agent interviews? The Agents track is live now."
+   ],
+   "counters": {
+    "track": "all 7",
+    "answer": "grounded + checked",
+    "right": "✓"
+   },
+   "tags": [
+    {
+     "on": "llm",
+     "text": "1 · 6"
+    },
+    {
+     "on": "tune",
+     "text": "2"
+    },
+    {
+     "on": "app",
+     "text": "5"
+    },
+    {
+     "on": "idx",
+     "text": "4"
+    },
+    {
+     "on": "tools",
+     "text": "3 · Agents"
+    },
+    {
+     "on": "eval",
+     "text": "7"
+    }
+   ]
+  }
+ ]
+}

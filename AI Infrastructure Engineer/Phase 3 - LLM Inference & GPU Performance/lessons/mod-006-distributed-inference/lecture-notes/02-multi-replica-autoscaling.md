@@ -1,5 +1,14 @@
 # Lecture 02: Multi-Replica Autoscaling
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Scale LLM replicas on queue depth, not CPU
+- Size replicas from measured capacity per replica
+- Break a 70B cold start into its steps and shorten each one
+- Set headroom from scale-up time and scale down slowly
+
 ## Three axes
 
 | Axis | Mechanism |

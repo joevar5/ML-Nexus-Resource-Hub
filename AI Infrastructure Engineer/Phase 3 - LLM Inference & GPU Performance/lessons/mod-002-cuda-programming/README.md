@@ -1,42 +1,60 @@
-# Module 02: CUDA Programming
+---
+level: Advanced
+read: 2
+scenes: infra/p3-mod-002-cuda-programming.scenes.json
+knows:
+  - GPU fundamentals (module 001)
+  - reading C or C++
+---
 
-**Duration**: ~30 hours
-**Prerequisites**: Module 01 (GPU fundamentals); C++ basics; Linux + nvcc setup
+# CUDA Programming
 
-## Overview
+**Why this module.** Libraries cover most of a model, but the hottest op is often the one nobody wrote for your shape. This module is the matmul ladder: write a kernel, feed it from fast memory, and ship it as a PyTorch op.
 
-Mod-001 explained GPU architecture conceptually. Module 02 takes you from
-"understands warps + occupancy" to "writes a custom CUDA kernel + integrates
-it into PyTorch." We cover the C++ side (kernels, memory, launch config)
-+ the PyTorch C++ extension build chain.
+**By the end you can:**
 
-## Objectives
-
-1. Write a memory-bound CUDA kernel that reaches ≥ 80% of device-to-device `cudaMemcpy` bandwidth (the practical ceiling).
-2. Walk the matmul ladder (naive → coalesced → shared-memory tiles → register tiles) and reach ≥ 50% of cuBLAS FP32 SGEMM.
-3. Pack a custom kernel as a PyTorch C++ extension; benchmark vs `torch.add`.
-4. Read PTX + SASS; identify register spills + bank conflicts.
-5. Tune launch config (block size, grid size) for compute-bound + memory-bound kernels.
-
-**Hardware:** from this module on you need an NVIDIA GPU (any of T4,
-A10G, L4, A100 is fine; a free Colab/Kaggle T4 works for every exercise).
-Phase 2 [Mod 07 · GPU computing](../../../Phase%202%20-%20Advanced%20AI%20Infrastructure/lessons/mod-07-gpu-computing/)
-already covered CUDA basics and PyTorch on GPU; this module assumes it and goes
-deeper into kernel writing.
-
-```
-mod-002-cuda-programming/
-├── README.md
-├── lecture-notes/  (3 files)
-├── exercises/      (5)
-├── quiz.md, quiz-answers.md
-└── resources.md
-```
-
-Companion: [engineer-solutions/mod-107 ex-02 (cuda-kernel)](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-107-gpu-computing/exercise-02-cuda-kernel).
+- Write and launch a CUDA kernel with correct index math and error checks
+- Coalesce loads, tile through shared memory and remove bank conflicts
+- Explain each rung from 1% to 94% of cuBLAS
+- Wrap a kernel as a PyTorch extension and benchmark it fairly
 
 ---
 
-## Advanced layer: source digest
+## 1. Lessons
 
-[source-digest.md](source-digest.md) summarizes what the linked sources (papers, docs, worklogs) actually say, as steps and numbers, with anything not read marked. Read it after the lecture notes.
+Read these in order. Each one is split into short sections, so you see one idea at a time.
+
+<ol class="step-list">
+  <li><a href="lecture-notes/01-kernels-and-launch-config.md"><b>Kernels and launch configuration</b><span>The shape of a kernel, block sizes, occupancy limits and common mistakes.</span></a></li>
+  <li><a href="lecture-notes/02-memory-coalescing-shared-memory.md"><b>Memory coalescing and shared memory</b><span>Coalescing, tiled matmul, register tiling and bank-conflict padding.</span></a></li>
+  <li><a href="lecture-notes/03-pytorch-c-extension.md"><b>PyTorch C++ extensions</b><span>Wrap, build and benchmark your kernel from Python.</span></a></li>
+</ol>
+
+---
+
+## 2. Build Lab
+
+One lab, 3 levels, played on a map: **First kernel → Matmul ladder → Ship it to PyTorch**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
+
+<ol class="step-list">
+  <li><a href="build-lab/p3-cuda-build-lab.md"><b>CUDA Build Lab: From First Kernel to PyTorch Op</b><span>Index math, error checks, timing, coalescing, tiling, bank conflicts, register tiling, reductions and extensions.</span><em>3 levels · ~36 min</em></a></li>
+</ol>
+
+---
+
+## 3. Check yourself
+
+<ol class="step-list">
+  <li><a href="quizzes/module-002-quiz.md"><b>Module quiz</b><span>15 questions on everything above. Pass mark 70%. Already know this? Take it first and skip ahead if you pass.</span><em>Quiz</em></a></li>
+</ol>
+
+---
+
+## Keep open while you work
+
+- [Source digest](source-digest.md): what the papers, docs and worklogs behind this module actually say, as steps and numbers. Read it after the lessons.
+- [Resources](resources.md): docs, tools and articles to go deeper.
+
+## What this module unlocks
+
+This module feeds [**Project 202: Custom GPU Kernels**](../../projects/project-202-custom-gpu-kernels/arena.md), where you write fused attention, RoPE, LayerNorm and GELU kernels.

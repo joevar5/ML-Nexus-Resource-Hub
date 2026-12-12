@@ -1,5 +1,14 @@
 # Lecture 01: Attention Optimization
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Explain why attention grows with the square of sequence length
+- Say why FlashAttention is faster with the same math
+- Size the KV cache per request, with and without GQA
+- Explain how PagedAttention fits 2–4× more requests on one GPU
+
 ## Why attention is the bottleneck
 
 Standard attention: `softmax(QK^T / sqrt(d_k)) V` — compute and memory are

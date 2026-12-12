@@ -1,5 +1,14 @@
 # Lecture 01: Serving Frameworks
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Pick a serving framework for LLMs, vision models and custom logic
+- Compare vLLM, SGLang and TensorRT-LLM
+- Avoid the anti-patterns: FastAPI alone for LLMs, vLLM for classifiers
+- Decide by benchmarking your own traffic
+
 ## The landscape
 
 | Framework | Best for |

@@ -1,5 +1,14 @@
 # Lecture 03: Speculative Decoding + Other Inference Tricks
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Explain how a draft model and one verify pass yield several tokens
+- Say when speculative decoding helps (low batch) and when it hurts (high batch)
+- Compare continuous batching with static batching
+- Use prefix caching for shared system prompts
+
 ## Speculative decoding
 
 A small draft model proposes N tokens. The large target model verifies them

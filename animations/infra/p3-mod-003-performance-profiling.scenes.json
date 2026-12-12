@@ -1,0 +1,354 @@
+{
+ "title": "Performance profiling",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "step",
+   "label": "Inference step",
+   "x": 500,
+   "y": 300,
+   "color": "sky",
+   "icon": "model_training",
+   "sub": "140 ms, should be 60",
+   "hidden": true
+  },
+  {
+   "id": "nsys",
+   "label": "nsys timeline",
+   "x": 140,
+   "y": 200,
+   "color": "violet",
+   "icon": "timeline",
+   "sub": "whole step",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "hot",
+   "label": "Hot kernel",
+   "x": 500,
+   "y": 200,
+   "color": "peach",
+   "icon": "local_fire_department",
+   "sub": "80% of GPU time",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "ncu",
+   "label": "ncu --set full",
+   "x": 860,
+   "y": 200,
+   "color": "violet",
+   "icon": "biotech",
+   "sub": "one kernel",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "sol",
+   "label": "Speed of Light",
+   "x": 140,
+   "y": 200,
+   "color": "sky",
+   "icon": "speed",
+   "sub": "% FLOPs · % bandwidth",
+   "hidden": true
+  },
+  {
+   "id": "memb",
+   "label": "Memory-bound",
+   "x": 500,
+   "y": 130,
+   "color": "peach",
+   "icon": "storage",
+   "sub": "BW high, FLOPs low",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "latb",
+   "label": "Latency-bound",
+   "x": 500,
+   "y": 290,
+   "color": "rose",
+   "icon": "hourglass_top",
+   "sub": "both low",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "fix",
+   "label": "Fix",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "build",
+   "sub": "fuse · graphs · batch",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "snap",
+   "label": "Memory snapshot",
+   "x": 140,
+   "y": 200,
+   "color": "violet",
+   "icon": "photo_camera",
+   "sub": "_dump_snapshot",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "gpu",
+   "label": "A10G 24 GB",
+   "x": 500,
+   "y": 200,
+   "color": "peach",
+   "icon": "memory",
+   "sub": "OOM at batch 32",
+   "hidden": true
+  },
+  {
+   "id": "kv",
+   "label": "KV cache",
+   "x": 860,
+   "y": 200,
+   "color": "teal",
+   "icon": "storage",
+   "sub": "grows with batch × seq",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "nsys",
+   "hot"
+  ],
+  [
+   "hot",
+   "ncu"
+  ],
+  [
+   "sol",
+   "memb"
+  ],
+  [
+   "sol",
+   "latb"
+  ],
+  [
+   "memb",
+   "fix"
+  ],
+  [
+   "latb",
+   "fix"
+  ],
+  [
+   "snap",
+   "gpu"
+  ],
+  [
+   "gpu",
+   "kv"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lesson",
+   "label": "Lesson"
+  },
+  {
+   "id": "time",
+   "label": "Step time"
+  },
+  {
+   "id": "verdict",
+   "label": "Verdict"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "Module 003 · Performance profiling: three lessons",
+   "show": [
+    "step"
+   ],
+   "flows": [],
+   "caption": "Measure first. Guessing is how you optimize the wrong kernel.",
+   "explain": [
+    "A step takes **140 ms** and should take about 60. Every scene asks one question of it: where does the time go, why, and where does the memory go?"
+   ],
+   "counters": {
+    "lesson": "0/3",
+    "time": "140 ms",
+    "verdict": "—"
+   },
+   "active": [
+    "step"
+   ]
+  },
+  {
+   "name": "Lesson 1",
+   "icon": "timeline",
+   "title": "Lesson 1 · nsys + Nsight Compute",
+   "show": [
+    "nsys",
+    "hot",
+    "ncu"
+   ],
+   "flows": [
+    {
+     "from": "nsys",
+     "to": "hot",
+     "label": "timeline",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "hot",
+     "to": "ncu",
+     "label": "deep dive",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "nsys finds the hotspot. ncu explains it.",
+   "explain": [
+    "`nsys profile -o trace python serve.py` shows the whole step on one timeline: one kernel takes **80%** of GPU time.",
+    "Then `ncu --set full -k <kernel>` opens just that kernel: Speed of Light, memory workload, source-level hotspots."
+   ],
+   "counters": {
+    "lesson": "1/3",
+    "time": "140 ms",
+    "verdict": "hotspot found"
+   },
+   "tags": [
+    {
+     "on": "hot",
+     "text": "80% of the step",
+     "kind": "err"
+    }
+   ],
+   "active": [
+    "nsys",
+    "hot",
+    "ncu"
+   ]
+  },
+  {
+   "name": "Lesson 2",
+   "icon": "speed",
+   "title": "Lesson 2 · Bottleneck Identification",
+   "show": [
+    "sol",
+    "memb",
+    "latb",
+    "fix"
+   ],
+   "flows": [
+    {
+     "from": "sol",
+     "to": "memb",
+     "label": "82% BW · 9% FLOPs",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "sol",
+     "to": "latb",
+     "label": "11% · 6%",
+     "delay": 0.7,
+     "dur": 3
+    },
+    {
+     "from": "latb",
+     "to": "fix",
+     "label": "CUDA graphs",
+     "delay": 1.4,
+     "dur": 3,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Two percentages name the bottleneck.",
+   "explain": [
+    "High % bandwidth, low % FLOPs: **memory-bound**, so fuse ops and move fewer bytes. Both low: **latency-bound**, so launch bigger work or capture CUDA graphs.",
+    "Many tiny kernels in a row on the timeline is a fusion opportunity; long CUDA API calls mean host syncs."
+   ],
+   "counters": {
+    "lesson": "2/3",
+    "time": "62 ms",
+    "verdict": "latency-bound"
+   },
+   "tags": [
+    {
+     "on": "fix",
+     "text": "140 → 62 ms",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "sol",
+    "memb",
+    "latb",
+    "fix"
+   ]
+  },
+  {
+   "name": "Lesson 3",
+   "icon": "photo_camera",
+   "title": "Lesson 3 · Memory Profiling",
+   "show": [
+    "snap",
+    "gpu",
+    "kv"
+   ],
+   "flows": [
+    {
+     "from": "snap",
+     "to": "gpu",
+     "label": "allocations + stacks",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "gpu",
+     "to": "kv",
+     "label": "who grew?",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "For inference, memory is weights plus KV cache.",
+   "explain": [
+    "`torch.cuda.memory._dump_snapshot()` records every allocation with its call stack; open it at pytorch.org/memory_viz.",
+    "At batch 32 the **KV cache** pushed a 24 GB card over. Cap concurrent sequences or move KV to FP8: weights stay, the cache halves."
+   ],
+   "counters": {
+    "lesson": "3/3",
+    "time": "62 ms",
+    "verdict": "OOM explained"
+   },
+   "tags": [
+    {
+     "on": "kv",
+     "text": "+9 GB at batch 32",
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "gpu"
+   ],
+   "active": [
+    "snap",
+    "gpu",
+    "kv"
+   ]
+  }
+ ]
+}

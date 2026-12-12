@@ -1,0 +1,1171 @@
+{
+ "title": "Advanced topics: graphs, fabric, MIG and FP8",
+ "note": "Bandwidths are typical NCCL results; your nodes will differ.",
+ "levels": [
+  {
+   "id": "graphs",
+   "name": "Cut launch overhead",
+   "icon": "replay",
+   "color": "sky",
+   "goal": "make small-batch decode stop waiting on the CPU.",
+   "builds": "Decode captured as CUDA graphs per batch size, with copies overlapped on a stream.",
+   "brief": "Batch-1 decode of a **1B draft model** takes 9 ms per token; nsys shows the GPU busy only 35% of the time.",
+   "requirements": [
+    "Launch gaps removed",
+    "Shapes the graph can replay",
+    "Copies hidden behind compute"
+   ],
+   "counters": [
+    {
+     "id": "busy",
+     "label": "GPU busy"
+    },
+    {
+     "id": "tpot",
+     "label": "Time per token"
+    },
+    {
+     "id": "copy",
+     "label": "Host copies"
+    }
+   ],
+   "parts": [
+    {
+     "id": "cpu",
+     "label": "Python + launches",
+     "x": 110,
+     "y": 430,
+     "color": "slate",
+     "icon": "terminal",
+     "sub": "~300 per token",
+     "kind": "tool"
+    },
+    {
+     "id": "gpu",
+     "label": "GPU",
+     "x": 400,
+     "y": 300,
+     "color": "lime",
+     "icon": "developer_board",
+     "sub": "idle between kernels"
+    },
+    {
+     "id": "graph",
+     "label": "CUDA graph",
+     "x": 680,
+     "y": 300,
+     "color": "violet",
+     "icon": "replay",
+     "sub": "per batch size",
+     "kind": "tool",
+     "hidden": true
+    },
+    {
+     "id": "s2",
+     "label": "Copy stream",
+     "x": 900,
+     "y": 450,
+     "color": "teal",
+     "icon": "swap_horiz",
+     "sub": "non_blocking",
+     "kind": "tool",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "cpu",
+     "gpu"
+    ],
+    [
+     "graph",
+     "gpu"
+    ],
+    [
+     "s2",
+     "gpu"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "cpu",
+     "gpu"
+    ],
+    "warn": [
+     "gpu"
+    ],
+    "counters": {
+     "busy": "35%",
+     "tpot": "9 ms",
+     "copy": "in line"
+    },
+    "badCounters": [
+     "busy",
+     "tpot"
+    ],
+    "caption": "The CPU can't launch fast enough."
+   },
+   "missions": [
+    {
+     "name": "Capture",
+     "ask": "What removes the ~300 launches per token?",
+     "scene": {
+      "active": [
+       "cpu",
+       "gpu"
+      ],
+      "caption": "Launch once, replay many."
+     },
+     "adds": [
+      "graph"
+     ],
+     "files": {
+      "decode.py": "g = torch.cuda.CUDAGraph()\nstatic_in = torch.zeros(batch, 1, dtype=torch.long, device=\"cuda\")\nwith torch.cuda.graph(g):\n    static_out = model.decode_step(static_in)\n# each token: copy into static_in, then\ng.replay()"
+     },
+     "decision": "Capture decode as a CUDA graph.",
+     "choices": [
+      {
+       "label": "Capture the decode step in a **CUDA graph** and `replay()` it each token (or `torch.compile(mode=\"reduce-overhead\")`)",
+       "why": "Right. One launch replays the whole step: 9 → 4 ms per token here.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "graph"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "graph",
+          "text": "1 launch per step",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "graph",
+          "to": "gpu",
+          "label": "g.replay()"
+         }
+        ],
+        "counters": {
+         "busy": "85%",
+         "tpot": "4 ms"
+        }
+       }
+      },
+      {
+       "label": "A faster CPU",
+       "why": "Helps a little; the launch path is still hundreds of calls per token.",
+       "scene": {
+        "show": [
+         "graph"
+        ],
+        "warn": [
+         "cpu"
+        ],
+        "tags": [
+         {
+          "on": "cpu",
+          "text": "8 ms",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "tpot": "8 ms"
+        },
+        "badCounters": [
+         "tpot"
+        ]
+       }
+      },
+      {
+       "label": "Bigger kernels via larger hidden size",
+       "why": "You can't change the model's shape to suit launches.",
+       "scene": {
+        "show": [
+         "graph"
+        ],
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "different model",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "tpot": "?"
+        },
+        "badCounters": [
+         "tpot"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Shapes",
+     "ask": "The graph works at batch 1. At batch 3 the outputs are **garbage**. Why?",
+     "scene": {
+      "active": [
+       "graph"
+      ],
+      "warn": [
+       "graph"
+      ],
+      "caption": "Fixed shapes, fixed memory addresses."
+     },
+     "files": {
+      "decode.py": "graphs = {}\nfor b in (1, 2, 4, 8, 16):\n    g = torch.cuda.CUDAGraph()\n    with torch.cuda.graph(g):\n        outs[b] = model.decode_step(static_in[b])\n    graphs[b] = g\n# each token: pad the batch up to the next captured size, copy into static_in[b], graphs[b].replay()"
+     },
+     "decision": "One graph per padded batch size.",
+     "choices": [
+      {
+       "label": "CUDA graphs only support batch 1",
+       "why": "They support any shape, but only the shape that was captured.",
+       "scene": {
+        "warn": [
+         "graph"
+        ],
+        "tags": [
+         {
+          "on": "graph",
+          "text": "not a limit of graphs",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "tpot": "wrong output"
+        },
+        "badCounters": [
+         "tpot"
+        ]
+       }
+      },
+      {
+       "label": "A graph replays fixed shapes and addresses: capture one per batch size (1, 2, 4, 8…) and pad up to the nearest",
+       "why": "Right. That's what vLLM does: a set of graphs for common batch sizes.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "graph",
+          "text": "graphs for 1·2·4·8·16",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "tpot": "4 ms"
+        }
+       }
+      },
+      {
+       "label": "Re-capture the graph every token",
+       "why": "Capturing costs far more than launching; you lose the gain.",
+       "scene": {
+        "warn": [
+         "graph"
+        ],
+        "tags": [
+         {
+          "on": "graph",
+          "text": "capture every step",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "tpot": "30 ms"
+        },
+        "badCounters": [
+         "tpot"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Copies",
+     "ask": "Each step also copies the next prompt chunk from pinned host memory (**1.2 ms**), and the GPU waits for it. Fix?",
+     "scene": {
+      "show": [
+       "s2"
+      ],
+      "active": [
+       "gpu"
+      ],
+      "caption": "Copy the next while computing this."
+     },
+     "adds": [
+      "s2"
+     ],
+     "decision": "Overlap copies on a second stream.",
+     "choices": [
+      {
+       "label": "Copy synchronously before each step",
+       "why": "That's what happens now: compute waits for the copy.",
+       "scene": {
+        "show": [
+         "s2"
+        ],
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "waits 1.2 ms",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "copy": "in line"
+        },
+        "badCounters": [
+         "copy"
+        ]
+       }
+      },
+      {
+       "label": "Issue the copy on a second stream with `non_blocking=True` while this step computes; sync with an event before use",
+       "why": "Right. Different streams overlap; the copy hides behind compute.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "s2"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "s2",
+          "text": "overlapped",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "s2",
+          "to": "gpu",
+          "label": "next chunk"
+         }
+        ],
+        "counters": {
+         "copy": "hidden"
+        }
+       }
+      },
+      {
+       "label": "Move the data to pageable memory",
+       "why": "Pageable memory is slower to copy, and it can't overlap.",
+       "scene": {
+        "show": [
+         "s2"
+        ],
+        "warn": [
+         "s2"
+        ],
+        "tags": [
+         {
+          "on": "s2",
+          "text": "slower",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "copy": "2.0 ms"
+        },
+        "badCounters": [
+         "copy"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: the GPU stops waiting",
+    "counters": {
+     "busy": "85%",
+     "tpot": "4 ms",
+     "copy": "hidden"
+    },
+    "caption": "Next: the wires between GPUs."
+   }
+  },
+  {
+   "id": "fabric",
+   "name": "Check the fabric",
+   "icon": "cable",
+   "color": "violet",
+   "goal": "make sure GPU-to-GPU traffic takes the fast path.",
+   "builds": "A topology check, an NCCL benchmark and a placement that keeps TP on NVLink.",
+   "brief": "A TP=4 70B server is **2.5× slower** on the new cloud node than on the old one. Same GPUs, same software.",
+   "requirements": [
+    "Topology read",
+    "All-reduce bandwidth measured",
+    "TP placed on NVLink"
+   ],
+   "counters": [
+    {
+     "id": "topo",
+     "label": "Topology"
+    },
+    {
+     "id": "busbw",
+     "label": "All-reduce bus BW"
+    },
+    {
+     "id": "tok",
+     "label": "Tokens/s"
+    }
+   ],
+   "parts": [
+    {
+     "id": "g0",
+     "label": "GPU 0–3",
+     "x": 110,
+     "y": 430,
+     "color": "lime",
+     "icon": "developer_board",
+     "sub": "TP group"
+    },
+    {
+     "id": "link",
+     "label": "Link",
+     "x": 400,
+     "y": 300,
+     "color": "slate",
+     "icon": "cable",
+     "sub": "?",
+     "kind": "tool"
+    },
+    {
+     "id": "nccl",
+     "label": "nccl-tests",
+     "x": 680,
+     "y": 300,
+     "color": "violet",
+     "icon": "speed",
+     "sub": "all_reduce_perf",
+     "kind": "tool",
+     "hidden": true
+    },
+    {
+     "id": "ib",
+     "label": "InfiniBand + GPUDirect",
+     "x": 900,
+     "y": 450,
+     "color": "teal",
+     "icon": "lan",
+     "sub": "between nodes",
+     "kind": "tool",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "g0",
+     "link"
+    ],
+    [
+     "link",
+     "nccl"
+    ],
+    [
+     "nccl",
+     "ib"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "g0",
+     "link"
+    ],
+    "counters": {
+     "topo": "?",
+     "busbw": "?",
+     "tok": "0.4×"
+    },
+    "badCounters": [
+     "tok"
+    ],
+    "caption": "TP talks every layer."
+   },
+   "missions": [
+    {
+     "name": "Look",
+     "ask": "First check?",
+     "scene": {
+      "active": [
+       "link"
+      ],
+      "caption": "Which wire connects them?"
+     },
+     "files": {
+      "checks.sh": "nvidia-smi topo -m        # NV12 = NVLink, PHB/SYS = PCIe"
+     },
+     "decision": "Read the topology first.",
+     "choices": [
+      {
+       "label": "`nvidia-smi topo -m`: are GPUs 0–3 connected by NV# links or only PHB/SYS (PCIe)?",
+       "why": "Right. It shows PCIe between the GPUs: this node SKU has no NVLink.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "link",
+          "text": "PHB: PCIe only",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "topo": "PCIe"
+        }
+       }
+      },
+      {
+       "label": "Reinstall the CUDA driver",
+       "why": "Same driver as the fast node. Look at the hardware first.",
+       "scene": {
+        "warn": [
+         "link"
+        ],
+        "tags": [
+         {
+          "on": "link",
+          "text": "unchanged",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "topo": "?"
+        },
+        "badCounters": [
+         "topo"
+        ]
+       }
+      },
+      {
+       "label": "Raise `--max-num-seqs`",
+       "why": "Batch size doesn't change how fast GPUs talk.",
+       "scene": {
+        "warn": [
+         "g0"
+        ],
+        "tags": [
+         {
+          "on": "g0",
+          "text": "still slow",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "topo": "?"
+        },
+        "badCounters": [
+         "topo"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Measure",
+     "ask": "How big is the gap in numbers?",
+     "scene": {
+      "show": [
+       "nccl"
+      ],
+      "active": [
+       "link",
+       "nccl"
+      ],
+      "caption": "Measure the collective, not the request."
+     },
+     "adds": [
+      "nccl"
+     ],
+     "files": {
+      "checks.sh": "nvidia-smi topo -m\n./build/all_reduce_perf -b 8M -e 1G -f 2 -g 4   # compare busbw between nodes"
+     },
+     "decision": "Measure all-reduce bus bandwidth with nccl-tests.",
+     "choices": [
+      {
+       "label": "Trust the spec sheet: PCIe Gen5 is \"fast enough\"",
+       "why": "Gen5 x16 is ~64 GB/s each way; NVLink 4 is ~900 GB/s aggregate. Measure what NCCL actually gets.",
+       "scene": {
+        "show": [
+         "nccl"
+        ],
+        "warn": [
+         "link"
+        ],
+        "tags": [
+         {
+          "on": "link",
+          "text": "unmeasured",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "busbw": "?"
+        },
+        "badCounters": [
+         "busbw"
+        ]
+       }
+      },
+      {
+       "label": "`all_reduce_perf -b 8M -e 1G -g 4` from nccl-tests: bus bandwidth **~45 GB/s** here vs ~360 GB/s on the NVLink node",
+       "why": "Right. An 8× slower all-reduce on every layer explains the slowdown.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "nccl"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "nccl",
+          "text": "45 vs 360 GB/s",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "link",
+          "to": "nccl",
+          "label": "all_reduce_perf"
+         }
+        ],
+        "counters": {
+         "busbw": "45 GB/s"
+        }
+       }
+      },
+      {
+       "label": "Time one request end to end",
+       "why": "That shows it's slow, not why. NCCL tests isolate the link.",
+       "scene": {
+        "show": [
+         "nccl"
+        ],
+        "warn": [
+         "nccl"
+        ],
+        "tags": [
+         {
+          "on": "nccl",
+          "text": "not isolated",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "busbw": "?"
+        },
+        "badCounters": [
+         "busbw"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Place it",
+     "ask": "Only PCIe nodes are available this month. What now?",
+     "scene": {
+      "active": [
+       "g0",
+       "link"
+      ],
+      "caption": "No NVLink, no wide TP."
+     },
+     "decision": "TP only on NVLink; otherwise shrink the model or use PP.",
+     "choices": [
+      {
+       "label": "Keep TP=4 over PCIe",
+       "why": "Every layer's all-reduce stays 8× slower.",
+       "scene": {
+        "warn": [
+         "link"
+        ],
+        "tags": [
+         {
+          "on": "link",
+          "text": "0.4× tokens/s",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "tok": "0.4×"
+        },
+        "badCounters": [
+         "tok"
+        ]
+       }
+      },
+      {
+       "label": "Avoid TP over PCIe: quantize to FP8/INT4 so the model fits fewer GPUs, or use PP (small activations) across them",
+       "why": "Right. TP needs NVLink. With FP8 a 70B fits 2 GPUs; fewer all-reduce peers, or PP, which only passes activations.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "g0",
+          "text": "FP8, TP=2 or PP",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "tok": "0.85×"
+        }
+       }
+      },
+      {
+       "label": "Spread TP across two nodes over InfiniBand",
+       "why": "InfiniBand is fast between nodes but slower than NVLink; TP across nodes is the worst placement.",
+       "scene": {
+        "show": [
+         "ib"
+        ],
+        "warn": [
+         "ib"
+        ],
+        "tags": [
+         {
+          "on": "ib",
+          "text": "TP over the network",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "tok": "0.3×"
+        },
+        "badCounters": [
+         "tok"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: traffic on the right wires",
+    "counters": {
+     "topo": "read",
+     "busbw": "measured",
+     "tok": "0.85×"
+    },
+    "caption": "Next: share big GPUs and shrink the numbers."
+   }
+  },
+  {
+   "id": "share",
+   "name": "Share and shrink",
+   "icon": "grid_view",
+   "color": "peach",
+   "goal": "fit many small jobs on one big GPU, and use FP8 where it pays.",
+   "builds": "A MIG layout for small models and an FP8 plan that keeps sensitive layers in BF16.",
+   "brief": "You have one **H100** and seven small models (embeddings, rerankers, a 1B classifier), each using 3–8 GB and a little compute. Separately, the 70B is moving to FP8.",
+   "requirements": [
+    "Small jobs isolated from each other",
+    "FP8 only where it helps",
+    "Quality checked after FP8"
+   ],
+   "counters": [
+    {
+     "id": "jobs",
+     "label": "Jobs per H100"
+    },
+    {
+     "id": "iso",
+     "label": "Isolation"
+    },
+    {
+     "id": "fp8",
+     "label": "FP8 plan"
+    }
+   ],
+   "parts": [
+    {
+     "id": "h100",
+     "label": "H100 80 GB",
+     "x": 110,
+     "y": 430,
+     "color": "lime",
+     "icon": "developer_board",
+     "sub": "one card"
+    },
+    {
+     "id": "mig",
+     "label": "MIG slices",
+     "x": 400,
+     "y": 300,
+     "color": "teal",
+     "icon": "grid_view",
+     "sub": "7 × 1g.10gb",
+     "kind": "tool",
+     "hidden": true
+    },
+    {
+     "id": "fp8",
+     "label": "FP8 E4M3",
+     "x": 680,
+     "y": 300,
+     "color": "peach",
+     "icon": "memory",
+     "sub": "linears",
+     "kind": "chip",
+     "hidden": true
+    },
+    {
+     "id": "bf16",
+     "label": "Kept in BF16",
+     "x": 900,
+     "y": 450,
+     "color": "slate",
+     "icon": "lock",
+     "sub": "embeddings · lm_head",
+     "kind": "chip",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "h100",
+     "mig"
+    ],
+    [
+     "h100",
+     "fp8"
+    ],
+    [
+     "fp8",
+     "bf16"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "h100"
+    ],
+    "counters": {
+     "jobs": "1",
+     "iso": "—",
+     "fp8": "—"
+    },
+    "caption": "One big GPU, many small jobs."
+   },
+   "missions": [
+    {
+     "name": "Share it",
+     "ask": "Seven small models on one H100. One of them occasionally spikes and slows the others. How do you share the card?",
+     "scene": {
+      "show": [
+       "mig"
+      ],
+      "active": [
+       "h100"
+      ],
+      "caption": "Isolation for small tenants."
+     },
+     "adds": [
+      "mig"
+     ],
+     "files": {
+      "mig.sh": "sudo nvidia-smi -i 0 -mig 1\nsudo nvidia-smi mig -i 0 -cgi 1g.10gb,1g.10gb,1g.10gb,1g.10gb,1g.10gb,1g.10gb,1g.10gb -C"
+     },
+     "decision": "MIG for many small, isolated models.",
+     "choices": [
+      {
+       "label": "Run all seven as processes on the full GPU",
+       "why": "They share memory and compute with no isolation: one spike slows or OOMs the rest.",
+       "scene": {
+        "show": [
+         "mig"
+        ],
+        "warn": [
+         "h100"
+        ],
+        "tags": [
+         {
+          "on": "h100",
+          "text": "noisy neighbour",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "jobs": "7",
+         "iso": "none"
+        },
+        "badCounters": [
+         "iso"
+        ]
+       }
+      },
+      {
+       "label": "**MIG**: 7 hardware-isolated 1g.10gb instances, one model each",
+       "why": "Right. Each slice has its own memory and compute; a spike stays in its slice.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "mig"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "mig",
+          "text": "7 isolated slices",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "h100",
+          "to": "mig",
+          "label": "nvidia-smi mig -cgi"
+         }
+        ],
+        "counters": {
+         "jobs": "7",
+         "iso": "hardware"
+        }
+       }
+      },
+      {
+       "label": "Time-slicing in Kubernetes",
+       "why": "Time-slicing shares turns, not memory: no isolation between jobs.",
+       "scene": {
+        "show": [
+         "mig"
+        ],
+        "warn": [
+         "h100"
+        ],
+        "tags": [
+         {
+          "on": "h100",
+          "text": "shared memory",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "jobs": "7",
+         "iso": "none"
+        },
+        "badCounters": [
+         "iso"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "FP8 where?",
+     "ask": "Moving the 70B to **FP8 E4M3** (range ±448). Which layers stay in BF16?",
+     "scene": {
+      "show": [
+       "fp8",
+       "bf16"
+      ],
+      "active": [
+       "fp8"
+      ],
+      "caption": "FP8 needs scales and exceptions."
+     },
+     "adds": [
+      "fp8",
+      "bf16"
+     ],
+     "decision": "FP8 E4M3 for linears; embeddings and lm_head in BF16.",
+     "choices": [
+      {
+       "label": "None: FP8 everything for the biggest win",
+       "why": "Embeddings and the final `lm_head` are range-sensitive and small; FP8 there costs quality for little speed.",
+       "scene": {
+        "show": [
+         "fp8",
+         "bf16"
+        ],
+        "warn": [
+         "fp8"
+        ],
+        "tags": [
+         {
+          "on": "fp8",
+          "text": "−2.1 pp on eval",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "fp8": "all layers"
+        },
+        "badCounters": [
+         "fp8"
+        ]
+       }
+      },
+      {
+       "label": "Linear layers in FP8 with per-tensor/channel scales; **embeddings and `lm_head` in BF16**",
+       "why": "Right. The big GEMMs get ~2× and half the bytes; sensitive layers keep their range.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "fp8",
+         "bf16"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "bf16",
+          "text": "kept in BF16",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "fp8",
+          "to": "bf16",
+          "label": "ignore=[\"lm_head\"]"
+         }
+        ],
+        "counters": {
+         "fp8": "linears only"
+        }
+       }
+      },
+      {
+       "label": "FP8 E5M2 everywhere: more range",
+       "why": "E5M2 trades precision for range; it's meant for gradients. Inference weights use E4M3.",
+       "scene": {
+        "show": [
+         "fp8",
+         "bf16"
+        ],
+        "warn": [
+         "fp8"
+        ],
+        "tags": [
+         {
+          "on": "fp8",
+          "text": "less precision",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "fp8": "E5M2"
+        },
+        "badCounters": [
+         "fp8"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Where it pays",
+     "ask": "A teammate wants FP8 for the **tiny 1B classifier** on an A100 too. Worth it?",
+     "scene": {
+      "show": [
+       "fp8",
+       "bf16"
+      ],
+      "active": [
+       "fp8"
+      ],
+      "caption": "Formats arrive with hardware."
+     },
+     "decision": "FP8 only on FP8 hardware, for big GEMMs.",
+     "choices": [
+      {
+       "label": "No: the A100 has no FP8 tensor cores, and tiny layers gain little after scaling overhead",
+       "why": "Right. FP8 pays on Ada/Hopper/Blackwell for big matmuls.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "fp8",
+         "bf16"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "h100",
+          "text": "FP8 for big GEMMs on Hopper",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "fp8": "Hopper, big GEMMs"
+        }
+       }
+      },
+      {
+       "label": "Yes: FP8 is always 2× faster",
+       "why": "Only on hardware with FP8 tensor cores, and only for large matrix multiplies.",
+       "scene": {
+        "show": [
+         "fp8",
+         "bf16"
+        ],
+        "warn": [
+         "fp8"
+        ],
+        "tags": [
+         {
+          "on": "fp8",
+          "text": "A100: no FP8 cores",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "fp8": "wrong place"
+        },
+        "badCounters": [
+         "fp8"
+        ]
+       }
+      },
+      {
+       "label": "Yes, if you use E5M2",
+       "why": "The format doesn't matter when the hardware can't run either one.",
+       "scene": {
+        "show": [
+         "fp8",
+         "bf16"
+        ],
+        "warn": [
+         "fp8"
+        ],
+        "tags": [
+         {
+          "on": "fp8",
+          "text": "still no FP8 cores",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "fp8": "wrong place"
+        },
+        "badCounters": [
+         "fp8"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: every GPU fully used",
+    "counters": {
+     "jobs": "7",
+     "iso": "hardware",
+     "fp8": "linears on Hopper"
+    },
+    "caption": "Module 8 complete. Mission 3's project is next: your own serving engine."
+   }
+  }
+ ]
+}

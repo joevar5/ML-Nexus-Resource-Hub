@@ -1750,13 +1750,31 @@ html.dark .nav-link { color: #a3a3a3; }
 .nav-dropdown { position: absolute; top: calc(100% + 10px); left: 0; width: 340px; padding: 8px; background: var(--color-surface-container-lowest); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.08); opacity: 0; visibility: hidden; transform: translateY(-4px); transition: opacity .15s, transform .15s, visibility .15s; }
 .nav-dropdown::before { content: ''; position: absolute; inset: -12px 0 auto; height: 12px; } /* hover bridge */
 .nav-menu:hover .nav-dropdown, .nav-menu:focus-within .nav-dropdown { opacity: 1; visibility: visible; transform: none; }
-.nav-dropdown > button { display: block; width: 100%; text-align: left; padding: 10px 12px; border-radius: 6px; background: none; border: 0; cursor: pointer; }
-.nav-dropdown > button:hover, .nav-dropdown > button:focus-visible { background: var(--color-surface-container-low); }
-.nav-dropdown strong { display: block; font: 600 14px/20px 'Inter', sans-serif; color: var(--color-on-surface); }
-.nav-dropdown span { display: block; font: 400 13px/18px 'Inter', sans-serif; color: var(--muted); margin-top: 2px; }
-.nav-dropdown-foot { display: flex; gap: 16px; margin-top: 6px; padding: 10px 12px 4px; border-top: 1px solid var(--line); }
-.nav-dropdown-foot a { font: 400 13px 'Inter', sans-serif; color: #525252; }
-.nav-dropdown-foot a:hover { color: var(--color-on-surface); }
+/* Learn mega-menu (built by renderLearnMenu in app.js): sections left, the active one's parts right */
+/* Centered under the (page-centered) .top-nav, not under "Learn" */
+.nav-menu:has(.nav-mega) { position: static; }
+.nav-mega { left: 50%; transform: translate(-50%, -4px); }
+.nav-menu:hover .nav-mega, .nav-menu:focus-within .nav-mega { transform: translate(-50%, 0); }
+.nav-mega { width: 640px; display: grid; grid-template-columns: 300px 1fr; padding: 0; }
+.nm-left { padding: 8px; border-right: 1px solid var(--line); }
+.nm-right { padding: 8px; border-radius: 0 10px 10px 0; background: var(--color-surface-container-low); display: flex; flex-direction: column; }
+.nm-label { margin: 10px 12px 4px; font: 600 11px/16px 'Inter', sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.nm-right .nm-label { margin-top: 6px; }
+.nav-mega button { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left; padding: 9px 12px; border-radius: 6px; background: none; border: 0; cursor: pointer; color: var(--color-on-surface); }
+.nm-section > .material-symbols-outlined { font-size: 18px; margin-top: 1px; color: var(--muted); }
+.nm-section:hover, .nm-section:focus-visible, .nm-section.is-active { background: var(--color-surface-container-low); }
+.nm-section.is-active > .material-symbols-outlined { color: var(--color-on-surface); }
+.nm-part:hover, .nm-part:focus-visible, .nm-open:hover, .nm-open:focus-visible { background: var(--color-surface-container-lowest); }
+.nav-mega strong { display: block; font: 600 14px/20px 'Inter', sans-serif; }
+.nav-mega small { display: block; font: 400 13px/18px 'Inter', sans-serif; color: var(--muted); margin-top: 1px; }
+.nm-part { flex-direction: column; gap: 0 !important; position: relative; }
+.nm-part em { position: absolute; top: 10px; right: 12px; font: 500 11px/16px 'Inter', sans-serif; font-style: normal; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); }
+.nm-part.is-soon, .nm-section.is-soon { color: var(--muted); }
+.nm-part.is-soon { cursor: default; }
+.nm-part.is-soon:hover { background: none; }
+.nm-empty { margin: 4px 12px; font: 400 13px/19px 'Inter', sans-serif; color: var(--muted); }
+.nm-open { margin-top: auto; align-items: center !important; font: 500 13px/18px 'Inter', sans-serif; border-top: 1px solid var(--line) !important; border-radius: 0 0 6px 6px !important; }
+.nm-open .material-symbols-outlined { font-size: 16px; }
 .search-box { align-items: center; gap: 6px; height: 36px; padding: 0 6px 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--color-surface-container-lowest); cursor: text; }
 .search-box:focus-within { border-color: var(--color-on-surface); }
 .search-box .material-symbols-outlined { font-size: 18px; color: var(--muted); }
@@ -2483,6 +2501,9 @@ html.dark .markdown-body .course-phase{background:#111}
 .markdown-body .course-phase .cp-mods a:hover{text-decoration-color:#4d7c0f}
 .markdown-body .course-phase a.cp-foot{color:inherit;text-decoration:none}
 .markdown-body .course-phase a.cp-foot:hover em{text-decoration:underline}
+.markdown-body .course-phase.is-locked{opacity:.6;border-style:dashed}
+.markdown-body .course-phase.is-locked:hover{border-color:var(--line);transform:none}
+.markdown-body .course-phase.is-locked .cp-num{color:inherit}
 /* Watch it: keep the whole diagram on screen; the SVG letterboxes instead of growing past the viewport */
 .sp-svg { max-height: calc(100vh - 380px); min-height: 280px; }
 
@@ -2908,3 +2929,11 @@ html.dark .p2g-go { background: #a3e635; color: #0a0a0a; border-color: #a3e635; 
 .about-connect.ct-card { display: block; min-height: 0; overflow: hidden; transform: none !important; } /* glow only, no tilt */
 .about-connect .ct-glow { left: -350px; top: -350px; width: 700px; height: 700px; background: radial-gradient(circle, rgba(198,244,50,.22), rgba(120,200,255,.1) 30%, transparent 62%); }
 .about-connect.ct-card:hover { border-color: #84cc16; box-shadow: 0 30px 60px -24px rgba(0,0,0,.45); }
+
+/* a single page shown as a box beside the mission cards (Phase 2 Final Project) */
+.tree-file[data-card] { align-items: center; border: 1px solid var(--line); border-radius: 8px !important; padding: 10px 12px !important; color: var(--color-on-surface) !important; font: 600 13px/18px 'Inter', sans-serif !important; background: var(--color-surface-container-lowest); }
+.tree-file[data-card]:hover { border-color: #a3a3a3; }
+.tree-file[data-card].active { border-color: var(--lime-line); background: var(--lime-soft) !important; }
+.tree-file[data-card] .mark-done-btn { display: none; }
+.tree-file[data-card] .file-label { flex: 1; }
+.tree-card-icon { font-size: 18px !important; color: #65a30d; }

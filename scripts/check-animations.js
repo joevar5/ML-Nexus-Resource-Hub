@@ -228,6 +228,31 @@ function checkDeck(file, d) {
     if (q.length !== 4 || q[0].cmd !== 'd') problems.push('deck.js: queue should drop learned cards and put missed ones first');
 }
 
+// Interview Room (*.interview.json): rounds complete, every question complete, links point at real pages.
+function checkInterview(file, d) {
+    const rounds = new Set((d.rounds || []).map(r => r.id)), seen = new Set();
+    for (const r of d.rounds || []) if (!r.name || !r.icon || !r.color || !r.hook) say(file, `round ${r.id}: needs name, icon, color and hook`);
+    for (const q of d.questions || []) {
+        const at = `question ${q.n}`;
+        if (seen.has(q.n)) say(file, `${at}: duplicate n`); seen.add(q.n);
+        if (!rounds.has(q.round)) say(file, `${at}: unknown round "${q.round}"`);
+        for (const k of ['topic', 'ask', 'test', 'plain', 'short', 'remember', 'red']) if (!q[k]) say(file, `${at}: missing ${k}`);
+        if (!q.points?.length || q.points.some(p => !p.text)) say(file, `${at}: needs points with text`);
+        if (!q.follow?.q || !q.follow?.a) say(file, `${at}: needs follow.q and follow.a`);
+        for (const k of ['learn', 'practice']) if (!q[k]?.label || !fs.existsSync(path.join(ROOT, q[k]?.path || '-'))) say(file, `${at}: ${k} link "${q[k]?.path}" does not exist`);
+    }
+    for (const r of rounds) if (!(d.questions || []).some(q => q.round === r)) say(file, `round ${r}: has no questions`);
+}
+
+// Interview Room helpers in interview.js: suggested rating and where "Continue" goes.
+{
+    const I = require('../js/interview.js');
+    if (I.suggest(4, 4) !== 'nailed' || I.suggest(2, 4) !== 'partly' || I.suggest(1, 4) !== 'missed') problems.push('interview.js: suggest() thresholds are wrong');
+    const qs = [{ n: 1 }, { n: 2 }, { n: 3 }];
+    if (I.next(qs, { 1: 'nailed' }).n !== 2 || I.next(qs, { 1: 'nailed', 2: 'nailed', 3: 'partly' }).n !== 3 || I.next(qs, { 1: 'nailed', 2: 'nailed', 3: 'nailed' }).n !== 1) problems.push('interview.js: next() should pick unrated, then not nailed, then the first');
+    if (I.clock(120) !== '2:00' || I.clock(-5) !== '-0:05') problems.push('interview.js: clock() format is wrong');
+}
+
 // 1. every animation file parses and is internally consistent
 for (const file of walk(ANIM).filter(f => f.endsWith('.lab.js'))) checkLab(file);
 for (const file of walk(ANIM).filter(f => f.endsWith('.json'))) {
@@ -238,7 +263,8 @@ for (const file of walk(ANIM).filter(f => f.endsWith('.json'))) {
     else if (file.endsWith('.sim.json')) checkSim(file, d);
     else if (file.endsWith('.arena.json')) checkArena(file, d);
     else if (file.endsWith('.deck.json')) checkDeck(file, d);
-    else say(file, 'name it *.scenes.json, *.game.json, *.sim.json, *.arena.json or *.deck.json');
+    else if (file.endsWith('.interview.json')) checkInterview(file, d);
+    else say(file, 'name it *.scenes.json, *.game.json, *.sim.json, *.arena.json, *.deck.json or *.interview.json');
 }
 
 // 2. every lesson header points at a file that exists
@@ -246,7 +272,7 @@ let lessons = 0;
 for (const file of walk(ROOT).filter(f => f.endsWith('.md') && !f.startsWith(ANIM))) {
     const m = fs.readFileSync(file, 'utf8').match(/^---\r?\n([\s\S]*?)\r?\n---/);
     if (!m) continue;
-    for (const [, key, val] of m[1].matchAll(/^(scenes|game|lab|sim|arena|deck):\s*(.+)$/gm)) {
+    for (const [, key, val] of m[1].matchAll(/^(scenes|game|lab|sim|arena|deck|interview):\s*(.+)$/gm)) {
         lessons++;
         if (!fs.existsSync(path.join(ANIM, val.trim()))) say(file, `${key}: animations/${val.trim()} does not exist`);
     }

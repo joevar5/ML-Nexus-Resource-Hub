@@ -1,0 +1,354 @@
+{
+ "title": "Distributed inference",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "m70",
+   "label": "Llama-3-70B",
+   "x": 500,
+   "y": 300,
+   "color": "sky",
+   "icon": "neurology",
+   "sub": "140 GB in BF16",
+   "hidden": true
+  },
+  {
+   "id": "tp",
+   "label": "TP = 8",
+   "x": 140,
+   "y": 200,
+   "color": "violet",
+   "icon": "view_column",
+   "sub": "one node, NVLink",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "pp",
+   "label": "PP = 2",
+   "x": 500,
+   "y": 200,
+   "color": "teal",
+   "icon": "view_agenda",
+   "sub": "across nodes",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "rep",
+   "label": "Replicas",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "content_copy",
+   "sub": "8B fits 1 GPU",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "queue",
+   "label": "Queue depth",
+   "x": 140,
+   "y": 200,
+   "color": "peach",
+   "icon": "queue",
+   "sub": "num_requests_waiting",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "scaler",
+   "label": "Autoscaler",
+   "x": 500,
+   "y": 200,
+   "color": "violet",
+   "icon": "stacks",
+   "sub": "add a replica",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "cold",
+   "label": "Cold start",
+   "x": 860,
+   "y": 200,
+   "color": "rose",
+   "icon": "timer",
+   "sub": "node · image · weights · warmup",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "router",
+   "label": "Router",
+   "x": 140,
+   "y": 200,
+   "color": "violet",
+   "icon": "alt_route",
+   "sub": "hash(prefix)",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "r1",
+   "label": "Replica A",
+   "x": 500,
+   "y": 130,
+   "color": "lime",
+   "icon": "dns",
+   "sub": "has the support prompt",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "r2",
+   "label": "Replica B",
+   "x": 500,
+   "y": 290,
+   "color": "slate",
+   "icon": "dns",
+   "sub": "cold cache",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "ttft",
+   "label": "TTFT",
+   "x": 860,
+   "y": 200,
+   "color": "sky",
+   "icon": "timer",
+   "sub": "skips cached prefill",
+   "kind": "chip",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "tp",
+   "pp"
+  ],
+  [
+   "pp",
+   "rep"
+  ],
+  [
+   "queue",
+   "scaler"
+  ],
+  [
+   "scaler",
+   "cold"
+  ],
+  [
+   "router",
+   "r1"
+  ],
+  [
+   "router",
+   "r2"
+  ],
+  [
+   "r1",
+   "ttft"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lesson",
+   "label": "Lesson"
+  },
+  {
+   "id": "gpus",
+   "label": "GPUs"
+  },
+  {
+   "id": "time",
+   "label": "Key time"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "Module 006 · Distributed inference: three lessons",
+   "show": [
+    "m70"
+   ],
+   "flows": [],
+   "caption": "One model too big for one GPU, and traffic too big for one copy.",
+   "explain": [
+    "A **70B model** needs 140 GB in BF16: more than any one GPU. Then the traffic needs many copies. Then the copies need a smart router."
+   ],
+   "counters": {
+    "lesson": "0/3",
+    "gpus": "?",
+    "time": "—"
+   },
+   "active": [
+    "m70"
+   ]
+  },
+  {
+   "name": "Lesson 1",
+   "icon": "view_column",
+   "title": "Lesson 1 · Tensor + Pipeline Parallelism",
+   "show": [
+    "tp",
+    "pp",
+    "rep"
+   ],
+   "flows": [
+    {
+     "from": "tp",
+     "to": "pp",
+     "label": "--tensor-parallel-size 8",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "pp",
+     "to": "rep",
+     "label": "--pipeline-parallel-size 2",
+     "delay": 0.7,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "TP inside a node, PP across nodes, replicas for everything that fits.",
+   "explain": [
+    "**Tensor parallel** splits every layer over GPUs and all-reduces each step: low latency, but it needs NVLink. **Pipeline parallel** splits by layers: little traffic, but bubbles.",
+    "Don't parallelize what fits: an 8B model is cheaper as **replicas** than as TP=2."
+   ],
+   "counters": {
+    "lesson": "1/3",
+    "gpus": "8 per replica",
+    "time": "—"
+   },
+   "tags": [
+    {
+     "on": "tp",
+     "text": "all-reduce every layer",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "tp",
+    "pp",
+    "rep"
+   ]
+  },
+  {
+   "name": "Lesson 2",
+   "icon": "stacks",
+   "title": "Lesson 2 · Multi-Replica Autoscaling",
+   "show": [
+    "queue",
+    "scaler",
+    "cold"
+   ],
+   "flows": [
+    {
+     "from": "queue",
+     "to": "scaler",
+     "label": "waiting > 0",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "scaler",
+     "to": "cold",
+     "label": "new replica",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "Scale on the queue. Pay for the cold start you can't avoid.",
+   "explain": [
+    "Scale on **queue depth**, not CPU: one replica serves many requests at once, so replicas = load ÷ measured capacity per replica.",
+    "A 70B cold start: node 2–10 min, image 1–5 min, **140 GB of weights 2–4 min**, load 30–90 s, warmup 10–60 s. Pre-pull images, cache weights on NVMe, keep warm pods."
+   ],
+   "counters": {
+    "lesson": "2/3",
+    "gpus": "+8",
+    "time": "up to 16 min"
+   },
+   "tags": [
+    {
+     "on": "cold",
+     "text": "pre-pull · NVMe cache",
+     "kind": "ok"
+    }
+   ],
+   "warn": [
+    "cold"
+   ],
+   "active": [
+    "queue",
+    "scaler",
+    "cold"
+   ]
+  },
+  {
+   "name": "Lesson 3",
+   "icon": "alt_route",
+   "title": "Lesson 3 · Load Balancing for LLM Inference",
+   "show": [
+    "router",
+    "r1",
+    "r2",
+    "ttft"
+   ],
+   "flows": [
+    {
+     "from": "router",
+     "to": "r1",
+     "label": "same prefix → A",
+     "delay": 0.0,
+     "dur": 3,
+     "kind": "ok"
+    },
+    {
+     "from": "router",
+     "to": "r2",
+     "label": "round-robin",
+     "delay": 0.7,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "r1",
+     "to": "ttft",
+     "label": "cache hit",
+     "delay": 1.4,
+     "dur": 3
+    }
+   ],
+   "caption": "Send a request where its prefix is already cached.",
+   "explain": [
+    "Round-robin balances **counts**, not work: a 2,000-token answer costs far more than a 10-token one.",
+    "Hash on the **prompt prefix** so the same system prompt lands on the same replica: it skips that prefill and **TTFT drops several-fold**."
+   ],
+   "counters": {
+    "lesson": "3/3",
+    "gpus": "—",
+    "time": "TTFT ↓"
+   },
+   "tags": [
+    {
+     "on": "r2",
+     "text": "prefills again",
+     "kind": "err"
+    }
+   ],
+   "active": [
+    "router",
+    "r1",
+    "r2",
+    "ttft"
+   ]
+  }
+ ]
+}

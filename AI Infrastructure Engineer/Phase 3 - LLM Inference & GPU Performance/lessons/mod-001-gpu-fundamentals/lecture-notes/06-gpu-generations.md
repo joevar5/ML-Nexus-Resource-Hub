@@ -1,4 +1,13 @@
-# Lecture 1.6 — GPU Generations and Specs
+# Lecture 06: GPU Generations and Specs
+
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Read an NVIDIA datasheet and spot sparsity-inflated numbers
+- Compare A100, H100, L40S and RTX 4090 on memory, bandwidth and formats
+- Know what Blackwell adds (FP4, bigger NVLink domains)
+- Pick a GPU for a workload with a simple procurement checklist
 
 > Lesson 6 of 6. Plan for ~60 minutes. This is the lecture you'll
 > reference when someone asks "should we buy A100 or H100 for

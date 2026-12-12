@@ -1,0 +1,1257 @@
+{
+ "title": "CUDA programming: from first kernel to PyTorch op",
+ "note": "Percentages of cuBLAS follow Simon Boehm's SGEMM worklog on an A100; your GPU will differ.",
+ "levels": [
+  {
+   "id": "first",
+   "name": "First kernel",
+   "icon": "code",
+   "color": "sky",
+   "goal": "write, launch and check a CUDA kernel.",
+   "builds": "A vector-add kernel with a correct launch, a guard and error checking.",
+   "brief": "You're writing `vector_add` for 1,000,000 floats and checking it against NumPy.",
+   "requirements": [
+    "Correct index math",
+    "Errors caught at launch",
+    "Timing that measures the GPU"
+   ],
+   "counters": [
+    {
+     "id": "ok",
+     "label": "Matches NumPy"
+    },
+    {
+     "id": "err",
+     "label": "Errors seen"
+    },
+    {
+     "id": "time",
+     "label": "Measured time"
+    }
+   ],
+   "parts": [
+    {
+     "id": "you",
+     "label": "You",
+     "x": 110,
+     "y": 430,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "host",
+     "label": "host code",
+     "x": 360,
+     "y": 300,
+     "color": "slate",
+     "icon": "terminal",
+     "sub": "cudaMalloc · launch",
+     "kind": "tool"
+    },
+    {
+     "id": "gpu",
+     "label": "GPU",
+     "x": 640,
+     "y": 300,
+     "color": "lime",
+     "icon": "developer_board",
+     "sub": "vector_add"
+    },
+    {
+     "id": "check",
+     "label": "check.py",
+     "x": 880,
+     "y": 300,
+     "color": "violet",
+     "icon": "fact_check",
+     "sub": "vs NumPy",
+     "kind": "tool"
+    }
+   ],
+   "links": [
+    [
+     "you",
+     "host"
+    ],
+    [
+     "host",
+     "gpu"
+    ],
+    [
+     "gpu",
+     "check"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "you",
+     "host"
+    ],
+    "counters": {
+     "ok": "?",
+     "err": "silent",
+     "time": "?"
+    },
+    "badCounters": [
+     "err"
+    ],
+    "caption": "Index, guard, check, time."
+   },
+   "missions": [
+    {
+     "name": "Index math",
+     "ask": "Your kernel writes `c[threadIdx.x] = a[threadIdx.x] + b[threadIdx.x]` and launches `<<<3907, 256>>>`. The check fails. Why?",
+     "scene": {
+      "active": [
+       "gpu",
+       "check"
+      ],
+      "flows": [
+       {
+        "from": "gpu",
+        "to": "check",
+        "label": "mismatch",
+        "kind": "err"
+       }
+      ],
+      "counters": {
+       "ok": "0.03%"
+      },
+      "badCounters": [
+       "ok"
+      ],
+      "caption": "Every block wrote the same 256 elements."
+     },
+     "files": {
+      "vector_add.cu": "__global__ void vector_add(const float* a, const float* b, float* c, int n) {\n    int i = blockIdx.x * blockDim.x + threadIdx.x;\n    if (i < n) c[i] = a[i] + b[i];\n}"
+     },
+     "decision": "Global index = blockIdx.x * blockDim.x + threadIdx.x, guarded by i < n.",
+     "choices": [
+      {
+       "label": "256 is too small: use 1,024 threads per block",
+       "why": "Block size isn't the bug. Every block writes the same 256 elements.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "still elements 0–255",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "ok": "0.03%"
+        },
+        "badCounters": [
+         "ok"
+        ]
+       }
+      },
+      {
+       "label": "`threadIdx.x` repeats in every block: use `blockIdx.x * blockDim.x + threadIdx.x`",
+       "why": "Right. The global index combines block and thread. Without it, all 3,907 blocks overwrite elements 0–255.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "unique i per thread",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "gpu",
+          "to": "check",
+          "label": "max err 0.0",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "ok": "100%"
+        }
+       }
+      },
+      {
+       "label": "Floats need `atomicAdd` to be correct",
+       "why": "Each element is written by exactly one thread. There's no race, only the wrong index.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "no race here",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "ok": "0.03%"
+        },
+        "badCounters": [
+         "ok"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Silent failure",
+     "ask": "You launch with `<<<grid, 2048>>>`. Nothing crashes, but `c` is all zeros. What should the host code do?",
+     "scene": {
+      "active": [
+       "host",
+       "gpu"
+      ],
+      "warn": [
+       "gpu"
+      ],
+      "caption": "Launches fail quietly."
+     },
+     "files": {
+      "vector_add.cu": "#define CUDA_CHECK(x) do { cudaError_t e = (x); if (e != cudaSuccess) { \\\n    fprintf(stderr, \"%s:%d %s\\n\", __FILE__, __LINE__, cudaGetErrorString(e)); exit(1); } } while (0)\n\n__global__ void vector_add(const float* a, const float* b, float* c, int n) {\n    int i = blockIdx.x * blockDim.x + threadIdx.x;\n    if (i < n) c[i] = a[i] + b[i];\n}\n// host\nvector_add<<<(n + 255) / 256, 256>>>(a, b, c, n);\nCUDA_CHECK(cudaGetLastError());\nCUDA_CHECK(cudaDeviceSynchronize());"
+     },
+     "decision": "Check every CUDA call and the launch itself.",
+     "choices": [
+      {
+       "label": "Nothing: CUDA would have printed an error",
+       "why": "Kernel launches are asynchronous and print nothing. The error waits in a status you have to ask for.",
+       "scene": {
+        "warn": [
+         "host"
+        ],
+        "tags": [
+         {
+          "on": "host",
+          "text": "error unread",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "err": "silent"
+        },
+        "badCounters": [
+         "err"
+        ]
+       }
+      },
+      {
+       "label": "Call `cudaGetLastError()` after the launch and check every CUDA call (a `CUDA_CHECK` macro)",
+       "why": "Right. It reports *invalid configuration argument*: blocks are capped at 1,024 threads.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "host",
+          "text": "invalid configuration",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "gpu",
+          "to": "host",
+          "label": "cudaErrorInvalidConfiguration",
+          "kind": "obs"
+         }
+        ],
+        "counters": {
+         "err": "caught"
+        }
+       }
+      },
+      {
+       "label": "Add `printf` inside the kernel",
+       "why": "The kernel never ran, so it never prints. Check the launch status from the host.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "never launched",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "err": "silent"
+        },
+        "badCounters": [
+         "err"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Timing",
+     "ask": "You time the kernel with `time.time()` around the launch and get **0.01 ms**, faster than the bandwidth allows. What happened?",
+     "scene": {
+      "active": [
+       "host",
+       "check"
+      ],
+      "caption": "Asynchronous launches lie to wall clocks."
+     },
+     "decision": "Warm up, time with CUDA events, report median and p95.",
+     "choices": [
+      {
+       "label": "The GPU is faster than the datasheet",
+       "why": "12 MB at 2 TB/s takes at least 6 µs of transfer plus launch. 0.01 ms is only the time to queue the launch.",
+       "scene": {
+        "warn": [
+         "host"
+        ],
+        "tags": [
+         {
+          "on": "host",
+          "text": "timed the queue",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "time": "0.01 ms"
+        },
+        "badCounters": [
+         "time"
+        ]
+       }
+      },
+      {
+       "label": "The launch is asynchronous: time with CUDA events (or synchronize before stopping the clock), warm up, report the median",
+       "why": "Right. The host returns as soon as the launch is queued. Events measure the GPU itself.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "check",
+          "text": "median 0.011 ms + p95",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "host",
+          "to": "check",
+          "label": "cudaEventElapsedTime"
+         }
+        ],
+        "counters": {
+         "time": "median, warmed"
+        }
+       }
+      },
+      {
+       "label": "Run it once more and take the slower number",
+       "why": "One run includes context creation and JIT. Use a warmed loop and a median.",
+       "scene": {
+        "warn": [
+         "check"
+        ],
+        "tags": [
+         {
+          "on": "check",
+          "text": "one noisy sample",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "time": "?"
+        },
+        "badCounters": [
+         "time"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: a correct kernel",
+    "counters": {
+     "ok": "100%",
+     "err": "caught",
+     "time": "median, warmed"
+    },
+    "caption": "Next: a matmul, and the ladder from 1% to 94% of cuBLAS."
+   }
+  },
+  {
+   "id": "ladder",
+   "name": "Matmul ladder",
+   "icon": "grid_on",
+   "color": "violet",
+   "goal": "climb from a naive matmul to most of cuBLAS.",
+   "builds": "A tiled SGEMM with conflict-free shared memory and register tiling.",
+   "brief": "A 4096² FP32 matmul. The naive kernel reaches **1.3% of cuBLAS**.",
+   "requirements": [
+    "Coalesced global loads",
+    "Tiles reused from shared memory",
+    "No bank conflicts",
+    "More than one output per thread"
+   ],
+   "counters": [
+    {
+     "id": "pct",
+     "label": "% of cuBLAS"
+    },
+    {
+     "id": "loads",
+     "label": "Global loads"
+    },
+    {
+     "id": "bank",
+     "label": "Bank conflicts"
+    }
+   ],
+   "parts": [
+    {
+     "id": "hbm",
+     "label": "HBM",
+     "x": 110,
+     "y": 430,
+     "color": "peach",
+     "icon": "storage",
+     "sub": "A, B: 134 MB",
+     "kind": "db"
+    },
+    {
+     "id": "k",
+     "label": "SGEMM kernel",
+     "x": 400,
+     "y": 300,
+     "color": "sky",
+     "icon": "grid_view",
+     "sub": "naive"
+    },
+    {
+     "id": "smem",
+     "label": "Shared tiles",
+     "x": 680,
+     "y": 300,
+     "color": "teal",
+     "icon": "grid_on",
+     "sub": "32 × 32",
+     "kind": "chip",
+     "hidden": true
+    },
+    {
+     "id": "reg",
+     "label": "Register tile",
+     "x": 900,
+     "y": 300,
+     "color": "lime",
+     "icon": "apps",
+     "sub": "8 × 8 per thread",
+     "kind": "chip",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "hbm",
+     "k"
+    ],
+    [
+     "k",
+     "smem"
+    ],
+    [
+     "smem",
+     "reg"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "hbm",
+     "k"
+    ],
+    "counters": {
+     "pct": "1.3%",
+     "loads": "strided",
+     "bank": "—"
+    },
+    "badCounters": [
+     "pct",
+     "loads"
+    ],
+    "caption": "Each rung moves fewer bytes per FLOP."
+   },
+   "missions": [
+    {
+     "name": "Coalesce",
+     "ask": "In the naive kernel, consecutive threads in a warp handle consecutive **rows** of C. Loads take 32 separate transactions. Fix?",
+     "scene": {
+      "active": [
+       "hbm",
+       "k"
+      ],
+      "flows": [
+       {
+        "from": "hbm",
+        "to": "k",
+        "label": "32 transactions",
+        "kind": "err"
+       }
+      ],
+      "caption": "Neighbouring lanes should read neighbouring addresses."
+     },
+     "decision": "threadIdx.x walks the contiguous dimension.",
+     "choices": [
+      {
+       "label": "Make the block bigger",
+       "why": "A bigger block doesn't change the access pattern. Lanes still read addresses 4,096 floats apart.",
+       "scene": {
+        "warn": [
+         "k"
+        ],
+        "tags": [
+         {
+          "on": "k",
+          "text": "still strided",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "pct": "1.3%"
+        },
+        "badCounters": [
+         "pct"
+        ]
+       }
+      },
+      {
+       "label": "Map `threadIdx.x` to the **column**, so a warp reads 32 neighbouring floats: one 128-byte line",
+       "why": "Right. Consecutive lanes, consecutive addresses. The same kernel goes from 1.3% to about 8.5% of cuBLAS.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "k",
+          "text": "1 line per warp",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "hbm",
+          "to": "k",
+          "label": "128 B per warp"
+         }
+        ],
+        "counters": {
+         "pct": "8.5%",
+         "loads": "coalesced"
+        }
+       }
+      },
+      {
+       "label": "Read through `__ldg` (the read-only cache)",
+       "why": "The cache can't merge addresses that are 16 KB apart. Fix the pattern first.",
+       "scene": {
+        "warn": [
+         "k"
+        ],
+        "tags": [
+         {
+          "on": "k",
+          "text": "32 sectors per load",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "pct": "2%"
+        },
+        "badCounters": [
+         "pct"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Tile",
+     "ask": "Coalesced, but each A and B element is still read **4,096 times** from HBM. What next?",
+     "scene": {
+      "active": [
+       "hbm",
+       "k"
+      ],
+      "caption": "Reuse data on chip."
+     },
+     "adds": [
+      "smem"
+     ],
+     "files": {
+      "sgemm_tiled.cu": "#define TS 32\n__global__ void sgemm_tiled(int N, const float* A, const float* B, float* C) {\n    __shared__ float As[TS][TS];\n    __shared__ float Bs[TS][TS];\n    int row = blockIdx.y * TS + threadIdx.y, col = blockIdx.x * TS + threadIdx.x;\n    float sum = 0.f;\n    for (int t = 0; t < N / TS; t++) {\n        As[threadIdx.y][threadIdx.x] = A[row * N + t * TS + threadIdx.x];\n        Bs[threadIdx.y][threadIdx.x] = B[(t * TS + threadIdx.y) * N + col];\n        __syncthreads();\n        for (int k = 0; k < TS; k++) sum += As[threadIdx.y][k] * Bs[k][threadIdx.x];\n        __syncthreads();\n    }\n    C[row * N + col] = sum;\n}"
+     },
+     "decision": "Tile through shared memory with a barrier on each side.",
+     "choices": [
+      {
+       "label": "Load 32×32 tiles of A and B into `__shared__`, `__syncthreads()`, reuse each 32 times",
+       "why": "Right. HBM traffic drops 31× (540 GB → 17.2 GB). This reaches ~12.8% of cuBLAS: each thread still does one FMA per two shared loads.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "smem"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "smem",
+          "text": "31× less HBM traffic",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "hbm",
+          "to": "smem",
+          "label": "tile once"
+         },
+         {
+          "from": "smem",
+          "to": "k",
+          "label": "reuse 32×"
+         }
+        ],
+        "counters": {
+         "pct": "12.8%",
+         "loads": "17.2 GB"
+        }
+       }
+      },
+      {
+       "label": "Rely on the L2 cache to keep the matrices",
+       "why": "A and B are 134 MB; the A100's L2 is 40 MB. Most re-reads miss.",
+       "scene": {
+        "warn": [
+         "hbm"
+        ],
+        "tags": [
+         {
+          "on": "hbm",
+          "text": "L2 too small",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "pct": "9%"
+        },
+        "badCounters": [
+         "pct"
+        ]
+       }
+      },
+      {
+       "label": "Skip `__syncthreads()`; it slows the loop",
+       "why": "Without the barrier, some threads read the tile before others finish writing it: wrong answers, sometimes.",
+       "scene": {
+        "show": [
+         "smem"
+        ],
+        "warn": [
+         "smem"
+        ],
+        "tags": [
+         {
+          "on": "smem",
+          "text": "race: wrong C",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "pct": "wrong"
+        },
+        "badCounters": [
+         "pct"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Bank conflicts",
+     "ask": "ncu reports **32-way bank conflicts** when the inner loop reads a tile column. Cheapest fix?",
+     "scene": {
+      "show": [
+       "smem"
+      ],
+      "active": [
+       "smem"
+      ],
+      "warn": [
+       "smem"
+      ],
+      "counters": {
+       "bank": "32-way"
+      },
+      "badCounters": [
+       "bank"
+      ],
+      "caption": "32 lanes, 32 banks, one column."
+     },
+     "files": {
+      "sgemm_tiled.cu": "#define TS 32\n__global__ void sgemm_tiled(int N, const float* A, const float* B, float* C) {\n    __shared__ float As[TS][TS + 1];   // +1: no bank conflicts\n    __shared__ float Bs[TS][TS + 1];\n    int row = blockIdx.y * TS + threadIdx.y, col = blockIdx.x * TS + threadIdx.x;\n    float sum = 0.f;\n    for (int t = 0; t < N / TS; t++) {\n        As[threadIdx.y][threadIdx.x] = A[row * N + t * TS + threadIdx.x];\n        Bs[threadIdx.y][threadIdx.x] = B[(t * TS + threadIdx.y) * N + col];\n        __syncthreads();\n        for (int k = 0; k < TS; k++) sum += As[threadIdx.y][k] * Bs[k][threadIdx.x];\n        __syncthreads();\n    }\n    C[row * N + col] = sum;\n}"
+     },
+     "decision": "Pad shared tiles by one column.",
+     "choices": [
+      {
+       "label": "Use 16×16 tiles",
+       "why": "Smaller tiles still read a column with a 16-word stride: conflicts remain, and reuse halves.",
+       "scene": {
+        "warn": [
+         "smem"
+        ],
+        "tags": [
+         {
+          "on": "smem",
+          "text": "still conflicts",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "bank": "16-way"
+        },
+        "badCounters": [
+         "bank"
+        ]
+       }
+      },
+      {
+       "label": "Pad the tile to `[32][33]`: each row shifts one bank, so a column hits 32 different banks",
+       "why": "Right. One wasted float per row; column reads become conflict-free.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "smem"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "smem",
+          "text": "[32][33]",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "bank": "0"
+        }
+       }
+      },
+      {
+       "label": "Read the column through global memory instead",
+       "why": "That throws away the reuse you just built.",
+       "scene": {
+        "show": [
+         "smem"
+        ],
+        "warn": [
+         "hbm"
+        ],
+        "tags": [
+         {
+          "on": "hbm",
+          "text": "back to HBM",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "pct": "8.5%"
+        },
+        "badCounters": [
+         "pct"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Register tiling",
+     "ask": "At 12.8%, ncu says the kernel is limited by **shared-memory loads**, not HBM. What's the next rung?",
+     "scene": {
+      "active": [
+       "smem",
+       "k"
+      ],
+      "caption": "Now the limit is shared-memory loads."
+     },
+     "adds": [
+      "reg"
+     ],
+     "decision": "Register-tile: more outputs per thread, more FLOPs per load.",
+     "choices": [
+      {
+       "label": "Each thread computes an **8×8 patch** of C from values held in registers",
+       "why": "Right. 64 outputs per thread reuse each loaded value 8×: about 69% of cuBLAS. Vector loads and warp tiling take it to ~94%.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "reg"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "reg",
+          "text": "69% of cuBLAS",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "smem",
+          "to": "reg",
+          "label": "load once, use 8×"
+         }
+        ],
+        "counters": {
+         "pct": "69%"
+        }
+       }
+      },
+      {
+       "label": "Raise occupancy to 100%",
+       "why": "More warps doing one FMA per two loads are still bound by loads. Fewer, fatter threads win here.",
+       "scene": {
+        "warn": [
+         "k"
+        ],
+        "tags": [
+         {
+          "on": "k",
+          "text": "same FMA:load ratio",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "pct": "13%"
+        },
+        "badCounters": [
+         "pct"
+        ]
+       }
+      },
+      {
+       "label": "Switch to double precision for accuracy",
+       "why": "Slower (FP64 is much slower on most GPUs) and unrelated to the bottleneck.",
+       "scene": {
+        "warn": [
+         "k"
+        ],
+        "tags": [
+         {
+          "on": "k",
+          "text": "FP64: slower",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "pct": "3%"
+        },
+        "badCounters": [
+         "pct"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: 69% of cuBLAS by hand",
+    "counters": {
+     "pct": "69%",
+     "loads": "17.2 GB",
+     "bank": "0"
+    },
+    "caption": "Next: reductions, tuning, and calling it from PyTorch."
+   }
+  },
+  {
+   "id": "ship",
+   "name": "Ship it to PyTorch",
+   "icon": "extension",
+   "color": "lime",
+   "goal": "reduce, tune and call your kernel from Python.",
+   "builds": "A warp-shuffle reduction, a tuned block size and a `my_ops` PyTorch extension with a fair benchmark.",
+   "brief": "Your team wants `my_ops.sum_rows(x)` callable from a PyTorch model, beating `torch.sum` on their shape.",
+   "requirements": [
+    "Reduction without shared-memory round trips",
+    "Block size chosen by measurement",
+    "Callable from Python with checked inputs"
+   ],
+   "counters": [
+    {
+     "id": "red",
+     "label": "Reduction"
+    },
+    {
+     "id": "tune",
+     "label": "Block size"
+    },
+    {
+     "id": "call",
+     "label": "From Python"
+    }
+   ],
+   "parts": [
+    {
+     "id": "py",
+     "label": "Python",
+     "x": 110,
+     "y": 430,
+     "color": "slate",
+     "icon": "terminal",
+     "sub": "model code",
+     "kind": "tool"
+    },
+    {
+     "id": "ext",
+     "label": "my_ops",
+     "x": 400,
+     "y": 300,
+     "color": "violet",
+     "icon": "extension",
+     "sub": "CUDAExtension"
+    },
+    {
+     "id": "k",
+     "label": "sum_rows kernel",
+     "x": 680,
+     "y": 300,
+     "color": "sky",
+     "icon": "functions",
+     "sub": "one block per row"
+    },
+    {
+     "id": "warp",
+     "label": "Warp shuffle",
+     "x": 900,
+     "y": 450,
+     "color": "lime",
+     "icon": "swap_horiz",
+     "sub": "__shfl_down_sync",
+     "kind": "chip",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "py",
+     "ext"
+    ],
+    [
+     "ext",
+     "k"
+    ],
+    [
+     "k",
+     "warp"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "py",
+     "ext"
+    ],
+    "counters": {
+     "red": "atomics",
+     "tune": "?",
+     "call": "no"
+    },
+    "badCounters": [
+     "red",
+     "call"
+    ],
+    "caption": "Fast inside, easy to call outside."
+   },
+   "missions": [
+    {
+     "name": "Reduce",
+     "ask": "Each thread `atomicAdd`s its value into one total. It's correct but slow. Better?",
+     "scene": {
+      "active": [
+       "k"
+      ],
+      "warn": [
+       "k"
+      ],
+      "caption": "Thousands of threads fighting over one number."
+     },
+     "adds": [
+      "warp"
+     ],
+     "files": {
+      "sum_rows.cu": "__inline__ __device__ float warp_sum(float v) {\n    for (int o = 16; o > 0; o >>= 1) v += __shfl_down_sync(0xffffffff, v, o);\n    return v;\n}\n__global__ void sum_rows(const float* x, float* out, int cols) {\n    __shared__ float part[8];                      // one per warp (256 threads)\n    float v = 0.f;\n    for (int c = threadIdx.x; c < cols; c += blockDim.x) v += x[blockIdx.x * cols + c];\n    v = warp_sum(v);\n    if (threadIdx.x % 32 == 0) part[threadIdx.x / 32] = v;\n    __syncthreads();\n    if (threadIdx.x < 32) { v = threadIdx.x < 8 ? part[threadIdx.x] : 0.f; v = warp_sum(v);\n        if (threadIdx.x == 0) out[blockIdx.x] = v; }\n}"
+     },
+     "decision": "Warp-shuffle reduction, then one shared step.",
+     "choices": [
+      {
+       "label": "Use `atomicAdd` on a shared variable instead",
+       "why": "Still 256 serialized updates per block, just closer by.",
+       "scene": {
+        "warn": [
+         "k"
+        ],
+        "tags": [
+         {
+          "on": "k",
+          "text": "256 serial adds",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "red": "shared atomics"
+        },
+        "badCounters": [
+         "red"
+        ]
+       }
+      },
+      {
+       "label": "Reduce within each warp with `__shfl_down_sync` (5 steps), then combine the 8 warp results",
+       "why": "Right. Shuffles swap registers inside a warp with no memory traffic: log2(32) = 5 steps.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "warp"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "warp",
+          "text": "5 shuffle steps",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "k",
+          "to": "warp",
+          "label": "v += shfl_down(v, 16, 8, 4, 2, 1)"
+         }
+        ],
+        "counters": {
+         "red": "warp shuffle"
+        }
+       }
+      },
+      {
+       "label": "Sort the values first so the adds are ordered",
+       "why": "Sorting costs far more than the reduction itself.",
+       "scene": {
+        "warn": [
+         "k"
+        ],
+        "tags": [
+         {
+          "on": "k",
+          "text": "O(n log n) extra",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "red": "slower"
+        },
+        "badCounters": [
+         "red"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Tune the block",
+     "ask": "`cudaOccupancyMaxPotentialBlockSize` suggests **1,024** threads. Ship it?",
+     "scene": {
+      "active": [
+       "k"
+      ],
+      "caption": "A suggestion is not a measurement."
+     },
+     "decision": "Benchmark block sizes on the real shape.",
+     "choices": [
+      {
+       "label": "Yes: it maximizes occupancy, so it's fastest",
+       "why": "It maximizes theoretical occupancy, which isn't speed. Volkov showed lower occupancy with more work per thread often wins.",
+       "scene": {
+        "warn": [
+         "k"
+        ],
+        "tags": [
+         {
+          "on": "k",
+          "text": "untested",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "tune": "1,024 (guess)"
+        },
+        "badCounters": [
+         "tune"
+        ]
+       }
+      },
+      {
+       "label": "Use it as a starting point: benchmark 128, 256, 512, 1,024 on the real shape and keep the fastest",
+       "why": "Right. Here 256 wins by 18% on 8,192 × 4,096 rows. Tune by measurement.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "k",
+          "text": "256: 18% faster",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "tune": "256 (measured)"
+        }
+       }
+      },
+      {
+       "label": "Always use 32: one warp per block is simplest",
+       "why": "One-warp blocks cap blocks per SM long before warps fill it: low occupancy and no cross-warp hiding.",
+       "scene": {
+        "warn": [
+         "k"
+        ],
+        "tags": [
+         {
+          "on": "k",
+          "text": "2× slower",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "tune": "32"
+        },
+        "badCounters": [
+         "tune"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Call it",
+     "ask": "A teammate calls `my_ops.sum_rows(x)` with a **CPU tensor** and the Python process segfaults. What belongs in the wrapper?",
+     "scene": {
+      "active": [
+       "py",
+       "ext"
+      ],
+      "flows": [
+       {
+        "from": "py",
+        "to": "ext",
+        "label": "CPU tensor",
+        "kind": "err"
+       }
+      ],
+      "caption": "Validate at the boundary."
+     },
+     "files": {
+      "my_ops.cpp": "#include <torch/extension.h>\nvoid launch_sum_rows(const float* x, float* out, int rows, int cols);\n\ntorch::Tensor sum_rows(torch::Tensor x) {\n    TORCH_CHECK(x.is_cuda(), \"x must be a CUDA tensor\");\n    TORCH_CHECK(x.is_contiguous(), \"x must be contiguous\");\n    TORCH_CHECK(x.scalar_type() == torch::kFloat32, \"x must be float32\");\n    auto out = torch::empty({x.size(0)}, x.options());\n    launch_sum_rows(x.data_ptr<float>(), out.data_ptr<float>(), x.size(0), x.size(1));\n    return out;\n}\nPYBIND11_MODULE(TORCH_EXTENSION_NAME, m) { m.def(\"sum_rows\", &sum_rows); }",
+      "setup.py": "from setuptools import setup\nfrom torch.utils.cpp_extension import BuildExtension, CUDAExtension\nsetup(name=\"my_ops\",\n      ext_modules=[CUDAExtension(\"my_ops\", [\"my_ops.cpp\", \"sum_rows.cu\"])],\n      cmdclass={\"build_ext\": BuildExtension})"
+     },
+     "decision": "Check device, layout and dtype before launching.",
+     "choices": [
+      {
+       "label": "`TORCH_CHECK(x.is_cuda())`, `x.is_contiguous()` and the dtype, before `data_ptr`",
+       "why": "Right. Checked inputs raise a Python error; unchecked ones hand a host pointer to the GPU and crash.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "ext",
+          "text": "RuntimeError: x must be CUDA",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "py",
+          "to": "ext",
+          "label": "my_ops.sum_rows(x)"
+         },
+         {
+          "from": "ext",
+          "to": "k",
+          "label": "safe launch"
+         }
+        ],
+        "counters": {
+         "call": "checked"
+        }
+       }
+      },
+      {
+       "label": "Call `.cuda()` inside the kernel",
+       "why": "Kernels can't move tensors. The wrapper must check or move them before launch.",
+       "scene": {
+        "warn": [
+         "k"
+        ],
+        "tags": [
+         {
+          "on": "k",
+          "text": "host pointer",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "call": "segfault"
+        },
+        "badCounters": [
+         "call"
+        ]
+       }
+      },
+      {
+       "label": "Document \"CUDA tensors only\" in the README",
+       "why": "Docs don't stop a crash. Check at the boundary.",
+       "scene": {
+        "warn": [
+         "ext"
+        ],
+        "tags": [
+         {
+          "on": "ext",
+          "text": "still segfaults",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "call": "segfault"
+        },
+        "badCounters": [
+         "call"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: a PyTorch op you wrote",
+    "counters": {
+     "red": "warp shuffle",
+     "tune": "256 (measured)",
+     "call": "checked"
+    },
+    "caption": "Module 2 complete. Next: profile real workloads in Module 3."
+   }
+  }
+ ]
+}

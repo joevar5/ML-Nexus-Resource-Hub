@@ -1,8 +1,17 @@
 # Lecture 05: Observability and Tail Latency
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Measure TTFT, TPOT, queue time, KV use, prefix hit rate and goodput
+- Compute cost per request from GPU time
+- Diagnose "p99 is 10× p50" by decomposing and slicing
+- Build dashboards and alert on SLO burn rate
+
 Answers questions **16** (what to measure: TTFT, TPOT, queue depth, KV
 utilization, prefix-cache hit rate, cost per request) and **17** (p99 is 10×
-p50: diagnose it) of [the 25 questions](../../../25-questions.md).
+p50: diagnose it) of [the 25 questions](../../../resources/interview-prep/mock-interview-25-questions.md).
 
 ## 1. The metrics that matter
 

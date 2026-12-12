@@ -1,0 +1,345 @@
+{
+ "title": "Model compression",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "q7",
+   "label": "Qwen2.5-7B",
+   "x": 500,
+   "y": 300,
+   "color": "sky",
+   "icon": "neurology",
+   "sub": "14 GB in BF16",
+   "hidden": true
+  },
+  {
+   "id": "bf16",
+   "label": "BF16",
+   "x": 140,
+   "y": 200,
+   "color": "slate",
+   "icon": "memory",
+   "sub": "14 GB",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "fp8",
+   "label": "FP8 W8A8",
+   "x": 500,
+   "y": 200,
+   "color": "lime",
+   "icon": "memory",
+   "sub": "7 GB · Ada/Hopper",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "int4",
+   "label": "INT4 AWQ",
+   "x": 860,
+   "y": 200,
+   "color": "teal",
+   "icon": "memory",
+   "sub": "~4 GB · any GPU",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "dense",
+   "label": "Dense weights",
+   "x": 140,
+   "y": 200,
+   "color": "slate",
+   "icon": "grid_view",
+   "sub": "100%",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "sparse",
+   "label": "2:4 sparse",
+   "x": 500,
+   "y": 200,
+   "color": "violet",
+   "icon": "grid_on",
+   "sub": "2 of every 4 zero",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "student",
+   "label": "Student",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "school",
+   "sub": "mimics the teacher",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "base",
+   "label": "Base model",
+   "x": 140,
+   "y": 200,
+   "color": "sky",
+   "icon": "neurology",
+   "sub": "loaded once",
+   "hidden": true
+  },
+  {
+   "id": "ad1",
+   "label": "sql adapter",
+   "x": 500,
+   "y": 130,
+   "color": "peach",
+   "icon": "extension",
+   "sub": "r=16 · ~8M params",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "ad2",
+   "label": "legal adapter",
+   "x": 500,
+   "y": 290,
+   "color": "violet",
+   "icon": "extension",
+   "sub": "r=16",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "vllm",
+   "label": "vLLM",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "rocket_launch",
+   "sub": "--enable-lora",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "bf16",
+   "fp8"
+  ],
+  [
+   "fp8",
+   "int4"
+  ],
+  [
+   "dense",
+   "sparse"
+  ],
+  [
+   "sparse",
+   "student"
+  ],
+  [
+   "base",
+   "ad1"
+  ],
+  [
+   "base",
+   "ad2"
+  ],
+  [
+   "ad1",
+   "vllm"
+  ],
+  [
+   "ad2",
+   "vllm"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lesson",
+   "label": "Lesson"
+  },
+  {
+   "id": "size",
+   "label": "Weights"
+  },
+  {
+   "id": "cost",
+   "label": "Quality cost"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "Module 005 · Model compression: three lessons",
+   "show": [
+    "q7"
+   ],
+   "flows": [],
+   "caption": "Smaller weights: cheaper GPUs, faster decode, more room for users.",
+   "explain": [
+    "Every scene shrinks **Qwen2.5-7B** (14 GB in BF16) or changes how it is served. Each trick costs some quality, so each one is measured."
+   ],
+   "counters": {
+    "lesson": "0/3",
+    "size": "14 GB",
+    "cost": "—"
+   },
+   "active": [
+    "q7"
+   ]
+  },
+  {
+   "name": "Lesson 1",
+   "icon": "memory",
+   "title": "Lesson 1 · Quantization",
+   "show": [
+    "bf16",
+    "fp8",
+    "int4"
+   ],
+   "flows": [
+    {
+     "from": "bf16",
+     "to": "fp8",
+     "label": "llm-compressor FP8_DYNAMIC",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "fp8",
+     "to": "int4",
+     "label": "W4A16 + calibration",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "Pick the format your GPU computes natively.",
+   "explain": [
+    "**FP8 W8A8** on H100/L4/L40S: half the bytes, faster GEMMs, usually within noise of BF16. **INT4 weight-only** (AWQ/GPTQ, group 128) when one GPU is memory-bound at small batch.",
+    "A100 has no FP8 tensor cores, so use INT8 (SmoothQuant) or INT4 there. Always run your own eval: perplexity plus your task."
+   ],
+   "counters": {
+    "lesson": "1/3",
+    "size": "14 → 7 → 4 GB",
+    "cost": "< 0.3 pp"
+   },
+   "tags": [
+    {
+     "on": "int4",
+     "text": "4× fewer bytes per step",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "bf16",
+    "fp8",
+    "int4"
+   ]
+  },
+  {
+   "name": "Lesson 2",
+   "icon": "grid_on",
+   "title": "Lesson 2 · Pruning + Distillation",
+   "show": [
+    "dense",
+    "sparse",
+    "student"
+   ],
+   "flows": [
+    {
+     "from": "dense",
+     "to": "sparse",
+     "label": "prune + fine-tune",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "sparse",
+     "to": "student",
+     "label": "or distill",
+     "delay": 0.7,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Only 2:4 sparsity gets hardware help. Distillation changes the model.",
+   "explain": [
+    "**2:4 sparsity** (2 of every 4 weights zero) runs on Sparse Tensor Cores: up to 2× math, ~1.1–1.5× end to end. With INT8 it is ≈ **3.5× smaller** than FP16.",
+    "**Distillation** trains a small student on the teacher's outputs: DistilBERT is 40% smaller, 60% faster and keeps ~97% of GLUE."
+   ],
+   "counters": {
+    "lesson": "2/3",
+    "size": "≈ 3.5× smaller",
+    "cost": "fine-tune to recover"
+   },
+   "tags": [
+    {
+     "on": "sparse",
+     "text": "1.1–1.5× real",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "dense",
+    "sparse",
+    "student"
+   ]
+  },
+  {
+   "name": "Lesson 3",
+   "icon": "extension",
+   "title": "Lesson 3 · LoRA + Adapter Patterns",
+   "show": [
+    "base",
+    "ad1",
+    "ad2",
+    "vllm"
+   ],
+   "flows": [
+    {
+     "from": "ad1",
+     "to": "vllm",
+     "label": "\"model\": \"sql\"",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "ad2",
+     "to": "vllm",
+     "label": "\"model\": \"legal\"",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "One base model, many cheap adapters.",
+   "explain": [
+    "LoRA trains `W + A·B` with rank 16: about **8M parameters** instead of 7B. QLoRA does it on a 4-bit base, so a 13B model fine-tunes on one 24 GB GPU.",
+    "vLLM loads the base once and swaps adapters per request: `\"model\": \"sql\"` uses the SQL adapter, `\"legal\"` the legal one."
+   ],
+   "counters": {
+    "lesson": "3/3",
+    "size": "+16 MB per adapter",
+    "cost": "per task"
+   },
+   "tags": [
+    {
+     "on": "base",
+     "text": "1 copy in memory",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "base",
+    "ad1",
+    "ad2",
+    "vllm"
+   ]
+  }
+ ]
+}

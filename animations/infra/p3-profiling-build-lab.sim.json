@@ -1,0 +1,1119 @@
+{
+ "title": "Performance profiling: measure, classify, fix",
+ "note": "Times and percentages are typical for an 8B model, not measured on your hardware.",
+ "levels": [
+  {
+   "id": "find",
+   "name": "Find the hotspot",
+   "icon": "timeline",
+   "color": "sky",
+   "goal": "find where the time goes before changing anything.",
+   "builds": "An nsys trace with NVTX ranges and one named hotspot.",
+   "brief": "An inference step on an **8B model** takes **140 ms**; the budget is 60 ms. Your lead wants a profile, not opinions.",
+   "requirements": [
+    "Whole-step timeline captured",
+    "Your code phases visible",
+    "One hotspot named with its share"
+   ],
+   "counters": [
+    {
+     "id": "tool",
+     "label": "Tool"
+    },
+    {
+     "id": "phases",
+     "label": "Phases visible"
+    },
+    {
+     "id": "hot",
+     "label": "Hotspot"
+    }
+   ],
+   "parts": [
+    {
+     "id": "you",
+     "label": "You",
+     "x": 110,
+     "y": 430,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "step",
+     "label": "serve step",
+     "x": 380,
+     "y": 300,
+     "color": "sky",
+     "icon": "model_training",
+     "sub": "140 ms"
+    },
+    {
+     "id": "nsys",
+     "label": "nsys",
+     "x": 640,
+     "y": 300,
+     "color": "violet",
+     "icon": "timeline",
+     "sub": "timeline",
+     "kind": "tool",
+     "hidden": true
+    },
+    {
+     "id": "ncu",
+     "label": "ncu",
+     "x": 880,
+     "y": 300,
+     "color": "violet",
+     "icon": "biotech",
+     "sub": "one kernel",
+     "kind": "tool",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "you",
+     "step"
+    ],
+    [
+     "step",
+     "nsys"
+    ],
+    [
+     "nsys",
+     "ncu"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "you",
+     "step"
+    ],
+    "counters": {
+     "tool": "?",
+     "phases": "no",
+     "hot": "?"
+    },
+    "caption": "Start wide, then zoom."
+   },
+   "missions": [
+    {
+     "name": "First tool",
+     "ask": "Where do you start?",
+     "scene": {
+      "active": [
+       "step"
+      ],
+      "caption": "You can't fix what you haven't measured."
+     },
+     "adds": [
+      "nsys"
+     ],
+     "files": {
+      "profile.sh": "nsys profile -o trace --trace=cuda,nvtx,osrt python serve.py\nnsys stats trace.nsys-rep"
+     },
+     "decision": "Start with nsys for the whole step.",
+     "choices": [
+      {
+       "label": "`ncu --set full` on every kernel",
+       "why": "ncu replays each kernel many times; on a whole model that takes hours, and you don't yet know which kernel matters.",
+       "scene": {
+        "show": [
+         "ncu"
+        ],
+        "warn": [
+         "ncu"
+        ],
+        "tags": [
+         {
+          "on": "ncu",
+          "text": "3 hours, no answer",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "tool": "ncu first"
+        },
+        "badCounters": [
+         "tool"
+        ]
+       }
+      },
+      {
+       "label": "`nsys profile -o trace python serve.py`: one timeline of CPU, CUDA API and kernels",
+       "why": "Right. nsys shows where the whole step spends time. Zoom into one kernel with ncu later.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "nsys"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "nsys",
+          "text": "whole step",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "step",
+          "to": "nsys",
+          "label": "trace.nsys-rep"
+         }
+        ],
+        "counters": {
+         "tool": "nsys"
+        }
+       }
+      },
+      {
+       "label": "Add `time.time()` prints around each Python call",
+       "why": "GPU work is asynchronous: Python timestamps measure when work is queued, not when it runs.",
+       "scene": {
+        "warn": [
+         "step"
+        ],
+        "tags": [
+         {
+          "on": "step",
+          "text": "timestamps lie",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "tool": "print"
+        },
+        "badCounters": [
+         "tool"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Name the phases",
+     "ask": "The timeline shows 2,000 kernels with names like `ampere_bf16_s16816gemm`. You can't tell prefill from sampling. Fix?",
+     "scene": {
+      "show": [
+       "nsys"
+      ],
+      "active": [
+       "nsys"
+      ],
+      "caption": "2,000 anonymous kernels."
+     },
+     "files": {
+      "profile.sh": "nsys profile -o trace --trace=cuda,nvtx,osrt python serve.py\nnsys stats trace.nsys-rep",
+      "serve.py (excerpt)": "with torch.cuda.nvtx.range(\"prefill\"):\n    logits = model(prompt_ids)\nwith torch.cuda.nvtx.range(\"decode\"):\n    for _ in range(max_new):\n        logits = model(next_id, kv)\nwith torch.cuda.nvtx.range(\"sample\"):\n    next_id = sample(logits)"
+     },
+     "decision": "Mark phases with NVTX ranges.",
+     "choices": [
+      {
+       "label": "Wrap phases in `torch.cuda.nvtx.range(\"prefill\")`, `\"decode\"`, `\"sample\"`",
+       "why": "Right. NVTX ranges show up as labelled bars on the timeline, so you see which phase owns which kernels.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "nsys"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "nsys",
+          "text": "prefill · decode · sample",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "phases": "NVTX"
+        }
+       }
+      },
+      {
+       "label": "Rename kernels in PyTorch",
+       "why": "You can't rename library kernels. Mark your own code regions instead.",
+       "scene": {
+        "show": [
+         "nsys"
+        ],
+        "warn": [
+         "nsys"
+        ],
+        "tags": [
+         {
+          "on": "nsys",
+          "text": "not possible",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "phases": "no"
+        },
+        "badCounters": [
+         "phases"
+        ]
+       }
+      },
+      {
+       "label": "Profile each phase in a separate script",
+       "why": "Separate runs lose the interaction between phases, like a sync in sampling that stalls decode.",
+       "scene": {
+        "show": [
+         "nsys"
+        ],
+        "warn": [
+         "nsys"
+        ],
+        "tags": [
+         {
+          "on": "nsys",
+          "text": "misses the stall",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "phases": "split"
+        },
+        "badCounters": [
+         "phases"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Read the timeline",
+     "ask": "The `decode` range shows **gaps between kernels** where the GPU idles, and a 2 ms `cudaStreamSynchronize` every token inside `sample`. Hotspot?",
+     "scene": {
+      "show": [
+       "nsys"
+      ],
+      "active": [
+       "nsys"
+      ],
+      "caption": "Look at the gaps, not only the bars."
+     },
+     "adds": [
+      "ncu"
+     ],
+     "decision": "Hotspot: per-token host sync and launch gaps.",
+     "choices": [
+      {
+       "label": "The GEMM kernels: they're the biggest bars",
+       "why": "The GEMMs run back to back when they run. The idle gaps between them are the lost time.",
+       "scene": {
+        "warn": [
+         "step"
+        ],
+        "tags": [
+         {
+          "on": "step",
+          "text": "gaps ignored",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "hot": "GEMM"
+        },
+        "badCounters": [
+         "hot"
+        ]
+       }
+      },
+      {
+       "label": "Host-side stalls: the per-token sync in sampling plus launch gaps. Remove the `.item()` sync and capture decode as a CUDA graph",
+       "why": "Right. A `.item()` copies to the host and blocks every token. Moving sampling on-GPU and graph capture close the gaps: 140 → 62 ms.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "ncu"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "nsys",
+          "text": ".item() sync · launch gaps",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "nsys",
+          "to": "ncu",
+          "label": "then ncu the top kernel"
+         }
+        ],
+        "counters": {
+         "hot": "host stalls"
+        }
+       }
+      },
+      {
+       "label": "The tokenizer: it runs on the CPU",
+       "why": "The tokenizer runs once per request, before prefill. The gaps repeat every token.",
+       "scene": {
+        "warn": [
+         "step"
+        ],
+        "tags": [
+         {
+          "on": "step",
+          "text": "not per token",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "hot": "tokenizer"
+        },
+        "badCounters": [
+         "hot"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: you know where the time goes",
+    "counters": {
+     "tool": "nsys + NVTX",
+     "phases": "NVTX",
+     "hot": "host stalls"
+    },
+    "caption": "Next: why one kernel is slow."
+   }
+  },
+  {
+   "id": "why",
+   "name": "Why is it slow?",
+   "icon": "speed",
+   "color": "violet",
+   "goal": "classify a kernel as memory-, compute- or latency-bound and pick the fix.",
+   "builds": "An ncu Speed of Light reading and a fix per kernel.",
+   "brief": "Three kernels remain on top of the decode timeline. ncu has the numbers.",
+   "requirements": [
+    "Each kernel classified",
+    "Fix matches the bottleneck",
+    "Change re-measured"
+   ],
+   "counters": [
+    {
+     "id": "k1",
+     "label": "RMSNorm"
+    },
+    {
+     "id": "k2",
+     "label": "GEMV"
+    },
+    {
+     "id": "k3",
+     "label": "Tiny kernels"
+    }
+   ],
+   "parts": [
+    {
+     "id": "ncu",
+     "label": "ncu",
+     "x": 110,
+     "y": 430,
+     "color": "violet",
+     "icon": "biotech",
+     "sub": "Speed of Light",
+     "kind": "tool"
+    },
+    {
+     "id": "norm",
+     "label": "RMSNorm",
+     "x": 380,
+     "y": 200,
+     "color": "sky",
+     "icon": "functions",
+     "sub": "84% BW · 6% FLOPs",
+     "kind": "chip"
+    },
+    {
+     "id": "gemv",
+     "label": "Decode GEMV",
+     "x": 380,
+     "y": 380,
+     "color": "sky",
+     "icon": "functions",
+     "sub": "91% BW",
+     "kind": "chip"
+    },
+    {
+     "id": "tiny",
+     "label": "40 tiny kernels",
+     "x": 640,
+     "y": 300,
+     "color": "rose",
+     "icon": "more_horiz",
+     "sub": "8% BW · 4% FLOPs",
+     "kind": "chip"
+    },
+    {
+     "id": "fix",
+     "label": "Fix",
+     "x": 880,
+     "y": 300,
+     "color": "lime",
+     "icon": "build",
+     "sub": "matched to the bound",
+     "kind": "tool"
+    }
+   ],
+   "links": [
+    [
+     "ncu",
+     "norm"
+    ],
+    [
+     "ncu",
+     "gemv"
+    ],
+    [
+     "ncu",
+     "tiny"
+    ],
+    [
+     "tiny",
+     "fix"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "ncu"
+    ],
+    "counters": {
+     "k1": "?",
+     "k2": "?",
+     "k3": "?"
+    },
+    "caption": "Two percentages name the bottleneck."
+   },
+   "missions": [
+    {
+     "name": "RMSNorm",
+     "ask": "RMSNorm: **84% of peak bandwidth, 6% of peak FLOPs**. Separate kernels read the activations three times. What helps?",
+     "scene": {
+      "active": [
+       "ncu",
+       "norm"
+      ],
+      "caption": "High bandwidth, low FLOPs."
+     },
+     "decision": "Memory-bound: fuse to move fewer bytes.",
+     "choices": [
+      {
+       "label": "Use tensor cores",
+       "why": "Tensor cores add FLOPs; this kernel is waiting on bytes.",
+       "scene": {
+        "warn": [
+         "norm"
+        ],
+        "tags": [
+         {
+          "on": "norm",
+          "text": "not compute-bound",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "k1": "no change"
+        },
+        "badCounters": [
+         "k1"
+        ]
+       }
+      },
+      {
+       "label": "It's memory-bound: fuse it with the residual add so activations are read once",
+       "why": "Right. Fewer bytes is the only lever for a memory-bound kernel. Fusion cuts three reads to one.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "norm",
+          "text": "fused: 3 reads → 1",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "norm",
+          "to": "fix",
+          "label": "fuse"
+         }
+        ],
+        "counters": {
+         "k1": "memory → fused"
+        }
+       }
+      },
+      {
+       "label": "Raise occupancy",
+       "why": "At 84% of peak bandwidth there's little latency left to hide.",
+       "scene": {
+        "warn": [
+         "norm"
+        ],
+        "tags": [
+         {
+          "on": "norm",
+          "text": "already 84%",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "k1": "+1%"
+        },
+        "badCounters": [
+         "k1"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Decode GEMV",
+     "ask": "The decode GEMV at batch 1 reads 16 GB per token at **91% of peak bandwidth**. Can a better kernel help?",
+     "scene": {
+      "active": [
+       "ncu",
+       "gemv"
+      ],
+      "caption": "At the roof, change the workload."
+     },
+     "decision": "At the bandwidth roof: batch or shrink the weights.",
+     "choices": [
+      {
+       "label": "Yes: write a custom CUDA GEMV",
+       "why": "At 91% of the bandwidth roof, a perfect kernel gains at most 10%.",
+       "scene": {
+        "warn": [
+         "gemv"
+        ],
+        "tags": [
+         {
+          "on": "gemv",
+          "text": "≤ 10% left",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "k2": "weeks of work"
+        },
+        "badCounters": [
+         "k2"
+        ]
+       }
+      },
+      {
+       "label": "Barely: it's at the roof. Move fewer bytes per token: batch more requests or use FP8/INT4 weights",
+       "why": "Right. The kernel is done; the workload has to change. Batch 8 reads the weights once for 8 tokens.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "gemv",
+          "text": "batch · smaller weights",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "k2": "at the roof"
+        }
+       }
+      },
+      {
+       "label": "Use CUDA graphs",
+       "why": "Graphs remove launch overhead. This kernel is long and bandwidth-bound.",
+       "scene": {
+        "warn": [
+         "gemv"
+        ],
+        "tags": [
+         {
+          "on": "gemv",
+          "text": "not launch-bound",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "k2": "no change"
+        },
+        "badCounters": [
+         "k2"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Tiny kernels",
+     "ask": "40 tiny elementwise kernels: **8% of bandwidth, 4% of FLOPs**, each ~3 µs, with launch gaps. Diagnosis?",
+     "scene": {
+      "active": [
+       "ncu",
+       "tiny"
+      ],
+      "warn": [
+       "tiny"
+      ],
+      "caption": "Both percentages low."
+     },
+     "decision": "Latency-bound: fuse or graph-capture.",
+     "choices": [
+      {
+       "label": "Latency-bound: too little work per launch. Fuse them (`torch.compile`) or capture a CUDA graph",
+       "why": "Right. Both low means the GPU isn't busy at all. Fewer, bigger launches fix it.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "tiny",
+          "text": "latency-bound",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "tiny",
+          "to": "fix",
+          "label": "torch.compile"
+         }
+        ],
+        "counters": {
+         "k3": "fused + graph"
+        }
+       }
+      },
+      {
+       "label": "Memory-bound: buy more bandwidth",
+       "why": "8% of bandwidth is nowhere near the roof.",
+       "scene": {
+        "warn": [
+         "tiny"
+        ],
+        "tags": [
+         {
+          "on": "tiny",
+          "text": "8% BW",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "k3": "wrong"
+        },
+        "badCounters": [
+         "k3"
+        ]
+       }
+      },
+      {
+       "label": "Divergence: rewrite the branches",
+       "why": "Divergence is a rarer cause; check warp stall reasons first. Here the stall is waiting for the next launch.",
+       "scene": {
+        "warn": [
+         "tiny"
+        ],
+        "tags": [
+         {
+          "on": "tiny",
+          "text": "no branches",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "k3": "wrong"
+        },
+        "badCounters": [
+         "k3"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: every kernel has a verdict",
+    "counters": {
+     "k1": "fused",
+     "k2": "at the roof",
+     "k3": "fused + graph"
+    },
+    "caption": "Next: the memory side."
+   }
+  },
+  {
+   "id": "mem",
+   "name": "Out of memory",
+   "icon": "photo_camera",
+   "color": "peach",
+   "goal": "find what fills GPU memory and free it.",
+   "builds": "A memory snapshot, a named culprit and a fix with its speed cost.",
+   "brief": "Serving an 8B model on a **24 GB A10G**: fine at batch 16, **OOM at batch 32** with 4K prompts.",
+   "requirements": [
+    "Snapshot with call stacks",
+    "Culprit named",
+    "Fix that keeps quality"
+   ],
+   "counters": [
+    {
+     "id": "used",
+     "label": "Peak memory"
+    },
+    {
+     "id": "who",
+     "label": "Culprit"
+    },
+    {
+     "id": "fix",
+     "label": "Fix"
+    }
+   ],
+   "parts": [
+    {
+     "id": "snap",
+     "label": "Snapshot",
+     "x": 110,
+     "y": 430,
+     "color": "violet",
+     "icon": "photo_camera",
+     "sub": "memory_viz",
+     "kind": "tool"
+    },
+    {
+     "id": "gpu",
+     "label": "A10G",
+     "x": 400,
+     "y": 300,
+     "color": "peach",
+     "icon": "memory",
+     "sub": "24 GB"
+    },
+    {
+     "id": "w",
+     "label": "Weights",
+     "x": 680,
+     "y": 200,
+     "color": "sky",
+     "icon": "neurology",
+     "sub": "16 GB BF16",
+     "kind": "db"
+    },
+    {
+     "id": "kv",
+     "label": "KV cache",
+     "x": 680,
+     "y": 420,
+     "color": "teal",
+     "icon": "storage",
+     "sub": "grows with batch",
+     "kind": "db"
+    }
+   ],
+   "links": [
+    [
+     "snap",
+     "gpu"
+    ],
+    [
+     "gpu",
+     "w"
+    ],
+    [
+     "gpu",
+     "kv"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "gpu"
+    ],
+    "warn": [
+     "gpu"
+    ],
+    "counters": {
+     "used": "OOM",
+     "who": "?",
+     "fix": "?"
+    },
+    "badCounters": [
+     "used"
+    ],
+    "caption": "Who took the memory?"
+   },
+   "missions": [
+    {
+     "name": "Record it",
+     "ask": "How do you see what allocated the memory?",
+     "scene": {
+      "active": [
+       "snap",
+       "gpu"
+      ],
+      "caption": "Record allocations with stacks."
+     },
+     "files": {
+      "snapshot.py": "torch.cuda.memory._record_memory_history(max_entries=100_000)\nrun_one_batch(batch=32)\ntorch.cuda.memory._dump_snapshot(\"snap.pickle\")\ntorch.cuda.memory._record_memory_history(enabled=None)\n# open https://pytorch.org/memory_viz and drop snap.pickle"
+     },
+     "decision": "Snapshot allocations with stacks.",
+     "choices": [
+      {
+       "label": "`torch.cuda.memory._record_memory_history()`, run one batch, `_dump_snapshot(\"snap.pickle\")`, open in memory_viz",
+       "why": "Right. Every allocation with its size and Python stack, over time.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "snap",
+          "text": "stacks + timeline",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "gpu",
+          "to": "snap",
+          "label": "allocations"
+         }
+        ],
+        "counters": {
+         "who": "visible"
+        }
+       }
+      },
+      {
+       "label": "`nvidia-smi` while it runs",
+       "why": "nvidia-smi shows one total for the process, including PyTorch's cached free blocks. It can't say who.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "23.6 GB used, by?",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "who": "?"
+        },
+        "badCounters": [
+         "who"
+        ]
+       }
+      },
+      {
+       "label": "Lower the batch until it stops crashing",
+       "why": "That avoids the question and halves throughput.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "throughput halved",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "who": "unknown"
+        },
+        "badCounters": [
+         "who"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The culprit",
+     "ask": "The snapshot: weights are **16 GB** and flat. Another block grows with every generated token and reaches **8.6 GB** at batch 32. What is it?",
+     "scene": {
+      "active": [
+       "w",
+       "kv"
+      ],
+      "caption": "Weights are flat. Something grows."
+     },
+     "decision": "The KV cache is the growing block.",
+     "choices": [
+      {
+       "label": "A memory leak in the tokenizer",
+       "why": "Tokenizers run on the CPU. The growing block is allocated in the attention layers.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "not CPU",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "who": "leak?"
+        },
+        "badCounters": [
+         "who"
+        ]
+       }
+      },
+      {
+       "label": "The **KV cache**: it grows with batch × sequence length",
+       "why": "Right. 128 KiB per token × ~2,100 tokens × 32 requests ≈ 8.6 GB, and 17 GB once every request reaches 4K. With 16 GB of weights it can't fit in 24 GB.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "kv",
+          "text": "batch × seq × layers",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "gpu",
+          "to": "kv",
+          "label": "grows per token"
+         }
+        ],
+        "counters": {
+         "who": "KV cache",
+         "used": "16 + 8.6 GB"
+        }
+       }
+      },
+      {
+       "label": "Activations from training mode",
+       "why": "Under `torch.inference_mode()` no activations are kept for backward. The block that grows is the KV cache.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "inference mode",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "who": "activations?"
+        },
+        "badCounters": [
+         "who"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Free it",
+     "ask": "You need batch 32 at 4K context on this card without hurting quality much. Best fix?",
+     "scene": {
+      "active": [
+       "gpu",
+       "w",
+       "kv"
+      ],
+      "caption": "Make room without a bigger GPU."
+     },
+     "decision": "Shrink weights and KV cache; measure quality.",
+     "choices": [
+      {
+       "label": "Gradient checkpointing",
+       "why": "That saves activations during training. Inference keeps no activations to checkpoint.",
+       "scene": {
+        "warn": [
+         "kv"
+        ],
+        "tags": [
+         {
+          "on": "kv",
+          "text": "training-only",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "fix": "no effect"
+        },
+        "badCounters": [
+         "fix"
+        ]
+       }
+      },
+      {
+       "label": "Quantize weights to FP8 or INT4 (16 → 8 or 4.5 GB) and/or the KV cache to FP8 (half the size), then re-run your eval",
+       "why": "Right. Smaller weights free room for KV; an FP8 KV cache doubles how many tokens fit. Check quality on your task.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "w",
+          "text": "16 → 8 GB (FP8)",
+          "kind": "ok"
+         },
+         {
+          "on": "kv",
+          "text": "FP8 KV: 2× tokens",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "used": "≤ 16.6 GB at 4K",
+         "fix": "FP8 weights + KV"
+        }
+       }
+      },
+      {
+       "label": "`torch.cuda.empty_cache()` after every request",
+       "why": "It returns cached free blocks to the driver; the KV cache is live, not free. Peak memory is unchanged and it slows allocation.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "still OOM",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "used": "OOM",
+         "fix": "none"
+        },
+        "badCounters": [
+         "used",
+         "fix"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: memory explained and freed",
+    "counters": {
+     "used": "≤ 16.6 GB at 4K",
+     "who": "KV cache",
+     "fix": "FP8 weights + KV"
+    },
+    "caption": "Module 3 complete. Next: make the transformer itself faster."
+   }
+  }
+ ]
+}

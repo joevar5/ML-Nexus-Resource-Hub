@@ -1,5 +1,14 @@
 # Lecture 02: NVLink + InfiniBand + GPUDirect
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Compare NVLink, PCIe and InfiniBand bandwidth
+- Explain GPUDirect RDMA
+- Diagnose the fabric with `nvidia-smi topo -m`, `nccl-tests` and `ib_send_bw`
+- Say when the interconnect matters and when it barely does
+
 ## NVLink
 
 NVIDIA proprietary high-speed link between GPUs (and to NVSwitch).

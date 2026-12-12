@@ -2,7 +2,7 @@
 
 [Lesson 06](./06-llm-serving-optimization.md) made one GPU serve as many requests as it can. This lesson covers what to do when one GPU is not enough, or when most of the day it is too much: adding and removing model replicas automatically as load changes, without paying for idle GPUs or letting users queue.
 
-It is the working guide for [Project 105](../../projects/project-105-gpu-cluster-autoscaling/README.md).
+It is the working guide for [Project 105](../../projects/project-105-gpu-cluster-autoscaling/arena.md).
 
 **Prerequisites:** [Lesson 02](./02-vllm-deployment.md), [Lesson 06](./06-llm-serving-optimization.md), the Kubernetes GPU scheduling lesson in [mod-04](../mod-04-kubernetes/02-gpu-scheduling.md), and the Prometheus lesson in [mod-08](../mod-08-monitoring-observability/01-prometheus-metrics.md).
 

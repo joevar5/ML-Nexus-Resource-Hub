@@ -1,5 +1,13 @@
 # Lecture 01: CUDA Graphs + Streams
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Overlap copies and compute with CUDA streams
+- Capture and replay a CUDA graph to remove launch overhead
+- Know the limits: fixed shapes, pinned allocations, harder debugging
+
 ## Streams
 
 CUDA streams = ordered queue of GPU work. Operations in the same stream run

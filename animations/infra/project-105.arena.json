@@ -1,0 +1,1083 @@
+{
+ "title": "Project 105 Arena: GPU Cluster and Autoscaling",
+ "tagline": "Put the vLLM engine from Project 101 and the SQL adapter from Project 102 on a Kubernetes GPU cluster. Scale it on queue depth with KEDA, survive spot reclaims, and pay for GPUs only when users need them.",
+ "outro": "You made right-sized GPU nodes with Terraform, deployed vLLM so every replica is identical and ready before it takes traffic, scaled on the queue instead of CPU, cut cold starts to 2m48s and survived a week on spot. **$738 a month instead of $2,336: 68% cheaper, with no outage.**",
+ "ranks": [
+  {
+   "xp": 0,
+   "name": "Intern"
+  },
+  {
+   "xp": 150,
+   "name": "Platform Engineer"
+  },
+  {
+   "xp": 330,
+   "name": "SRE"
+  },
+  {
+   "xp": 520,
+   "name": "Senior SRE"
+  },
+  {
+   "xp": 700,
+   "name": "GPU Platform Lead"
+  }
+ ],
+ "badges": [
+  {
+   "id": "right-pool",
+   "name": "Right pool",
+   "icon": "dns",
+   "desc": "Made GPU nodes that fit the model and the budget."
+  },
+  {
+   "id": "pod-doctor",
+   "name": "Pod doctor",
+   "icon": "medical_services",
+   "desc": "Read every stuck pod right."
+  },
+  {
+   "id": "ready-means-ready",
+   "name": "Ready means ready",
+   "icon": "task_alt",
+   "desc": "Shipped a deployment that only takes traffic when loaded."
+  },
+  {
+   "id": "signal-reader",
+   "name": "Signal reader",
+   "icon": "sensors",
+   "desc": "Picked the metric that means 'users are waiting'."
+  },
+  {
+   "id": "scaler",
+   "name": "Scaler",
+   "icon": "stacks",
+   "desc": "Wrote a ScaledObject that follows real load."
+  },
+  {
+   "id": "cold-start",
+   "name": "Cold start",
+   "icon": "timer",
+   "desc": "Ordered the cold-start chain first try."
+  },
+  {
+   "id": "spot-survivor",
+   "name": "Spot survivor",
+   "icon": "bolt",
+   "desc": "Kept serving through spot reclaims and load spikes."
+  },
+  {
+   "id": "honest-bill",
+   "name": "Honest bill",
+   "icon": "payments",
+   "desc": "Gave a cost number that holds up."
+  }
+ ],
+ "service": {
+  "viewBox": "20 40 540 280",
+  "parts": [
+   {
+    "id": "tf",
+    "label": "Terraform",
+    "icon": "construction",
+    "x": 70,
+    "y": 90,
+    "color": "violet",
+    "level": "provision"
+   },
+   {
+    "id": "od",
+    "label": "1 on-demand L4",
+    "icon": "dns",
+    "x": 210,
+    "y": 90,
+    "color": "violet",
+    "level": "provision"
+   },
+   {
+    "id": "spot",
+    "label": "Spot L4 pool",
+    "icon": "bolt",
+    "x": 210,
+    "y": 200,
+    "color": "violet",
+    "level": "provision"
+   },
+   {
+    "id": "vllm",
+    "label": "vLLM pods",
+    "icon": "rocket_launch",
+    "x": 350,
+    "y": 90,
+    "color": "lime",
+    "level": "deploy"
+   },
+   {
+    "id": "prom",
+    "label": "queue depth",
+    "icon": "monitoring",
+    "x": 490,
+    "y": 90,
+    "color": "sky",
+    "level": "signal"
+   },
+   {
+    "id": "keda",
+    "label": "KEDA",
+    "icon": "stacks",
+    "x": 490,
+    "y": 200,
+    "color": "peach",
+    "level": "scale"
+   },
+   {
+    "id": "karp",
+    "label": "Karpenter",
+    "icon": "add_box",
+    "x": 350,
+    "y": 200,
+    "color": "peach",
+    "level": "scale"
+   },
+   {
+    "id": "gw",
+    "label": "Retries",
+    "icon": "replay",
+    "x": 70,
+    "y": 200,
+    "color": "rose",
+    "level": "spot"
+   },
+   {
+    "id": "cost",
+    "label": "$738/mo",
+    "icon": "payments",
+    "x": 70,
+    "y": 300,
+    "color": "rose",
+    "level": "price"
+   }
+  ],
+  "links": [
+   [
+    "tf",
+    "od"
+   ],
+   [
+    "tf",
+    "spot"
+   ],
+   [
+    "od",
+    "vllm"
+   ],
+   [
+    "vllm",
+    "prom"
+   ],
+   [
+    "prom",
+    "keda"
+   ],
+   [
+    "keda",
+    "vllm"
+   ],
+   [
+    "karp",
+    "spot"
+   ],
+   [
+    "keda",
+    "karp"
+   ],
+   [
+    "gw",
+    "vllm"
+   ],
+   [
+    "cost",
+    "gw"
+   ]
+  ]
+ },
+ "levels": [
+  {
+   "id": "provision",
+   "name": "Provision GPUs",
+   "icon": "dns",
+   "color": "violet",
+   "goal": "Create GPU nodes with Terraform that fit the model, stay inside the budget, and only run GPU work.",
+   "story": "You'll serve **Project 101's vLLM engine** with **Project 102's SQL adapter** (Qwen2.5-Coder-1.5B, ~3 GB of weights) on Kubernetes. Load peaks on weekday office hours and is nearly zero at night. Budget: **under $1,000 a month**. A fixed fleet sized for peak costs **$2,336**.",
+   "done": "An L4 node group: 1 on-demand node always on, up to 3 spot nodes, tainted for GPU work only.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "Create the GPU node group",
+     "targets": [
+      "fits the model",
+      "never fully gone",
+      "GPU work only"
+     ],
+     "ask": "Apply the Terraform for the GPU node group. It has to fit a 1.5B model cheaply, survive the cloud taking spot nodes back, and keep CPU pods off expensive GPUs.",
+     "shell": "zsh: infra@laptop · terraform/gpu",
+     "lines": [
+      [
+       "terraform apply \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "type",
+        "label": "instance type",
+        "check": "Fits the model and the budget",
+        "options": [
+         {
+          "v": "-var gpu_instance=p4d.24xlarge",
+          "fail": "8x A100 for a 3 GB model. One node is **~$24/h**, over **$17,000 a month** at the floor alone.",
+          "out": [
+           "Plan: 1 to add · estimated $17,520/mo · budget alert: 1,752% of $1,000"
+          ]
+         },
+         {
+          "v": "-var gpu_instance=g6.xlarge"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "cap",
+        "label": "capacity",
+        "check": "Never fully gone",
+        "options": [
+         {
+          "v": "-var on_demand_min=0 -var spot_max=4",
+          "fail": "All spot. When the cloud reclaims capacity in your zone, **every** replica can disappear at once and nothing is left serving.",
+          "out": [
+           "03:12 spot interruption: 4/4 nodes reclaimed · vllm 0/0 ready · 502 Bad Gateway"
+          ]
+         },
+         {
+          "v": "-var on_demand_min=1 -var spot_max=3"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "    ",
+       {
+        "id": "taint",
+        "label": "taint",
+        "check": "GPU nodes run GPU work only",
+        "options": [
+         {
+          "v": "-var gpu_taint=false",
+          "fail": "Without a taint, any pod can land on a GPU node: the log shipper and a cron job filled it, and the GPU node can't scale down.",
+          "out": [
+           "node gpu-1: pods fluent-bit, report-cron, vllm-0 · scale-down blocked"
+          ]
+         },
+         {
+          "v": "-var gpu_taint=nvidia.com/gpu=true:NoSchedule"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "module.gpu_pool: 2 node groups created (on-demand 1..1, spot 0..3)",
+      "instance g6.xlarge · 1x L4 24 GB · on-demand $0.80/h · spot ~$0.35/h",
+      "taint nvidia.com/gpu=true:NoSchedule · NVIDIA device plugin ready",
+      "floor cost $584/mo · peak $1.85/h"
+     ],
+     "learn": "Size the GPU to the **model**, not to ambition: a 1.5B model fits one **L4 24 GB**. Keep an **on-demand floor** under the spot pool, and **taint** GPU nodes so only pods that ask for a GPU land there.",
+     "hints": [
+      "How big is the model? What if every spot node vanishes? What stops a log shipper landing on a GPU?"
+     ],
+     "badge": "right-pool",
+     "files": {
+      "terraform/gpu/main.tf": "module \"gpu_pool\" {\n  source         = \"./modules/gpu-node-group\"\n  instance_type  = var.gpu_instance        # g6.xlarge: 1x L4 24 GB\n  on_demand_min  = var.on_demand_min       # 1: the floor that never goes away\n  spot_max       = var.spot_max            # 3: burst capacity\n  taints         = [var.gpu_taint]         # nvidia.com/gpu=true:NoSchedule\n  labels         = { \"gpu\" = \"l4\" }\n}\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "deploy",
+   "name": "Deploy vLLM",
+   "icon": "rocket_launch",
+   "color": "lime",
+   "goal": "Run vLLM on the GPU nodes so it gets a GPU, loads fast, and only takes traffic when it's ready.",
+   "story": "The nodes are up. Now the vLLM Deployment: the base model plus the **74 MB** SQL adapter. A pod that starts on the wrong node, takes traffic while still loading, or re-downloads 3 GB on every start will hurt later when you autoscale.",
+   "done": "vLLM 1/1 ready on gpu-1, weights from a cached volume, readiness gated on /health.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Diagnose it",
+     "title": "Why is the pod stuck?",
+     "targets": [
+      "10 pods",
+      ">= 8 right"
+     ],
+     "ask": "Each card is a `kubectl describe` or log line from a vLLM pod that isn't serving. Stamp the cause.",
+     "seconds": 11,
+     "pass": 0.8,
+     "stamps": [
+      {
+       "v": "nonode",
+       "label": "No GPU node",
+       "sub": "Pending"
+      },
+      {
+       "v": "taint",
+       "label": "No toleration",
+       "sub": "taint"
+      },
+      {
+       "v": "oom",
+       "label": "Out of memory",
+       "sub": "GPU or RAM"
+      },
+      {
+       "v": "probe",
+       "label": "Probe too early",
+       "sub": "restarts"
+      }
+     ],
+     "items": [
+      {
+       "name": "0/3 nodes available: 3 Insufficient nvidia.com/gpu",
+       "meta": "Pending 4m",
+       "answer": "nonode",
+       "why": "Every GPU is taken. The node autoscaler must add one (or it's at its max).",
+       "icon": "hourglass_empty"
+      },
+      {
+       "name": "node(s) had untolerated taint {nvidia.com/gpu: true}",
+       "meta": "Pending",
+       "answer": "taint",
+       "why": "The pod didn't add the toleration for the GPU taint you set in Terraform.",
+       "icon": "block"
+      },
+      {
+       "name": "torch.OutOfMemoryError: CUDA out of memory",
+       "meta": "CrashLoopBackOff",
+       "answer": "oom",
+       "why": "The model plus KV cache doesn't fit. Lower `--max-model-len` or `--gpu-memory-utilization`.",
+       "icon": "memory"
+      },
+      {
+       "name": "Liveness probe failed: connection refused · Restarting",
+       "meta": "restarts: 6",
+       "answer": "probe",
+       "why": "The probe fires before the weights finish loading, so Kubernetes kills a healthy pod. Give it time.",
+       "icon": "restart_alt"
+      },
+      {
+       "name": "OOMKilled · exit code 137",
+       "meta": "memory limit 4Gi",
+       "answer": "oom",
+       "why": "Host RAM this time: loading weights needs more than a 4 GiB limit.",
+       "icon": "memory"
+      },
+      {
+       "name": "0/2 nodes available: 2 Insufficient nvidia.com/gpu · max size reached",
+       "meta": "Pending 20m",
+       "answer": "nonode",
+       "why": "The node group is already at `spot_max`, so no node is coming.",
+       "icon": "hourglass_empty"
+      },
+      {
+       "name": "Readiness probe failed at 10s, then killed by liveness at 30s",
+       "meta": "load takes 40s",
+       "answer": "probe",
+       "why": "Loading takes 40 s. Use a `startupProbe` or a longer initial delay.",
+       "icon": "restart_alt"
+      },
+      {
+       "name": "didn't tolerate taint · node gpu-2 (spot)",
+       "meta": "Pending",
+       "answer": "taint",
+       "why": "Same taint, on the spot pool. The toleration covers both pools.",
+       "icon": "block"
+      },
+      {
+       "name": "ValueError: KV cache too small for max_model_len 32768",
+       "meta": "CrashLoopBackOff",
+       "answer": "oom",
+       "why": "GPU memory again: the context length you asked for doesn't fit beside the weights.",
+       "icon": "memory"
+      },
+      {
+       "name": "pod pending · cluster-autoscaler: no node group matches pod requirements",
+       "meta": "nodeSelector gpu=a100",
+       "answer": "nonode",
+       "why": "The pod asks for a node label that no group has, so no GPU node will ever match.",
+       "icon": "hourglass_empty"
+      }
+     ],
+     "learn": "Most stuck GPU pods are one of four things: **no GPU node** (capacity or max size), **no toleration** for the GPU taint, **out of memory** (GPU or host), or a **probe that fires before the weights load**.",
+     "hints": [
+      "Pending is about scheduling. CrashLoop is about the process. Restarts with 'probe failed' is about timing."
+     ],
+     "badge": "pod-doctor"
+    },
+    {
+     "type": "spot",
+     "title": "The vLLM Deployment",
+     "targets": [
+      "3 mistakes"
+     ],
+     "file": "k8s/vllm.yaml · before autoscaling",
+     "ask": "This Deployment works for one pod. Click the **3 lines** that will hurt once replicas come and go.",
+     "code": "image: vllm/vllm-openai:latest\nargs: [--model, Qwen/Qwen2.5-Coder-1.5B-Instruct, --enable-lora, --lora-modules, sql=/adapters/sql]\nresources: {requests: {cpu: 4, memory: 16Gi}}\ntolerations: [{key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}]\nvolumes: weights from Hugging Face on every start (no cache)\nreadinessProbe: none\nannotations: {prometheus.io/scrape: \"true\", prometheus.io/port: \"8000\"}",
+     "bugs": [
+      {
+       "line": 1,
+       "why": "`latest` changes under you: two replicas can run different vLLM versions with different metric names. **Pin an exact tag**."
+      },
+      {
+       "line": 3,
+       "why": "No `nvidia.com/gpu: 1` limit, so Kubernetes doesn't reserve a GPU. Two pods share one GPU and both run out of memory. **Request the GPU**."
+      },
+      {
+       "line": 6,
+       "why": "Without a readiness probe a new replica gets traffic **while still loading weights**, and those requests fail. Probe `/health`."
+      }
+     ],
+     "notes": {
+      "2": "Right: the base model plus Project 102's adapter.",
+      "4": "Right: tolerates the GPU taint from level 1.",
+      "5": "Slow, but it works. You'll fix it when cold starts matter (level 5).",
+      "7": "Right: lets Prometheus read the queue metric."
+     },
+     "learn": "Before autoscaling, every replica must be **identical** (pinned image), **own its GPU** (`nvidia.com/gpu: 1`) and **hide until ready** (readiness probe). Otherwise more replicas just means more broken replicas.",
+     "hints": [
+      "What changes between pulls? What reserves a GPU? When does a new pod get traffic?"
+     ],
+     "badge": "ready-means-ready",
+     "files": {
+      "k8s/vllm.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: vllm}\nspec:\n  replicas: 1\n  selector: {matchLabels: {app: vllm}}\n  template:\n    metadata:\n      labels: {app: vllm}\n      annotations: {prometheus.io/scrape: \"true\", prometheus.io/port: \"8000\"}\n    spec:\n      tolerations: [{key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}]\n      containers:\n        - name: vllm\n          image: vllm/vllm-openai:v0.9.2      # pinned\n          args: [--model, Qwen/Qwen2.5-Coder-1.5B-Instruct, --enable-lora,\n                 --lora-modules, sql=/adapters/sql, --max-model-len, \"4096\"]\n          resources: {limits: {nvidia.com/gpu: 1}, requests: {cpu: 4, memory: 16Gi}}\n          readinessProbe: {httpGet: {path: /health, port: 8000}, initialDelaySeconds: 60, periodSeconds: 10}\n"
+     }
+    }
+   ]
+  },
+  {
+   "id": "signal",
+   "name": "Pick the signal",
+   "icon": "sensors",
+   "color": "sky",
+   "goal": "Find the metric that rises exactly when users start waiting.",
+   "story": "Your load test pushes vLLM until it's full. During it, the **CPU sits at 12%** and the **GPU at 98%**, both before and after users start waiting. The default HPA would never scale. Which numbers actually tell you to add a replica?",
+   "done": "Scale on `sum(vllm:num_requests_waiting)`; watch running requests and TTFT beside it.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Sort it",
+     "title": "Scale on it?",
+     "targets": [
+      "9 metrics",
+      ">= 7 right"
+     ],
+     "ask": "Stamp each metric: is it the **scale-up signal**, a useful **dashboard** number, or **misleading** for scaling an LLM server?",
+     "seconds": 11,
+     "pass": 0.78,
+     "stamps": [
+      {
+       "v": "scale",
+       "label": "Scale on it",
+       "sub": "users waiting"
+      },
+      {
+       "v": "watch",
+       "label": "Watch it",
+       "sub": "dashboard"
+      },
+      {
+       "v": "mislead",
+       "label": "Misleading",
+       "sub": "for scaling"
+      }
+     ],
+     "items": [
+      {
+       "name": "vllm:num_requests_waiting",
+       "meta": "0 until the server is full",
+       "answer": "scale",
+       "why": "Non-zero only when there's no room: the direct measure of \"not enough capacity\".",
+       "icon": "queue"
+      },
+      {
+       "name": "container CPU usage",
+       "meta": "12% at full load",
+       "answer": "mislead",
+       "why": "The work is on the GPU. CPU stays low while users queue.",
+       "icon": "developer_board"
+      },
+      {
+       "name": "GPU utilization (DCGM)",
+       "meta": "98% with 2 or 200 requests",
+       "answer": "mislead",
+       "why": "vLLM keeps the GPU busy with any batch. It can't tell a little load from too much.",
+       "icon": "memory"
+      },
+      {
+       "name": "vllm:num_requests_running",
+       "meta": "how busy each replica is",
+       "answer": "watch",
+       "why": "Shows load per replica, but it plateaus at the batch limit, so it doesn't show the overflow.",
+       "icon": "play_circle"
+      },
+      {
+       "name": "TTFT p95",
+       "meta": "time to first token",
+       "answer": "watch",
+       "why": "The user-facing result. It lags the queue, so alert on it and scale on the queue.",
+       "icon": "timer"
+      },
+      {
+       "name": "pod memory usage",
+       "meta": "flat after load",
+       "answer": "mislead",
+       "why": "vLLM pre-allocates memory at start. It doesn't move with load.",
+       "icon": "sd_card"
+      },
+      {
+       "name": "GPU KV-cache usage %",
+       "meta": "near 100% when full",
+       "answer": "watch",
+       "why": "A good early warning beside the queue, but it sits high under normal batching too.",
+       "icon": "storage"
+      },
+      {
+       "name": "requests per second",
+       "meta": "doubles at 09:00",
+       "answer": "watch",
+       "why": "Useful context, but long and short prompts cost very different amounts, so RPS alone is a poor target.",
+       "icon": "speed"
+      },
+      {
+       "name": "sum(vllm:num_requests_waiting) across pods",
+       "meta": "PromQL",
+       "answer": "scale",
+       "why": "The queue across all replicas: this is what the ScaledObject divides by its threshold.",
+       "icon": "functions"
+      }
+     ],
+     "learn": "Scale an LLM server on **queue depth** (`vllm:num_requests_waiting`): it's zero until the server is full and rises the moment users wait. **CPU, GPU utilization and memory** look the same busy or overloaded. Watch running requests, KV cache and **TTFT** on the dashboard.",
+     "hints": [
+      "Which number is zero when there's enough capacity and positive when there isn't?"
+     ],
+     "badge": "signal-reader"
+    }
+   ]
+  },
+  {
+   "id": "scale",
+   "name": "Autoscale",
+   "icon": "stacks",
+   "color": "peach",
+   "goal": "Scale vLLM on queue depth with KEDA, and know exactly how long a new replica takes.",
+   "story": "Load test: concurrency climbs from 4 to 64 over 10 minutes. One L4 replica starts queueing at about **20 concurrent** requests. A new replica isn't instant: it may need a new spot node, an image pull and a weight load.",
+   "done": "KEDA scales 1 → 4 on the queue, scale-in waits 5 minutes, and a cold start takes 2m48s with cached weights.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "Write the ScaledObject",
+     "targets": [
+      "right signal",
+      "early enough",
+      "warm floor",
+      "no flapping"
+     ],
+     "ask": "Apply KEDA's ScaledObject for the vLLM Deployment. Scale on the right number, early enough for slow GPU starts, without ever going cold or flapping.",
+     "shell": "zsh: infra@laptop · k8s/keda",
+     "lines": [
+      [
+       "kubectl apply -f - <<EOF  # ScaledObject vllm-scaler, max 4 replicas"
+      ],
+      [
+       "  ",
+       {
+        "id": "query",
+        "label": "trigger query",
+        "check": "Scales on users waiting",
+        "options": [
+         {
+          "v": "query: avg(rate(container_cpu_usage_seconds_total{pod=~\"vllm.*\"}[1m]))",
+          "fail": "CPU stays at 12% while 40 requests wait. KEDA never adds a replica.",
+          "out": [
+           "keda: vllm 1 → 1 · metric 0.12 · waiting 41 · TTFT p95 9.8 s"
+          ]
+         },
+         {
+          "v": "query: sum(vllm:num_requests_waiting)"
+         }
+        ]
+       }
+      ],
+      [
+       "  ",
+       {
+        "id": "thr",
+        "label": "threshold",
+        "check": "Scales while the queue is short",
+        "options": [
+         {
+          "v": "threshold: \"50\"",
+          "fail": "50 waiting per replica before adding one. With a ~3 minute cold start, users wait the whole time.",
+          "out": [
+           "09:04 waiting 48 · no scale · TTFT p95 14 s"
+          ]
+         },
+         {
+          "v": "threshold: \"5\""
+         }
+        ]
+       }
+      ],
+      [
+       "  ",
+       {
+        "id": "min",
+        "label": "min replicas",
+        "check": "First request isn't a cold start",
+        "options": [
+         {
+          "v": "minReplicaCount: 0",
+          "fail": "At zero, the first request each morning waits for a node, an image and the weights.",
+          "out": [
+           "08:01 first request · 504 Gateway Timeout after 60 s · replica ready at 08:04:35"
+          ]
+         },
+         {
+          "v": "minReplicaCount: 1"
+         }
+        ]
+       }
+      ],
+      [
+       "  ",
+       {
+        "id": "cool",
+        "label": "cooldown",
+        "check": "No flapping",
+        "options": [
+         {
+          "v": "cooldownPeriod: 15",
+          "fail": "A 15-second lull removes a replica that you need again a minute later, and you pay the cold start again.",
+          "out": [
+           "09:10 4 → 3 · 09:11 3 → 4 · 09:12 4 → 3 · 6 cold starts in 10 min"
+          ]
+         },
+         {
+          "v": "cooldownPeriod: 300"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "scaledobject.keda.sh/vllm-scaler configured · min 1 · max 4",
+      "09:00 concurrency 24 · waiting 6 → desired 2",
+      "09:06 concurrency 64 · waiting 19 → desired 4 · 4/4 ready at 09:09",
+      "10:30 load drops · scale-in after 300 s quiet · 4 → 1"
+     ],
+     "learn": "KEDA computes `desired = ceil(total waiting ÷ threshold)`. Use **queue depth**, a **low threshold** so scaling starts before users suffer, a **floor of 1** when a cold start is too slow to wait for, and a **long cooldown** so you don't pay the cold start twice. `maxReplicaCount` is your bill cap.",
+     "hints": [
+      "The signal from level 3. A cold start takes minutes. Removing a replica you need again costs another cold start."
+     ],
+     "badge": "scaler",
+     "files": {
+      "k8s/keda/scaledobject.yaml": "apiVersion: keda.sh/v1alpha1\nkind: ScaledObject\nmetadata: {name: vllm-scaler}\nspec:\n  scaleTargetRef: {name: vllm}\n  minReplicaCount: 1      # a cold start takes ~3 min; never make a user wait for one\n  maxReplicaCount: 4      # the bill cap\n  pollingInterval: 15\n  cooldownPeriod: 300     # scale in slowly\n  triggers:\n    - type: prometheus\n      metadata:\n        serverAddress: http://prometheus.monitoring.svc:9090\n        query: sum(vllm:num_requests_waiting)\n        threshold: \"5\"     # waiting requests per replica\n"
+     }
+    },
+    {
+     "type": "pipeline",
+     "kind": "Cold start",
+     "title": "From queue to ready",
+     "targets": [
+      "7 steps",
+      "2 traps"
+     ],
+     "ask": "A queue just formed. Put the steps in the order they really happen before the new replica serves its first request. Two blocks are traps.",
+     "blocks": [
+      {
+       "id": "poll",
+       "label": "KEDA polls Prometheus: waiting 12 (≤15 s)",
+       "icon": "sensors",
+       "need": "First, the autoscaler has to see the queue."
+      },
+      {
+       "id": "desired",
+       "label": "HPA sets desired replicas 1 → 3",
+       "icon": "stacks",
+       "need": "Then it raises the replica count."
+      },
+      {
+       "id": "pending",
+       "label": "New pods are Pending: no free GPU",
+       "icon": "hourglass_empty",
+       "need": "The new pods can't be placed yet."
+      },
+      {
+       "id": "node",
+       "label": "Karpenter starts a spot L4 node (~2 min)",
+       "icon": "add_box",
+       "need": "Pending pods make the node autoscaler add a GPU node: the slowest step."
+      },
+      {
+       "id": "pull",
+       "label": "Pull the vLLM image (6.5 GB, pre-pulled: 5 s)",
+       "icon": "download",
+       "need": "Then the container image."
+      },
+      {
+       "id": "load",
+       "label": "Load weights from the node cache (8 s)",
+       "icon": "memory",
+       "need": "Then the weights go onto the GPU."
+      },
+      {
+       "id": "ready",
+       "label": "Readiness probe passes, traffic flows",
+       "icon": "task_alt",
+       "need": "Only now does it get requests."
+      },
+      {
+       "id": "early",
+       "label": "Send traffic as soon as the pod starts",
+       "icon": "fast_forward",
+       "fail": "The pod has no weights yet: those requests fail with 503s.",
+       "metric": "503s"
+      },
+      {
+       "id": "dl",
+       "label": "Download 3 GB from Hugging Face on every start",
+       "icon": "cloud_download",
+       "fail": "Adds ~40 s to every cold start and fails when the hub rate-limits you during a spike.",
+       "metric": "4m35s"
+      }
+     ],
+     "answer": [
+      "poll",
+      "desired",
+      "pending",
+      "node",
+      "pull",
+      "load",
+      "ready"
+     ],
+     "checks": [
+      {
+       "label": "The autoscaler sees the queue first",
+       "steps": [
+        0,
+        1
+       ]
+      },
+      {
+       "label": "The node arrives before anything loads",
+       "steps": [
+        2,
+        3
+       ]
+      },
+      {
+       "label": "Image and weights come from a cache",
+       "steps": [
+        4,
+        5
+       ]
+      },
+      {
+       "label": "Traffic only after ready",
+       "steps": [
+        6
+       ]
+      }
+     ],
+     "runLabel": "Trigger a scale-up",
+     "flow": "queue forms -> replica ready",
+     "metric": {
+      "label": "Queue to ready",
+      "ok": "2m48s",
+      "fail": "4m35s"
+     },
+     "learn": "A cold start is a chain: **see the queue → raise replicas → get a node → pull the image → load weights → pass readiness**. The node is the slowest link. **Cache the image and weights on the node** and you cut 4m35s to **2m48s**, which is why the threshold must be low and the floor warm.",
+     "hints": [
+      "Nothing can load until there's a node. Nothing gets traffic until it's ready."
+     ],
+     "badge": "cold-start"
+    }
+   ]
+  },
+  {
+   "id": "spot",
+   "name": "Spot week",
+   "icon": "bolt",
+   "color": "rose",
+   "goal": "Keep serving through a week of real traffic, spot reclaims and bad surprises.",
+   "story": "It's live: **1 on-demand L4** plus up to **3 spot L4s**, scaled by KEDA. Spot is ~56% cheaper, but the cloud can take it back with **2 minutes' notice**. Real traffic finds the gaps the load test didn't.",
+   "done": "A week with no outage: retries at the gateway, an on-demand floor, a capped bill.",
+   "challenges": [
+    {
+     "type": "incident",
+     "title": "Spot week",
+     "targets": [
+      "5 incidents",
+      "keep serving"
+     ],
+     "ask": "Each alert shows the dashboard and logs. Pick the fix before served requests run out. Wrong moves cost health and put that tool on cooldown.",
+     "startTitle": "Mon 08:00 · Go live",
+     "startLabel": "Open to users",
+     "startIcon": "rocket_launch",
+     "startLog": "08:00  vllm 1/1 on-demand · KEDA min 1 max 4 · spot pool 0..3",
+     "endTitle": "Fri 18:00 · Week done",
+     "endSay": "No outage, and the bill stayed under the cap.",
+     "dash": {
+      "ok": "Requests served",
+      "p95": "TTFT p95",
+      "mem": "$ per hour"
+     },
+     "wrongDefault": "That doesn't fix this. Read the last log line.",
+     "wrongCost": 9,
+     "start": {
+      "ok": "99.9%",
+      "p95": "0.4 s",
+      "mem": "$0.80"
+     },
+     "actions": [
+      {
+       "id": "retry",
+       "label": "Retry in-flight requests at the gateway",
+       "icon": "replay",
+       "cooldown": 4
+      },
+      {
+       "id": "nodemax",
+       "label": "Raise the spot pool max 3 → 6",
+       "icon": "add_box",
+       "cooldown": 5
+      },
+      {
+       "id": "cool",
+       "label": "Lengthen the KEDA cooldown to 300 s",
+       "icon": "hourglass_bottom",
+       "cooldown": 4
+      },
+      {
+       "id": "cache",
+       "label": "Cache weights + pre-pull image on GPU nodes",
+       "icon": "save",
+       "cooldown": 4
+      },
+      {
+       "id": "cap",
+       "label": "Keep maxReplicaCount 4 and rate-limit the batch client",
+       "icon": "speed",
+       "cooldown": 4
+      },
+      {
+       "id": "ondemand",
+       "label": "Move everything to on-demand",
+       "icon": "attach_money",
+       "cooldown": 5
+      },
+      {
+       "id": "restart",
+       "label": "Restart the vLLM pods",
+       "icon": "restart_alt",
+       "cooldown": 4
+      }
+     ],
+     "incidents": [
+      {
+       "time": "Mon 11:20",
+       "title": "Spot reclaim",
+       "alert": "Two spot nodes got a **2-minute interruption notice**. Users see **502s** for requests that were mid-answer.",
+       "logs": [
+        "aws: EC2 Spot Instance Interruption Warning · gpu-spot-2, gpu-spot-3",
+        "vllm-2, vllm-3 terminated · 31 in-flight requests dropped",
+        "gateway: 502 upstream reset · no retry policy"
+       ],
+       "metrics": {
+        "ok": "96.1%",
+        "p95": "3.1 s",
+        "mem": "$1.50"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 1.0,
+       "fix": "retry",
+       "fixed": "The gateway retries dropped requests on another replica, and the on-demand floor keeps serving while KEDA replaces the spot pods.",
+       "wrong": {
+        "ondemand": "Fixes it by paying 2.3x for every burst replica. Retries make spot safe instead.",
+        "restart": "The nodes are gone. Restarting pods doesn't bring them back."
+       }
+      },
+      {
+       "time": "Tue 09:05",
+       "title": "Slow scale-up",
+       "alert": "Morning ramp. The queue reaches 30 and new replicas take **4m35s**. TTFT p95 hits **11 s**.",
+       "logs": [
+        "keda: desired 1 → 4 at 09:01",
+        "vllm-3: Downloading model files 0.9/3.1 GB",
+        "vllm-3: ready at 09:05:35"
+       ],
+       "metrics": {
+        "ok": "99%",
+        "p95": "11 s",
+        "mem": "$1.85"
+       },
+       "bad": [
+        "p95"
+       ],
+       "drain": 0.9,
+       "fix": "cache",
+       "fixed": "Weights now come from a node cache and the image is pre-pulled: queue to ready in 2m48s.",
+       "wrong": {
+        "nodemax": "More nodes still take 4m35s each. The start time is the problem.",
+        "cool": "Cooldown is about scaling in, not how fast a replica starts."
+       }
+      },
+      {
+       "time": "Wed 10:40",
+       "title": "Flapping replicas",
+       "alert": "Replicas go **4 → 3 → 4 → 3** every minute. Each new one is a fresh cold start.",
+       "logs": [
+        "keda: scale in 4 → 3 (waiting 0 for 15 s)",
+        "keda: scale out 3 → 4 (waiting 14)",
+        "cooldownPeriod: 15"
+       ],
+       "metrics": {
+        "ok": "99.2%",
+        "p95": "4.2 s",
+        "mem": "$1.85"
+       },
+       "bad": [
+        "p95"
+       ],
+       "drain": 0.8,
+       "fix": "cool",
+       "fixed": "Scale-in now waits 5 quiet minutes. A short lull no longer throws away a warm replica.",
+       "wrong": {
+        "restart": "Every restart is another cold start: exactly the problem.",
+        "cap": "The cap isn't hit. It's the fast scale-in that hurts."
+       }
+      },
+      {
+       "time": "Thu 14:00",
+       "title": "Pods stuck Pending",
+       "alert": "A sales demo plus normal load. KEDA wants **5** replicas, but `maxReplicaCount` is 4 and new pods sit **Pending**.",
+       "logs": [
+        "keda: desired 4 (capped at maxReplicaCount 4)",
+        "vllm-4: Pending · 0/4 nodes available: Insufficient nvidia.com/gpu",
+        "karpenter: spot pool at max size 3"
+       ],
+       "metrics": {
+        "ok": "98%",
+        "p95": "6.5 s",
+        "mem": "$1.85"
+       },
+       "bad": [
+        "p95"
+       ],
+       "drain": 0.9,
+       "fix": "nodemax",
+       "fixed": "The node pool max was lower than the replica max needs (1 on-demand + 3 spot = 4 GPUs, with one replica stuck behind a daemonset). Pool max now matches the replica max with one spare.",
+       "wrong": {
+        "cache": "Faster loading doesn't help a pod that never gets a node.",
+        "ondemand": "On-demand has the same node-group limit."
+       }
+      },
+      {
+       "time": "Fri 16:30",
+       "title": "Bill spike",
+       "alert": "A teammate's script sends **3,000 requests at once**. KEDA is pinned at 4 replicas for 2 hours and the queue never empties.",
+       "logs": [
+        "client=nightly-eval · 3,000 requests in 40 s",
+        "waiting 410 · desired ceil(410/5)=82 → capped at 4",
+        "interactive users TTFT p95 22 s"
+       ],
+       "metrics": {
+        "ok": "97%",
+        "p95": "22 s",
+        "mem": "$1.85"
+       },
+       "bad": [
+        "p95"
+       ],
+       "drain": 1.1,
+       "fix": "cap",
+       "fixed": "The cap held the bill. The batch client now goes through a rate limit (20 requests/s) so interactive users aren't starved.",
+       "wrong": {
+        "nodemax": "82 GPUs for one script: the cap is doing its job. Slow the script down instead.",
+        "ondemand": "Same queue, higher price."
+       }
+      }
+     ],
+     "end": "Five incidents, no outage, and the bill never went past 4 GPUs.",
+     "learn": "Spot is safe when **requests are retried** and an **on-demand floor** keeps serving. Make cold starts short (**cache weights, pre-pull images**), scale in **slowly**, keep the **node pool max ≥ replica max**, and let `maxReplicaCount` cap the bill while **rate limits** keep batch jobs polite.",
+     "hints": [
+      "Read the last log line first: it usually names the cause.",
+      "Mon retry · Tue cache · Wed cooldown · Thu node max · Fri rate-limit."
+     ],
+     "badge": "spot-survivor"
+    }
+   ]
+  },
+  {
+   "id": "price",
+   "name": "Price it",
+   "icon": "payments",
+   "color": "rose",
+   "goal": "Report idle vs peak cost and the saving against a fixed fleet, honestly.",
+   "story": "Finance asks the question the whole project exists to answer: **what does autoscaling save?** A fixed fleet sized for peak is **4 on-demand L4s, $2,336 a month**. Your first draft says you saved 82%.",
+   "done": "$738 a month vs $2,336 fixed: 68% cheaper, idle $0.80/h, peak $1.85/h, cold start 2m48s.",
+   "challenges": [
+    {
+     "type": "spot",
+     "title": "The cost report",
+     "targets": [
+      "2 mistakes"
+     ],
+     "file": "cost-report.md · for finance",
+     "ask": "Finance will plan next year from this. Click the **2 lines** that make autoscaling look cheaper than it is.",
+     "code": "gpu         L4 24 GB · on-demand $0.80/h · spot $0.35/h\nfixed       4 on-demand replicas sized for peak = 4 x 0.80 x 730 = $2,336/mo\nfloor       1 replica always on, priced at spot $0.35/h = $256/mo\nburst       440 spot replica-hours a month x 0.35 = $154/mo\nidle        $0/h (KEDA can scale to zero)\ntotal       $410/mo, 82% cheaper than fixed\ncold start  4m35s → 2m48s with cached weights and a pre-pulled image",
+     "bugs": [
+      {
+       "line": 3,
+       "why": "The floor runs on the **on-demand** node: you made it on-demand so a spot reclaim can't take it. 1 x 0.80 x 730 = **$584/mo**, so the total is **$738**, 68% cheaper."
+      },
+      {
+       "line": 5,
+       "why": "KEDA **can** scale to zero, but you set `minReplicaCount: 1`. Idle costs **$0.80/h**. Peak is 0.80 + 3 x 0.35 = **$1.85/h**."
+      }
+     ],
+     "notes": {
+      "1": "Right: measured prices for your region.",
+      "2": "Right: the fair thing to compare against.",
+      "4": "Measured from the week's replica timeline.",
+      "6": "The formula is right; line 3's input isn't.",
+      "7": "Report this too: it's why the floor exists."
+     },
+     "learn": "Price what you **actually run**: the floor is on-demand and never sleeps. Autoscaling on L4s costs **$738 a month vs $2,336 fixed (68% cheaper)**, idle **$0.80/h**, peak **$1.85/h**, with a **2m48s** cold start. That's the result for the README.",
+     "hints": [
+      "Which node type did you put the floor on in level 1? What did you set minReplicaCount to?"
+     ],
+     "badge": "honest-bill",
+     "files": {
+      "cost.py": "ON, SPOT, HOURS = 0.80, 0.35, 730   # $/GPU-hour (L4), hours per month\n\nfixed = 4 * ON * HOURS               # sized for peak, always on\nfloor = 1 * ON * HOURS               # minReplicaCount 1, on-demand\nburst = 440 * SPOT                   # spot replica-hours from a week's timeline x 4.3\ntotal = floor + burst\n\nassert round(fixed) == 2336\nassert round(total) == 738\nassert round(1 - total / fixed, 2) == 0.68     # 68% cheaper\nprint(f\"idle ${ON:.2f}/h · peak ${ON + 3 * SPOT:.2f}/h · ${total:,.0f}/mo vs ${fixed:,.0f}/mo\")\n",
+      "README.md (Result)": "| | Fixed (4 on-demand) | Autoscaled (1 on-demand + up to 3 spot) |\n|---|---|---|\n| $ per month | $2,336 | **$738** |\n| Idle $/h | $3.20 | $0.80 |\n| Peak $/h | $3.20 | $1.85 |\n| Queue to ready | n/a | 2m48s |\n\nScaled on `sum(vllm:num_requests_waiting)`, threshold 5, cooldown 300 s, max 4.\n"
+     }
+    }
+   ]
+  }
+ ]
+}

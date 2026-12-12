@@ -6,13 +6,19 @@ Fine-tune a small code model with LoRA/QLoRA to turn business questions into saf
 **Prep:** Lesson 05 of mod-10
 
 
+## You'll carry this forward
+
+Mission 2's project. Keep two things for the Final Project:
+- **The LoRA adapter.** Mission 3 serves it on the cluster, and Stage 3 ([Project 106](../project-106-text-to-sql-platform/README.md)) uses it to write SQL.
+- **The execution eval.** In Stage 3 it becomes the CI gate that fails the build if accuracy drops.
+
 ## Lessons that prepare you
 
-- [Lesson 05: LLM Fine-Tuning Infrastructure](../../lessons/mod-10-llm-infrastructure/05-llm-fine-tuning-infrastructure.md)
-- [MLflow Experiment Tracking](../../lessons/mod-06-mlops/01-mlflow-experiment-tracking.md)
-- [ML Model Observability](../../lessons/mod-08-monitoring-observability/03-ml-model-observability.md)
-- [Lesson 10: Text-to-SQL and Evaluation by Execution](../../lessons/mod-10-llm-infrastructure/10-text-to-sql-and-execution-eval.md)
-- [Lesson 12: Preference Tuning With DPO (optional)](../../lessons/mod-10-llm-infrastructure/12-preference-tuning-dpo.md)
+- [Lesson 05: LLM Fine-Tuning Infrastructure](../../../lessons/mod-10-llm-infrastructure/05-llm-fine-tuning-infrastructure.md)
+- [MLflow Experiment Tracking](../../../lessons/mod-06-mlops/01-mlflow-experiment-tracking.md)
+- [ML Model Observability](../../../lessons/mod-08-monitoring-observability/03-ml-model-observability.md)
+- [Lesson 10: Text-to-SQL and Evaluation by Execution](../../../lessons/mod-10-llm-infrastructure/10-text-to-sql-and-execution-eval.md)
+- [Lesson 12: Preference Tuning With DPO (optional)](../../../lessons/mod-10-llm-infrastructure/12-preference-tuning-dpo.md)
 
 ## Architecture
 

@@ -1,0 +1,712 @@
+{
+ "title": "Project 201 Arena: Model Optimization Pipeline",
+ "tagline": "Take ResNet-50 and BERT-base from FP32 PyTorch to a TensorRT engine: 3× faster, 4× smaller, under 2 points of accuracy lost, with numbers anyone can reproduce.",
+ "outro": "You fixed the baseline, ordered the compression stages, calibrated INT8 on real data, kept the fragile layers in higher precision, built TensorRT engines for every batch size and shipped only the variants that passed the gates. **ResNet-50: 3.4× faster at batch 1, 0.24× the size, −0.9 points top-1.**",
+ "ranks": [
+  {
+   "xp": 0,
+   "name": "Intern"
+  },
+  {
+   "xp": 150,
+   "name": "ML Engineer"
+  },
+  {
+   "xp": 330,
+   "name": "Optimization Engineer"
+  },
+  {
+   "xp": 520,
+   "name": "Senior Perf Engineer"
+  },
+  {
+   "xp": 700,
+   "name": "Inference Lead"
+  }
+ ],
+ "badges": [
+  {
+   "id": "fair-baseline",
+   "name": "Fair baseline",
+   "icon": "balance",
+   "desc": "Found every flaw in the FP32 baseline."
+  },
+  {
+   "id": "stage-order",
+   "name": "Stage order",
+   "icon": "account_tree",
+   "desc": "Ordered the pipeline so later stages don't undo earlier ones."
+  },
+  {
+   "id": "calibrated",
+   "name": "Calibrated",
+   "icon": "tune",
+   "desc": "Built an INT8 engine on representative data."
+  },
+  {
+   "id": "gatekeeper",
+   "name": "Gatekeeper",
+   "icon": "shield",
+   "desc": "Kept quality inside the gate through every incident."
+  },
+  {
+   "id": "shipper",
+   "name": "Shipper",
+   "icon": "inventory_2",
+   "desc": "Shipped only the variants that passed."
+  }
+ ],
+ "service": {
+  "viewBox": "20 40 540 280",
+  "parts": [
+   {
+    "id": "base",
+    "label": "FP32 baseline",
+    "icon": "balance",
+    "x": 70,
+    "y": 90,
+    "color": "slate",
+    "level": "baseline"
+   },
+   {
+    "id": "stages",
+    "label": "FP16 → INT8 → prune",
+    "icon": "account_tree",
+    "x": 210,
+    "y": 90,
+    "color": "sky",
+    "level": "stages"
+   },
+   {
+    "id": "calib",
+    "label": "Calibration",
+    "icon": "tune",
+    "x": 350,
+    "y": 90,
+    "color": "violet",
+    "level": "engine"
+   },
+   {
+    "id": "trt",
+    "label": "TensorRT engine",
+    "icon": "bolt",
+    "x": 490,
+    "y": 90,
+    "color": "lime",
+    "level": "engine"
+   },
+   {
+    "id": "gate",
+    "label": "Accuracy gate",
+    "icon": "shield",
+    "x": 350,
+    "y": 200,
+    "color": "peach",
+    "level": "gate"
+   },
+   {
+    "id": "manifest",
+    "label": "Manifest",
+    "icon": "inventory_2",
+    "x": 490,
+    "y": 200,
+    "color": "rose",
+    "level": "ship"
+   }
+  ],
+  "links": [
+   [
+    "base",
+    "stages"
+   ],
+   [
+    "stages",
+    "calib"
+   ],
+   [
+    "calib",
+    "trt"
+   ],
+   [
+    "trt",
+    "gate"
+   ],
+   [
+    "gate",
+    "manifest"
+   ]
+  ]
+ },
+ "levels": [
+  {
+   "id": "baseline",
+   "name": "Fair baseline",
+   "icon": "balance",
+   "color": "slate",
+   "goal": "Measure the FP32 model correctly before you optimize it.",
+   "story": "Every speed-up in this project is \"× faster than the baseline\". If the baseline is slow for silly reasons, every number after it is inflated.",
+   "done": "eval() mode, inference_mode, warmup, synchronized timing, fixed clocks and seeds.",
+   "challenges": [
+    {
+     "type": "spot",
+     "title": "The baseline harness",
+     "targets": [
+      "4 problems"
+     ],
+     "file": "bench_baseline.py",
+     "ask": "Click the **4 lines** that make the FP32 baseline wrong or unfairly slow.",
+     "code": "model = torchvision.models.resnet50(weights=\"IMAGENET1K_V2\").cuda()\ntorch.backends.cudnn.benchmark = True\nx = torch.randn(1, 3, 224, 224, device=\"cuda\")\nlat = []\nfor i in range(200):\n    t0 = time.perf_counter()\n    y = model(x)\n    lat.append(time.perf_counter() - t0)\nprint(\"p50\", np.percentile(lat, 50), \"p99\", np.percentile(lat, 99))\nacc = evaluate(model, val_loader)   # ImageNet val, 50k images",
+     "bugs": [
+      {
+       "line": 1,
+       "why": "The model is never put in `eval()` mode: BatchNorm uses batch statistics and dropout stays on. Accuracy and speed are both wrong."
+      },
+      {
+       "line": 5,
+       "why": "No warmup: the first iterations include cuDNN autotuning (benchmark=True) and allocator growth, and they land in your p99."
+      },
+      {
+       "line": 7,
+       "why": "No `torch.inference_mode()`: autograd records a graph on every call, costing time and memory."
+      },
+      {
+       "line": 8,
+       "why": "No `torch.cuda.synchronize()` before stopping the clock: you measure the launch, not the forward pass."
+      }
+     ],
+     "notes": {
+      "2": "Fine for fixed shapes: lets cuDNN pick the fastest algorithm (after warmup).",
+      "3": "Batch size 1 is one of the two required gates.",
+      "9": "Reporting p50 and p99 is right.",
+      "10": "The full validation set: good."
+     },
+     "learn": "A baseline must be **eval mode, inference mode, warmed up and synchronized**, with fixed clocks and seeds. Otherwise the \"3× faster\" you report later is partly a bug in the baseline.",
+     "hints": [
+      "What changes between training and inference behaviour?",
+      "GPU work is asynchronous."
+     ],
+     "badge": "fair-baseline"
+    }
+   ]
+  },
+  {
+   "id": "stages",
+   "name": "Order the stages",
+   "icon": "account_tree",
+   "color": "sky",
+   "goal": "Compose compression so later stages don't undo earlier ones.",
+   "story": "The pipeline must emit FP16, INT8 PTQ, INT8 QAT, pruned, distilled, ONNX and a final TensorRT engine, each checked against a hard accuracy gate.",
+   "done": "Baseline → structure changes → quantize → gate → export → build → benchmark.",
+   "challenges": [
+    {
+     "type": "pipeline",
+     "kind": "Pipeline",
+     "title": "Stage order",
+     "targets": [
+      "6 stages",
+      "2 traps"
+     ],
+     "ask": "Order the stages so each one builds on a valid previous one. Two blocks are traps.",
+     "blocks": [
+      {
+       "id": "fp32",
+       "label": "FP32 baseline: accuracy + latency recorded",
+       "icon": "balance",
+       "need": "Every gate compares against this."
+      },
+      {
+       "id": "prune",
+       "label": "Structured prune + fine-tune to recover",
+       "icon": "content_cut",
+       "need": "Change the structure first; quantization ranges depend on the final weights."
+      },
+      {
+       "id": "ptq",
+       "label": "INT8 PTQ with calibration (QAT only if the gate fails)",
+       "icon": "tune",
+       "need": "Calibrate the final weights; fall back to QAT for the layers that lose too much."
+      },
+      {
+       "id": "gate",
+       "label": "Accuracy gate: stop if drop > 2.0 points",
+       "icon": "shield",
+       "need": "Hard fail-stop before anything ships."
+      },
+      {
+       "id": "onnx",
+       "label": "Export ONNX with fixed opset and dynamic batch",
+       "icon": "swap_horiz",
+       "need": "The hand-off format TensorRT reads."
+      },
+      {
+       "id": "trt",
+       "label": "Build the TensorRT engine and benchmark it",
+       "icon": "bolt",
+       "need": "The final artifact, timed on the target GPU."
+      },
+      {
+       "id": "qfirst",
+       "label": "Quantize first, then prune the INT8 model",
+       "icon": "warning",
+       "fail": "Pruning and fine-tuning after quantization shifts the weights the calibration was based on: the INT8 scales are now wrong.",
+       "metric": "−6.8 pts"
+      },
+      {
+       "id": "nogate",
+       "label": "Build TensorRT straight from PTQ, check accuracy later",
+       "icon": "block",
+       "fail": "A broken calibration ships before anyone looks.",
+       "metric": "unknown"
+      }
+     ],
+     "answer": [
+      "fp32",
+      "prune",
+      "ptq",
+      "gate",
+      "onnx",
+      "trt"
+     ],
+     "checks": [
+      {
+       "label": "Structure fixed before quantization",
+       "steps": [
+        1,
+        2
+       ]
+      },
+      {
+       "label": "Gate before export",
+       "steps": [
+        3,
+        4
+       ]
+      }
+     ],
+     "runLabel": "Run the full sweep",
+     "flow": "resnet50 / bert-base → variants → manifest",
+     "metric": {
+      "label": "ResNet-50 top-1 drop (sweep time)",
+      "ok": "−0.9 pts (71 min)",
+      "fail": "−6.8 pts"
+     },
+     "learn": "Order compression by what each stage depends on: **change the structure (prune, distill), then quantize** the final weights, **gate** accuracy before export, then export and build. Use QAT only where PTQ fails the gate.",
+     "hints": [
+      "Calibration ranges describe a specific set of weights."
+     ],
+     "badge": "stage-order"
+    }
+   ]
+  },
+  {
+   "id": "engine",
+   "name": "Build the engine",
+   "icon": "bolt",
+   "color": "violet",
+   "goal": "Build INT8 TensorRT engines that are accurate and serve every batch size.",
+   "story": "You build the ResNet-50 engine with `trtexec`. It must serve **batch 1 to 32**, use INT8 where it's safe, and rebuild quickly in CI.",
+   "done": "Representative calibration data, FP16 fallback, a batch profile and a timing cache.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "trtexec",
+     "targets": [
+      "INT8 + FP16",
+      "batch 1–32",
+      "fast rebuilds"
+     ],
+     "ask": "Build the engine. Pick the flags that give an accurate INT8 engine for batch 1–32 that rebuilds quickly.",
+     "shell": "zsh: perf@a100 · engines/",
+     "lines": [
+      [
+       "trtexec --onnx=resnet50.onnx ",
+       {
+        "id": "prec",
+        "label": "precision",
+        "check": "INT8 with FP16 fallback",
+        "options": [
+         {
+          "v": "--int8",
+          "fail": "INT8 only: layers without INT8 kernels fall back to FP32, slower than FP16.",
+          "out": [
+           "[W] 9 layers running in FP32 (no INT8 tactic) · bs1 latency 0.71 ms"
+          ]
+         },
+         {
+          "v": "--int8 --fp16"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "  ",
+       {
+        "id": "cal",
+        "label": "calibration data",
+        "check": "Calibrated on representative data",
+        "options": [
+         {
+          "v": "--calib=random_noise.cache",
+          "fail": "Activation ranges from random noise don't match real images: scales are wrong.",
+          "out": [
+           "accuracy: top-1 69.1% (baseline 80.3%) · drop 11.2 pts > 2.0 · FAIL"
+          ]
+         },
+         {
+          "v": "--calib=imagenet_train_1000.cache"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "  ",
+       {
+        "id": "shapes",
+        "label": "batch profile",
+        "check": "Serves batch 1 to 32",
+        "options": [
+         {
+          "v": "--shapes=input:1x3x224x224",
+          "fail": "A static batch-1 engine rejects batch 32 at runtime.",
+          "out": [
+           "[E] input dims 32x3x224x224 outside profile [1,1,1]"
+          ]
+         },
+         {
+          "v": "--minShapes=input:1x3x224x224 --optShapes=input:8x3x224x224 --maxShapes=input:32x3x224x224"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "  ",
+       {
+        "id": "cache",
+        "label": "timing cache",
+        "check": "Rebuilds in CI take minutes, not an hour",
+        "options": [
+         {
+          "v": "--noTimingCache",
+          "fail": "Every build re-times every tactic: 48 minutes in CI.",
+          "out": [
+           "build time 48m12s"
+          ]
+         },
+         {
+          "v": "--timingCacheFile=trt.cache"
+         }
+        ]
+       },
+       " --saveEngine=resnet50_int8.plan"
+      ]
+     ],
+     "success": [
+      "build ok in 3m40s (timing cache hit 97%)",
+      "bs1  p50 0.42 ms · p99 0.47 ms (3.4× FP32)",
+      "bs32 throughput 9,800 img/s (3.9× FP32)",
+      "accuracy: top-1 79.4% (−0.9 pts) · size 0.24× · PASS"
+     ],
+     "learn": "An INT8 engine needs **`--int8 --fp16`** (so layers without INT8 kernels use FP16), **calibration on ~1,000 real samples** from the training distribution, an **optimization profile** covering every batch size you serve, and a **timing cache** so CI rebuilds are fast.",
+     "hints": [
+      "What do layers without an INT8 kernel fall back to?",
+      "Calibration measures activation ranges."
+     ],
+     "badge": "calibrated"
+    }
+   ]
+  },
+  {
+   "id": "gate",
+   "name": "Hold the gate",
+   "icon": "shield",
+   "color": "peach",
+   "goal": "Keep every variant inside the 2-point accuracy budget.",
+   "story": "The nightly sweep runs every variant. Failures show up as gate alerts with logs. Fix each one before the release cut.",
+   "done": "Fix the cause, not the threshold.",
+   "challenges": [
+    {
+     "type": "incident",
+     "title": "Gate night",
+     "targets": [
+      "4 failures",
+      "release on time"
+     ],
+     "ask": "Each alert is a failed gate with its logs. Pick the fix. Wrong moves cost time before the release cut.",
+     "startTitle": "22:00 · Nightly sweep",
+     "startLabel": "Start the sweep",
+     "startIcon": "play_arrow",
+     "startLog": "22:00  sweep: 2 models × 7 variants · gate: drop ≤ 2.0 pts",
+     "endTitle": "06:00 · Release cut",
+     "endSay": "Every shipped variant passed its gate.",
+     "dash": {
+      "ok": "Variants passing",
+      "p95": "Worst drop",
+      "mem": "Sweep time"
+     },
+     "wrongDefault": "That doesn't fix this. Read the last log line.",
+     "wrongCost": 10,
+     "start": {
+      "ok": "14/14",
+      "p95": "0.9 pts",
+      "mem": "71 min"
+     },
+     "actions": [
+      {
+       "id": "fp32ln",
+       "label": "Keep LayerNorm and softmax in FP32",
+       "icon": "lock",
+       "cooldown": 4
+      },
+      {
+       "id": "calib",
+       "label": "Recalibrate on in-distribution data",
+       "icon": "tune",
+       "cooldown": 4
+      },
+      {
+       "id": "bnfold",
+       "label": "Fold BatchNorm after setting eval()",
+       "icon": "merge",
+       "cooldown": 4
+      },
+      {
+       "id": "qat",
+       "label": "QAT on the failing layers only",
+       "icon": "model_training",
+       "cooldown": 5
+      },
+      {
+       "id": "loosen",
+       "label": "Raise the gate to 5 points",
+       "icon": "warning",
+       "cooldown": 4
+      },
+      {
+       "id": "rerun",
+       "label": "Re-run the sweep",
+       "icon": "replay",
+       "cooldown": 4
+      }
+     ],
+     "incidents": [
+      {
+       "time": "23:10",
+       "title": "BERT FP16 NaNs",
+       "alert": "**BERT-base FP16** outputs NaN on 3% of MNLI examples.",
+       "logs": [
+        "layer 11 attention: softmax input max 71,204",
+        "fp16 max is 65,504 → inf → NaN",
+        "gate: MNLI 41.2% (−43.1 pts) · FAIL"
+       ],
+       "metrics": {
+        "ok": "13/14",
+        "p95": "43.1 pts",
+        "mem": "71 min"
+       },
+       "bad": [
+        "ok",
+        "p95"
+       ],
+       "drain": 0.9,
+       "fix": "fp32ln",
+       "fixed": "Overflow in FP16: keep softmax and LayerNorm in FP32 (or use BF16). The rest stays FP16.",
+       "wrong": {
+        "loosen": "NaNs aren't a threshold problem.",
+        "rerun": "Same inputs, same NaNs."
+       }
+      },
+      {
+       "time": "00:40",
+       "title": "INT8 drop on night photos",
+       "alert": "ResNet-50 INT8 PTQ drops **4.6 points**, mostly on dark images.",
+       "logs": [
+        "calibration set: 1,000 images from val/daylight/",
+        "activation range layer3.2: calibrated 0–6.1, observed 0–14.8",
+        "gate: drop 4.6 > 2.0 · FAIL"
+       ],
+       "metrics": {
+        "ok": "13/14",
+        "p95": "4.6 pts",
+        "mem": "74 min"
+       },
+       "bad": [
+        "ok",
+        "p95"
+       ],
+       "drain": 0.9,
+       "fix": "calib",
+       "fixed": "The calibration set didn't match the data: ranges were clipped. Calibrate on a sample of the real distribution.",
+       "wrong": {
+        "qat": "QAT would work around bad ranges at great cost. Fix the calibration data first.",
+        "loosen": "The drop is real for night users."
+       }
+      },
+      {
+       "time": "02:15",
+       "title": "Accuracy collapses after folding",
+       "alert": "The pruned ResNet-50 loses **31 points** after export.",
+       "logs": [
+        "fold_bn: model.training = True",
+        "folded BN used batch statistics of a single calibration batch",
+        "gate: top-1 49.3% · FAIL"
+       ],
+       "metrics": {
+        "ok": "12/14",
+        "p95": "31 pts",
+        "mem": "74 min"
+       },
+       "bad": [
+        "ok",
+        "p95"
+       ],
+       "drain": 0.9,
+       "fix": "bnfold",
+       "fixed": "BatchNorm was folded in training mode, using one batch's statistics. Call eval() first so the running statistics are folded.",
+       "wrong": {
+        "rerun": "The bug is in the export code.",
+        "calib": "Calibration happens after folding: the weights are already wrong."
+       }
+      },
+      {
+       "time": "04:05",
+       "title": "One block won't quantize",
+       "alert": "BERT INT8 PTQ: **2.6 points** drop, all from the first FFN block's activations.",
+       "logs": [
+        "per-layer sensitivity: encoder.0.ffn 2.1 pts, all others < 0.1",
+        "outlier channels up to 60× the median",
+        "gate: drop 2.6 > 2.0 · FAIL"
+       ],
+       "metrics": {
+        "ok": "13/14",
+        "p95": "2.6 pts",
+        "mem": "76 min"
+       },
+       "bad": [
+        "ok",
+        "p95"
+       ],
+       "drain": 0.7,
+       "fix": "qat",
+       "fixed": "PTQ can't handle these outliers. Quantization-aware training on that block (or keeping it in FP16) recovers it: drop 0.7 points.",
+       "wrong": {
+        "calib": "The ranges are right; the outliers are real.",
+        "loosen": "The gate is the contract."
+       }
+      }
+     ],
+     "learn": "When a variant fails its gate, **find the layer and the cause**: FP16 overflow → keep softmax/LayerNorm in FP32; clipped ranges → recalibrate on in-distribution data; export bugs → fold BatchNorm in eval mode; outlier layers → QAT or keep them higher precision. **Never move the gate.**",
+     "hints": [
+      "Every log names the layer or step that broke."
+     ],
+     "badge": "gatekeeper"
+    }
+   ]
+  },
+  {
+   "id": "ship",
+   "name": "Ship the manifest",
+   "icon": "inventory_2",
+   "color": "rose",
+   "goal": "Ship only what passed, with numbers that hold.",
+   "story": "The sweep finished. The manifest lists each variant with its measurements on the A100. Gates: **≥ 3.0× latency (bs 1)**, **≤ 0.25× size**, **≤ 2.0 points drop**.",
+   "done": "Ship the variants that pass every hard gate; re-measure anything that isn't comparable.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Decide",
+     "title": "Which variants ship?",
+     "targets": [
+      "8 variants",
+      "≥ 6 right"
+     ],
+     "ask": "Stamp each ResNet-50 variant: **ship it**, **fails a gate**, or **re-measure** (the numbers can't be compared).",
+     "seconds": 12,
+     "pass": 0.75,
+     "stamps": [
+      {
+       "v": "ship",
+       "label": "Ship",
+       "sub": "passes all gates"
+      },
+      {
+       "v": "fail",
+       "label": "Fails a gate",
+       "sub": "speed, size or accuracy"
+      },
+      {
+       "v": "again",
+       "label": "Re-measure",
+       "sub": "not comparable"
+      }
+     ],
+     "items": [
+      {
+       "name": "TRT INT8 + FP16",
+       "meta": "3.4× · 0.24× · −0.9 pts",
+       "answer": "ship",
+       "why": "Passes all three gates.",
+       "icon": "bolt"
+      },
+      {
+       "name": "PyTorch FP16",
+       "meta": "1.9× · 0.5× · −0.1 pts",
+       "answer": "fail",
+       "why": "Neither fast enough nor small enough.",
+       "icon": "memory"
+      },
+      {
+       "name": "TRT FP16",
+       "meta": "2.6× · 0.5× · −0.1 pts",
+       "answer": "fail",
+       "why": "Misses the 3× latency and the 0.25× size gate.",
+       "icon": "bolt"
+      },
+      {
+       "name": "INT8 PTQ (dark-image calib)",
+       "meta": "3.4× · 0.24× · −4.6 pts",
+       "answer": "fail",
+       "why": "Fails accuracy.",
+       "icon": "tune"
+      },
+      {
+       "name": "TRT INT8, timed at batch 32",
+       "meta": "\"3.9×\" · 0.24× · −0.9 pts",
+       "answer": "again",
+       "why": "The latency gate is batch 1. Re-measure at the gated batch size.",
+       "icon": "speed"
+      },
+      {
+       "name": "2:4 sparse + INT8 TRT",
+       "meta": "3.7× · 0.15× · −1.6 pts",
+       "answer": "ship",
+       "why": "Passes every gate, and it's smaller.",
+       "icon": "grid_on"
+      },
+      {
+       "name": "INT8 timed on an H100",
+       "meta": "\"5.1×\" · 0.24× · −0.9 pts",
+       "answer": "again",
+       "why": "The gates are defined on an A100. Different hardware isn't comparable.",
+       "icon": "developer_board"
+      },
+      {
+       "name": "Distilled ResNet-18 INT8",
+       "meta": "6.2× · 0.11× · −8.4 pts",
+       "answer": "fail",
+       "why": "Very fast, but far outside the accuracy budget.",
+       "icon": "school"
+      }
+     ],
+     "learn": "A variant ships only if it passes **every hard gate on the agreed hardware and batch size**. Numbers measured on another GPU or batch size go back for re-measurement, not into the report.",
+     "hints": [
+      "Check all three numbers, and how they were measured."
+     ],
+     "badge": "shipper"
+    }
+   ]
+  }
+ ]
+}

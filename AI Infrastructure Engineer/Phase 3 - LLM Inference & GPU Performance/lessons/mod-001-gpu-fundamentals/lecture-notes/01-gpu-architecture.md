@@ -1,4 +1,13 @@
-# Lecture 1.1 — GPU Architecture Deep Dive
+# Lecture 01: GPU Architecture Deep Dive
+
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Explain why a GPU spends its silicon on thousands of simple lanes instead of a few fast cores
+- Describe an SM: its warp schedulers, FP32 lanes, tensor cores, registers and shared memory
+- Count the FP32 lanes on an H100 and turn them into a peak TFLOPS number
+- Spot when a GPU will not help: small, branchy or serial work
 
 > Lesson 1 of 6 in Module 1. Plan for ~90 minutes of reading and
 > ~60 minutes on the practice problems at the end.

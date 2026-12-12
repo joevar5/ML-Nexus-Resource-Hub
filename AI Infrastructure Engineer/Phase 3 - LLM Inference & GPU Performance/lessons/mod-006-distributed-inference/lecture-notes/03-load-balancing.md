@@ -1,5 +1,14 @@
 # Lecture 03: Load Balancing for LLM Inference
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Explain why round-robin overloads some replicas
+- Use least-loaded and power-of-two-choices routing
+- Route by prompt prefix so requests hit a warm prefix cache
+- Handle dead replicas, slow clients and cold-start herds
+
 ## Why naive LB hurts
 
 Round-robin LB distributes requests evenly by count. For LLM serving, a

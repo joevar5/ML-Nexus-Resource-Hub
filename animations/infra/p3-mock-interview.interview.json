@@ -1,0 +1,1076 @@
+{
+  "title": "Mock interview: LLM inference & GPU performance",
+  "tagline": "25 questions in 5 rounds of 5, asked the way a senior interviewer would. Answer out loud, check yourself, then take the follow-up.",
+  "minutes": 2,
+  "shape": [
+    "Name the bound",
+    "Mechanism",
+    "One number",
+    "Trade-off",
+    "How you'd measure it"
+  ],
+  "rounds": [
+    {
+      "id": "gpu",
+      "name": "GPU & kernels",
+      "icon": "memory",
+      "color": "#bfdbfe",
+      "hook": "Is it compute, bytes or launches? Prove it with a profile."
+    },
+    {
+      "id": "mem",
+      "name": "Memory & decode speed",
+      "icon": "speed",
+      "color": "#bbf7d0",
+      "hook": "KV bytes, model bytes, and how many tokens each step yields."
+    },
+    {
+      "id": "engine",
+      "name": "Serving engine",
+      "icon": "stacks",
+      "color": "#fde68a",
+      "hook": "The request path, batching, long prompts, streaming and engine choice."
+    },
+    {
+      "id": "fleet",
+      "name": "Fleet at scale",
+      "icon": "hub",
+      "color": "#e9d5ff",
+      "hook": "Many GPUs and many tenants: routing, parallelism and cold starts."
+    },
+    {
+      "id": "ops",
+      "name": "Operations & cost",
+      "icon": "payments",
+      "color": "#fecaca",
+      "hook": "Dashboards, the tail, safe rollouts and the bill."
+    }
+  ],
+  "questions": [
+    {
+      "n": 12,
+      "round": "gpu",
+      "topic": "GPU pick",
+      "ask": "We need GPUs for a new 70B chat product. H100, H200, B200 or L40S?",
+      "test": "Matching hardware to the bound, and comparing price per token, not per hour.",
+      "plain": "Delivery trucks: a bigger engine (FLOPs) doesn't help if the road is narrow and the trunk small (bandwidth and memory). Decode needs the road and the trunk.",
+      "short": "Decide by the bound: decode wants bandwidth and memory, prefill wants FLOPs, TP wants NVLink.",
+      "points": [
+        {
+          "label": "Mechanism",
+          "text": "decode is memory-bound, so tokens/s follows HBM bandwidth and KV room follows capacity. Prefill is compute-bound, so it follows tensor-core FLOPs. Tensor parallelism needs NVLink."
+        },
+        {
+          "label": "Numbers",
+          "text": "H100 has 80 GB, 3.35 TB/s and ~989 TFLOPS BF16. H200 has the same compute with 141 GB at 4.8 TB/s, so it wins on long context and big KV. B200 has ~192 GB, ~8 TB/s and FP4. L40S has 48 GB of GDDR6 at 864 GB/s and no NVLink: good for small models and cheap prefill, poor for 70B with TP."
+        },
+        {
+          "label": "Trade-off",
+          "text": "the cheapest per hour is rarely the cheapest per token. Compare tokens per dollar at your SLO."
+        },
+        {
+          "label": "Measure",
+          "text": "benchmark goodput on your own trace on each candidate, then divide by the hourly price."
+        }
+      ],
+      "remember": "H100 80 GB · 3.35 TB/s · H200 141 GB · 4.8 TB/s · same compute",
+      "follow": {
+        "q": "An H200 costs 30% more per hour than an H100. When is it worth it?",
+        "a": "When decode throughput or KV room is the limit: 43% more bandwidth and 76% more memory allow bigger batches and fewer TP shards. If goodput per GPU rises by more than 30%, it's cheaper per token."
+      },
+      "red": "Choosing on TFLOPS alone.",
+      "learn": {
+        "label": "GPU generations",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-001-gpu-fundamentals/lecture-notes/06-gpu-generations.md"
+      },
+      "practice": {
+        "label": "GPU Build Lab",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-001-gpu-fundamentals/build-lab/p3-gpu-fundamentals-build-lab.md"
+      }
+    },
+    {
+      "n": 13,
+      "round": "gpu",
+      "topic": "Nsight triage",
+      "ask": "This model is slow. You have Nsight. How do you decide whether it's compute, bandwidth or launch overhead?",
+      "test": "A method that goes from wide to narrow.",
+      "plain": "First watch the whole kitchen on CCTV (the timeline), then time one chef closely (one kernel).",
+      "short": "nsys shows where time goes (gaps, tiny kernels, copies); ncu shows why one kernel is slow.",
+      "points": [
+        {
+          "label": "Mechanism",
+          "text": "start with the `nsys` timeline. Gaps between kernels or thousands of short kernels mean launch or CPU overhead. Long memcpys or syncs mean host-bound work."
+        },
+        {
+          "label": "Then",
+          "text": "run `ncu` on the hottest kernel. High memory throughput % means it is bandwidth-bound. High SM/tensor % means compute-bound. Both low means latency, occupancy or a poor launch config."
+        },
+        {
+          "label": "Trade-off",
+          "text": "ncu replays kernels and is slow, so profile a few iterations under NVTX ranges, not the whole run."
+        },
+        {
+          "label": "Measure",
+          "text": "place the kernel on the roofline: arithmetic intensity against the ridge (~295 FLOP/byte on H100 BF16)."
+        }
+      ],
+      "remember": "ncu Speed of Light: memory % vs compute %",
+      "follow": {
+        "q": "ncu says 30% memory throughput and 25% compute. Now what?",
+        "a": "It's neither bound: it's latency-bound. Check occupancy, the launch configuration, the warp stall reasons and whether the kernel is simply too small to fill the GPU."
+      },
+      "red": "Running ncu on everything first, or trusting nvidia-smi utilization.",
+      "learn": {
+        "label": "Nsight Systems & Compute",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-003-performance-profiling/lecture-notes/01-nsys-nsight.md"
+      },
+      "practice": {
+        "label": "Profiling Build Lab",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-003-performance-profiling/build-lab/p3-profiling-build-lab.md"
+      }
+    },
+    {
+      "n": 14,
+      "round": "gpu",
+      "topic": "30% utilization",
+      "ask": "Under load our GPU sits at 30% utilization. Debug it.",
+      "test": "Recognising that the GPU is waiting on something else.",
+      "plain": "A fast chef waiting for ingredients: the kitchen is at 30% because the runner is slow.",
+      "short": "Find what the GPU waits on: the CPU, launches, syncs, copies, or a batch that is too small.",
+      "points": [
+        {
+          "label": "Mechanism",
+          "text": "`nvidia-smi` utilization counts time with any kernel running, not how busy the SMs are. Low numbers mean the GPU is idle between kernels."
+        },
+        {
+          "label": "Usual causes",
+          "text": "CPU-side tokenization or data loading, Python launch overhead at small batch, `.item()` or other syncs in the loop, pageable host-to-device copies, a scheduler capped by `max_num_seqs`, or KV pressure causing preemptions."
+        },
+        {
+          "label": "Fixes",
+          "text": "larger batches, CUDA graphs for decode, pinned memory with async copies, removing syncs, and moving preprocessing off the critical path."
+        },
+        {
+          "label": "Measure",
+          "text": "an nsys timeline before and after, plus tokens/s and SM efficiency instead of util %."
+        }
+      ],
+      "remember": "\"GPU util\" only means a kernel was running",
+      "follow": {
+        "q": "max_num_seqs is already 256 and KV is only 40% used. What next?",
+        "a": "The scheduler isn't the limit. Look at the CPU (tokenization, detokenization, Python per step), CUDA graphs for small decode batches, hidden syncs, and whether clients are sending too slowly to fill the batch."
+      },
+      "red": "\"Buy a bigger GPU.\"",
+      "learn": {
+        "label": "Finding the bottleneck",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-003-performance-profiling/lecture-notes/02-bottleneck-identification.md"
+      },
+      "practice": {
+        "label": "Profiling Build Lab",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-003-performance-profiling/build-lab/p3-profiling-build-lab.md"
+      }
+    },
+    {
+      "n": 15,
+      "round": "gpu",
+      "topic": "Fused RMSNorm",
+      "ask": "Write a fused RMSNorm kernel. How do you know it's good?",
+      "test": "Memory-bound kernel design and honest benchmarking.",
+      "plain": "Pick up each number once, do everything you need with it in hand, and put it down once.",
+      "short": "One block per row: vector loads, FP32 sum of squares, warp-shuffle reduce, scale, one write.",
+      "points": [
+        {
+          "label": "Mechanism",
+          "text": "load the row once with 16-byte loads, accumulate the sum of squares in FP32, reduce across the warp with shuffles and across warps with shared memory, compute `rsqrt(mean + eps)`, multiply by the weight from registers, and store once. One read and one write per element."
+        },
+        {
+          "label": "Numbers",
+          "text": "eager PyTorch launches several kernels and moves the data several times. A fused kernel usually lands at 2–4× faster and 80–90% of peak bandwidth."
+        },
+        {
+          "label": "Trade-off",
+          "text": "`torch.compile` often fuses this for you. Write the kernel when you need it fused into something larger (residual add, quantization)."
+        },
+        {
+          "label": "Measure",
+          "text": "check max abs error first, then warm up, time with CUDA events, report median and p95, and state % of HBM peak."
+        }
+      ],
+      "remember": "memory-bound: target ≥ 80% of HBM bandwidth",
+      "follow": {
+        "q": "Your kernel is 3× faster than eager PyTorch. Is that good?",
+        "a": "Compare with the roofline instead: bytes moved ÷ time against peak bandwidth. 3× over eager can still be 40% of peak. And compare with torch.compile, which is the real baseline."
+      },
+      "red": "Timing without warmup or synchronize, or comparing only with eager.",
+      "learn": {
+        "label": "Kernel fusion",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-004-transformer-optimization/lecture-notes/02-kernel-fusion.md"
+      },
+      "practice": {
+        "label": "Project 202 Arena",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/projects/project-202-custom-gpu-kernels/arena.md"
+      }
+    },
+    {
+      "n": 5,
+      "round": "gpu",
+      "topic": "FlashAttention",
+      "ask": "FlashAttention computes exactly the same thing as normal attention. So why is it 2–4× faster?",
+      "test": "IO-awareness: thinking in bytes moved, not FLOPs.",
+      "plain": "Instead of writing every intermediate result on a whiteboard across the room (HBM) and walking back to read it, keep a small notepad on your desk (SRAM).",
+      "short": "It never writes the N×N score matrix to HBM: tiles stay in SRAM and an online softmax rescales partial sums.",
+      "points": [
+        {
+          "label": "Mechanism",
+          "text": "standard attention writes S = QKᵀ to HBM, reads it back for softmax, writes P, then reads it again for PV. FlashAttention loads a Q tile into SRAM, streams K/V tiles past it, keeps a running max and denominator, rescales earlier sums when the max changes, and normalizes once at the end."
+        },
+        {
+          "label": "Numbers",
+          "text": "memory goes from O(N²) to O(N). At 4K tokens that is 32 MB of scores per head that never touch HBM, and the kernel becomes compute-bound instead of memory-bound."
+        },
+        {
+          "label": "Trade-off",
+          "text": "you need a custom kernel per GPU generation (FA2 for Ampere/Hopper, FA3 uses Hopper async features). Backward needs recomputation."
+        },
+        {
+          "label": "Measure",
+          "text": "speed-up against the SDPA math backend at the same dtype, and memory against sequence length."
+        }
+      ],
+      "remember": "4K seq: 4,096² × 2 B = 32 MB of scores per head avoided",
+      "follow": {
+        "q": "Why does it need to rescale earlier results?",
+        "a": "Softmax subtracts the row maximum for stability. Tiles arrive one by one, so when a new tile has a bigger max, earlier exponentials and sums were computed against a smaller one. Multiplying them by exp(m_old − m_new) puts everything on the same reference."
+      },
+      "red": "\"It does fewer FLOPs\" or \"it approximates attention\".",
+      "learn": {
+        "label": "Attention optimization",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-004-transformer-optimization/lecture-notes/01-attention-optimization.md"
+      },
+      "practice": {
+        "label": "Project 202 Arena",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/projects/project-202-custom-gpu-kernels/arena.md"
+      }
+    },
+    {
+      "n": 3,
+      "round": "mem",
+      "topic": "KV cache size",
+      "ask": "How much memory does the KV cache need for a 70B model at 32K context with 100 concurrent users?",
+      "test": "Deriving it from the architecture, and knowing what GQA and precision do to it.",
+      "plain": "Every token leaves a note (its K and V) in every layer for later tokens to re-read. The notes pile up per user, per token.",
+      "short": "bytes/token = 2 × layers × KV heads × head dim × bytes; for Llama-70B that is 320 KB in FP16.",
+      "points": [
+        {
+          "label": "Formula",
+          "text": "K and V for every layer: `2 × layers × kv_heads × head_dim × bytes_per_value`."
+        },
+        {
+          "label": "Numbers",
+          "text": "Llama-3-70B has 80 layers, 8 KV heads (GQA) and head dim 128. In FP16 that is 2 × 80 × 8 × 128 × 2 = 327,680 B ≈ 320 KB per token. 100 users × 32K = 3.2M tokens ≈ **1.05 TB**. FP8 KV halves it to ~520 GB. Without GQA (64 KV heads) it would be 8× larger."
+        },
+        {
+          "label": "Trade-off",
+          "text": "real users rarely sit at full context, so paged allocation sized to the average length (with preemption) needs far less. Plan for the p95 length, not the maximum."
+        },
+        {
+          "label": "Measure",
+          "text": "KV usage % and preemptions per second from the engine at your real length distribution."
+        }
+      ],
+      "remember": "2·80·8·128·2 B = 320 KB/token → 1.05 TB for 3.2M tokens",
+      "follow": {
+        "q": "Would MLA or sliding-window attention change this?",
+        "a": "Yes. MLA stores one small compressed latent per token per layer instead of per-head K and V, cutting KV several-fold. Sliding window caps how many tokens a layer keeps to the window size."
+      },
+      "red": "Forgetting the factor 2 for K and V, or using the 64 query heads instead of the 8 KV heads.",
+      "learn": {
+        "label": "Memory profiling",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-003-performance-profiling/lecture-notes/03-memory-profiling.md"
+      },
+      "practice": {
+        "label": "Transformer Build Lab",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-004-transformer-optimization/build-lab/p3-transformer-build-lab.md"
+      }
+    },
+    {
+      "n": 4,
+      "round": "mem",
+      "topic": "PagedAttention",
+      "ask": "What problem does PagedAttention solve? Why not just allocate each request's KV cache up front?",
+      "test": "Understanding memory fragmentation and why it limits throughput.",
+      "plain": "A hotel that books every guest the biggest suite for the longest possible stay is full while most rooms are empty. Paging hands out rooms night by night.",
+      "short": "KV memory fragmentation: KV lives in fixed blocks through a block table, like virtual memory.",
+      "points": [
+        {
+          "label": "Problem",
+          "text": "engines used to reserve contiguous KV for the maximum length of every request. Most of it was never used, and the gaps fragmented memory, so batches stayed small."
+        },
+        {
+          "label": "Mechanism",
+          "text": "KV is stored in fixed blocks (e.g. 16 tokens) allocated on demand; a per-sequence block table maps logical positions to physical blocks, and the attention kernel reads through it."
+        },
+        {
+          "label": "Bonus",
+          "text": "blocks can be shared with reference counts, which enables prefix caching and parallel sampling with copy-on-write."
+        },
+        {
+          "label": "Measure",
+          "text": "KV usage %, fragmentation and max concurrent sequences before and after."
+        }
+      ],
+      "remember": "waste falls from 60–80% to under 4% → 2–4× more concurrent requests",
+      "follow": {
+        "q": "What does paging cost?",
+        "a": "An extra indirection: the attention kernel looks up the block table. Smaller blocks waste less but cost more lookups. The kernel overhead is a few percent, far outweighed by the bigger batches."
+      },
+      "red": "Saying it makes the attention math faster.",
+      "learn": {
+        "label": "Serving frameworks",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-007-production-deployment/lecture-notes/01-serving-frameworks.md"
+      },
+      "practice": {
+        "label": "Project 203 Arena",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/projects/project-203-llm-serving-engine/arena.md"
+      }
+    },
+    {
+      "n": 11,
+      "round": "mem",
+      "topic": "Quantization pick",
+      "ask": "We serve a 70B on H100s. FP8, INT8, INT4 or NVFP4: which, and how do you know it didn't hurt quality?",
+      "test": "Matching the format to the hardware, and evaluation discipline.",
+      "plain": "Like compressing photos: artifacts invisible in a thumbnail can ruin a print. Test on what your users actually look at.",
+      "short": "Default to FP8 on Hopper; INT4 weight-only for memory-bound small batches; NVFP4 on Blackwell.",
+      "points": [
+        {
+          "label": "FP8 (E4M3)",
+          "text": "native on H100/Ada, weights and KV, close to lossless with per-tensor or per-channel scales. The default on Hopper."
+        },
+        {
+          "label": "INT8 W8A8",
+          "text": "works on A100, but activation outliers need SmoothQuant-style scaling. **INT4 weight-only** (GPTQ, AWQ): 4× smaller, great for low-batch decode, but more loss and dequant overhead at high batch. **NVFP4:** Blackwell only, micro-block scales."
+        },
+        {
+          "label": "Trade-off",
+          "text": "fewer bits means fewer bytes per token and more batch room, at a quality cost that grows with harder tasks and long reasoning."
+        },
+        {
+          "label": "Measure",
+          "text": "task evals (not just perplexity) against the BF16 baseline, plus latency and throughput at your real batch size, behind a canary."
+        }
+      ],
+      "remember": "FP8 = ½ the bytes, usually < 1% loss on task evals",
+      "follow": {
+        "q": "Perplexity changed by only 0.02. Can we ship?",
+        "a": "Not on perplexity alone. Run task evals (coding, math, long context), compare outputs on real prompts, then canary with quality metrics. Small perplexity changes can hide large drops on reasoning."
+      },
+      "red": "Picking INT4 because it's smallest, or measuring only perplexity.",
+      "learn": {
+        "label": "Quantization",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-005-model-compression/lecture-notes/01-quantization.md"
+      },
+      "practice": {
+        "label": "Project 201 Arena",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/projects/project-201-llm-optimization-pipeline/arena.md"
+      }
+    },
+    {
+      "n": 10,
+      "round": "mem",
+      "topic": "Speculative decoding",
+      "ask": "Would you turn on speculative decoding for our API? When does it help and when does it hurt?",
+      "test": "Knowing it trades spare compute for latency, so the answer depends on load.",
+      "plain": "An assistant drafts the next few words and the expert approves a whole draft at a glance. Great when the expert is idle, wasteful when they're swamped.",
+      "short": "A cheap draft proposes k tokens and the target verifies them in one pass: it helps memory-bound, low-batch decode.",
+      "points": [
+        {
+          "label": "Mechanism",
+          "text": "decode at small batch is limited by reading the weights. Verifying k drafted tokens costs about one forward pass, so every accepted token is nearly free. Rejection sampling keeps the output distribution exactly the same."
+        },
+        {
+          "label": "Helps",
+          "text": "low batch, latency-sensitive traffic, and predictable text (code, structured output, edits) with a high acceptance rate."
+        },
+        {
+          "label": "Hurts",
+          "text": "high batch, where the GPU is already compute-bound and rejected tokens are wasted work, and low-acceptance traffic. Draft models also need memory and KV."
+        },
+        {
+          "label": "Measure",
+          "text": "acceptance rate and TPOT at your real batch sizes; turn it off above the batch where it stops paying."
+        }
+      ],
+      "remember": "2–3× at batch 1 with high acceptance; can lose at high batch",
+      "follow": {
+        "q": "The acceptance rate is 40%. Is it worth it?",
+        "a": "Expected tokens per verification are (1 − α^(k+1)) ÷ (1 − α): with α = 0.4 and k = 4, about 1.65, before paying for the draft. That's marginal: worth it only at very low batch. Otherwise try a better draft (e.g. EAGLE) or turn it off."
+      },
+      "red": "Saying it lowers quality (with proper rejection sampling it doesn't), or turning it on everywhere.",
+      "learn": {
+        "label": "Speculative decoding",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-004-transformer-optimization/lecture-notes/03-speculative-decoding.md"
+      },
+      "practice": {
+        "label": "Transformer Build Lab",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-004-transformer-optimization/build-lab/p3-transformer-build-lab.md"
+      }
+    },
+    {
+      "n": 9,
+      "round": "mem",
+      "topic": "Lower ITL",
+      "ask": "Product wants faster streaming, with lower inter-token latency, but finance won't accept lower throughput. What do you do?",
+      "test": "Knowing which levers make each step cheaper without shrinking the batch.",
+      "plain": "Make each stop faster instead of taking fewer passengers.",
+      "short": "Remove what each decode step waits on: launch overhead, prefill stalls and extra bytes.",
+      "points": [
+        {
+          "label": "CUDA graphs",
+          "text": "capture decode so hundreds of launches become one; this matters most at small batch."
+        },
+        {
+          "label": "Chunked prefill",
+          "text": "stops long prompts from stalling steps. **FP8 weights and KV** cut the bytes read per step."
+        },
+        {
+          "label": "Batch knee",
+          "text": "TPOT is flat while decode is memory-bound and climbs once it turns compute-bound; run just below that knee. Speculative decoding helps at low load only."
+        },
+        {
+          "label": "Measure",
+          "text": "TPOT p50/p99 against batch size, before and after each change."
+        }
+      ],
+      "remember": "a decode step ≥ weight bytes ÷ bandwidth (16 GB ÷ 3.35 TB/s ≈ 4.8 ms)",
+      "follow": {
+        "q": "CUDA graphs helped at batch 4 but not at batch 128. Why?",
+        "a": "At small batch a step is dominated by CPU launch overhead for hundreds of short kernels. At large batch the kernels are long, the GPU is the bottleneck, and launch overhead is already hidden."
+      },
+      "red": "Reducing the batch size as the only lever.",
+      "learn": {
+        "label": "CUDA graphs & streams",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-008-advanced-topics/lecture-notes/01-cuda-graphs-streams.md"
+      },
+      "practice": {
+        "label": "Advanced Build Lab",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-008-advanced-topics/build-lab/p3-advanced-build-lab.md"
+      }
+    },
+    {
+      "n": 1,
+      "round": "engine",
+      "topic": "Request → first token",
+      "ask": "A user hits send in our chat app. Walk me through everything that happens until the first token shows on their screen.",
+      "test": "Whether you know the whole path, and which part dominates TTFT under load.",
+      "plain": "Like a restaurant order: it's taken at the door, waits for a table, and the kitchen has to cook the starter (prefill) before the first plate leaves.",
+      "short": "Gateway → tokenize → queue → admit (KV fits) → prefill → sample → detokenize → flush over SSE.",
+      "points": [
+        {
+          "label": "Path",
+          "text": "the gateway authenticates and rate-limits, the server tokenizes, the scheduler queues the request, admits it when its KV blocks fit, runs prefill (compute-bound, ~2 × params × prompt tokens FLOPs), samples the first token, detokenizes and flushes it as an SSE event."
+        },
+        {
+          "label": "Numbers",
+          "text": "an 8B model with a 2,000-token prompt needs ~32 TFLOPs; at ~50% of 989 TFLOPS that is ~65 ms. Queueing often dominates under load."
+        },
+        {
+          "label": "Trade-off",
+          "text": "larger batches raise throughput but add queueing and prefill interference to TTFT."
+        },
+        {
+          "label": "Measure",
+          "text": "TTFT split into queue time and prefill time, per prompt-length bucket."
+        }
+      ],
+      "remember": "TTFT = queue + prefill + network; 8B, 2K prompt ≈ 65 ms prefill on H100",
+      "follow": {
+        "q": "TTFT p99 jumped from 400 ms to 3 s, but prefill time didn't change. Where do you look?",
+        "a": "Queue time. If prefill is flat, requests are waiting: either arrivals exceed capacity, or admission is blocked because the KV cache is full. I'd check requests waiting, KV usage and preemptions."
+      },
+      "red": "Treating TTFT as pure model compute and forgetting queueing.",
+      "learn": {
+        "label": "Request lifecycle",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-007-production-deployment/lecture-notes/04-request-lifecycle-streaming.md"
+      },
+      "practice": {
+        "label": "Production Build Lab",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-007-production-deployment/build-lab/p3-production-build-lab.md"
+      }
+    },
+    {
+      "n": 2,
+      "round": "engine",
+      "topic": "SSE & cancel",
+      "ask": "We stream tokens over SSE. Users say answers arrive in bursts, and our GPU bill shows tokens nobody read. What's wrong?",
+      "test": "Production streaming details end to end, and whether cancellation reaches the engine.",
+      "plain": "Like a radio broadcast: if someone in the middle records and replays every few seconds (proxy buffering), listeners hear bursts; and if the listener has left, stop talking.",
+      "short": "`data: …` plus a blank line per event, no proxy buffering, heartbeats, and disconnect → abort → free KV.",
+      "points": [
+        {
+          "label": "Format",
+          "text": "each event is `data: <json>\\n\\n`, ending with `data: [DONE]`. Flush after every token."
+        },
+        {
+          "label": "Proxies",
+          "text": "turn buffering off (`proxy_buffering off` or `X-Accel-Buffering: no`) and send a `: keep-alive` comment every ~15 s so idle timeouts don't cut long pauses."
+        },
+        {
+          "label": "Cancel",
+          "text": "watch for the client disconnect, call the engine's abort, and the scheduler frees the KV blocks at the next step. Propagate disconnects through every hop (gateway → router → engine)."
+        },
+        {
+          "label": "Measure",
+          "text": "generated tokens vs delivered tokens; a gap means ghost generations."
+        }
+      ],
+      "remember": "one leaked sequence per disconnect drains the KV pool in hours",
+      "follow": {
+        "q": "How would you prove the GPU is generating for closed tabs?",
+        "a": "Compare generated tokens with delivered tokens, and gateway disconnects with engine aborts. If the gateway saw 40,000 disconnects and the engine 0 aborts, cancellation isn't propagated."
+      },
+      "red": "\"Just use WebSockets\" without dealing with buffering or cancellation.",
+      "learn": {
+        "label": "Request lifecycle & streaming",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-007-production-deployment/lecture-notes/04-request-lifecycle-streaming.md"
+      },
+      "practice": {
+        "label": "Project 203 Arena",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/projects/project-203-llm-serving-engine/arena.md"
+      }
+    },
+    {
+      "n": 6,
+      "round": "engine",
+      "topic": "Continuous batching",
+      "ask": "Explain continuous batching. Why is it better than static batching, and how do you still meet latency deadlines?",
+      "test": "Iteration-level scheduling, plus SLO-aware limits on it.",
+      "plain": "A bus that leaves only when full and doesn't return until the last passenger gets off, versus a train that picks up and drops off at every stop.",
+      "short": "Requests join and leave the batch every decode step, so nobody waits for the longest sequence.",
+      "points": [
+        {
+          "label": "Static",
+          "text": "a batch starts together and ends when its longest sequence finishes; short requests sit idle and new arrivals wait for the whole batch."
+        },
+        {
+          "label": "Continuous (iteration-level, Orca)",
+          "text": "the scheduler rebuilds the batch every step, admitting new requests as soon as KV blocks free up."
+        },
+        {
+          "label": "Deadlines",
+          "text": "cap each iteration with a token budget so TPOT stays under the SLO, and admit only what the KV pool can hold."
+        },
+        {
+          "label": "Measure",
+          "text": "goodput (requests per second meeting TTFT and TPOT) across a rate sweep."
+        }
+      ],
+      "remember": "several times the throughput of static batching at the same latency",
+      "follow": {
+        "q": "Why not make the batch as large as possible?",
+        "a": "Once decode turns compute-bound, each step gets slower, raising TPOT for everyone; and the KV pool runs out, causing preemptions. Choose the largest batch that keeps TPOT p99 under the SLO."
+      },
+      "red": "Confusing it with dynamic batching (waiting a few ms to group requests).",
+      "learn": {
+        "label": "Serving frameworks",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-007-production-deployment/lecture-notes/01-serving-frameworks.md"
+      },
+      "practice": {
+        "label": "Project 203 Arena",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/projects/project-203-llm-serving-engine/arena.md"
+      }
+    },
+    {
+      "n": 7,
+      "round": "engine",
+      "topic": "Chunked prefill",
+      "ask": "One customer pastes 100K-token documents, and every other chat freezes for seconds. Fix it.",
+      "test": "Knowing why prefill stalls decode, and how scheduling fixes it.",
+      "plain": "One huge order blocks the counter. Slice it, and serve everyone else between the slices.",
+      "short": "Split long prefills into chunks that share each iteration with everyone's decode tokens.",
+      "points": [
+        {
+          "label": "Mechanism (Sarathi-Serve)",
+          "text": "each iteration has a token budget (e.g. 512–2,048). Running sequences get their decode token first; the rest of the budget goes to a slice of the long prompt."
+        },
+        {
+          "label": "Effect",
+          "text": "no step takes seconds, so TPOT for everyone stays smooth; the long prompt finishes a little later."
+        },
+        {
+          "label": "Also",
+          "text": "a separate long-context pool, or prefill/decode disaggregation at scale, and per-tenant limits on prompt length."
+        },
+        {
+          "label": "Measure",
+          "text": "inter-token latency p99 against prompt length of concurrent requests."
+        }
+      ],
+      "remember": "100K-token prefill on an 8B ≈ 3 s stall if done in one step",
+      "follow": {
+        "q": "How do you pick the chunk size?",
+        "a": "It's a trade-off: small chunks keep decode smooth but make prefill less efficient and that request's TTFT longer. Pick the largest chunk that keeps each iteration under the TPOT SLO, usually 512–2,048 tokens, and watch ITL p99."
+      },
+      "red": "Only \"limit the prompt length\".",
+      "learn": {
+        "label": "Serving frameworks",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-007-production-deployment/lecture-notes/01-serving-frameworks.md"
+      },
+      "practice": {
+        "label": "Project 203 Arena",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/projects/project-203-llm-serving-engine/arena.md"
+      }
+    },
+    {
+      "n": 18,
+      "round": "engine",
+      "topic": "Pick an engine",
+      "ask": "vLLM, TensorRT-LLM or SGLang: how would you choose for us?",
+      "test": "Fair benchmarking methodology.",
+      "plain": "Test-drive the cars on your own commute, not the brochure's track.",
+      "short": "Same trace, Poisson arrivals, a rate sweep, goodput per dollar at your SLO; then weigh features and operations.",
+      "points": [
+        {
+          "label": "Method",
+          "text": "replay your real prompt and output lengths with Poisson arrivals, sweep the rate, and find where each engine stops meeting TTFT and TPOT for 95% of requests."
+        },
+        {
+          "label": "Profiles",
+          "text": "vLLM has the broadest model and hardware support; SGLang is strong on shared prefixes (RadixAttention) and structured output; TensorRT-LLM often has the highest peak on NVIDIA but needs engine builds per model and shape."
+        },
+        {
+          "label": "Trade-off",
+          "text": "a few percent of throughput is rarely worth slower model onboarding or a harder upgrade path."
+        },
+        {
+          "label": "Measure",
+          "text": "goodput per GPU-hour, start-up time, and quality parity on the same quantization."
+        }
+      ],
+      "remember": "goodput capacity = highest rate with ≥ 95% of requests in SLO",
+      "follow": {
+        "q": "A vendor says their engine does 2× the tokens per second. Do you trust it?",
+        "a": "Ask which lengths, open or closed loop, which SLO, which quantization and which GPU. Tokens/s at unlimited latency isn't goodput. Re-run it on our trace."
+      },
+      "red": "Picking from published benchmarks.",
+      "learn": {
+        "label": "Serving frameworks",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-007-production-deployment/lecture-notes/01-serving-frameworks.md"
+      },
+      "practice": {
+        "label": "Project 203 Arena",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/projects/project-203-llm-serving-engine/arena.md"
+      }
+    },
+    {
+      "n": 8,
+      "round": "fleet",
+      "topic": "Prefix caching & routing",
+      "ask": "Our chats share a long system prompt and history. How do you avoid recomputing it across 20 replicas?",
+      "test": "Prefix caching inside the engine and cache-aware routing across replicas.",
+      "plain": "Reheat the leftovers in the kitchen where they're stored, instead of sending the order to a random kitchen that has to cook from scratch.",
+      "short": "Reuse KV for shared prefixes, and route each request to the replica that already holds its prefix, within a load cap.",
+      "points": [
+        {
+          "label": "Prefix caching",
+          "text": "KV blocks are keyed by a hash of their tokens and everything before them (RadixAttention keeps a tree), so a shared system prompt or chat history is computed once."
+        },
+        {
+          "label": "Routing",
+          "text": "a round-robin load balancer sends each turn of a chat to a random replica, so every cache is cold. Route on the prefix (consistent hash or longest match), and fall back to the least-loaded replica when the preferred one is too busy."
+        },
+        {
+          "label": "Trade-off",
+          "text": "pure affinity creates hot spots; bound it by load."
+        },
+        {
+          "label": "Measure",
+          "text": "prefix hit rate per replica, prefill tokens per second, and TTFT p50."
+        }
+      ],
+      "remember": "a 78% hit rate skips most prefill; round-robin scatters it",
+      "follow": {
+        "q": "Prefix routing has overloaded one replica. Fix it.",
+        "a": "Bounded-load routing: prefer the replica holding the prefix unless its load is above about 1.25× the average, then fall back to the next best. Replicate very hot prefixes."
+      },
+      "red": "Caching whole responses by prompt: chats almost never repeat exactly.",
+      "learn": {
+        "label": "Load balancing",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-006-distributed-inference/lecture-notes/03-load-balancing.md"
+      },
+      "practice": {
+        "label": "Distributed Build Lab",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-006-distributed-inference/build-lab/p3-distributed-build-lab.md"
+      }
+    },
+    {
+      "n": 23,
+      "round": "fleet",
+      "topic": "MoE: TP vs PP vs EP",
+      "ask": "We're serving a large MoE like DeepSeek-V3. How do you parallelize it?",
+      "test": "TP vs PP vs EP, and the cost of all-to-all.",
+      "plain": "Specialists in different offices: each token is mailed to its few specialists and the answers are mailed back.",
+      "short": "Experts go on different GPUs (EP) with all-to-all per MoE layer; attention uses TP or DP; PP only to span nodes.",
+      "points": [
+        {
+          "label": "TP",
+          "text": "shards every matrix and all-reduces each layer: fine inside an NVLink node. **PP** splits layers across GPUs: cheap links but pipeline bubbles. **EP** places whole experts on different GPUs and sends each token to its top-k experts with an all-to-all dispatch and combine."
+        },
+        {
+          "label": "Typical layout (DeepSeek-V3 style)",
+          "text": "attention with DP or TP, experts with EP, and specialised all-to-all kernels (DeepEP)."
+        },
+        {
+          "label": "Trade-off",
+          "text": "hot experts unbalance the GPUs; replicate them (EPLB). Keep EP inside the fastest interconnect domain you can."
+        },
+        {
+          "label": "Measure",
+          "text": "all-to-all time per layer, expert load imbalance, and tokens/s per GPU."
+        }
+      ],
+      "remember": "all-to-all bytes ∝ tokens × top-k × hidden, twice per MoE layer",
+      "follow": {
+        "q": "One expert gets 5× the traffic. What happens?",
+        "a": "Its GPU becomes the straggler and the all-to-all waits for it, so the whole layer slows. Replicate hot experts (EPLB) and rebalance placement."
+      },
+      "red": "Using TP for everything across nodes.",
+      "learn": {
+        "label": "Tensor & pipeline parallel",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-006-distributed-inference/lecture-notes/01-tensor-pipeline-parallel.md"
+      },
+      "practice": {
+        "label": "Distributed Build Lab",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-006-distributed-inference/build-lab/p3-distributed-build-lab.md"
+      }
+    },
+    {
+      "n": 22,
+      "round": "fleet",
+      "topic": "Disaggregation",
+      "ask": "Should we disaggregate prefill and decode?",
+      "test": "Knowing why it helps, and when it isn't worth it.",
+      "plain": "Separate the prep kitchen from the plating line, and carry the prepared dishes across (the KV transfer).",
+      "short": "Prefill is compute-bound and decode memory-bound: separate pools stop interference and can be sized for TTFT and TPOT separately.",
+      "points": [
+        {
+          "label": "Why",
+          "text": "on one GPU a prefill stalls every decode stream, and both phases must share one parallelism setup. DistServe, Splitwise and Mooncake run them in separate pools."
+        },
+        {
+          "label": "How",
+          "text": "after prefill, KV blocks move to a decode GPU over NVLink or RDMA (e.g. NIXL), ideally layer by layer while prefill continues."
+        },
+        {
+          "label": "Cost",
+          "text": "transfer bandwidth (2,000 tokens × 320 KB ≈ 640 MB for a 70B in FP16), more scheduling complexity, and two pools to size. It pays at large scale with strict SLOs, not for a few replicas."
+        },
+        {
+          "label": "Measure",
+          "text": "TTFT and TPOT goodput per GPU against a colocated baseline at the same cost."
+        }
+      ],
+      "remember": "70B, 2K prompt ≈ 640 MB of FP16 KV to move per request",
+      "follow": {
+        "q": "When would you not do it?",
+        "a": "Small fleets, short prompts or loose TTFT SLOs: chunked prefill on shared replicas gets most of the benefit without moving KV. Without a fast interconnect, the transfer cost dominates."
+      },
+      "red": "\"It's always better.\"",
+      "learn": {
+        "label": "Distributed source digest",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-006-distributed-inference/source-digest.md"
+      },
+      "practice": {
+        "label": "Distributed Build Lab",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-006-distributed-inference/build-lab/p3-distributed-build-lab.md"
+      }
+    },
+    {
+      "n": 20,
+      "round": "fleet",
+      "topic": "Cold starts",
+      "ask": "Traffic doubles in minutes every morning, but a new GPU replica takes 11 minutes to start. What do you do?",
+      "test": "Leading signals, headroom and faster cold starts.",
+      "plain": "Open extra checkout lanes before the rush, and keep a cashier on standby.",
+      "short": "Scale on a leading signal (queue depth), keep headroom and a warm spare, and make start-up fast.",
+      "points": [
+        {
+          "label": "Signal",
+          "text": "scale on queue depth or `num_requests_waiting`, not GPU util; add predictive scaling for the daily curve and scale down slowly."
+        },
+        {
+          "label": "Faster starts",
+          "text": "warm node pool, pre-pulled images, weights on local NVMe or in host memory (ServerlessLLM-style loading), and cached CUDA graphs or compiled engines."
+        },
+        {
+          "label": "Trade-off",
+          "text": "each warm spare costs money all day; ~10% headroom usually beats provisioning for peak."
+        },
+        {
+          "label": "Measure",
+          "text": "time from scale decision to first served request, and SLO misses during ramps."
+        }
+      ],
+      "remember": "cold start = node + 10 GB image + 70–140 GB weights + warmup: 11 min → ~2 min",
+      "follow": {
+        "q": "Which metric triggers scaling?",
+        "a": "Queue depth (waiting requests), which leads; not GPU utilization, which saturates early and lags. Add schedule-based pre-scaling and scale down slowly."
+      },
+      "red": "Scaling on CPU or GPU utilization.",
+      "learn": {
+        "label": "Replicas & autoscaling",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-006-distributed-inference/lecture-notes/02-multi-replica-autoscaling.md"
+      },
+      "practice": {
+        "label": "Final Project",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/projects/project-204-million-user-inference/arena.md"
+      }
+    },
+    {
+      "n": 21,
+      "round": "fleet",
+      "topic": "Multi-tenant fairness",
+      "ask": "One tenant runs a batch job, and every chat user's latency goes up. How do you design fairness?",
+      "test": "Limits, token-based fairness, priorities and admission control.",
+      "plain": "A shared kitchen where each customer gets a turn weighted by how much food they order, not by how loudly they ask.",
+      "short": "Limits at the gateway, fair queuing on tokens, priorities, and early rejection when the SLO can't be met.",
+      "points": [
+        {
+          "label": "Limits",
+          "text": "per-tenant tokens-per-minute and concurrency caps at the gateway."
+        },
+        {
+          "label": "Fairness",
+          "text": "count service in tokens, not requests (Virtual Token Counter), so one tenant with long prompts can't take the batch. Interactive traffic gets priority over batch jobs."
+        },
+        {
+          "label": "Admission",
+          "text": "when the queue already implies a missed TTFT, reject early so admitted requests still meet the SLO; preempt low-priority work first."
+        },
+        {
+          "label": "Measure",
+          "text": "goodput and TTFT p99 per tenant under a noisy-neighbour test."
+        }
+      ],
+      "remember": "reject early with 429 + Retry-After rather than serve everyone late",
+      "follow": {
+        "q": "Why count tokens rather than requests?",
+        "a": "A request can be 50 tokens or 50,000. Counting requests lets long-prompt tenants take most of the GPU time. A virtual token counter tracks weighted input and output tokens served."
+      },
+      "red": "Only a global rate limit.",
+      "learn": {
+        "label": "Load balancing",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-006-distributed-inference/lecture-notes/03-load-balancing.md"
+      },
+      "practice": {
+        "label": "Project 203 Arena",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/projects/project-203-llm-serving-engine/arena.md"
+      }
+    },
+    {
+      "n": 16,
+      "round": "ops",
+      "topic": "Observability",
+      "ask": "What's on your LLM serving dashboard?",
+      "test": "Knowing LLM-specific metrics, not just generic request metrics.",
+      "plain": "A car's dashboard: speedometer (TTFT, TPOT), fuel gauge (KV usage), traffic ahead (queue) and the bill (cost per token).",
+      "short": "Histograms for TTFT and TPOT, gauges for queue, KV and preemptions, counters for tokens, and goodput and $/1M tokens on top.",
+      "points": [
+        {
+          "label": "Latency",
+          "text": "TTFT and TPOT histograms (p50/p95/p99), labelled by model, replica and tenant."
+        },
+        {
+          "label": "Engine state",
+          "text": "requests waiting and running, KV usage %, preemptions, prefix-cache hit rate."
+        },
+        {
+          "label": "Business",
+          "text": "input and output tokens/s, goodput (% of requests in SLO), and cost per 1M output tokens."
+        },
+        {
+          "label": "Alerting",
+          "text": "on SLO burn rate, not on single spikes."
+        }
+      ],
+      "remember": "$/1M tokens = $/hour ÷ (tokens/s × 3,600) × 10⁶",
+      "follow": {
+        "q": "Average TTFT looks fine, but users complain. Which panel do you open?",
+        "a": "Percentiles split by tenant and prompt length, and goodput %. Averages hide the tail."
+      },
+      "red": "Only GPU utilization and requests per second.",
+      "learn": {
+        "label": "Observability & tail latency",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-007-production-deployment/lecture-notes/05-observability-tail-latency.md"
+      },
+      "practice": {
+        "label": "Production Build Lab",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-007-production-deployment/build-lab/p3-production-build-lab.md"
+      }
+    },
+    {
+      "n": 17,
+      "round": "ops",
+      "topic": "p99 = 10× p50",
+      "ask": "p99 latency is 10× p50. Diagnose it.",
+      "test": "A systematic method for finding tail causes.",
+      "plain": "Most cars move; a few are stuck at one intersection. Find which intersection.",
+      "short": "Split the latency (queue vs prefill vs decode), then slice by prompt length, replica and tenant.",
+      "points": [
+        {
+          "label": "Usual causes",
+          "text": "queueing near capacity, long prompts sharing a batch, preemption and recompute when KV is full, cold starts during scale-up, prefix-cache misses on one replica, a noisy tenant, or CPU and GC pauses."
+        },
+        {
+          "label": "Method",
+          "text": "break TTFT into queue time and prefill time, then group slow requests by prompt length, replica and tenant until one bucket explains the tail."
+        },
+        {
+          "label": "Fix the cause",
+          "text": "chunked prefill, more KV headroom, faster scale-up, cache-aware routing or tenant limits."
+        },
+        {
+          "label": "Measure",
+          "text": "p99 per bucket before and after; trace a few slow requests end to end."
+        }
+      ],
+      "remember": "past ~80% utilization, queueing makes the tail explode",
+      "follow": {
+        "q": "The slow requests are spread across every replica and tenant. Now what?",
+        "a": "That points to a system-wide cause: queueing near capacity, or periodic events (autoscaler churn, long prefills, GC). Line up slow timestamps with long prompts and preemption counters."
+      },
+      "red": "Adding replicas before finding the cause.",
+      "learn": {
+        "label": "Observability & tail latency",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-007-production-deployment/lecture-notes/05-observability-tail-latency.md"
+      },
+      "practice": {
+        "label": "Production Build Lab",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-007-production-deployment/build-lab/p3-production-build-lab.md"
+      }
+    },
+    {
+      "n": 19,
+      "round": "ops",
+      "topic": "Safe rollout",
+      "ask": "We're switching to FP8 next week. How do you roll it out safely?",
+      "test": "A staged rollout with quality gates, not just latency gates.",
+      "plain": "Let a few diners taste the new recipe before changing the menu, and keep the old recipe ready.",
+      "short": "Offline eval gate → shadow traffic → small canary with automatic rollback → ramp, with the old version kept warm.",
+      "points": [
+        {
+          "label": "Gate",
+          "text": "task evals against the current version, with fixed thresholds."
+        },
+        {
+          "label": "Shadow",
+          "text": "mirror real traffic, compare outputs, latency and memory without serving them."
+        },
+        {
+          "label": "Canary",
+          "text": "1–5% of traffic, judged on SLO metrics and quality signals (judge scores, thumbs-down); roll back automatically on a breach, then ramp."
+        },
+        {
+          "label": "Version everything",
+          "text": "model, quantization, engine version and config. Keep the old pool warm until the ramp is done."
+        }
+      ],
+      "remember": "rollback is a routing switch: seconds, not a redeploy",
+      "follow": {
+        "q": "Quality metrics are noisy at 2% canary traffic. How long do you wait?",
+        "a": "Long enough to detect the regression you care about: work out the sample size, run a fixed eval set through both versions, and judge canary outputs offline. Never ramp on latency alone."
+      },
+      "red": "Only latency SLOs as canary criteria.",
+      "learn": {
+        "label": "Deployment patterns",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-007-production-deployment/lecture-notes/02-deployment-patterns.md"
+      },
+      "practice": {
+        "label": "Production Build Lab",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-007-production-deployment/build-lab/p3-production-build-lab.md"
+      }
+    },
+    {
+      "n": 24,
+      "round": "ops",
+      "topic": "Cut cost 70%",
+      "ask": "Cut our cost per million tokens by 70% without hurting quality.",
+      "test": "Knowing the levers, their order, and which need quality gates.",
+      "plain": "Stop paying for empty tables, reuse prep work, and switch to cheaper ingredients only if diners can't tell.",
+      "short": "Multiply levers that remove different waste: autoscaling and prefix caching first, then FP8 and routing behind evals.",
+      "points": [
+        {
+          "label": "Free levers (same outputs)",
+          "text": "autoscale to the daily curve (× 0.38 against provisioning for peak), prefix caching (× 0.74), spot GPUs for offline work."
+        },
+        {
+          "label": "Gated levers (outputs change)",
+          "text": "FP8 weights and KV (× 0.63), routing easy requests to a small model (× 0.58). Each goes behind task evals and a canary."
+        },
+        {
+          "label": "Maths",
+          "text": "the levers multiply: 0.38 × 0.63 ≈ 0.24 is already −76%; add caching and routing for about −90%."
+        },
+        {
+          "label": "Measure",
+          "text": "$/1M output tokens and quality metrics side by side, per lever."
+        }
+      ],
+      "remember": "autoscale × 0.38 · FP8 × 0.63 → 0.24 = −76%",
+      "follow": {
+        "q": "Why do the savings multiply instead of add?",
+        "a": "Cost per token is GPU-hours ÷ tokens. Autoscaling cuts GPU-hours for the same tokens; FP8 raises tokens per GPU-hour. Each removes a different fraction of waste, so the factors multiply."
+      },
+      "red": "One big lever, or quantizing first without evals.",
+      "learn": {
+        "label": "Cost optimization",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-007-production-deployment/lecture-notes/03-cost-optimization.md"
+      },
+      "practice": {
+        "label": "Final Project",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/projects/project-204-million-user-inference/arena.md"
+      }
+    },
+    {
+      "n": 25,
+      "round": "ops",
+      "topic": "1M daily users",
+      "ask": "Design inference for a ChatGPT-style product with 1 million daily users.",
+      "test": "Turning assumptions into load, GPUs and dollars, out loud.",
+      "plain": "From headcount to tables to staff to the wage bill.",
+      "short": "5M req/day → 173.6 peak req/s → 70B FP8 TP=2 at 3.1 req/s/replica → 124 GPUs at peak, ~47 on average, ≈ $2,800/day.",
+      "points": [
+        {
+          "label": "Load",
+          "text": "1M users × 5 chats = 5M requests/day = 57.9 req/s on average, 173.6 at a 3× peak; with 400 output tokens that is ~69K output tokens/s at peak."
+        },
+        {
+          "label": "Replica",
+          "text": "a 70B in FP8 is 70 GB, so TP=2 on H100s leaves ~40 GB per GPU for FP8 KV. Per request: 0.133 s prefill + 400 × 20 ms ÷ 64 = 0.258 replica-seconds → 3.9 req/s, planned at 80% → 3.1."
+        },
+        {
+          "label": "Fleet",
+          "text": "173.6 ÷ 3.1 = 56 replicas, +10% headroom = 62 replicas = 124 GPUs at peak. Autoscaled average ≈ 47 GPUs × 24 h × $2.50 ≈ $2,800/day, against $7,440 if you provision for peak."
+        },
+        {
+          "label": "Measure",
+          "text": "replace the estimate with goodput measured on your real trace before buying, and re-plan when traffic drifts ~20%."
+        }
+      ],
+      "remember": "173.6 req/s · 56 replicas · 124 GPUs · $1.40 per 1M output tokens",
+      "follow": {
+        "q": "Your estimate says 124 GPUs. How confident are you?",
+        "a": "Maybe ±30%: requests per user, lengths, the peak factor and per-replica throughput dominate. Replace the per-replica estimate with measured goodput on a real trace, keep headroom, and re-plan when assumptions drift."
+      },
+      "red": "Skipping the assumptions, or sizing for the average.",
+      "learn": {
+        "label": "Capacity planning",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-007-production-deployment/lecture-notes/06-capacity-planning.md"
+      },
+      "practice": {
+        "label": "Final Project",
+        "path": "AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/projects/project-204-million-user-inference/arena.md"
+      }
+    }
+  ]
+}

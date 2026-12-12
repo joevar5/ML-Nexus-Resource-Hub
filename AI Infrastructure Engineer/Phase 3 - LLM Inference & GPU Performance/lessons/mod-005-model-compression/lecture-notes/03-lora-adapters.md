@@ -1,5 +1,14 @@
 # Lecture 03: LoRA + Adapter Patterns
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Explain the LoRA update `W + A·B` and how few parameters it trains
+- Fine-tune a 13B model on one 24 GB GPU with QLoRA
+- Serve many adapters on one base model with vLLM
+- Route requests to an adapter by model name
+
 ## What LoRA does
 
 Instead of fine-tuning all 7B params of a model, train a low-rank update:

@@ -1,0 +1,1190 @@
+{
+ "title": "Transformer optimization: attention, fusion, decode",
+ "note": "Speed-ups are typical ranges from the lecture notes; measure on your own traffic.",
+ "levels": [
+  {
+   "id": "attn",
+   "name": "Attention and KV",
+   "icon": "blur_on",
+   "color": "sky",
+   "goal": "make attention fit and the KV cache count.",
+   "builds": "FlashAttention on, a KV-cache budget per request, and paged KV memory.",
+   "brief": "You serve **Llama-3-8B** on one 80 GB GPU at **4K context**. Long prompts run out of memory and only 12 users fit at once.",
+   "requirements": [
+    "Attention memory linear in sequence length",
+    "KV size per request computed",
+    "No wasted KV memory"
+   ],
+   "counters": [
+    {
+     "id": "attn",
+     "label": "Attention memory"
+    },
+    {
+     "id": "kv",
+     "label": "KV per request"
+    },
+    {
+     "id": "users",
+     "label": "Concurrent users"
+    }
+   ],
+   "parts": [
+    {
+     "id": "req",
+     "label": "Requests",
+     "x": 110,
+     "y": 430,
+     "color": "slate",
+     "icon": "groups",
+     "sub": "4K tokens each",
+     "kind": "person"
+    },
+    {
+     "id": "model",
+     "label": "Llama-3-8B",
+     "x": 380,
+     "y": 300,
+     "color": "sky",
+     "icon": "neurology",
+     "sub": "BF16 · 16 GB"
+    },
+    {
+     "id": "attn",
+     "label": "Attention",
+     "x": 640,
+     "y": 200,
+     "color": "peach",
+     "icon": "blur_on",
+     "sub": "softmax(QKᵀ)V",
+     "kind": "chip"
+    },
+    {
+     "id": "kv",
+     "label": "KV cache",
+     "x": 640,
+     "y": 420,
+     "color": "teal",
+     "icon": "storage",
+     "sub": "~60 GB free",
+     "kind": "db"
+    },
+    {
+     "id": "pages",
+     "label": "Block table",
+     "x": 880,
+     "y": 420,
+     "color": "lime",
+     "icon": "view_week",
+     "sub": "16-token blocks",
+     "kind": "tool",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "req",
+     "model"
+    ],
+    [
+     "model",
+     "attn"
+    ],
+    [
+     "model",
+     "kv"
+    ],
+    [
+     "kv",
+     "pages"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "model",
+     "attn"
+    ],
+    "counters": {
+     "attn": "O(N²)",
+     "kv": "?",
+     "users": "12"
+    },
+    "badCounters": [
+     "attn",
+     "users"
+    ],
+    "caption": "Attention and its cache decide how many users fit."
+   },
+   "missions": [
+    {
+     "name": "Attention",
+     "ask": "At 16K tokens the attention scores alone need **N² × 2 bytes per head**. Prefill OOMs. What do you change?",
+     "scene": {
+      "active": [
+       "attn"
+      ],
+      "warn": [
+       "attn"
+      ],
+      "caption": "Never materialize N×N."
+     },
+     "files": {
+      "attention.py": "import torch.nn.functional as F\n# FlashAttention / memory-efficient kernel under the hood\nout = F.scaled_dot_product_attention(q, k, v, is_causal=True)"
+     },
+     "decision": "FlashAttention via SDPA: same math, O(N) memory.",
+     "choices": [
+      {
+       "label": "Hand-write a faster softmax",
+       "why": "Faster math still writes the N×N matrix to HBM. Memory is the problem.",
+       "scene": {
+        "warn": [
+         "attn"
+        ],
+        "tags": [
+         {
+          "on": "attn",
+          "text": "still N²",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "attn": "O(N²)"
+        },
+        "badCounters": [
+         "attn"
+        ]
+       }
+      },
+      {
+       "label": "`F.scaled_dot_product_attention(q, k, v, is_causal=True)`: FlashAttention tiles in SRAM",
+       "why": "Right. The N×N matrix never reaches HBM: memory O(N), 2–4× faster at long context, identical results.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "attn",
+          "text": "O(N) · 2–4×",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "attn": "O(N)"
+        }
+       }
+      },
+      {
+       "label": "Truncate prompts to 4K",
+       "why": "It hides the problem by dropping what users sent.",
+       "scene": {
+        "warn": [
+         "req"
+        ],
+        "tags": [
+         {
+          "on": "req",
+          "text": "context lost",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "attn": "O(N²)"
+        },
+        "badCounters": [
+         "attn"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "KV per request",
+     "ask": "Llama-3-8B: **32 layers, 8 KV heads (GQA), head_dim 128, BF16**. How much KV does one 4K-token request need?",
+     "scene": {
+      "active": [
+       "kv"
+      ],
+      "caption": "layers × KV heads × head_dim × 2 × bytes × tokens"
+     },
+     "files": {
+      "kv_budget.md": "KV per token = 32 layers × 8 KV heads × 128 × 2 (K+V) × 2 B = 128 KiB\nKV per 4K request = 4096 × 128 KiB = 0.54 GB\nfree for KV on 80 GB = ~60 GB → ≤ 110 requests at full length"
+     },
+     "decision": "Budget 0.54 GB of KV per 4K request.",
+     "choices": [
+      {
+       "label": "4096 × 32 layers × **32 heads** × 128 × 2 × 2 B = 2.1 GB",
+       "why": "That counts query heads. Llama-3 shares K and V across groups: 8 KV heads.",
+       "scene": {
+        "warn": [
+         "kv"
+        ],
+        "tags": [
+         {
+          "on": "kv",
+          "text": "GQA ignored",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "kv": "2.1 GB",
+         "users": "28"
+        },
+        "badCounters": [
+         "kv"
+        ]
+       }
+      },
+      {
+       "label": "4096 × 32 × **8** × 128 × 2 (K+V) × 2 B = **0.54 GB**",
+       "why": "Right. GQA cuts it 4×. 60 GB of free memory holds ~110 such requests, if nothing is wasted.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "kv",
+          "text": "0.54 GB per request",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "kv": "0.54 GB",
+         "users": "≤ 110"
+        }
+       }
+      },
+      {
+       "label": "4096 × 128 × 2 B = 1 MB: KV is tiny",
+       "why": "Every layer and every KV head stores its own K and V. Multiply them all.",
+       "scene": {
+        "warn": [
+         "kv"
+        ],
+        "tags": [
+         {
+          "on": "kv",
+          "text": "missing layers × heads × 2",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "kv": "1 MB"
+        },
+        "badCounters": [
+         "kv"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Fragmentation",
+     "ask": "The math says ~110 users, but the server fits **12**: it reserves the full 4K of KV for every request up front. Fix?",
+     "scene": {
+      "active": [
+       "kv"
+      ],
+      "warn": [
+       "kv"
+      ],
+      "counters": {
+       "users": "12"
+      },
+      "badCounters": [
+       "users"
+      ],
+      "caption": "Reserved is not used."
+     },
+     "adds": [
+      "pages"
+     ],
+     "decision": "Paged KV: blocks on demand.",
+     "choices": [
+      {
+       "label": "PagedAttention: allocate KV in 16-token blocks as tokens arrive, tracked by a block table",
+       "why": "Right. Requests use only what they've generated; waste drops to under one block each: 2–4× more concurrent requests.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "pages"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "pages",
+          "text": "allocate on demand",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "kv",
+          "to": "pages",
+          "label": "block table"
+         }
+        ],
+        "counters": {
+         "users": "~48"
+        }
+       }
+      },
+      {
+       "label": "Reserve less, like 1K per request",
+       "why": "Requests that run past 1K now fail mid-answer.",
+       "scene": {
+        "warn": [
+         "kv"
+        ],
+        "tags": [
+         {
+          "on": "kv",
+          "text": "long answers fail",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "users": "40, some fail"
+        },
+        "badCounters": [
+         "users"
+        ]
+       }
+      },
+      {
+       "label": "Run `empty_cache()` between requests",
+       "why": "The waste is inside reservations that are live. Nothing is freed.",
+       "scene": {
+        "warn": [
+         "kv"
+        ],
+        "tags": [
+         {
+          "on": "kv",
+          "text": "still reserved",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "users": "12"
+        },
+        "badCounters": [
+         "users"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: attention fits, KV counts",
+    "counters": {
+     "attn": "O(N)",
+     "kv": "0.54 GB",
+     "users": "~48"
+    },
+    "caption": "Next: fewer kernels per token."
+   }
+  },
+  {
+   "id": "fuse",
+   "name": "Fuse it",
+   "icon": "merge",
+   "color": "violet",
+   "goal": "cut launches and HBM round trips.",
+   "builds": "A compiled model and a Triton RMSNorm benchmarked against PyTorch.",
+   "brief": "Decode at batch 1 runs **~30 small ops per layer**; nsys shows the GPU idle between them.",
+   "requirements": [
+    "Launch overhead removed",
+    "Hottest op fused",
+    "Benchmark you can defend"
+   ],
+   "counters": [
+    {
+     "id": "ops",
+     "label": "Kernels per layer"
+    },
+    {
+     "id": "tpot",
+     "label": "Time per token"
+    },
+    {
+     "id": "bench",
+     "label": "Benchmark"
+    }
+   ],
+   "parts": [
+    {
+     "id": "eager",
+     "label": "Eager PyTorch",
+     "x": 110,
+     "y": 430,
+     "color": "slate",
+     "icon": "more_horiz",
+     "sub": "~30 kernels/layer",
+     "kind": "tool"
+    },
+    {
+     "id": "comp",
+     "label": "torch.compile",
+     "x": 400,
+     "y": 300,
+     "color": "violet",
+     "icon": "merge",
+     "sub": "Inductor",
+     "kind": "tool"
+    },
+    {
+     "id": "tri",
+     "label": "Triton RMSNorm",
+     "x": 680,
+     "y": 300,
+     "color": "lime",
+     "icon": "bolt",
+     "sub": "one pass",
+     "kind": "chip",
+     "hidden": true
+    },
+    {
+     "id": "bench",
+     "label": "Benchmark",
+     "x": 900,
+     "y": 430,
+     "color": "sky",
+     "icon": "bar_chart",
+     "sub": "median · p95",
+     "kind": "tool",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "eager",
+     "comp"
+    ],
+    [
+     "comp",
+     "tri"
+    ],
+    [
+     "tri",
+     "bench"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "eager"
+    ],
+    "counters": {
+     "ops": "~30",
+     "tpot": "22 ms",
+     "bench": "—"
+    },
+    "badCounters": [
+     "tpot"
+    ],
+    "caption": "Every op: a launch and a trip to HBM."
+   },
+   "missions": [
+    {
+     "name": "Compile mode",
+     "ask": "Which `torch.compile` mode fits batch-1 decode, where launch overhead dominates?",
+     "scene": {
+      "active": [
+       "eager",
+       "comp"
+      ],
+      "caption": "One line, the right mode."
+     },
+     "files": {
+      "serve.py": "model = torch.compile(model, mode=\"reduce-overhead\")   # fusion + CUDA graphs"
+     },
+     "decision": "Compile with reduce-overhead for small-batch decode.",
+     "choices": [
+      {
+       "label": "Default mode only",
+       "why": "Default fuses ops but still launches each fused kernel from Python every token.",
+       "scene": {
+        "warn": [
+         "comp"
+        ],
+        "tags": [
+         {
+          "on": "comp",
+          "text": "launches remain",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "tpot": "16 ms"
+        },
+        "badCounters": [
+         "tpot"
+        ]
+       }
+      },
+      {
+       "label": "`mode=\"reduce-overhead\"`: fusion plus CUDA graphs",
+       "why": "Right. Fused kernels replayed from a graph: often 1.3–2× for small-batch decode.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "comp",
+          "text": "fusion + CUDA graphs",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "eager",
+          "to": "comp",
+          "label": "trace once"
+         }
+        ],
+        "counters": {
+         "ops": "~8",
+         "tpot": "12 ms"
+        }
+       }
+      },
+      {
+       "label": "`mode=\"max-autotune\"` because it's the fastest name",
+       "why": "It benchmarks kernel configs (long compile), which helps big GEMMs more than launch-bound decode. Measure before choosing it.",
+       "scene": {
+        "warn": [
+         "comp"
+        ],
+        "tags": [
+         {
+          "on": "comp",
+          "text": "20 min compile",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "tpot": "15 ms"
+        },
+        "badCounters": [
+         "tpot"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Triton RMSNorm",
+     "ask": "RMSNorm still takes two kernels (reduce, then scale). In your Triton kernel each program handles one row. What must the kernel do?",
+     "scene": {
+      "show": [
+       "tri"
+      ],
+      "active": [
+       "tri"
+      ],
+      "caption": "One row per program."
+     },
+     "adds": [
+      "tri"
+     ],
+     "files": {
+      "rmsnorm.py": "@triton.jit\ndef rmsnorm(x_ptr, w_ptr, y_ptr, n_cols, eps, BLOCK: tl.constexpr):\n    row = tl.program_id(0)\n    cols = tl.arange(0, BLOCK)\n    mask = cols < n_cols\n    x = tl.load(x_ptr + row * n_cols + cols, mask=mask, other=0.).to(tl.float32)\n    r = tl.rsqrt(tl.sum(x * x, axis=0) / n_cols + eps)\n    w = tl.load(w_ptr + cols, mask=mask)\n    tl.store(y_ptr + row * n_cols + cols, (x * r * w).to(tl.bfloat16), mask=mask)"
+     },
+     "decision": "Fused Triton RMSNorm: masked, FP32 accumulate.",
+     "choices": [
+      {
+       "label": "Load the row once with a mask, compute `rsqrt(mean(x²) + eps)` in registers, multiply by the weight, store once",
+       "why": "Right. One read, one write per element: a memory-bound op at near-peak bandwidth.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "tri"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "tri",
+          "text": "1 read · 1 write",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "comp",
+          "to": "tri",
+          "label": "replace hottest op"
+         }
+        ],
+        "counters": {
+         "ops": "~7"
+        }
+       }
+      },
+      {
+       "label": "Skip the mask: the hidden size is a power of two",
+       "why": "BLOCK_SIZE is a power of two; the row may not be (e.g. 3,072 vs a 4,096 block). Unmasked loads read out of bounds.",
+       "scene": {
+        "show": [
+         "tri"
+        ],
+        "warn": [
+         "tri"
+        ],
+        "tags": [
+         {
+          "on": "tri",
+          "text": "out-of-bounds reads",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "ops": "~7"
+        }
+       }
+      },
+      {
+       "label": "Accumulate the sum of squares in BF16",
+       "why": "BF16 has 8 bits of mantissa; summing 4,096 squares loses precision. Accumulate in FP32.",
+       "scene": {
+        "show": [
+         "tri"
+        ],
+        "warn": [
+         "tri"
+        ],
+        "tags": [
+         {
+          "on": "tri",
+          "text": "error 3e-2",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "ops": "~7"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "Benchmark",
+     "ask": "Your kernel shows **3.1×** over `torch.nn.RMSNorm` in one run of shape (8, 4096). Is that the number to report?",
+     "scene": {
+      "show": [
+       "bench"
+      ],
+      "active": [
+       "tri",
+       "bench"
+      ],
+      "caption": "A speedup you can defend."
+     },
+     "adds": [
+      "bench"
+     ],
+     "decision": "Correctness check, median over shapes, % of peak bandwidth.",
+     "choices": [
+      {
+       "label": "Yes: it's measured",
+       "why": "One shape, one run, no warmup: the first call includes JIT compile and the speedup may vanish at other shapes.",
+       "scene": {
+        "show": [
+         "bench"
+        ],
+        "warn": [
+         "bench"
+        ],
+        "tags": [
+         {
+          "on": "bench",
+          "text": "one noisy point",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "bench": "3.1× (?)"
+        },
+        "badCounters": [
+         "bench"
+        ]
+       }
+      },
+      {
+       "label": "`triton.testing.do_bench` over several shapes, check `max abs err` vs PyTorch, report median speedup and % of peak bandwidth",
+       "why": "Right. Correctness first, then medians across shapes, framed against the bandwidth roof.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "bench"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "bench",
+          "text": "2.4× median · 82% BW",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "tri",
+          "to": "bench",
+          "label": "shapes × 100 reps"
+         }
+        ],
+        "counters": {
+         "bench": "2.4× median"
+        }
+       }
+      },
+      {
+       "label": "Compare against unfused PyTorch in FP32",
+       "why": "Comparing BF16 against FP32 inflates the speedup. Same dtype, same shapes.",
+       "scene": {
+        "show": [
+         "bench"
+        ],
+        "warn": [
+         "bench"
+        ],
+        "tags": [
+         {
+          "on": "bench",
+          "text": "apples vs oranges",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "bench": "6× (unfair)"
+        },
+        "badCounters": [
+         "bench"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: fewer, fused kernels",
+    "counters": {
+     "ops": "~7",
+     "tpot": "12 ms",
+     "bench": "2.4× median"
+    },
+    "caption": "Next: serving tricks that change the math of decode."
+   }
+  },
+  {
+   "id": "decode",
+   "name": "Decode faster",
+   "icon": "edit_note",
+   "color": "peach",
+   "goal": "serve more tokens per second without changing answers.",
+   "builds": "Continuous batching, prefix caching and speculative decoding, each switched on where it helps.",
+   "brief": "A support chatbot: every request starts with the same **1,800-token system prompt**; traffic swings from 2 to 200 concurrent users.",
+   "requirements": [
+    "Throughput doesn't wait for the slowest request",
+    "Shared prompt not recomputed",
+    "Speculation only where it helps"
+   ],
+   "counters": [
+    {
+     "id": "thr",
+     "label": "Throughput"
+    },
+    {
+     "id": "ttft",
+     "label": "TTFT"
+    },
+    {
+     "id": "spec",
+     "label": "Speculation"
+    }
+   ],
+   "parts": [
+    {
+     "id": "users",
+     "label": "Users",
+     "x": 110,
+     "y": 430,
+     "color": "slate",
+     "icon": "groups",
+     "sub": "2 → 200 at once",
+     "kind": "person"
+    },
+    {
+     "id": "sched",
+     "label": "Scheduler",
+     "x": 400,
+     "y": 300,
+     "color": "violet",
+     "icon": "stacks",
+     "sub": "static batches",
+     "kind": "tool"
+    },
+    {
+     "id": "cache",
+     "label": "Prefix cache",
+     "x": 680,
+     "y": 200,
+     "color": "teal",
+     "icon": "cached",
+     "sub": "1,800-token prompt",
+     "kind": "db",
+     "hidden": true
+    },
+    {
+     "id": "draft",
+     "label": "Draft model",
+     "x": 680,
+     "y": 430,
+     "color": "peach",
+     "icon": "edit_note",
+     "sub": "1B, same tokenizer",
+     "kind": "chip",
+     "hidden": true
+    },
+    {
+     "id": "gpu",
+     "label": "Target 8B",
+     "x": 900,
+     "y": 300,
+     "color": "lime",
+     "icon": "neurology",
+     "sub": "vLLM",
+     "kind": "tool"
+    }
+   ],
+   "links": [
+    [
+     "users",
+     "sched"
+    ],
+    [
+     "sched",
+     "gpu"
+    ],
+    [
+     "cache",
+     "gpu"
+    ],
+    [
+     "draft",
+     "gpu"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "users",
+     "sched"
+    ],
+    "counters": {
+     "thr": "1×",
+     "ttft": "380 ms",
+     "spec": "off"
+    },
+    "caption": "Same model, same answers, more tokens per second."
+   },
+   "missions": [
+    {
+     "name": "Batching",
+     "ask": "Static batches of 16 wait until all 16 finish; short answers sit idle behind a 2,000-token one. Fix?",
+     "scene": {
+      "active": [
+       "sched",
+       "gpu"
+      ],
+      "warn": [
+       "sched"
+      ],
+      "caption": "The batch waits for its slowest member."
+     },
+     "files": {
+      "serve.sh": "vllm serve meta-llama/Llama-3.1-8B-Instruct   # continuous batching is always on"
+     },
+     "decision": "Continuous batching.",
+     "choices": [
+      {
+       "label": "Smaller batches of 4",
+       "why": "Less waiting per batch, but the GPU does far fewer tokens per weight read.",
+       "scene": {
+        "warn": [
+         "sched"
+        ],
+        "tags": [
+         {
+          "on": "sched",
+          "text": "GPU underfed",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "thr": "0.5×"
+        },
+        "badCounters": [
+         "thr"
+        ]
+       }
+      },
+      {
+       "label": "Continuous batching: add and remove requests every decode step",
+       "why": "Right. Finished requests leave and new ones join each iteration: 5–20× throughput on mixed lengths. vLLM, TGI and TensorRT-LLM all do it.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "sched",
+          "text": "iteration-level",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "sched",
+          "to": "gpu",
+          "label": "join/leave each step"
+         }
+        ],
+        "counters": {
+         "thr": "8×"
+        }
+       }
+      },
+      {
+       "label": "Pad everything to 2,000 tokens so batches finish together",
+       "why": "Padding is exactly the waste: the GPU computes tokens nobody reads.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "computing padding",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "thr": "0.7×"
+        },
+        "badCounters": [
+         "thr"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Shared prompt",
+     "ask": "Every request re-prefills the same **1,800-token** system prompt. TTFT is **380 ms**. What's free to turn on?",
+     "scene": {
+      "active": [
+       "users",
+       "gpu"
+      ],
+      "counters": {
+       "ttft": "380 ms"
+      },
+      "badCounters": [
+       "ttft"
+      ],
+      "caption": "The same 1,800 tokens, every request."
+     },
+     "adds": [
+      "cache"
+     ],
+     "files": {
+      "serve.sh": "vllm serve meta-llama/Llama-3.1-8B-Instruct \\\n  --enable-prefix-caching"
+     },
+     "decision": "Prefix caching for the shared prompt.",
+     "choices": [
+      {
+       "label": "Prefix caching (`--enable-prefix-caching`): reuse the prompt's KV blocks across requests",
+       "why": "Right. Only the user's new tokens are prefilled: TTFT falls to ~90 ms and prefill work drops 2–4×.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "cache"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "cache",
+          "text": "hit rate 92%",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "cache",
+          "to": "gpu",
+          "label": "reuse KV"
+         }
+        ],
+        "counters": {
+         "ttft": "90 ms"
+        }
+       }
+      },
+      {
+       "label": "Shorten the system prompt to 200 tokens",
+       "why": "It cuts TTFT but changes the bot's behaviour; prefix caching gets the speed without editing the prompt.",
+       "scene": {
+        "warn": [
+         "users"
+        ],
+        "tags": [
+         {
+          "on": "users",
+          "text": "answers changed",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "ttft": "120 ms"
+        },
+        "badCounters": [
+         "ttft"
+        ]
+       }
+      },
+      {
+       "label": "A bigger GPU",
+       "why": "You'd still recompute the same 1,800 tokens every time, just faster.",
+       "scene": {
+        "warn": [
+         "gpu"
+        ],
+        "tags": [
+         {
+          "on": "gpu",
+          "text": "same waste",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "ttft": "250 ms"
+        },
+        "badCounters": [
+         "ttft"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Speculation",
+     "ask": "At night (**2 users**) TPOT is fine but slow; at noon (**200 users**) the GPU is saturated. Where does speculative decoding with a 1B draft help?",
+     "scene": {
+      "show": [
+       "draft"
+      ],
+      "active": [
+       "draft",
+       "gpu"
+      ],
+      "caption": "A small model guesses; the big one checks."
+     },
+     "adds": [
+      "draft"
+     ],
+     "files": {
+      "serve.sh": "vllm serve meta-llama/Llama-3.1-8B-Instruct \\\n  --enable-prefix-caching \\\n  --speculative-config '{\"model\": \"meta-llama/Llama-3.2-1B-Instruct\", \"num_speculative_tokens\": 5}'\n# measure at low and high load; disable if throughput drops at peak"
+     },
+     "decision": "Speculate when there is spare compute.",
+     "choices": [
+      {
+       "label": "Always on: 2–3× everywhere",
+       "why": "At high batch the GPU is busy; verifying rejected guesses costs throughput.",
+       "scene": {
+        "show": [
+         "draft"
+        ],
+        "warn": [
+         "draft"
+        ],
+        "tags": [
+         {
+          "on": "draft",
+          "text": "noon: −15% throughput",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "spec": "always"
+        },
+        "badCounters": [
+         "spec"
+        ]
+       }
+      },
+      {
+       "label": "At low concurrency: it uses idle compute to cut latency. Limit or disable it at high batch",
+       "why": "Right. Speculation spends spare compute; at batch 2 there's plenty, at batch 200 there's none.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "draft"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "draft",
+          "text": "night: 2.3× faster",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "draft",
+          "to": "gpu",
+          "label": "5 guesses, verify once"
+         }
+        ],
+        "counters": {
+         "spec": "low load only"
+        }
+       }
+      },
+      {
+       "label": "Never: it changes the outputs",
+       "why": "Verification keeps the target model's distribution: outputs are the same as without speculation.",
+       "scene": {
+        "show": [
+         "draft"
+        ],
+        "warn": [
+         "draft"
+        ],
+        "tags": [
+         {
+          "on": "draft",
+          "text": "outputs unchanged",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "spec": "off"
+        },
+        "badCounters": [
+         "spec"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: faster decode, same answers",
+    "counters": {
+     "thr": "8×",
+     "ttft": "90 ms",
+     "spec": "low load only"
+    },
+    "caption": "Module 4 complete. Mission 1's project is next: custom GPU kernels."
+   }
+  }
+ ]
+}

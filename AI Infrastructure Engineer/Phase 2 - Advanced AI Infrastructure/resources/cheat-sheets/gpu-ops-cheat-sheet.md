@@ -139,7 +139,7 @@ Exact meanings vary by driver; check NVIDIA's Xid catalog.
 
 ## See Also
 
-- Cheat sheets: [GPU computing](gpu-computing-cheat-sheet.md) · [GPU Docker](gpu-docker-cheat-sheet.md) · [Kubernetes for GPUs](kubernetes-gpu-cheat-sheet.md) · [LLM serving optimization](llm-serving-optimization-cheat-sheet.md)
+- Cheat sheets: [Kubernetes for GPUs](kubernetes-gpu-cheat-sheet.md) · [LLM serving optimization](llm-serving-optimization-cheat-sheet.md)
 - nvidia-smi docs: https://docs.nvidia.com/deploy/nvidia-smi/
 - Xid catalog: https://docs.nvidia.com/deploy/xid-errors/
 - DCGM exporter: https://github.com/NVIDIA/dcgm-exporter

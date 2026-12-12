@@ -368,14 +368,14 @@ function updateReaderDoneBtn() {
 // category opens to instead of loading a markdown file — used for card/UI-driven sections
 // that aren't backed by content files at all.
 const categories = [
-    { name: 'AI Infrastructure Engineer', dir: 'AI Infrastructure Engineer', icon: 'memory' },
-    { name: 'ML & GenAI System Design', dir: 'ML and GenAI System Design', icon: 'schema' },
+    { name: 'AI Infrastructure Engineer', dir: 'AI Infrastructure Engineer', icon: 'memory', blurb: 'The core path: Docker and Kubernetes to multi-GPU serving' },
+    { name: 'ML & GenAI System Design', dir: 'ML and GenAI System Design', icon: 'schema', labels: { 'GENAI SD': 'GenAI System Design', MLSD: 'ML System Design' }, blurb: 'Design real ML and LLM systems, end to end' },
     // Only the Agents track (30-Day Agentic AI Interview Prep Path) is published so far —
     // visibleFolders restricts the sidebar tree to that one subfolder until the rest unlocks.
-    { name: 'GenAI Atlas', dir: 'GenAI Atlas', icon: 'auto_awesome', visibleFolders: ['Agents'] },
+    { name: 'GenAI Atlas', dir: 'GenAI Atlas', icon: 'auto_awesome', visibleFolders: ['Agents'], blurb: 'Agents, RAG and LLM engineering lessons' },
     { name: 'Coding', dir: 'Coding', icon: 'code', customView: 'coding' },
-    { name: 'The Build Lab', dir: 'ML and GenAI Projects', icon: 'terminal', customView: 'projects' },
-    { name: 'Engineering Blog Dissections', dir: 'Engineering Blog Dissections', icon: 'description', locked: true }
+    { name: 'The Build Lab', dir: 'ML and GenAI Projects', icon: 'terminal', customView: 'projects', blurb: 'Hands-on projects you build and ship' },
+    { name: 'Engineering Blog Dissections', dir: 'Engineering Blog Dissections', icon: 'description', locked: true, blurb: 'How Netflix, Uber and Stripe solved hard problems' }
 ];
 
 // Card data for the hand-built Projects view (#projects). Edit this array to add/remove cards —
@@ -996,6 +996,69 @@ function navigateToCategory(categoryName) {
     }
 }
 
+// Learn mega-menu: sections on the left (categories with a blurb), the hovered section's parts on
+// the right. Built from `categories` + structure.json, so new folders and unlocks appear on their own.
+function learnMenuParts(cat) {
+    if (cat.customView === 'projects') return mlProjects.map(p => ({ label: p.title, hash: encodeURIComponent(p.link) }));
+    const node = filesTree.find(n => n.name === cat.dir);
+    return (node?.children || []).filter(n => n.type === 'directory').map(n => {
+        const [label, sub] = (cat.labels?.[n.name] || n.name).replace(/^\d+\.\s*/, '').split(' - ');
+        const files = n.children || [];
+        const entry = files.find(f => f.type === 'file' && /learning-plan\.md$/i.test(f.path)) || findFirstFile(files);
+        const soon = cat.locked || (cat.visibleFolders && !cat.visibleFolders.includes(n.name));
+        return { label, sub, soon, hash: !soon && entry ? encodeURIComponent(entry.path) : '' };
+    }).sort((a, b) => a.soon - b.soon); // live parts first
+}
+
+function renderLearnMenu() {
+    const menu = document.getElementById('learn-menu');
+    if (!menu) return;
+    const learn = categories.filter(c => c.blurb);
+    const section = c => `<button type="button" role="menuitem" class="nm-section${c.locked ? ' is-soon' : ''}" data-i="${learn.indexOf(c)}">`
+        + `<span class="material-symbols-outlined">${c.locked ? 'lock' : c.icon}</span><span><strong>${c.name}</strong><small>${c.blurb}</small></span></button>`;
+    const soon = learn.filter(c => c.locked);
+    menu.innerHTML = `<div class="nm-left">${learn.filter(c => !c.locked).map(section).join('')}`
+        + (soon.length ? `<p class="nm-label">Coming soon</p>${soon.map(section).join('')}` : '')
+        + `</div><div class="nm-right"></div>`;
+    const right = menu.querySelector('.nm-right');
+
+    const show = btn => {
+        const cat = learn[btn.dataset.i];
+        menu.querySelectorAll('.nm-section').forEach(b => b.classList.toggle('is-active', b === btn));
+        const parts = learnMenuParts(cat);
+        right.innerHTML = `<p class="nm-label">${cat.locked ? 'Coming soon' : 'Inside this path'}</p>`
+            + (parts.length ? parts.map(p => `<button type="button" role="menuitem" class="nm-part${p.soon ? ' is-soon' : ''}"${p.hash ? ` data-hash="${p.hash}"` : ' aria-disabled="true"'}>`
+                + `<strong>${p.label}</strong>${p.sub ? `<small>${p.sub}</small>` : ''}${p.soon ? '<em>Soon</em>' : ''}</button>`).join('')
+                : `<p class="nm-empty">${cat.blurb}. We're writing it now.</p>`)
+            + (cat.locked ? '' : `<button type="button" role="menuitem" class="nm-open" data-cat="${btn.dataset.i}">Open ${cat.name} <span class="material-symbols-outlined">arrow_forward</span></button>`);
+    };
+    const close = () => document.activeElement?.blur();
+
+    menu.addEventListener('mouseover', e => { const b = e.target.closest('.nm-section'); if (b && !b.classList.contains('is-active')) show(b); });
+    menu.addEventListener('focusin', e => { const b = e.target.closest('.nm-section'); if (b) show(b); });
+    menu.addEventListener('click', e => {
+        const b = e.target.closest('button');
+        if (!b || b.getAttribute('aria-disabled')) return;
+        if (b.dataset.hash) window.location.hash = b.dataset.hash;
+        else navigateToCategory(learn[b.dataset.i ?? b.dataset.cat].name);
+        close();
+    });
+    // Arrows: up/down within a column, right/left between the two columns
+    menu.addEventListener('keydown', e => {
+        const col = e.target.closest('.nm-left, .nm-right');
+        if (!col) return;
+        const items = [...col.querySelectorAll('button')], i = items.indexOf(e.target);
+        let next;
+        if (e.key === 'ArrowDown') next = items[(i + 1) % items.length];
+        else if (e.key === 'ArrowUp') next = items[(i - 1 + items.length) % items.length];
+        else if (e.key === 'ArrowRight' && col === menu.firstElementChild) next = right.querySelector('button');
+        else if (e.key === 'ArrowLeft' && col === right) next = menu.querySelector('.nm-section.is-active');
+        else if (e.key === 'Escape') return close();
+        if (next) { e.preventDefault(); next.focus(); }
+    });
+    show(menu.querySelector('.nm-section'));
+}
+
 // Restrict a directory's children to a named subset of subfolders (used while a category is
 // only partially published). Non-directory entries (e.g. a top-level README) always pass through.
 // With no allowlist given, all children pass through unchanged.
@@ -1105,6 +1168,7 @@ async function loadStructure() {
         flattenTree(filesTree);
         calculateStats();
         populateLearnStats();
+        renderLearnMenu();
 
         // Select first category by default
         selectCategory('AI Infrastructure Engineer');
@@ -1194,16 +1258,19 @@ async function renderMissionOutline(phaseNode, container, phasePath) {
     const child = (dir, names) => names.reduce((n, name) => n?.children?.find(c => c.name === name), dir);
     const missions = [];
     for (const s of steps) {
-        const m = missions[s.mission - 1] ||= { groups: [] };
+        const m = missions[s.mission - 1] ||= { groups: [], final: s.final };
         let g = m.groups.at(-1);
         if (!g || g.module !== s.module) m.groups.push(g = { module: s.module, kind: s.kind, steps: [] });
         g.steps.push(s);
     }
     const nodes = [{ type: 'file', path: plan.path, name: 'Start here: Phase plan' }];
     const moduleNo = {}; // modules are numbered in learning order, not by folder name (mod-004 is the 2nd module you take); a module split across missions keeps one number
-    missions.forEach((m, i) => nodes.push({
-        type: 'directory', name: `mission-${i + 1}`, icon: 'flag',
-        label: `Mission ${i + 1}${titles[i] ? ' · ' + titles[i] : ''}`,
+    missions.forEach((m, i) => { let stage = 0;
+        const solo = m.final && m.groups.length === 1 && m.groups[0].steps.length === 1 && m.groups[0].steps[0];
+        if (solo) return nodes.push({ type: 'file', path: solo.path, name: `Final Project · ${solo.name.split(": ")[0]}`, icon: 'emoji_events' }); // a one-page final project is the game itself: one click enters it
+        nodes.push({
+        type: 'directory', name: `mission-${i + 1}`, icon: m.final ? 'emoji_events' : 'flag',
+        label: `${m.final ? 'Final Project' : `Mission ${i + 1}`}${titles[i] ? ' · ' + titles[i] : ''}`,
         files: m.groups.flatMap(g => g.steps.map(s => s.path)),
         children: m.groups.map(g => {
             if (g.kind === 'Primer') return page(g.steps[0]);
@@ -1212,11 +1279,13 @@ async function renderMissionOutline(phaseNode, container, phasePath) {
             const code = isProject && child(phaseNode, ['projects', g.module])?.children.filter(c => c.type === 'directory');
             if (code?.length) kids.push({ type: 'directory', name: 'code', label: 'Code & configs', icon: 'code', children: code });
             return { type: 'directory', name: g.module, icon: isProject ? 'construction' : 'folder', files: g.steps.map(s => s.path),
-                label: isProject ? `Project · ${/arena/i.test(g.steps[0].name) ? folderName(g.module) : projectName(g.steps[0].name)}` : `${moduleNo[g.module] ||= Object.keys(moduleNo).length + 1} · ${prettyModule(g.module).replace(/^\d+ · /, '')}`, children: kids };
+                label: isProject ? `${m.final ? `Stage ${++stage}` : 'Project'} · ${/arena/i.test(g.steps[0].name) ? folderName(g.module) : projectName(g.steps[0].name)}` : `${moduleNo[g.module] ||= Object.keys(moduleNo).length + 1} · ${prettyModule(g.module).replace(/^\d+ · /, '')}`, children: kids };
         })
-    }));
+    }); });
     const sheets = child(phaseNode, ['resources', 'cheat-sheets']); // only cheat sheets; reading lists/tools/README stay out of the sidebar
     if (sheets) nodes.push({ ...sheets, label: 'Cheat sheets', icon: 'menu_book' });
+    const prep = child(phaseNode, ['resources', 'interview-prep']);
+    if (prep) nodes.push({ ...prep, label: 'Interview prep', icon: 'record_voice_over' });
     renderSidebar(nodes, container, phasePath);
     if (currentFilePath) highlightActiveFileInSidebar(currentFilePath);
 }
@@ -1361,8 +1430,9 @@ function renderSidebar(nodes, container, parentPath = '') {
 
             fileLink.innerHTML = `
                         <span class="mark-done-btn material-symbols-outlined text-md flex-shrink-0 mt-0.5 hover:text-primary transition-colors ${checkColor}">${isCompleted ? 'check_box' : 'check_box_outline_blank'}</span>
-                        <span class="file-label whitespace-normal break-words text-left leading-tight ${labelStyle}">${prettyLesson(node.name)}</span>
+                        <span class="file-label whitespace-normal break-words text-left leading-tight ${labelStyle}">${prettyLesson(node.name)}</span>${node.icon ? `<span class="tree-card-icon material-symbols-outlined">${node.icon}</span>` : ''}
                     `;
+            if (node.icon) fileLink.dataset.card = ''; // a page shown as a box, like the mission cards (the Final Project game)
 
             const checkBtn = fileLink.querySelector('.mark-done-btn');
             checkBtn.addEventListener('click', (e) => {

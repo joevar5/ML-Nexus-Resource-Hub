@@ -1,5 +1,13 @@
 # Lecture 02: Deployment Patterns
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Choose rolling, blue-green, canary or shadow by risk
+- Set auto-revert gates on 5xx rate, p95 latency and quality
+- Roll out a new model or quantization safely
+
 ## Rolling, blue-green, canary, shadow
 
 (See engineer-solutions/mod-106 ex-08 for fully-implemented YAML manifests.)

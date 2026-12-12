@@ -1,0 +1,345 @@
+{
+ "title": "Advanced topics",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "dec",
+   "label": "Decode step",
+   "x": 500,
+   "y": 300,
+   "color": "sky",
+   "icon": "neurology",
+   "sub": "batch 1 · 8B",
+   "hidden": true
+  },
+  {
+   "id": "launch",
+   "label": "~300 launches",
+   "x": 140,
+   "y": 200,
+   "color": "peach",
+   "icon": "more_horiz",
+   "sub": "CPU can't keep up",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "graph",
+   "label": "CUDA graph",
+   "x": 500,
+   "y": 200,
+   "color": "violet",
+   "icon": "replay",
+   "sub": "capture once",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "replay",
+   "label": "g.replay()",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "rocket_launch",
+   "sub": "one launch",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "g0",
+   "label": "GPU 0",
+   "x": 140,
+   "y": 200,
+   "color": "lime",
+   "icon": "developer_board",
+   "sub": "H100",
+   "hidden": true
+  },
+  {
+   "id": "nvl",
+   "label": "NVLink 4",
+   "x": 500,
+   "y": 130,
+   "color": "violet",
+   "icon": "cable",
+   "sub": "900 GB/s",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "pcie",
+   "label": "PCIe Gen5",
+   "x": 500,
+   "y": 290,
+   "color": "slate",
+   "icon": "cable",
+   "sub": "~64 GB/s each way",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "g1",
+   "label": "GPU 1",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "developer_board",
+   "sub": "H100",
+   "hidden": true
+  },
+  {
+   "id": "mig",
+   "label": "H100 → 7 MIG slices",
+   "x": 140,
+   "y": 200,
+   "color": "teal",
+   "icon": "grid_view",
+   "sub": "1g.10gb each",
+   "hidden": true
+  },
+  {
+   "id": "fp8",
+   "label": "FP8 E4M3",
+   "x": 500,
+   "y": 200,
+   "color": "peach",
+   "icon": "memory",
+   "sub": "range ±448",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "keep",
+   "label": "Keep in BF16",
+   "x": 860,
+   "y": 200,
+   "color": "slate",
+   "icon": "lock",
+   "sub": "embeddings · lm_head",
+   "kind": "chip",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "launch",
+   "graph"
+  ],
+  [
+   "graph",
+   "replay"
+  ],
+  [
+   "g0",
+   "nvl"
+  ],
+  [
+   "nvl",
+   "g1"
+  ],
+  [
+   "g0",
+   "pcie"
+  ],
+  [
+   "pcie",
+   "g1"
+  ],
+  [
+   "mig",
+   "fp8"
+  ],
+  [
+   "fp8",
+   "keep"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lesson",
+   "label": "Lesson"
+  },
+  {
+   "id": "gain",
+   "label": "Gain"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "Module 008 · Advanced topics: three lessons",
+   "show": [
+    "dec"
+   ],
+   "flows": [],
+   "caption": "The last 2×: launch overhead, the wires between GPUs, the smallest formats.",
+   "explain": [
+    "These are the tools you reach for after batching, fusion and quantization. Each one fixes a specific bottleneck, and does little anywhere else."
+   ],
+   "counters": {
+    "lesson": "0/3",
+    "gain": "—"
+   },
+   "active": [
+    "dec"
+   ]
+  },
+  {
+   "name": "Lesson 1",
+   "icon": "replay",
+   "title": "Lesson 1 · CUDA Graphs + Streams",
+   "show": [
+    "launch",
+    "graph",
+    "replay"
+   ],
+   "flows": [
+    {
+     "from": "launch",
+     "to": "graph",
+     "label": "torch.cuda.graph(g)",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "graph",
+     "to": "replay",
+     "label": "g.replay()",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "Capture the launches once, replay them as one.",
+   "explain": [
+    "A small-batch decode step is hundreds of tiny kernels; the CPU spends longer launching them than the GPU spends running them.",
+    "A **CUDA graph** replays the whole step with one launch: **2× or more** for small-batch decode, a few % for big steps. Shapes are fixed, so capture one graph per batch size. Streams overlap copies with compute."
+   ],
+   "counters": {
+    "lesson": "1/3",
+    "gain": "up to 2×"
+   },
+   "tags": [
+    {
+     "on": "launch",
+     "text": "GPU idles between kernels",
+     "kind": "err"
+    }
+   ],
+   "active": [
+    "launch",
+    "graph",
+    "replay"
+   ]
+  },
+  {
+   "name": "Lesson 2",
+   "icon": "cable",
+   "title": "Lesson 2 · NVLink + InfiniBand + GPUDirect",
+   "show": [
+    "g0",
+    "nvl",
+    "pcie",
+    "g1"
+   ],
+   "flows": [
+    {
+     "from": "g0",
+     "to": "nvl",
+     "label": "all-reduce",
+     "delay": 0.0,
+     "dur": 3,
+     "kind": "ok"
+    },
+    {
+     "from": "nvl",
+     "to": "g1",
+     "label": "900 GB/s",
+     "delay": 0.7,
+     "dur": 3,
+     "kind": "ok"
+    },
+    {
+     "from": "g0",
+     "to": "pcie",
+     "label": "same all-reduce",
+     "delay": 1.4,
+     "dur": 3,
+     "kind": "err"
+    }
+   ],
+   "caption": "Tensor parallel lives or dies on the link between GPUs.",
+   "explain": [
+    "H100 **NVLink 4: 900 GB/s** per GPU. PCIe Gen5 x16: ~64 GB/s each way, **7–14× slower**. TP all-reduces every layer, so it belongs on NVLink.",
+    "Across nodes, InfiniBand with **GPUDirect RDMA** moves data GPU → NIC → GPU without the CPU. Check with `nvidia-smi topo -m` and `nccl-tests`."
+   ],
+   "counters": {
+    "lesson": "2/3",
+    "gain": "7–14×"
+   },
+   "tags": [
+    {
+     "on": "pcie",
+     "text": "TP stalls here",
+     "kind": "err"
+    }
+   ],
+   "active": [
+    "g0",
+    "nvl",
+    "pcie",
+    "g1"
+   ]
+  },
+  {
+   "name": "Lesson 3",
+   "icon": "grid_view",
+   "title": "Lesson 3 · MIG + FP8",
+   "show": [
+    "mig",
+    "fp8",
+    "keep"
+   ],
+   "flows": [
+    {
+     "from": "mig",
+     "to": "fp8",
+     "label": "big GEMMs",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "fp8",
+     "to": "keep",
+     "label": "sensitive layers",
+     "delay": 0.7,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Split a big GPU for small jobs. Shrink the numbers for big ones.",
+   "explain": [
+    "**MIG** cuts an A100 or H100 into up to **7 isolated instances**, each with its own memory: good for notebooks and many small models.",
+    "**FP8 E4M3** (±448) for weights and activations, E5M2 for gradients. Up to ~2× on big GEMMs; keep range-sensitive layers like embeddings and `lm_head` in BF16."
+   ],
+   "counters": {
+    "lesson": "3/3",
+    "gain": "~2× GEMMs"
+   },
+   "tags": [
+    {
+     "on": "fp8",
+     "text": "per-tensor scales",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "mig",
+    "fp8",
+    "keep"
+   ]
+  }
+ ]
+}

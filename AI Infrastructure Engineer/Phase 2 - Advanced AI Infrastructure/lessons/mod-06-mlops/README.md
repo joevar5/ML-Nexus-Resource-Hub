@@ -59,4 +59,4 @@ One lab, 4 levels, played on a map: **Track experiments → Register and promote
 
 ## What this module unlocks
 
-This module feeds Mission 2: [**Project 102: Text-to-SQL Fine-Tuning**](../../projects/project-102-text-to-sql-finetuning/README.md), where you fine-tune a model to write safe SQL and prove it beats the base model.
+This module feeds Mission 2: [**Project 102: Text-to-SQL Fine-Tuning**](../../projects/project-102-text-to-sql-finetuning/arena.md), where you fine-tune a model to write safe SQL and prove it beats the base model.

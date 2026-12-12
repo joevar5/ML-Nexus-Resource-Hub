@@ -1,0 +1,745 @@
+{
+ "title": "Project 203 Arena: LLM Serving Engine",
+ "tagline": "Build your own serving engine for an 8B model on one H100: a paged KV manager, an iteration-level scheduler with chunked prefill, SSE streaming and admission control. Reach at least half of vLLM's goodput.",
+ "outro": "You sanity-checked the physics, wrote a KV block manager that frees what it allocates, ordered the scheduler loop around a token budget, streamed and cancelled cleanly, survived overload, and measured goodput the honest way. **Your engine holds the SLO up to 23 req/s: 72% of vLLM on the same GPU.**",
+ "ranks": [
+  {
+   "xp": 0,
+   "name": "Intern"
+  },
+  {
+   "xp": 150,
+   "name": "Serving Engineer"
+  },
+  {
+   "xp": 330,
+   "name": "Systems Engineer"
+  },
+  {
+   "xp": 520,
+   "name": "Senior Systems Engineer"
+  },
+  {
+   "xp": 700,
+   "name": "Engine Lead"
+  }
+ ],
+ "badges": [
+  {
+   "id": "physicist",
+   "name": "Physicist",
+   "icon": "calculate",
+   "desc": "Rejected every impossible target."
+  },
+  {
+   "id": "block-keeper",
+   "name": "Block keeper",
+   "icon": "view_week",
+   "desc": "Found every leak in the KV manager."
+  },
+  {
+   "id": "scheduler",
+   "name": "Scheduler",
+   "icon": "stacks",
+   "desc": "Ordered the iteration loop first try."
+  },
+  {
+   "id": "streamer",
+   "name": "Streamer",
+   "icon": "swap_horiz",
+   "desc": "Fixed every bug in the SSE path."
+  },
+  {
+   "id": "overload",
+   "name": "Overload survivor",
+   "icon": "shield",
+   "desc": "Kept goodput through every overload."
+  },
+  {
+   "id": "goodput",
+   "name": "Goodput",
+   "icon": "speed",
+   "desc": "Measured capacity the way the SLO defines it."
+  }
+ ],
+ "service": {
+  "viewBox": "20 40 540 280",
+  "parts": [
+   {
+    "id": "phys",
+    "label": "Ceiling",
+    "icon": "calculate",
+    "x": 70,
+    "y": 90,
+    "color": "slate",
+    "level": "physics"
+   },
+   {
+    "id": "kv",
+    "label": "KV blocks",
+    "icon": "view_week",
+    "x": 210,
+    "y": 200,
+    "color": "teal",
+    "level": "kv"
+   },
+   {
+    "id": "sched",
+    "label": "Scheduler",
+    "icon": "stacks",
+    "x": 210,
+    "y": 90,
+    "color": "violet",
+    "level": "sched"
+   },
+   {
+    "id": "gpu",
+    "label": "Llama-3-8B",
+    "icon": "neurology",
+    "x": 350,
+    "y": 90,
+    "color": "lime",
+    "level": "sched"
+   },
+   {
+    "id": "sse",
+    "label": "SSE",
+    "icon": "swap_horiz",
+    "x": 490,
+    "y": 90,
+    "color": "sky",
+    "level": "stream"
+   },
+   {
+    "id": "adm",
+    "label": "Admission",
+    "icon": "shield",
+    "x": 70,
+    "y": 200,
+    "color": "peach",
+    "level": "overload"
+   },
+   {
+    "id": "bench",
+    "label": "Goodput sweep",
+    "icon": "speed",
+    "x": 490,
+    "y": 200,
+    "color": "rose",
+    "level": "bench"
+   }
+  ],
+  "links": [
+   [
+    "adm",
+    "sched"
+   ],
+   [
+    "sched",
+    "gpu"
+   ],
+   [
+    "kv",
+    "sched"
+   ],
+   [
+    "gpu",
+    "sse"
+   ],
+   [
+    "sse",
+    "bench"
+   ]
+  ]
+ },
+ "levels": [
+  {
+   "id": "physics",
+   "name": "Check the physics",
+   "icon": "calculate",
+   "color": "slate",
+   "goal": "Know the ceiling before you set targets.",
+   "story": "Llama-3-8B in BF16 on one H100 (989 TFLOP/s, 3.35 TB/s). Workload: mean **512 tokens in, 256 out**. Prefill is 2 × 8e9 × 512 ≈ 8.2 TFLOPs per request; a decode step reads 16 GB of weights.",
+   "done": "Tens of requests per second per GPU, not thousands; targets are relative to vLLM on your hardware.",
+   "challenges": [
+    {
+     "type": "conveyor",
+     "kind": "Sanity check",
+     "title": "Possible on one H100?",
+     "targets": [
+      "8 claims",
+      "≥ 6 right"
+     ],
+     "ask": "Stamp each claim for this model and workload: **plausible** or **impossible** on one H100.",
+     "seconds": 12,
+     "pass": 0.75,
+     "stamps": [
+      {
+       "v": "ok",
+       "label": "Plausible",
+       "sub": "fits the physics"
+      },
+      {
+       "v": "no",
+       "label": "Impossible",
+       "sub": "breaks a ceiling"
+      }
+     ],
+     "items": [
+      {
+       "name": "2,000 req/s",
+       "meta": "512 in / 256 out",
+       "answer": "no",
+       "why": "Prefill alone: 8.2 TFLOPs each at ~50% MFU caps near 120 req/s.",
+       "icon": "speed"
+      },
+      {
+       "name": "~4.8 ms per decode step at batch 1",
+       "meta": "16 GB ÷ 3.35 TB/s",
+       "answer": "ok",
+       "why": "That is the bandwidth floor for reading the weights once.",
+       "icon": "timer"
+      },
+      {
+       "name": "TPOT 1 ms at batch 1",
+       "meta": "one token per ms",
+       "answer": "no",
+       "why": "Below the 4.8 ms needed just to read the weights.",
+       "icon": "timer"
+      },
+      {
+       "name": "~15K output tokens/s at batch ~256",
+       "meta": "15–20 ms per step",
+       "answer": "ok",
+       "why": "Batching reuses each weight read for 256 tokens.",
+       "icon": "stacks"
+      },
+      {
+       "name": "TTFT 65 ms for a 2,000-token prompt",
+       "meta": "2·8e9·2000 ÷ (989e12·0.5)",
+       "answer": "ok",
+       "why": "Prefill at 50% MFU.",
+       "icon": "bolt"
+      },
+      {
+       "name": "Goodput 60% of vLLM's",
+       "meta": "same GPU, same trace",
+       "answer": "ok",
+       "why": "A from-scratch engine with paging and chunked prefill can reach this.",
+       "icon": "flag"
+      },
+      {
+       "name": "KV for 10,000 concurrent 4K requests",
+       "meta": "0.54 GB each",
+       "answer": "no",
+       "why": "5.4 TB of KV on an 80 GB card.",
+       "icon": "storage"
+      },
+      {
+       "name": "~60 req/s ceiling at 256 output tokens",
+       "meta": "15K tok/s ÷ 256",
+       "answer": "ok",
+       "why": "Decode throughput sets this ceiling.",
+       "icon": "functions"
+      }
+     ],
+     "learn": "Before writing code, bound it: **prefill ≈ 2 · params · prompt_tokens ÷ (peak · MFU)**, **a decode step ≥ weight bytes ÷ bandwidth**, KV memory = tokens × bytes per token. Targets outside those bounds are wrong, not ambitious.",
+     "hints": [
+      "Is it limited by FLOPs, by bytes, or by memory capacity?"
+     ],
+     "badge": "physicist"
+    }
+   ]
+  },
+  {
+   "id": "kv",
+   "name": "KV block manager",
+   "icon": "view_week",
+   "color": "teal",
+   "goal": "Allocate KV in blocks and never leak one.",
+   "story": "Your block manager hands out **16-token blocks** from a free list. After an hour of load, free blocks drop to zero even though only 40 requests are running.",
+   "done": "Round up blocks, allocate on the boundary, free on finish and on abort, reference-count shared prefixes.",
+   "challenges": [
+    {
+     "type": "spot",
+     "title": "Leaks in the block manager",
+     "targets": [
+      "4 bugs"
+     ],
+     "file": "kv_manager.py",
+     "ask": "Click the **4 lines** that waste or leak KV blocks.",
+     "code": "class BlockManager:\n    def __init__(self, num_blocks, block_size=16):\n        self.free = list(range(num_blocks)); self.bs = block_size; self.tables = {}; self.refs = {}\n    def can_admit(self, seq):\n        return len(self.free) >= seq.prompt_len // self.bs\n    def append_token(self, seq):\n        if seq.num_tokens % self.bs == 1:\n            self.tables[seq.id].append(self._alloc())\n    def share_prefix(self, seq, cached_blocks):\n        self.tables[seq.id] = list(cached_blocks)\n    def finish(self, seq):\n        for b in self.tables.pop(seq.id):\n            self.refs[b] -= 1\n            if self.refs[b] == 0: self.free.append(b)\n    def abort(self, seq):\n        self.tables.pop(seq.id)",
+     "bugs": [
+      {
+       "line": 5,
+       "why": "Floor division: a 20-token prompt needs 2 blocks, not 1. Use `ceil(prompt_len / bs)`, or admission overcommits and later steps fail."
+      },
+      {
+       "line": 7,
+       "why": "A new block is needed when the current one is full: `num_tokens % bs == 0` before appending. `== 1` allocates one token too late."
+      },
+      {
+       "line": 10,
+       "why": "Shared prefix blocks are reused without incrementing their reference counts, so the first finished request frees blocks others still use."
+      },
+      {
+       "line": 16,
+       "why": "Aborted requests drop their table without returning blocks to the free list: every disconnect leaks KV."
+      }
+     ],
+     "notes": {
+      "3": "A free list of block ids: standard.",
+      "12": "Releasing blocks on finish is right.",
+      "13": "Reference counting lets prefix blocks be shared.",
+      "14": "Return to the free list only when no one uses the block."
+     },
+     "learn": "A paged KV manager is bookkeeping that must be exact: **round up** block counts, allocate **when a block fills**, **reference-count** shared prefix blocks, and **free on every exit path**, including aborts. One leak per disconnect drains the pool in an hour.",
+     "hints": [
+      "Follow one request through admit, generate, share and abort."
+     ],
+     "badge": "block-keeper"
+    }
+   ]
+  },
+  {
+   "id": "sched",
+   "name": "The scheduler loop",
+   "icon": "stacks",
+   "color": "violet",
+   "goal": "Mix prefill and decode without stalling either.",
+   "story": "Each iteration builds one batch for one forward pass. A 100K-token prompt must not freeze everyone else's streams, and nothing may be admitted that the KV pool can't hold.",
+   "done": "Decode first, prefill chunks up to a token budget, admit only when KV fits.",
+   "challenges": [
+    {
+     "type": "pipeline",
+     "kind": "One iteration",
+     "title": "Order the scheduler step",
+     "targets": [
+      "6 steps",
+      "2 traps"
+     ],
+     "ask": "Order one scheduler iteration. Two blocks are traps.",
+     "blocks": [
+      {
+       "id": "decode",
+       "label": "Add one decode token for every running sequence",
+       "icon": "play_arrow",
+       "need": "Running streams go first so TPOT stays smooth."
+      },
+      {
+       "id": "chunks",
+       "label": "Fill the rest of a 2,048-token budget with prefill chunks",
+       "icon": "view_agenda",
+       "need": "Chunked prefill: a long prompt advances a slice per iteration instead of stalling the batch."
+      },
+      {
+       "id": "admit",
+       "label": "Admit waiting requests only if their KV blocks fit",
+       "icon": "login",
+       "need": "Admission checks the block manager, not just a batch slot."
+      },
+      {
+       "id": "forward",
+       "label": "Run one forward pass over the mixed batch",
+       "icon": "neurology",
+       "need": "Prefill chunks and decode tokens share the pass."
+      },
+      {
+       "id": "sample",
+       "label": "Sample, stream each new token, free finished sequences",
+       "icon": "swap_horiz",
+       "need": "Stream immediately; return blocks at once."
+      },
+      {
+       "id": "preempt",
+       "label": "If blocks run out, preempt the newest sequence",
+       "icon": "undo",
+       "need": "A safety valve: recompute later rather than fail everyone."
+      },
+      {
+       "id": "whole",
+       "label": "Prefill each new prompt in full before any decode",
+       "icon": "hourglass_top",
+       "fail": "A 100K-token prompt takes seconds: every stream freezes behind it.",
+       "metric": "TPOT p99 2.9 s"
+      },
+      {
+       "id": "nocheck",
+       "label": "Admit whenever a batch slot is free",
+       "icon": "block",
+       "fail": "Slots aren't memory. Admitted requests run out of KV mid-answer and get preempted in a storm.",
+       "metric": "38 preemptions/s"
+      }
+     ],
+     "answer": [
+      "admit",
+      "decode",
+      "chunks",
+      "forward",
+      "sample",
+      "preempt"
+     ],
+     "checks": [
+      {
+       "label": "Memory checked before admission",
+       "steps": [
+        0
+       ]
+      },
+      {
+       "label": "Decode never waits for a long prompt",
+       "steps": [
+        1,
+        2
+       ]
+      }
+     ],
+     "runLabel": "Replay 10 min of mixed traffic",
+     "flow": "waiting → admit → batch → forward → stream",
+     "metric": {
+      "label": "TPOT p99 (TTFT p99)",
+      "ok": "41 ms (420 ms)",
+      "fail": "2.9 s"
+     },
+     "learn": "Iteration-level scheduling: **admit only what the KV pool can hold**, put **one decode token per running sequence** first, fill the rest of a **token budget with prefill chunks**, run one pass, stream and free immediately, and **preempt** as a last resort.",
+     "hints": [
+      "Who is already waiting on a stream?"
+     ],
+     "badge": "scheduler"
+    }
+   ]
+  },
+  {
+   "id": "stream",
+   "name": "Stream it",
+   "icon": "swap_horiz",
+   "color": "sky",
+   "goal": "Deliver every token as it's made, and stop when nobody is listening.",
+   "story": "Your SSE endpoint works in curl, but users see bursts, long tool pauses drop the stream, and closed tabs keep the GPU busy.",
+   "done": "Flush per event, heartbeat, and abort the sequence on disconnect.",
+   "challenges": [
+    {
+     "type": "spot",
+     "title": "The SSE endpoint",
+     "targets": [
+      "4 bugs"
+     ],
+     "file": "server.py",
+     "ask": "Click the **4 lines** that break streaming or waste the GPU.",
+     "code": "@app.post(\"/v1/chat/completions\")\nasync def chat(req: Request):\n    seq = engine.add_request(await req.json())\n    async def events():\n        async for tok in engine.stream(seq.id):\n            yield f\"data: {json.dumps(tok)}\\n\"\n        yield \"data: [DONE]\\n\\n\"\n    return StreamingResponse(events(), media_type=\"text/event-stream\",\n                             headers={\"Cache-Control\": \"no-cache\"})\n# nginx: proxy_pass http://engine:8000;  (defaults)\n# while waiting for a tool result the stream sends nothing",
+     "bugs": [
+      {
+       "line": 5,
+       "why": "Nothing checks `await req.is_disconnected()`, and nothing calls `engine.abort(seq.id)` when the client leaves: the sequence decodes to max_tokens for nobody."
+      },
+      {
+       "line": 6,
+       "why": "An SSE event ends with a blank line: `\\n\\n`. With a single newline, clients merge events."
+      },
+      {
+       "line": 10,
+       "why": "nginx buffers proxied responses by default: set `proxy_buffering off` (or send `X-Accel-Buffering: no`)."
+      },
+      {
+       "line": 11,
+       "why": "No heartbeat: send a `: keep-alive` comment every ~15 s so idle timeouts don't cut long pauses."
+      }
+     ],
+     "notes": {
+      "3": "Registering the request with the engine first is right.",
+      "7": "The OpenAI-style end marker.",
+      "8": "The right media type.",
+      "9": "no-cache is correct for streams."
+     },
+     "learn": "Streaming that works end to end: **`data: …` + blank line** per event, **no buffering** on any proxy, a **heartbeat comment** every ~15 s, and **disconnect → abort** so the KV blocks are freed at the next step.",
+     "hints": [
+      "Read the SSE format, the proxy, the silence, and the closed tab."
+     ],
+     "badge": "streamer"
+    }
+   ]
+  },
+  {
+   "id": "overload",
+   "name": "Survive overload",
+   "icon": "shield",
+   "color": "peach",
+   "goal": "Keep goodput high when demand exceeds capacity.",
+   "story": "Launch day. Traffic runs at **130%** of your measured capacity for two hours, with a mix of tenants.",
+   "done": "Shed early, schedule fairly, chunk long prompts, and fix leaks before they bite.",
+   "challenges": [
+    {
+     "type": "incident",
+     "title": "Launch day",
+     "targets": [
+      "4 incidents",
+      "goodput ≥ 90%"
+     ],
+     "ask": "Each alert shows the dashboard and logs. Pick the fix before goodput drains. Wrong moves cost time.",
+     "startTitle": "09:00 · Doors open",
+     "startLabel": "Open to users",
+     "startIcon": "rocket_launch",
+     "startLog": "09:00  engine 1× H100 · budget 2,048 tok/iter · capacity 23 req/s",
+     "endTitle": "11:00 · Peak over",
+     "endSay": "Overloaded for two hours, and most users never noticed.",
+     "dash": {
+      "ok": "Goodput",
+      "p95": "TTFT p99",
+      "mem": "KV in use"
+     },
+     "wrongDefault": "That doesn't fix this. Read the last log line.",
+     "wrongCost": 9,
+     "start": {
+      "ok": "97%",
+      "p95": "0.4 s",
+      "mem": "71%"
+     },
+     "actions": [
+      {
+       "id": "shed",
+       "label": "Reject early with 429 + Retry-After when the queue is past the SLO",
+       "icon": "block",
+       "cooldown": 4
+      },
+      {
+       "id": "fair",
+       "label": "Per-tenant concurrency limits and fair queuing",
+       "icon": "balance",
+       "cooldown": 4
+      },
+      {
+       "id": "chunk",
+       "label": "Lower the prefill chunk to 512 tokens",
+       "icon": "view_agenda",
+       "cooldown": 4
+      },
+      {
+       "id": "abort",
+       "label": "Free KV blocks on abort",
+       "icon": "cleaning_services",
+       "cooldown": 4
+      },
+      {
+       "id": "bigger",
+       "label": "Raise max running sequences",
+       "icon": "add",
+       "cooldown": 4
+      },
+      {
+       "id": "restart",
+       "label": "Restart the engine",
+       "icon": "restart_alt",
+       "cooldown": 5
+      }
+     ],
+     "incidents": [
+      {
+       "time": "09:20",
+       "title": "Everyone times out",
+       "alert": "At 130% load the queue grows forever: **every** request now waits 8 s, so goodput falls for all.",
+       "logs": [
+        "waiting 212 · admitted rate 23/s · arrivals 30/s",
+        "TTFT p99 8.4 s (SLO 0.5 s)",
+        "goodput 18%"
+       ],
+       "metrics": {
+        "ok": "18%",
+        "p95": "8.4 s",
+        "mem": "96%"
+       },
+       "bad": [
+        "ok",
+        "p95"
+       ],
+       "drain": 0.9,
+       "fix": "shed",
+       "fixed": "Above capacity, serving everyone late means serving no one on time. Reject the excess early so admitted requests meet the SLO: goodput back to 92% of admitted.",
+       "wrong": {
+        "bigger": "More sequences on the same GPU: slower for everyone, and KV runs out.",
+        "restart": "The queue refills in seconds."
+       }
+      },
+      {
+       "time": "09:45",
+       "title": "One tenant takes it all",
+       "alert": "A batch-job tenant opens **400 streams**; chat users queue behind them.",
+       "logs": [
+        "tenant=batch-etl running 180 of 210",
+        "tenant=chat waiting 64 · TTFT p99 3.1 s"
+       ],
+       "metrics": {
+        "ok": "61%",
+        "p95": "3.1 s",
+        "mem": "94%"
+       },
+       "bad": [
+        "ok",
+        "p95"
+       ],
+       "drain": 0.9,
+       "fix": "fair",
+       "fixed": "Per-tenant limits and fair queuing stop one tenant from holding most of the batch.",
+       "wrong": {
+        "shed": "Shedding hits chat users too; the problem is fairness.",
+        "bigger": "The batch tenant takes the extra slots as well."
+       }
+      },
+      {
+       "time": "10:10",
+       "title": "TPOT spikes",
+       "alert": "TPOT p99 jumps to **900 ms** every few minutes for all streams.",
+       "logs": [
+        "ITL spikes align with prompts of 60K–110K tokens",
+        "prefill chunk = 8,192 tokens per iteration"
+       ],
+       "metrics": {
+        "ok": "84%",
+        "p95": "0.6 s",
+        "mem": "88%"
+       },
+       "bad": [
+        "ok"
+       ],
+       "drain": 0.9,
+       "fix": "chunk",
+       "fixed": "An 8K-token chunk per iteration still stalls decode. A smaller chunk interleaves long prefills with everyone's decode.",
+       "wrong": {
+        "restart": "The next long prompt does it again.",
+        "shed": "The long prompts are within limits; schedule them better."
+       }
+      },
+      {
+       "time": "10:40",
+       "title": "KV slowly fills",
+       "alert": "Free KV blocks fall **2% every 10 minutes** while running requests stay flat.",
+       "logs": [
+        "aborted requests: 3,912 since 09:00",
+        "blocks held by finished or aborted sequences: 7,840",
+        "preemptions/s rising: 0 → 12"
+       ],
+       "metrics": {
+        "ok": "79%",
+        "p95": "1.2 s",
+        "mem": "99%"
+       },
+       "bad": [
+        "ok",
+        "p95",
+        "mem"
+       ],
+       "drain": 0.8,
+       "fix": "abort",
+       "fixed": "Every disconnect leaked its blocks. Free them on abort and the pool stays healthy.",
+       "wrong": {
+        "restart": "Restart frees them once; the leak continues.",
+        "bigger": "More sequences, fewer blocks: worse."
+       }
+      }
+     ],
+     "learn": "Under overload: **reject early** so admitted requests meet the SLO, enforce **per-tenant fairness**, keep **prefill chunks small** enough not to stall decode, and make sure **every exit path frees KV**. Goodput, not raw throughput, is the score.",
+     "hints": [
+      "Is it too much load, unfair load, long prompts, or a leak?"
+     ],
+     "badge": "overload"
+    }
+   ]
+  },
+  {
+   "id": "bench",
+   "name": "Goodput sweep",
+   "icon": "speed",
+   "color": "rose",
+   "goal": "Measure capacity the way the SLO defines it, against vLLM.",
+   "story": "The gate: **goodput ≥ 50% of vLLM** on the same GPU and trace. Goodput capacity = the highest Poisson arrival rate at which ≥ 95% of requests meet **TTFT ≤ 500 ms and mean TPOT ≤ 60 ms**.",
+   "done": "Same trace, Poisson arrivals, a rate sweep, both SLOs per request.",
+   "challenges": [
+    {
+     "type": "command",
+     "title": "Run the sweep",
+     "targets": [
+      "same trace",
+      "Poisson",
+      "both SLOs"
+     ],
+     "ask": "Benchmark your engine and vLLM the same way. Pick the options that match the gate's definition.",
+     "shell": "zsh: perf@h100 · bench/",
+     "lines": [
+      [
+       "python sweep.py --targets mine,vllm ",
+       {
+        "id": "data",
+        "label": "workload",
+        "check": "Same ShareGPT-style trace for both",
+        "options": [
+         {
+          "v": "--dataset random --input-len 512 --output-len 256",
+          "fail": "Fixed lengths hide the long prompts that make real traffic hard. Replay the mixed trace.",
+          "out": [
+           "warning: uniform lengths · results not comparable to the gate"
+          ]
+         },
+         {
+          "v": "--dataset sharegpt_mixed.jsonl"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "  ",
+       {
+        "id": "arr",
+        "label": "arrivals",
+        "check": "Poisson arrivals at a swept rate",
+        "options": [
+         {
+          "v": "--max-concurrency 64",
+          "fail": "A closed loop at fixed concurrency never builds a queue the way real arrivals do.",
+          "out": [
+           "sweep: closed loop · no rate axis · goodput capacity undefined"
+          ]
+         },
+         {
+          "v": "--arrivals poisson --rates 5:40:5"
+         }
+        ]
+       },
+       " \\"
+      ],
+      [
+       "  ",
+       {
+        "id": "slo",
+        "label": "SLO check",
+        "check": "Each request must meet TTFT and TPOT",
+        "options": [
+         {
+          "v": "--slo \"ttft_p50<=500ms\"",
+          "fail": "A median says nothing about the 95% of requests the gate counts, and TPOT is missing.",
+          "out": [
+           "goodput: computed from p50 TTFT only · not the gate"
+          ]
+         },
+         {
+          "v": "--slo \"ttft<=500ms,tpot_mean<=60ms\" --goodput-quantile 0.95"
+         }
+        ]
+       }
+      ]
+     ],
+     "success": [
+      "rate 20/s  mine 97.1% in SLO · vllm 99.2%",
+      "rate 25/s  mine 91.4% in SLO · vllm 98.6%",
+      "goodput capacity: mine 23 req/s · vllm 32 req/s",
+      "ratio 0.72 ≥ 0.50 · PASS (distinction needs 0.80)"
+     ],
+     "learn": "**Goodput capacity** is found by sweeping **Poisson arrival rates** over the **same real trace** and taking the highest rate where ≥ 95% of requests meet **both** SLOs. Closed loops, uniform lengths and medians all overstate what users get.",
+     "hints": [
+      "Match the definition word for word."
+     ],
+     "badge": "goodput"
+    }
+   ]
+  }
+ ]
+}

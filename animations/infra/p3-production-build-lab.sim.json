@@ -1,0 +1,1543 @@
+{
+ "title": "Production deployment: pick, stream, ship, plan",
+ "note": "The capacity numbers follow Lecture 06's worked design; engine results are illustrative.",
+ "levels": [
+  {
+   "id": "engine",
+   "name": "Pick the engine",
+   "icon": "rocket_launch",
+   "color": "sky",
+   "goal": "choose a serving engine by benchmark, not by blog post.",
+   "builds": "An engine choice backed by a replayed-traffic benchmark at your SLO.",
+   "brief": "You're launching a chat product on H100s with an 8B model. Three engines are on the table, and a teammate already has a FastAPI prototype.",
+   "requirements": [
+    "Continuous batching",
+    "Benchmark on your own traffic",
+    "Decision on goodput at the SLO"
+   ],
+   "counters": [
+    {
+     "id": "engine",
+     "label": "Engine"
+    },
+    {
+     "id": "bench",
+     "label": "Benchmark"
+    },
+    {
+     "id": "good",
+     "label": "Goodput"
+    }
+   ],
+   "parts": [
+    {
+     "id": "you",
+     "label": "You",
+     "x": 110,
+     "y": 430,
+     "color": "slate",
+     "kind": "person"
+    },
+    {
+     "id": "fa",
+     "label": "FastAPI + HF",
+     "x": 400,
+     "y": 300,
+     "color": "slate",
+     "icon": "api",
+     "sub": "prototype",
+     "kind": "tool"
+    },
+    {
+     "id": "eng",
+     "label": "LLM engine",
+     "x": 680,
+     "y": 300,
+     "color": "lime",
+     "icon": "rocket_launch",
+     "sub": "vLLM / SGLang / TRT-LLM",
+     "kind": "tool",
+     "hidden": true
+    },
+    {
+     "id": "trace",
+     "label": "Traffic replay",
+     "x": 900,
+     "y": 450,
+     "color": "violet",
+     "icon": "replay",
+     "sub": "real prompt lengths",
+     "kind": "tool",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "you",
+     "fa"
+    ],
+    [
+     "fa",
+     "eng"
+    ],
+    [
+     "trace",
+     "eng"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "you",
+     "fa"
+    ],
+    "counters": {
+     "engine": "FastAPI",
+     "bench": "—",
+     "good": "3 req/s"
+    },
+    "badCounters": [
+     "good"
+    ],
+    "caption": "The prototype serves one request at a time."
+   },
+   "missions": [
+    {
+     "name": "Prototype",
+     "ask": "The FastAPI prototype calls `model.generate()` per request. At 20 users TTFT is 9 s. Why?",
+     "scene": {
+      "active": [
+       "fa"
+      ],
+      "warn": [
+       "fa"
+      ],
+      "caption": "One request at a time."
+     },
+     "adds": [
+      "eng"
+     ],
+     "decision": "Serve LLMs with an engine that batches continuously.",
+     "choices": [
+      {
+       "label": "Python is slow; rewrite it in Go",
+       "why": "The time is on the GPU, which runs one request at a time with no batching.",
+       "scene": {
+        "warn": [
+         "fa"
+        ],
+        "tags": [
+         {
+          "on": "fa",
+          "text": "still serial",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "good": "3 req/s"
+        },
+        "badCounters": [
+         "good"
+        ]
+       }
+      },
+      {
+       "label": "No continuous batching or paged KV: move to an LLM engine (vLLM is the default)",
+       "why": "Right. Engines batch at every step and manage KV in pages; throughput jumps 10× or more.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "eng"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "eng",
+          "text": "continuous batching",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "fa",
+          "to": "eng",
+          "label": "replace generate()"
+         }
+        ],
+        "counters": {
+         "engine": "vLLM",
+         "good": "38 req/s"
+        }
+       }
+      },
+      {
+       "label": "More uvicorn workers",
+       "why": "Each worker loads its own 16 GB copy of the model: OOM after four.",
+       "scene": {
+        "warn": [
+         "fa"
+        ],
+        "tags": [
+         {
+          "on": "fa",
+          "text": "OOM at 4 workers",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "good": "OOM"
+        },
+        "badCounters": [
+         "good"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Which engine?",
+     "ask": "Your traffic: agents that share long prefixes and need **JSON output**. How do you choose between vLLM, SGLang and TensorRT-LLM?",
+     "scene": {
+      "show": [
+       "eng"
+      ],
+      "active": [
+       "eng"
+      ],
+      "caption": "Benchmark your traffic."
+     },
+     "adds": [
+      "trace"
+     ],
+     "files": {
+      "bench.sh": "# replay recorded prompts at increasing rates, same SLO for every engine\nvllm bench serve --dataset-name custom --dataset-path traffic.jsonl \\\n  --request-rate 10 --percentile-metrics ttft,tpot --metric-percentiles 50,99"
+     },
+     "decision": "Replay your own traffic; choose by goodput.",
+     "choices": [
+      {
+       "label": "TensorRT-LLM: NVIDIA says it's fastest",
+       "why": "Fastest on whose traffic? It also needs an engine build per model and GPU.",
+       "scene": {
+        "show": [
+         "eng"
+        ],
+        "warn": [
+         "eng"
+        ],
+        "tags": [
+         {
+          "on": "eng",
+          "text": "untested claim",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "bench": "blog post"
+        },
+        "badCounters": [
+         "bench"
+        ]
+       }
+      },
+      {
+       "label": "Replay your own trace against each at your SLO; shortlist SGLang for its prefix reuse (RadixAttention) and structured output",
+       "why": "Right. Same prompts, same lengths, same SLO, measuring goodput. Here SGLang wins by 22%; vLLM stays the fallback.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "eng",
+         "trace"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "trace",
+          "text": "same trace, same SLO",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "trace",
+          "to": "eng",
+          "label": "vllm bench serve"
+         }
+        ],
+        "counters": {
+         "engine": "SGLang",
+         "bench": "replayed"
+        }
+       }
+      },
+      {
+       "label": "Whichever has more GitHub stars",
+       "why": "Popularity doesn't measure your workload.",
+       "scene": {
+        "show": [
+         "eng"
+        ],
+        "warn": [
+         "eng"
+        ],
+        "tags": [
+         {
+          "on": "eng",
+          "text": "not a benchmark",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "bench": "stars"
+        },
+        "badCounters": [
+         "bench"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Score it",
+     "ask": "Engine A: **52 req/s**, p99 TTFT 2.4 s. Engine B: **41 req/s**, p99 TTFT 0.7 s. SLO: TTFT p99 ≤ 1 s. Which wins?",
+     "scene": {
+      "show": [
+       "eng",
+       "trace"
+      ],
+      "active": [
+       "eng",
+       "trace"
+      ],
+      "caption": "Raw speed vs speed users accept."
+     },
+     "decision": "Choose by goodput at the SLO.",
+     "choices": [
+      {
+       "label": "A: more requests per second",
+       "why": "Throughput that breaks the SLO doesn't count. Users waited 2.4 s.",
+       "scene": {
+        "show": [
+         "eng",
+         "trace"
+        ],
+        "warn": [
+         "eng"
+        ],
+        "tags": [
+         {
+          "on": "eng",
+          "text": "fails the SLO",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "good": "52 (raw)"
+        },
+        "badCounters": [
+         "good"
+        ]
+       }
+      },
+      {
+       "label": "Compare **goodput**: the highest rate where the SLO still holds. Sweep both: B holds the SLO up to 41 req/s, A only to 33",
+       "why": "Right. Goodput is the number to optimize, not raw throughput.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "eng",
+         "trace"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "eng",
+          "text": "goodput 41 vs 33",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "good": "41 req/s at SLO"
+        }
+       }
+      },
+      {
+       "label": "Average them and call it a tie",
+       "why": "Averages hide which one meets the SLO.",
+       "scene": {
+        "show": [
+         "eng",
+         "trace"
+        ],
+        "warn": [
+         "eng"
+        ],
+        "tags": [
+         {
+          "on": "eng",
+          "text": "meaningless",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "good": "?"
+        },
+        "badCounters": [
+         "good"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: an engine chosen on evidence",
+    "counters": {
+     "engine": "SGLang",
+     "bench": "replayed",
+     "good": "41 req/s at SLO"
+    },
+    "caption": "Next: stream tokens to real users."
+   }
+  },
+  {
+   "id": "stream",
+   "name": "Stream it",
+   "icon": "swap_horiz",
+   "color": "violet",
+   "goal": "stream tokens smoothly and stop generating when users leave.",
+   "builds": "An SSE path that flushes every token and cancels generation end to end.",
+   "brief": "Users see answers appear in **bursts**, and closed tabs keep generating until `max_tokens`.",
+   "requirements": [
+    "Every token flushed as it's generated",
+    "Idle streams kept alive",
+    "Closed tab frees the GPU"
+   ],
+   "counters": [
+    {
+     "id": "smooth",
+     "label": "Streaming"
+    },
+    {
+     "id": "alive",
+     "label": "Long gaps"
+    },
+    {
+     "id": "waste",
+     "label": "Wasted tokens"
+    }
+   ],
+   "parts": [
+    {
+     "id": "br",
+     "label": "Browser",
+     "x": 110,
+     "y": 430,
+     "color": "slate",
+     "icon": "person",
+     "sub": "EventSource",
+     "kind": "person"
+    },
+    {
+     "id": "ng",
+     "label": "nginx",
+     "x": 380,
+     "y": 300,
+     "color": "violet",
+     "icon": "swap_horiz",
+     "sub": "proxy",
+     "kind": "tool"
+    },
+    {
+     "id": "gw",
+     "label": "FastAPI relay",
+     "x": 640,
+     "y": 300,
+     "color": "sky",
+     "icon": "api",
+     "sub": "httpx stream",
+     "kind": "tool"
+    },
+    {
+     "id": "eng",
+     "label": "Engine",
+     "x": 880,
+     "y": 300,
+     "color": "lime",
+     "icon": "rocket_launch",
+     "sub": "KV blocks",
+     "kind": "tool"
+    }
+   ],
+   "links": [
+    [
+     "br",
+     "ng"
+    ],
+    [
+     "ng",
+     "gw"
+    ],
+    [
+     "gw",
+     "eng"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "br",
+     "ng",
+     "gw",
+     "eng"
+    ],
+    "counters": {
+     "smooth": "bursts",
+     "alive": "?",
+     "waste": "18%"
+    },
+    "badCounters": [
+     "smooth",
+     "waste"
+    ],
+    "caption": "Tokens are generated smoothly and arrive in lumps."
+   },
+   "missions": [
+    {
+     "name": "Bursts",
+     "ask": "vLLM emits a token every 20 ms, but the browser gets **4 KB lumps** every second. Where's the buffering?",
+     "scene": {
+      "active": [
+       "ng"
+      ],
+      "warn": [
+       "ng"
+      ],
+      "flows": [
+       {
+        "from": "ng",
+        "to": "br",
+        "label": "4 KB lump",
+        "kind": "err"
+       }
+      ],
+      "caption": "A proxy is holding tokens back."
+     },
+     "files": {
+      "nginx.conf": "location /v1/ {\n    proxy_pass http://relay:8000;\n    proxy_buffering off;\n    gzip off;\n    proxy_read_timeout 300s;\n}"
+     },
+     "decision": "No buffering on any hop for text/event-stream.",
+     "choices": [
+      {
+       "label": "nginx buffers proxied responses: set `proxy_buffering off` (or send `X-Accel-Buffering: no`) and no gzip on `text/event-stream`",
+       "why": "Right. Every proxy hop has to flush per event.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "ng",
+          "text": "flush per event",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "ng",
+          "to": "br",
+          "label": "data: {\"delta\":\"lo\"}"
+         }
+        ],
+        "counters": {
+         "smooth": "per token"
+        }
+       }
+      },
+      {
+       "label": "The engine batches tokens; lower `max_num_seqs`",
+       "why": "The engine sends one event per token. Something between it and the browser holds them.",
+       "scene": {
+        "warn": [
+         "eng"
+        ],
+        "tags": [
+         {
+          "on": "eng",
+          "text": "not the cause",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "smooth": "bursts"
+        },
+        "badCounters": [
+         "smooth"
+        ]
+       }
+      },
+      {
+       "label": "Switch to WebSockets",
+       "why": "The buffering proxy would still need fixing, and SSE is what OpenAI-style clients expect.",
+       "scene": {
+        "warn": [
+         "ng"
+        ],
+        "tags": [
+         {
+          "on": "ng",
+          "text": "still buffered",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "smooth": "bursts"
+        },
+        "badCounters": [
+         "smooth"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Long gaps",
+     "ask": "A tool-using agent pauses **90 s** mid-answer. The load balancer's idle timeout is 60 s and cuts the stream. Fix?",
+     "scene": {
+      "active": [
+       "br",
+       "ng"
+      ],
+      "caption": "Silence looks like a dead connection."
+     },
+     "decision": "Heartbeat comment every ~15 s.",
+     "choices": [
+      {
+       "label": "Raise every timeout to 1 hour",
+       "why": "Dead clients now hold connections and KV for an hour.",
+       "scene": {
+        "warn": [
+         "ng"
+        ],
+        "tags": [
+         {
+          "on": "ng",
+          "text": "zombie streams",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "alive": "1 h timeouts"
+        },
+        "badCounters": [
+         "alive"
+        ]
+       }
+      },
+      {
+       "label": "Send an SSE comment (`: keep-alive`) every ~15 s",
+       "why": "Right. Comments are ignored by clients but reset idle timers on every hop.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "gw",
+          "text": ": keep-alive every 15 s",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "gw",
+          "to": "br",
+          "label": ": keep-alive",
+          "kind": "obs"
+         }
+        ],
+        "counters": {
+         "alive": "heartbeat"
+        }
+       }
+      },
+      {
+       "label": "Tell users to refresh",
+       "why": "They lose the answer and start a new, expensive generation.",
+       "scene": {
+        "warn": [
+         "br"
+        ],
+        "tags": [
+         {
+          "on": "br",
+          "text": "answer lost",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "alive": "cut at 60 s"
+        },
+        "badCounters": [
+         "alive"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Closed tab",
+     "ask": "When users close the tab, the GPU keeps decoding to `max_tokens`: **18%** of generated tokens go nowhere. What must the relay do?",
+     "scene": {
+      "active": [
+       "gw",
+       "eng"
+      ],
+      "flows": [
+       {
+        "from": "eng",
+        "to": "gw",
+        "label": "tokens for nobody",
+        "kind": "err"
+       }
+      ],
+      "caption": "Nobody is reading."
+     },
+     "files": {
+      "relay.py": "async def relay():\n    async with client.stream(\"POST\", \"/v1/chat/completions\", json=body) as up:\n        async for line in up.aiter_lines():\n            if await req.is_disconnected():\n                break                  # leaving `async with` closes upstream → engine aborts\n            if line:\n                yield (line + \"\\n\\n\").encode()\nreturn StreamingResponse(relay(), media_type=\"text/event-stream\",\n                         headers={\"Cache-Control\": \"no-cache\", \"X-Accel-Buffering\": \"no\"})"
+     },
+     "decision": "Propagate disconnects so the engine aborts.",
+     "choices": [
+      {
+       "label": "Nothing: vLLM aborts on disconnect",
+       "why": "vLLM only sees its own connection, which the relay keeps open while it reads.",
+       "scene": {
+        "warn": [
+         "gw"
+        ],
+        "tags": [
+         {
+          "on": "gw",
+          "text": "keeps reading",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "waste": "18%"
+        },
+        "badCounters": [
+         "waste"
+        ]
+       }
+      },
+      {
+       "label": "Check `request.is_disconnected()` and break, which closes the upstream stream; vLLM aborts and frees the KV blocks",
+       "why": "Right. Detect, propagate, abort, and count aborted requests as a metric.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "eng",
+          "text": "abort → KV freed",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "br",
+          "to": "gw",
+          "label": "disconnect"
+         },
+         {
+          "from": "gw",
+          "to": "eng",
+          "label": "close upstream"
+         }
+        ],
+        "counters": {
+         "waste": "< 1%"
+        }
+       }
+      },
+      {
+       "label": "Lower `max_tokens` to 256",
+       "why": "Long answers get cut for everyone, and abandoned ones still waste up to 256 tokens.",
+       "scene": {
+        "warn": [
+         "br"
+        ],
+        "tags": [
+         {
+          "on": "br",
+          "text": "answers truncated",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "waste": "9%"
+        },
+        "badCounters": [
+         "waste"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: smooth streams, no wasted tokens",
+    "counters": {
+     "smooth": "per token",
+     "alive": "heartbeat",
+     "waste": "< 1%"
+    },
+    "caption": "Next: change the model without breaking it."
+   }
+  },
+  {
+   "id": "rollout",
+   "name": "Roll it out",
+   "icon": "science",
+   "color": "peach",
+   "goal": "ship a new model or quantization safely, and find the tail.",
+   "builds": "A canary with automatic rollback and a diagnosed p99.",
+   "brief": "You want to replace the BF16 model with an **FP8** version. Last time a \"safe\" change raised p99 TTFT 3× for a week before anyone noticed.",
+   "requirements": [
+    "Small blast radius",
+    "Automatic rollback on SLO or quality",
+    "p99 explained, not guessed"
+   ],
+   "counters": [
+    {
+     "id": "blast",
+     "label": "Users exposed"
+    },
+    {
+     "id": "gate",
+     "label": "Rollback"
+    },
+    {
+     "id": "p99",
+     "label": "TTFT p99"
+    }
+   ],
+   "parts": [
+    {
+     "id": "stable",
+     "label": "Stable BF16",
+     "x": 110,
+     "y": 430,
+     "color": "slate",
+     "icon": "dns",
+     "sub": "95%",
+     "kind": "tool"
+    },
+    {
+     "id": "canary",
+     "label": "Canary FP8",
+     "x": 400,
+     "y": 300,
+     "color": "peach",
+     "icon": "science",
+     "sub": "5%",
+     "kind": "tool"
+    },
+    {
+     "id": "gate",
+     "label": "Analysis",
+     "x": 680,
+     "y": 300,
+     "color": "violet",
+     "icon": "rule",
+     "sub": "Argo Rollouts",
+     "kind": "tool"
+    },
+    {
+     "id": "hist",
+     "label": "Histograms",
+     "x": 900,
+     "y": 430,
+     "color": "sky",
+     "icon": "bar_chart",
+     "sub": "TTFT · TPOT · queue",
+     "kind": "chip",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "stable",
+     "canary"
+    ],
+    [
+     "canary",
+     "gate"
+    ],
+    [
+     "gate",
+     "hist"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "stable",
+     "canary"
+    ],
+    "counters": {
+     "blast": "?",
+     "gate": "manual",
+     "p99": "0.6 s"
+    },
+    "badCounters": [
+     "gate"
+    ],
+    "caption": "Same architecture, new numerics."
+   },
+   "missions": [
+    {
+     "name": "Pattern",
+     "ask": "Which rollout pattern fits \"same model, FP8 instead of BF16\"?",
+     "scene": {
+      "active": [
+       "stable",
+       "canary"
+      ],
+      "caption": "Risk decides the pattern."
+     },
+     "files": {
+      "rollout.yaml": "strategy:\n  canary:\n    steps:\n    - setWeight: 5\n    - analysis: {templates: [{templateName: llm-slo}]}\n    - setWeight: 25\n    - analysis: {templates: [{templateName: llm-slo}]}\n    - setWeight: 100"
+     },
+     "decision": "Canary in steps.",
+     "choices": [
+      {
+       "label": "Rolling update: it's the same model",
+       "why": "Numerics change outputs; a rolling update puts everyone on it before you can judge quality.",
+       "scene": {
+        "warn": [
+         "canary"
+        ],
+        "tags": [
+         {
+          "on": "canary",
+          "text": "100% exposed",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "blast": "100%"
+        },
+        "badCounters": [
+         "blast"
+        ]
+       }
+      },
+      {
+       "label": "**Canary**: 5% → 25% → 100%, judged on SLO metrics and a quality metric",
+       "why": "Right. A risky change with measurable success criteria is what canaries are for.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "canary",
+          "text": "5% first",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "stable",
+          "to": "canary",
+          "label": "5% of traffic"
+         }
+        ],
+        "counters": {
+         "blast": "5%"
+        }
+       }
+      },
+      {
+       "label": "Blue-green with an instant cutover",
+       "why": "Blue-green suits schema changes. Here it still exposes 100% at once.",
+       "scene": {
+        "warn": [
+         "canary"
+        ],
+        "tags": [
+         {
+          "on": "canary",
+          "text": "all at once",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "blast": "100%"
+        },
+        "badCounters": [
+         "blast"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The gate",
+     "ask": "What should the analysis step check before promoting?",
+     "scene": {
+      "active": [
+       "canary",
+       "gate"
+      ],
+      "caption": "Promote on evidence, revert on its own."
+     },
+     "files": {
+      "rollout.yaml": "strategy:\n  canary:\n    steps:\n    - setWeight: 5\n    - analysis: {templates: [{templateName: llm-slo}]}\n    - setWeight: 25\n    - analysis: {templates: [{templateName: llm-slo}]}\n    - setWeight: 100\n# llm-slo: 5xx < 0.5%, TTFT p99 and TPOT p99 within 10% of stable, judge score within 1 point"
+     },
+     "decision": "Gate on errors, p99 TTFT/TPOT and quality vs stable.",
+     "choices": [
+      {
+       "label": "5xx rate, TTFT and TPOT p99 against the stable version, and a quality score from sampled outputs (or a task eval)",
+       "why": "Right. Speed and quality both, compared with the control, reverting on its own when any fails.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "gate",
+          "text": "auto-revert",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "canary",
+          "to": "gate",
+          "label": "metrics vs stable"
+         }
+        ],
+        "counters": {
+         "gate": "auto"
+        }
+       }
+      },
+      {
+       "label": "Average latency",
+       "why": "Averages hide the tail and say nothing about quality.",
+       "scene": {
+        "warn": [
+         "gate"
+        ],
+        "tags": [
+         {
+          "on": "gate",
+          "text": "tail invisible",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "gate": "blind"
+        },
+        "badCounters": [
+         "gate"
+        ]
+       }
+      },
+      {
+       "label": "A person checks a dashboard on Monday",
+       "why": "That's the week-long incident you had last time.",
+       "scene": {
+        "warn": [
+         "gate"
+        ],
+        "tags": [
+         {
+          "on": "gate",
+          "text": "days late",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "gate": "manual"
+        },
+        "badCounters": [
+         "gate"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "p99 is 10× p50",
+     "ask": "After rollout, p50 TTFT is 120 ms but **p99 is 1.4 s**, and TPOT spikes for everyone at the same moments. First step?",
+     "scene": {
+      "show": [
+       "hist"
+      ],
+      "active": [
+       "hist"
+      ],
+      "counters": {
+       "p99": "1.4 s"
+      },
+      "badCounters": [
+       "p99"
+      ],
+      "caption": "Decompose, then slice."
+     },
+     "adds": [
+      "hist"
+     ],
+     "decision": "Decompose and slice the tail before changing anything.",
+     "choices": [
+      {
+       "label": "Add replicas until p99 drops",
+       "why": "If the cause is head-of-line blocking, more replicas just spread the spikes.",
+       "scene": {
+        "show": [
+         "hist"
+        ],
+        "warn": [
+         "hist"
+        ],
+        "tags": [
+         {
+          "on": "hist",
+          "text": "spikes remain",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "p99": "1.2 s"
+        },
+        "badCounters": [
+         "p99"
+        ]
+       }
+      },
+      {
+       "label": "Decompose slow requests into queue + prefill + decode, then slice. The spikes line up with 100K-token prompts: turn on **chunked prefill**",
+       "why": "Right. A long prefill stalls the decode batch; chunking it with a token budget interleaves it with decode.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "hist"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "hist",
+          "text": "ITL spikes = long prompts",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "gate",
+          "to": "hist",
+          "label": "decompose, slice"
+         }
+        ],
+        "counters": {
+         "p99": "0.6 s"
+        }
+       }
+      },
+      {
+       "label": "Roll back FP8",
+       "why": "Roll back what? Without decomposing, you don't know it was FP8. (It wasn't.)",
+       "scene": {
+        "show": [
+         "hist"
+        ],
+        "warn": [
+         "canary"
+        ],
+        "tags": [
+         {
+          "on": "canary",
+          "text": "not the cause",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "p99": "1.4 s"
+        },
+        "badCounters": [
+         "p99"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: changes ship safely",
+    "counters": {
+     "blast": "5% first",
+     "gate": "auto",
+     "p99": "0.6 s"
+    },
+    "caption": "Next: plan capacity and the bill."
+   }
+  },
+  {
+   "id": "plan",
+   "name": "Plan capacity",
+   "icon": "payments",
+   "color": "lime",
+   "goal": "size GPUs and cost for a million daily users.",
+   "builds": "A capacity plan: peak load, replica capacity, GPUs and $ per day, plus a 70% cost cut.",
+   "brief": "Product asks: **1M daily users, 5 chats each, 1,500 tokens in, 400 out**, 70B in FP8 on H100s at $2.50/GPU-hour. How many GPUs, and what does it cost?",
+   "requirements": [
+    "Peak load from stated assumptions",
+    "Per-replica capacity from first principles",
+    "Autoscaled cost, and a 70% cut that keeps quality"
+   ],
+   "counters": [
+    {
+     "id": "peak",
+     "label": "Peak load"
+    },
+    {
+     "id": "cap",
+     "label": "Per replica"
+    },
+    {
+     "id": "cost",
+     "label": "Cost per day"
+    }
+   ],
+   "parts": [
+    {
+     "id": "pm",
+     "label": "Assumptions",
+     "x": 110,
+     "y": 430,
+     "color": "peach",
+     "icon": "description",
+     "sub": "1M DAU × 5",
+     "kind": "chip"
+    },
+    {
+     "id": "load",
+     "label": "Peak",
+     "x": 380,
+     "y": 300,
+     "color": "sky",
+     "icon": "trending_up",
+     "sub": "req/s",
+     "kind": "chip"
+    },
+    {
+     "id": "rep",
+     "label": "Replica",
+     "x": 640,
+     "y": 300,
+     "color": "violet",
+     "icon": "dns",
+     "sub": "2× H100, TP=2",
+     "kind": "tool"
+    },
+    {
+     "id": "bill",
+     "label": "Bill",
+     "x": 880,
+     "y": 300,
+     "color": "lime",
+     "icon": "payments",
+     "sub": "$ / day",
+     "kind": "chip"
+    }
+   ],
+   "links": [
+    [
+     "pm",
+     "load"
+    ],
+    [
+     "load",
+     "rep"
+    ],
+    [
+     "rep",
+     "bill"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "pm"
+    ],
+    "counters": {
+     "peak": "?",
+     "cap": "?",
+     "cost": "?"
+    },
+    "caption": "Write the assumptions down first."
+   },
+   "missions": [
+    {
+     "name": "Peak",
+     "ask": "5M requests a day with a **3× peak-to-average** ratio. Peak requests per second?",
+     "scene": {
+      "active": [
+       "pm",
+       "load"
+      ],
+      "caption": "Average, then the peak factor."
+     },
+     "files": {
+      "capacity.md": "requests/day = 1,000,000 × 5          = 5,000,000\naverage rps  = 5,000,000 / 86,400     ≈ 57.9\npeak rps     = 57.9 × 3               ≈ 173.6"
+     },
+     "decision": "Peak = average × peak factor = 173.6 req/s.",
+     "choices": [
+      {
+       "label": "5,000,000 ÷ 86,400 ≈ 58 req/s",
+       "why": "That's the daily average. You must survive the busiest hour.",
+       "scene": {
+        "warn": [
+         "load"
+        ],
+        "tags": [
+         {
+          "on": "load",
+          "text": "average, not peak",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "peak": "58"
+        },
+        "badCounters": [
+         "peak"
+        ]
+       }
+      },
+      {
+       "label": "58 × 3 ≈ **174 req/s** at peak",
+       "why": "Right. That's ~69,400 output and ~260,000 input tokens per second.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "load",
+          "text": "173.6 req/s",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "pm",
+          "to": "load",
+          "label": "5M ÷ 86,400 × 3"
+         }
+        ],
+        "counters": {
+         "peak": "173.6 req/s"
+        }
+       }
+      },
+      {
+       "label": "5,000,000 ÷ 3,600 ≈ 1,389 req/s",
+       "why": "That assumes all traffic in one hour: 8× more GPUs than needed.",
+       "scene": {
+        "warn": [
+         "load"
+        ],
+        "tags": [
+         {
+          "on": "load",
+          "text": "8× oversized",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "peak": "1,389"
+        },
+        "badCounters": [
+         "peak"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Replica capacity",
+     "ask": "A TP=2 replica: prefill ≈ **0.133 s** of replica time per request, decode ≈ 20 ms per step at batch 64 for 400 tokens. Requests per second per replica, planned at 80%?",
+     "scene": {
+      "active": [
+       "rep"
+      ],
+      "caption": "Prefill alone + a share of batched decode."
+     },
+     "files": {
+      "capacity.md": "requests/day = 1,000,000 × 5          = 5,000,000\naverage rps  = 5,000,000 / 86,400     ≈ 57.9\npeak rps     = 57.9 × 3               ≈ 173.6\n\nreplica (TP=2, FP8): 0.133 s prefill + 400 × 0.020 / 64 = 0.258 s → 3.9 req/s\nplan at 80%: 3.1 req/s per replica\n→ replace with a measured goodput number before buying"
+     },
+     "decision": "3.1 req/s per replica, to be replaced by a benchmark.",
+     "choices": [
+      {
+       "label": "0.133 + 400 × 0.020 ÷ 64 = **0.258 s** per request → 3.9 req/s → **3.1** at 80%",
+       "why": "Right. Prefill time plus each request's share of the batched decode steps.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "rep",
+          "text": "3.1 req/s planned",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "load",
+          "to": "rep",
+          "label": "÷ 3.1"
+         }
+        ],
+        "counters": {
+         "cap": "3.1 req/s"
+        }
+       }
+      },
+      {
+       "label": "Decode is 400 × 20 ms = 8 s per request → 0.125 req/s",
+       "why": "Those 8 s are shared by 64 requests decoding together.",
+       "scene": {
+        "warn": [
+         "rep"
+        ],
+        "tags": [
+         {
+          "on": "rep",
+          "text": "ignored batching",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "cap": "0.125"
+        },
+        "badCounters": [
+         "cap"
+        ]
+       }
+      },
+      {
+       "label": "Plan at 100%: 3.9 req/s",
+       "why": "At 100% utilization queues grow without bound and the TTFT SLO breaks.",
+       "scene": {
+        "warn": [
+         "rep"
+        ],
+        "tags": [
+         {
+          "on": "rep",
+          "text": "no headroom",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "cap": "3.9"
+        },
+        "badCounters": [
+         "cap"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The bill",
+     "ask": "Peak needs ceil(173.6 ÷ 3.1) = 56 replicas (+10% headroom → 124 GPUs). What do you pay per day?",
+     "scene": {
+      "active": [
+       "rep",
+       "bill"
+      ],
+      "caption": "Pay for the curve, not the peak."
+     },
+     "files": {
+      "capacity.md": "requests/day = 5,000,000 · peak 173.6 req/s\nreplica: 3.1 req/s planned (TP=2, 2 GPUs)\n\npeak replicas = ceil(173.6 / 3.1) = 56 → +10% = 62 → 124 GPUs\nautoscaled ≈ 1.25 × average ≈ 23.3 replicas ≈ 47 GPUs\ncost/day     = 47 × 24 × $2.50 ≈ $2,800   (fixed for peak: $7,440)\n$/1M output tokens ≈ $1.40"
+     },
+     "decision": "Autoscaled: ~47 GPUs, ≈ $2,800/day.",
+     "choices": [
+      {
+       "label": "124 GPUs × 24 h × $2.50 = **$7,440/day**",
+       "why": "That's provisioning for peak all day. Night traffic is a third of peak.",
+       "scene": {
+        "warn": [
+         "bill"
+        ],
+        "tags": [
+         {
+          "on": "bill",
+          "text": "paying for peak at 3 a.m.",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "cost": "$7,440/day"
+        },
+        "badCounters": [
+         "cost"
+        ]
+       }
+      },
+      {
+       "label": "Autoscale: ~1.25 × average ≈ 47 GPUs on average → 1,120 GPU-hours ≈ **$2,800/day** ($1.40 per 1M output tokens)",
+       "why": "Right. 2.7× cheaper than fixed. Add FP8 (×0.63) and prefix caching (×0.74), and routing easy chats to an 8B (×0.58) for a 70–90% cut, each behind a quality gate.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "bill",
+          "text": "$2,800/day",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "rep",
+          "to": "bill",
+          "label": "47 GPUs avg"
+         }
+        ],
+        "counters": {
+         "cost": "$2,800/day"
+        }
+       }
+      },
+      {
+       "label": "56 replicas × 1 GPU × 24 h × $2.50 = $3,360/day",
+       "why": "Each replica is TP=2: two GPUs. And it ignores the daily curve.",
+       "scene": {
+        "warn": [
+         "bill"
+        ],
+        "tags": [
+         {
+          "on": "bill",
+          "text": "GPUs undercounted",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "cost": "$3,360"
+        },
+        "badCounters": [
+         "cost"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 4 done: a plan with numbers",
+    "counters": {
+     "peak": "173.6 req/s",
+     "cap": "3.1 req/s",
+     "cost": "$2,800/day"
+    },
+    "caption": "Module 7 complete. Next: the last 2× in Module 8."
+   }
+  }
+ ]
+}

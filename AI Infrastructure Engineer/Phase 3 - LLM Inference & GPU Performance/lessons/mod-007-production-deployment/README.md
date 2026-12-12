@@ -1,41 +1,64 @@
-# Module 07: Production Deployment
+---
+level: Advanced
+read: 3
+scenes: infra/p3-mod-007-production-deployment.scenes.json
+knows:
+  - distributed inference (module 006)
+  - deployments and canaries (Phase 1 and 2)
+---
 
-**Duration**: ~25h
-**Prerequisites**: mod-001-006
+# Production Deployment
 
-Containerization + serving frameworks + deployment patterns specific to ML.
-Bridges performance work to production reality.
+**Why this module.** This is where the course meets real users: pick an engine by benchmark, stream tokens and cancel cleanly, ship changes behind automatic gates, explain the tail, and price the whole thing for a million users.
 
-## Lectures
+**By the end you can:**
 
-| # | Lecture | Answers question |
-|---|---|---|
-| 01 | [Serving frameworks](lecture-notes/01-serving-frameworks.md) (Orca, PagedAttention, Sarathi, SGLang) | 4, 6, 7, 18 |
-| 02 | [Deployment patterns](lecture-notes/02-deployment-patterns.md) | 19 |
-| 03 | [Cost optimization](lecture-notes/03-cost-optimization.md) | 24 |
-| 04 | [Request lifecycle, streaming, cancellation](lecture-notes/04-request-lifecycle-streaming.md) | **1, 2** |
-| 05 | [Observability and tail latency](lecture-notes/05-observability-tail-latency.md) | **16, 17** |
-| 06 | [Capacity planning: a worked design for 1M users](lecture-notes/06-capacity-planning.md) | **24, 25** |
-
-## Exercises
-
-| Exercise | Answers question | Needs |
-|---|---|---|
-| [06 Capacity and cost model](exercises/exercise-06-capacity-planning/) | 24, 25 | **CPU — auto-graded** |
-| [07 SSE relay with cancellation](exercises/exercise-07-sse-streaming-cancellation/) | 2 | **CPU — auto-graded** |
-| [01 Pick a framework](exercises/exercise-01-pick-a-framework.md) | 18 | GPU |
-| [02 Canary for a quantized model](exercises/exercise-02-canary-deployment.md) | 19 | GPU + k8s |
-| [03 Batch inference on spot](exercises/exercise-03-spot-with-resilience.md) | 24 | spot GPU |
-| [04 Multi-tier routing](exercises/exercise-04-multi-tier-routing.md) | 24 | GPU |
-| [05 End-to-end service](exercises/exercise-05-end-to-end-deploy.md) | 16, 17, 19, 20 | GPU + k8s |
-
-```
-mod-007/
-├── README.md, lecture-notes/ (6), exercises/ (7), quiz.md, quiz-answers.md, resources.md
-```
+- Choose a serving engine by goodput on your own traffic
+- Stream over SSE and cancel generation end to end
+- Roll out a new model or quantization with automatic rollback
+- Diagnose "p99 is 10× p50"
+- Plan GPUs and cost for 1M daily users, and cut cost 70%
 
 ---
 
-## Advanced layer: source digest
+## 1. Lessons
 
-[source-digest.md](source-digest.md) summarizes what the linked sources (papers, docs, worklogs) actually say, as steps and numbers, with anything not read marked. Read it after the lecture notes.
+Read these in order. Each one is split into short sections, so you see one idea at a time.
+
+<ol class="step-list">
+  <li><a href="lecture-notes/01-serving-frameworks.md"><b>Serving frameworks</b><span>vLLM, SGLang, TensorRT-LLM and the rest, with a decision tree.</span></a></li>
+  <li><a href="lecture-notes/02-deployment-patterns.md"><b>Deployment patterns</b><span>Rolling, blue-green, canary, shadow and auto-revert gates.</span></a></li>
+  <li><a href="lecture-notes/03-cost-optimization.md"><b>Cost optimization</b><span>The cost levers and why they multiply.</span></a></li>
+  <li><a href="lecture-notes/04-request-lifecycle-streaming.md"><b>Request lifecycle, streaming and cancellation</b><span>What makes up TTFT, SSE done right, disconnects.</span></a></li>
+  <li><a href="lecture-notes/05-observability-tail-latency.md"><b>Observability and tail latency</b><span>The metrics that matter and how to diagnose p99.</span></a></li>
+  <li><a href="lecture-notes/06-capacity-planning.md"><b>Capacity planning and cost</b><span>A worked design for 1M daily users.</span></a></li>
+</ol>
+
+---
+
+## 2. Build Lab
+
+One lab, 4 levels, played on a map: **Pick the engine → Stream it → Roll it out → Plan capacity**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
+
+<ol class="step-list">
+  <li><a href="build-lab/p3-production-build-lab.md"><b>Production Build Lab: Pick, Stream, Ship, Plan</b><span>Engines and goodput, SSE buffering and heartbeats, cancellation, canaries, p99 diagnosis and the capacity plan.</span><em>4 levels · ~48 min</em></a></li>
+</ol>
+
+---
+
+## 3. Check yourself
+
+<ol class="step-list">
+  <li><a href="quizzes/module-007-quiz.md"><b>Module quiz</b><span>10 questions on everything above. Pass mark 70%. Already know this? Take it first and skip ahead if you pass.</span><em>Quiz</em></a></li>
+</ol>
+
+---
+
+## Keep open while you work
+
+- [Source digest](source-digest.md): what the papers, docs and worklogs behind this module actually say, as steps and numbers. Read it after the lessons.
+- [Resources](resources.md): docs, tools and articles to go deeper.
+
+## What this module unlocks
+
+This module feeds [**Project 203: LLM Serving Engine**](../../projects/project-203-llm-serving-engine/arena.md), where your own engine has to hold the SLOs from this module.

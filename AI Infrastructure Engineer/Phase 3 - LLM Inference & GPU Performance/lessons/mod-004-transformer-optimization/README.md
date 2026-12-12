@@ -1,30 +1,60 @@
-# Module 04: Transformer Optimization
+---
+level: Advanced
+read: 2
+scenes: infra/p3-mod-004-transformer-optimization.scenes.json
+knows:
+  - profiling (module 003)
+  - how a transformer generates tokens
+---
 
-**Duration**: ~40h
-**Prerequisites**: mod-002, mod-003
+# Transformer Optimization
 
-FlashAttention, KV-cache optimization, fused kernels, paged attention, speculative decoding, with the focus on **inference**.
+**Why this module.** Same model, same answers, many times faster. This module covers the tricks every serving engine uses: FlashAttention and paged KV, kernel fusion, continuous batching, prefix caching and speculative decoding.
 
-| Exercise | Answers question | GPU? |
-|---|---|---|
-| [01 FlashAttention](exercises/exercise-01-flash-attention.md) | 5 | yes |
-| [02 torch.compile](exercises/exercise-02-torch-compile.md) | 9 | yes |
-| [03 vLLM prefix caching](exercises/exercise-03-vllm-prefix-caching.md) | 8 | yes (16 GB) |
-| [04 Speculative decoding](exercises/exercise-04-speculative-decoding.md) | 10 | yes (24 GB) |
-| [05 Triton RMSNorm](exercises/exercise-05-write-triton-kernel.md) | 15 | yes |
-| [06 Inference arithmetic](exercises/exercise-06-inference-arithmetic/) | 3, 10, 12, 25 | **no — auto-graded, do it first** |
+**By the end you can:**
 
-```
-mod-004/
-├── README.md
-├── lecture-notes/ (3)
-├── exercises/     (6; ex 06 is CPU-only with check.py)
-├── quiz.md + quiz-answers.md
-└── resources.md
-```
+- Explain why FlashAttention is faster with the same math
+- Size the KV cache per request, with and without GQA
+- Fuse ops with torch.compile and write a Triton kernel
+- Say when speculative decoding helps and when it hurts
 
 ---
 
-## Advanced layer: source digest
+## 1. Lessons
 
-[source-digest.md](source-digest.md) summarizes what the linked sources (papers, docs, worklogs) actually say, as steps and numbers, with anything not read marked. Read it after the lecture notes.
+Read these in order. Each one is split into short sections, so you see one idea at a time.
+
+<ol class="step-list">
+  <li><a href="lecture-notes/01-attention-optimization.md"><b>Attention optimization</b><span>FlashAttention, the KV cache and PagedAttention.</span></a></li>
+  <li><a href="lecture-notes/02-kernel-fusion.md"><b>Kernel fusion</b><span>torch.compile modes and Triton kernels.</span></a></li>
+  <li><a href="lecture-notes/03-speculative-decoding.md"><b>Speculative decoding and other inference tricks</b><span>Speculation, continuous batching and prefix caching.</span></a></li>
+</ol>
+
+---
+
+## 2. Build Lab
+
+One lab, 3 levels, played on a map: **Attention and KV → Fuse it → Decode faster**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
+
+<ol class="step-list">
+  <li><a href="build-lab/p3-transformer-build-lab.md"><b>Transformer Build Lab: Attention, Fusion, Decode</b><span>FlashAttention, KV sizing, paged KV, torch.compile, a Triton RMSNorm, continuous batching, prefix caching and speculation.</span><em>3 levels · ~36 min</em></a></li>
+</ol>
+
+---
+
+## 3. Check yourself
+
+<ol class="step-list">
+  <li><a href="quizzes/module-004-quiz.md"><b>Module quiz</b><span>10 questions on everything above. Pass mark 70%. Already know this? Take it first and skip ahead if you pass.</span><em>Quiz</em></a></li>
+</ol>
+
+---
+
+## Keep open while you work
+
+- [Source digest](source-digest.md): what the papers, docs and worklogs behind this module actually say, as steps and numbers. Read it after the lessons.
+- [Resources](resources.md): docs, tools and articles to go deeper.
+
+## What this module unlocks
+
+This module feeds [**Project 202: Custom GPU Kernels**](../../projects/project-202-custom-gpu-kernels/arena.md), where you write the FlashAttention kernel yourself.

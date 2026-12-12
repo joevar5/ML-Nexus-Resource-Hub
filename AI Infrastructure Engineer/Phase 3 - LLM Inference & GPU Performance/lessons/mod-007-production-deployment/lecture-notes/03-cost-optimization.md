@@ -1,5 +1,13 @@
 # Lecture 03: Cost Optimization
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- List the cost levers and what each one saves
+- Know the risk behind each lever
+- Explain why levers that remove different waste multiply
+
 ## Cost levers
 
 | Lever | Savings | Risk |

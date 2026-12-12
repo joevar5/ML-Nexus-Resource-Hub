@@ -2,7 +2,7 @@
 
 *Optional.* [Lesson 05](./05-llm-fine-tuning-infrastructure.md) taught supervised fine-tuning (SFT): show the model correct answers and it learns to copy them. SFT can't directly teach the model what *not* to do. After SFT, a model still makes mistakes, and you often have examples of both a good and a bad answer for the same input. **Direct Preference Optimization (DPO)** trains on those pairs so the model prefers the good answer.
 
-It is the improvement stage in [Project 102](../../projects/project-102-text-to-sql-finetuning/README.md): after you find the model's failures ([Lesson 10](./10-text-to-sql-and-execution-eval.md)), train on them.
+It is the improvement stage in [Project 102](../../projects/project-102-text-to-sql-finetuning/arena.md): after you find the model's failures ([Lesson 10](./10-text-to-sql-and-execution-eval.md)), train on them.
 
 **Prerequisites:** [Lesson 05](./05-llm-fine-tuning-infrastructure.md), [Lesson 10](./10-text-to-sql-and-execution-eval.md).
 
@@ -175,4 +175,4 @@ Save the adapter, log the run with the beta and learning rate, and record the co
 
 ---
 
-**Next Lesson:** none. Continue with [Project 102](../../projects/project-102-text-to-sql-finetuning/README.md).
+**Next Lesson:** none. Continue with [Project 102](../../projects/project-102-text-to-sql-finetuning/arena.md).

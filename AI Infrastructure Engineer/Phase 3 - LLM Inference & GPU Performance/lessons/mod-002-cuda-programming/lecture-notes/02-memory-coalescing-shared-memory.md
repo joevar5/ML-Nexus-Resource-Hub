@@ -1,5 +1,14 @@
 # Lecture 02: Memory Coalescing + Shared Memory
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Tell a coalesced access from a strided one by reading the index math
+- Write a tiled matmul that reuses shared-memory tiles
+- Explain why tiling alone reaches ~13% of cuBLAS and register tiling ~69%
+- Remove bank conflicts by padding a tile to `[32][33]`
+
 ## Coalescing
 
 Threads in a warp access memory simultaneously. If consecutive threads access

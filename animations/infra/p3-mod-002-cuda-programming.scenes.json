@@ -1,0 +1,357 @@
+{
+ "title": "CUDA programming",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "naive",
+   "label": "Naive SGEMM",
+   "x": 500,
+   "y": 300,
+   "color": "peach",
+   "icon": "grid_view",
+   "sub": "4096² FP32",
+   "hidden": true
+  },
+  {
+   "id": "host",
+   "label": "Host code",
+   "x": 140,
+   "y": 200,
+   "color": "slate",
+   "icon": "terminal",
+   "sub": "grid = (n+255)/256",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "kern",
+   "label": "add kernel",
+   "x": 500,
+   "y": 200,
+   "color": "sky",
+   "icon": "functions",
+   "sub": "<<<grid, 256>>>",
+   "hidden": true
+  },
+  {
+   "id": "warps",
+   "label": "Warps",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "view_module",
+   "sub": "32 lanes each",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "coal",
+   "label": "Coalesced",
+   "x": 120,
+   "y": 200,
+   "color": "peach",
+   "icon": "linear_scale",
+   "sub": "1.3% → 8.5%",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "tile",
+   "label": "Shared tiles",
+   "x": 380,
+   "y": 200,
+   "color": "teal",
+   "icon": "grid_on",
+   "sub": "12.8% of cuBLAS",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "regt",
+   "label": "Register tiles",
+   "x": 640,
+   "y": 200,
+   "color": "violet",
+   "icon": "apps",
+   "sub": "8×8 per thread · 69%",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "tuned",
+   "label": "Warp tiling",
+   "x": 880,
+   "y": 200,
+   "color": "lime",
+   "icon": "rocket_launch",
+   "sub": "~94% of cuBLAS",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "cu",
+   "label": "add_kernel.cu",
+   "x": 140,
+   "y": 200,
+   "color": "sky",
+   "icon": "code",
+   "sub": "launch_add()",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "ext",
+   "label": "my_ops",
+   "x": 500,
+   "y": 200,
+   "color": "violet",
+   "icon": "extension",
+   "sub": "CUDAExtension",
+   "hidden": true
+  },
+  {
+   "id": "py",
+   "label": "Python",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "terminal",
+   "sub": "my_ops.add(a, b)",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "host",
+   "kern"
+  ],
+  [
+   "kern",
+   "warps"
+  ],
+  [
+   "coal",
+   "tile"
+  ],
+  [
+   "tile",
+   "regt"
+  ],
+  [
+   "regt",
+   "tuned"
+  ],
+  [
+   "cu",
+   "ext"
+  ],
+  [
+   "ext",
+   "py"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lesson",
+   "label": "Lesson"
+  },
+  {
+   "id": "pct",
+   "label": "% of cuBLAS"
+  },
+  {
+   "id": "step",
+   "label": "Step"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "Module 002 · CUDA programming: three lessons",
+   "show": [
+    "naive"
+   ],
+   "flows": [],
+   "caption": "Write kernels, climb the matmul ladder, call them from PyTorch.",
+   "explain": [
+    "You start with a kernel that adds two vectors, then a matrix multiply that reaches about **1% of cuBLAS**.",
+    "Each lesson is one rung up: launch it right, feed it from fast memory, then ship it as a Python op."
+   ],
+   "counters": {
+    "lesson": "0/3",
+    "pct": "~1%",
+    "step": "—"
+   },
+   "active": [
+    "naive"
+   ]
+  },
+  {
+   "name": "Lesson 1",
+   "icon": "apps",
+   "title": "Lesson 1 · Kernels + Launch Configuration",
+   "show": [
+    "host",
+    "kern",
+    "warps"
+   ],
+   "flows": [
+    {
+     "from": "host",
+     "to": "kern",
+     "label": "grid × 256",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "kern",
+     "to": "warps",
+     "label": "whole warps",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "Block size: a multiple of 32, start at 256.",
+   "explain": [
+    "`add<<<grid, 256>>>` launches one thread per element; `if (i < n)` guards the last block.",
+    "A 48-thread block still takes **2 warps**, with 16 lanes idle (25% waste). A grid smaller than the SM count leaves SMs idle."
+   ],
+   "counters": {
+    "lesson": "1/3",
+    "step": "launch",
+    "pct": "—"
+   },
+   "tags": [
+    {
+     "on": "warps",
+     "text": "48 threads = 2 warps",
+     "kind": "err"
+    }
+   ],
+   "active": [
+    "host",
+    "kern",
+    "warps"
+   ]
+  },
+  {
+   "name": "Lesson 2",
+   "icon": "grid_on",
+   "title": "Lesson 2 · Memory Coalescing + Shared Memory",
+   "show": [
+    "coal",
+    "tile",
+    "regt",
+    "tuned"
+   ],
+   "flows": [
+    {
+     "from": "coal",
+     "to": "tile",
+     "label": "reuse in SRAM",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "tile",
+     "to": "regt",
+     "label": "reuse in registers",
+     "delay": 0.7,
+     "dur": 3
+    },
+    {
+     "from": "regt",
+     "to": "tuned",
+     "label": "vectorize + autotune",
+     "delay": 1.4,
+     "dur": 3
+    }
+   ],
+   "caption": "The matmul ladder: each rung moves fewer bytes per FLOP.",
+   "explain": [
+    "Coalesced loads, then **32×32 shared-memory tiles**: 12.8% of cuBLAS, because each thread still does one FMA per two shared loads.",
+    "Each thread computing an **8×8 patch** of C reaches ~69%; vector loads, autotuning and warp tiling get ~94%. Pad tiles to `[32][33]` to avoid bank conflicts."
+   ],
+   "counters": {
+    "lesson": "2/3",
+    "pct": "12.8% → 94%",
+    "step": "tile"
+   },
+   "tags": [
+    {
+     "on": "tuned",
+     "text": "~94%",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "coal",
+    "tile",
+    "regt",
+    "tuned"
+   ]
+  },
+  {
+   "name": "Lesson 3",
+   "icon": "extension",
+   "title": "Lesson 3 · PyTorch C++ Extensions",
+   "show": [
+    "cu",
+    "ext",
+    "py"
+   ],
+   "flows": [
+    {
+     "from": "cu",
+     "to": "ext",
+     "label": "pip install -e .",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "ext",
+     "to": "py",
+     "label": "import my_ops",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "A kernel nobody can call is a demo. Wrap it.",
+   "explain": [
+    "`CUDAExtension(\"my_ops\", [\"my_ops.cpp\", \"add_kernel.cu\"])` builds a module that takes and returns `torch.Tensor`; `TORCH_CHECK` rejects CPU tensors.",
+    "Benchmark it fairly: warm up, `torch.cuda.synchronize()`, report **median and p95**. The first call pays for context creation and JIT."
+   ],
+   "counters": {
+    "lesson": "3/3",
+    "step": "ship",
+    "pct": "—"
+   },
+   "tags": [
+    {
+     "on": "py",
+     "text": "median · p95",
+     "kind": "ok"
+    }
+   ],
+   "callouts": [
+    {
+     "on": "ext",
+     "title": "my_ops.cpp",
+     "code": "TORCH_CHECK(a.is_cuda(), \"a must be CUDA\");\nauto c = torch::empty_like(a);\nlaunch_add(a.numel(), a.data_ptr<float>(), ...);",
+     "width": 470,
+     "dx": -235,
+     "dy": 297
+    }
+   ],
+   "active": [
+    "cu",
+    "ext",
+    "py"
+   ]
+  }
+ ]
+}

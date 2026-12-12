@@ -1,21 +1,98 @@
+---
+level: Beginner
+read: 3
+eyebrow: Start here
+hook: Every GenAI product is one LLM plus the parts that make its answers right.
+highlight: make its answers right
+art: pipeline
+scenes: genai/genai-atlas.scenes.json
+knows:
+  - roughly what an LLM is: text in, text out
+  - how to call an API from Python
+---
+
 # GenAI Atlas
 
-**Status:** Partially unlocked — the Agents track is live.
+**What this is.** A map of generative AI engineering, split into seven tracks. You don't read an atlas front to back: you open it at the region you're building in. Each track covers one part of a GenAI system and shows where it meets the others.
 
-An atlas maps terrain too large to see all at once — you open it to the page you need, not front to back. GenAI Atlas does that for generative AI: seven tracks, each covering one region and pointing at how it borders the others. Find the track that matches what you're building, start there.
+**How to read this page.** Watch the animation above: one customer question goes through all seven tracks. Then pick the track for the part you're building.
 
-Everything here is downstream of one thing — a base LLM predicting the next token. Fine-tuning changes what it knows by default. Prompt engineering changes what you ask it in one turn. RAG hands it facts it wasn't trained on. Agents wrap that whole loop in a system that can act and iterate on its own. Evals tell you whether any of it actually worked.
+---
 
-## Tracks
+## 1. One system, seven tracks
 
-| # | Track | Covers | Status |
-|---|-------|--------|--------|
-| 1 | [LLM Foundations](1.%20LLM%20Foundations/README.md) | Architecture, attention, tokenization, context windows | Locked |
-| 2 | [Fine-Tuning & Alignment](2.%20Fine-Tuning%20%26%20Alignment/README.md) | LoRA/QLoRA, RLHF, DPO, when to fine-tune vs. prompt | Locked |
-| 3 | [Agents](Agents/README.md) | Tool-calling, memory, planning/ReAct, multi-agent orchestration — the [30-Day Agentic AI Interview Prep Path](Agents/README.md) | **Live** |
-| 4 | [RAG & Retrieval](4.%20RAG%20%26%20Retrieval/README.md) | Chunking, embeddings, vector DBs, reranking, evaluation | Locked |
-| 5 | [Prompt Engineering](5.%20Prompt%20Engineering/README.md) | Few-shot, chain-of-thought, structured output, prompt injection defense | Locked |
-| 6 | [Model Landscape](6.%20Model%20Landscape/README.md) | Living comparison of GPT, Claude, Gemini, Llama, DeepSeek — when to use which | Locked |
-| 7 | [Evals & Observability](7.%20Evals%20%26%20Observability/README.md) | LLM-as-judge, benchmarks, tracing/logging for GenAI apps | Locked |
+Everything starts with a base LLM that predicts the next token. Each track adds one part around it:
 
-Locked tracks unlock over time — check back. If you're building tool-calling loops, RAG-backed assistants, or prepping for agent interviews, start with **Agents**.
+| Track | It changes | Example: "Can I return order #4821?" |
+|---|---|---|
+| **1 · LLM Foundations** | how the model reads and writes | 15 tokens in, a fluent guess out |
+| **2 · Fine-Tuning & Alignment** | what it does by default | on-brand tone, but still no facts |
+| **3 · Agents** | what it can *do* | calls `get_order(4821)`: bought 40 days ago |
+| **4 · RAG & Retrieval** | what facts it sees | pulls the 30-day returns policy |
+| **5 · Prompt Engineering** | what you ask in one turn | rules, examples, JSON output |
+| **6 · Model Landscape** | which model answers | small model for FAQs, large for disputes |
+| **7 · Evals & Observability** | whether any of it worked | 188 of 200 test questions right |
+
+---
+
+## 2. The tracks
+
+<div class="course-map">
+  <a class="course-phase" href="Agents/README.md">
+    <span class="cp-num">Track 3 · Live</span>
+    <strong>Agents</strong>
+    <span class="cp-desc">Tool calling, memory, planning and multi-agent systems, as a 30-day interview prep path.</span>
+    <span class="cp-tags">Agent loop · Tool schemas · Retries · RAG · Memory · Evals · Production</span>
+    <span class="cp-foot">30 days · ~45 min/day <em>Start here →</em></span>
+  </a>
+  <div class="course-phase is-locked">
+    <span class="cp-num">Track 1 · Locked</span>
+    <strong>LLM Foundations</strong>
+    <span class="cp-desc">How an LLM turns text into tokens, attends over them and writes the next one.</span>
+    <span class="cp-tags">Architecture · Attention · Tokenization · Context windows</span>
+    <span class="cp-foot">Coming soon</span>
+  </div>
+  <div class="course-phase is-locked">
+    <span class="cp-num">Track 2 · Locked</span>
+    <strong>Fine-Tuning &amp; Alignment</strong>
+    <span class="cp-desc">Change a model's default behaviour, and know when prompting is enough.</span>
+    <span class="cp-tags">LoRA · QLoRA · RLHF · DPO · Fine-tune vs. prompt</span>
+    <span class="cp-foot">Coming soon</span>
+  </div>
+  <div class="course-phase is-locked">
+    <span class="cp-num">Track 4 · Locked</span>
+    <strong>RAG &amp; Retrieval</strong>
+    <span class="cp-desc">Give the model your own documents and make it answer from them.</span>
+    <span class="cp-tags">Chunking · Embeddings · Vector DBs · Reranking · Retrieval evals</span>
+    <span class="cp-foot">Coming soon</span>
+  </div>
+  <div class="course-phase is-locked">
+    <span class="cp-num">Track 5 · Locked</span>
+    <strong>Prompt Engineering</strong>
+    <span class="cp-desc">Write prompts that give the same, well-formed answer every time.</span>
+    <span class="cp-tags">Few-shot · Chain of thought · Structured output · Prompt injection</span>
+    <span class="cp-foot">Coming soon</span>
+  </div>
+  <div class="course-phase is-locked">
+    <span class="cp-num">Track 6 · Locked</span>
+    <strong>Model Landscape</strong>
+    <span class="cp-desc">A living comparison of today's models, and when to use which.</span>
+    <span class="cp-tags">GPT · Claude · Gemini · Llama · DeepSeek · Cost vs. quality</span>
+    <span class="cp-foot">Coming soon</span>
+  </div>
+  <div class="course-phase is-locked">
+    <span class="cp-num">Track 7 · Locked</span>
+    <strong>Evals &amp; Observability</strong>
+    <span class="cp-desc">Prove a GenAI app works, and see why it fails when it doesn't.</span>
+    <span class="cp-tags">LLM-as-judge · Benchmarks · Tracing · Logging</span>
+    <span class="cp-foot">Coming soon</span>
+  </div>
+</div>
+
+---
+
+## 3. Where to start
+
+- **Building tool-calling loops or prepping for agent interviews?** Start the [Agents track](Agents/README.md). It's live now, and its RAG, memory and evals lessons cover the basics of tracks 4 and 7.
+- **Designing a whole GenAI product?** Pair it with [GenAI system design](../ML%20and%20GenAI%20System%20Design/GENAI%20SD/README.md), where you build RAG and Smart Compose architectures yourself.
+- **Want the other tracks?** They unlock over time. Check back.

@@ -1,5 +1,13 @@
 # Lecture 03: MIG + FP8
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Split an A100 or H100 into isolated MIG instances
+- Compare the FP8 formats E4M3 and E5M2
+- Decide when FP8 pays off and which layers to keep in BF16
+
 ## MIG (Multi-Instance GPU)
 
 A100/H100 GPUs can partition into 7 isolated instances. Each:

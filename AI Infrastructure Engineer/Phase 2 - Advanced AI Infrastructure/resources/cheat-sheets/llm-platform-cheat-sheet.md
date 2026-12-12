@@ -171,5 +171,5 @@ kubectl get pods -l app=vllm -w
 ## See Also
 
 - Lessons: [Platform architecture](../../lessons/mod-10-llm-infrastructure/07-llm-platform-architecture.md) · [Agents](../../lessons/mod-10-llm-infrastructure/08-llm-infrastructure-for-agents.md) · [Production practices](../../lessons/mod-10-llm-infrastructure/09-production-llm-best-practices.md) · [KEDA autoscaling](../../lessons/mod-10-llm-infrastructure/11-autoscaling-on-queue-depth-keda.md)
-- Cheat sheets: [vLLM](vllm-cheat-sheet.md) · [LLM serving optimization](llm-serving-optimization-cheat-sheet.md) · [Observability](observability-cheat-sheet.md)
+- Cheat sheets: [vLLM](vllm-cheat-sheet.md) · [LLM serving optimization](llm-serving-optimization-cheat-sheet.md)
 - KEDA docs: https://keda.sh/docs/

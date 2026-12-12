@@ -106,8 +106,9 @@
     function courseSteps(planPath) {
         if (!plans.has(planPath)) plans.set(planPath, fetch(planPath).then(r => r.ok ? r.text() : '').then(t => {
             const dir = planPath.slice(0, planPath.lastIndexOf('/')), steps = [];
-            let mission = 1, shipped = false; // back-to-back projects share one mission
+            let mission = 1, shipped = false, finalNo = 0; // back-to-back projects share one mission
             for (const entry of split(t).meta.path || []) {
+                if (entry === 'final') { mission++; shipped = false; finalNo = mission; continue; } // everything after "final" is the Final Project
                 if (shipped && !entry.startsWith('projects/')) { mission++; shipped = false; }
                 if (entry.endsWith('.md')) { // a single page: a tool primer, or one page of a module split across missions
                     const f = flattenedFiles.find(f => f.path === `${dir}/${entry}`);
@@ -119,7 +120,7 @@
                 }
                 const base = `${dir}/${entry}/`, isProject = entry.startsWith('projects/');
                 const files = flattenedFiles.filter(f => f.path.startsWith(base) && f.path.endsWith('.md'))
-                    .map(f => { const rest = f.path.slice(base.length), sub = rest.split('/'); return { ...f, rank: sub.length === 1 ? (/^readme\.md$/i.test(rest) ? 0 : isProject || !/^resources\.md$/i.test(rest) ? 1 : 4) : RANK[sub[0]] ?? 4, sub }; })
+                    .map(f => { const rest = f.path.slice(base.length), sub = rest.split('/'); return { ...f, rank: sub.length === 1 ? (/^readme\.md$/i.test(rest) ? 0 : isProject || !/^(resources|source-digest)\.md$/i.test(rest) ? 1 : 4) : RANK[sub[0]] ?? 4, sub }; })
                     .filter(f => (isProject ? f.sub.length === 1 : f.rank < 4) && !steps.some(st => st.path === f.path))
                     .sort((a, b) => a.rank - b.rank || a.path.localeCompare(b.path, undefined, { numeric: true }));
                 const group = files.map(f => ({ path: f.path, name: f.name, mission, module: entry.split('/').pop(), kind: isProject ? 'Project' : KIND[f.rank] }));
@@ -128,6 +129,7 @@
             }
             // "Lesson 2 of 3" counts within one module inside one mission
             steps.forEach(g => { const same = steps.filter(h => h.mission === g.mission && h.module === g.module && h.kind === g.kind); g.of = same.length; g.n = same.indexOf(g) + 1; });
+            steps.forEach(g => { g.final = g.mission === finalNo; });
             steps.titles = split(t).meta.missions || [];
             return steps;
         }).catch(() => []));
@@ -145,8 +147,8 @@
         if (i < 0 && filePath !== plan.path) return;
         const cur = steps[i], prev = i > 0 ? steps[i - 1] : i === 0 ? { path: plan.path, name: 'Phase plan', kind: 'Overview' } : null, next = steps[i + 1];
         const nice = m => typeof prettyModule === 'function' ? prettyModule(m).replace(/^\d+ · /, '') : m;
-        if (cur) head.insertAdjacentHTML('afterbegin', `<p class="lesson-trail"><a href="#${encodeURIComponent(plan.path)}">Phase plan</a><span>/</span>Mission ${cur.mission}<span>/</span>${esc(cur.kind === 'Project' ? steps.find(s => s.module === cur.module).name : nice(cur.module))}<span>/</span><b>${esc(cur.kind === 'Project' ? `Page ${cur.n} of ${cur.of}` : cur.kind + (cur.of > 1 ? ` ${cur.n} of ${cur.of}` : ''))}</b></p>`);
-        const link = (f, dir) => f ? `<a class="lesson-nav-${dir}" href="#${encodeURIComponent(f.path)}"><span>${dir === 'prev' ? 'Previous' : 'Next'} · ${esc(f.kind)}${f.mission && f.mission !== cur?.mission ? ` · Mission ${f.mission}` : ''}</span>${esc(f.name.replace(/^Exercise\b/i, 'Build Lab'))}</a>` : '<span></span>';
+        if (cur) head.insertAdjacentHTML('afterbegin', `<p class="lesson-trail"><a href="#${encodeURIComponent(plan.path)}">Phase plan</a><span>/</span>${cur.final ? 'Final project' : `Mission ${cur.mission}`}<span>/</span>${esc(cur.kind === 'Project' ? steps.find(s => s.module === cur.module).name : nice(cur.module))}<span>/</span><b>${esc(cur.kind === 'Project' ? `Page ${cur.n} of ${cur.of}` : cur.kind + (cur.of > 1 ? ` ${cur.n} of ${cur.of}` : ''))}</b></p>`);
+        const link = (f, dir) => f ? `<a class="lesson-nav-${dir}" href="#${encodeURIComponent(f.path)}"><span>${dir === 'prev' ? 'Previous' : 'Next'} · ${esc(f.kind)}${f.mission && f.mission !== cur?.mission ? (f.final ? ' · Final project' : ` · Mission ${f.mission}`) : ''}</span>${esc(f.name.replace(/^Exercise\b/i, 'Build Lab'))}</a>` : '<span></span>';
         document.querySelector('.lesson-nav')?.remove();
         document.getElementById('reader-done-actions')?.insertAdjacentHTML('afterend', `<nav class="lesson-nav">${link(prev, 'prev')}${link(next, 'next')}</nav>`);
     }
@@ -203,6 +205,19 @@
             more.innerHTML = '<span class="material-symbols-outlined">description</span>Show the full reference';
             more.onclick = () => { more.replaceWith(full); };
             dk.after(more);
+        }
+        if (meta.interview && window.InfraInterview) { // a mock interview played in the Interview Room (interview.js); the written answers wait behind a link
+            const iv = document.createElement('div');
+            iv.id = 'interview-slot';
+            head.after(iv);
+            InfraInterview.mount(iv, ANIM + meta.interview);
+            const full = document.createDocumentFragment();
+            while (iv.nextSibling) full.append(iv.nextSibling);
+            const more = document.createElement('button');
+            more.type = 'button'; more.className = 'lab-written';
+            more.innerHTML = '<span class="material-symbols-outlined">description</span>Show the written version';
+            more.onclick = () => { more.replaceWith(full); };
+            iv.after(more);
         }
         if (meta.lab) {
             const lb = document.createElement('div');

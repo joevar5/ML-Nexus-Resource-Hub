@@ -1,0 +1,1173 @@
+{
+ "title": "Distributed inference: split, scale, route",
+ "note": "Times and rates are typical, not measured.",
+ "levels": [
+  {
+   "id": "split",
+   "name": "Split the model",
+   "icon": "view_column",
+   "color": "sky",
+   "goal": "fit a model too big for one GPU, and know when not to split.",
+   "builds": "A parallelism plan for a 70B and an 8B model with the memory math.",
+   "brief": "You must serve **Llama-3-70B** (140 GB in BF16) and **Llama-3-8B** on H100 80 GB nodes with 8 GPUs and NVLink.",
+   "requirements": [
+    "Every model fits with room for KV",
+    "Communication on the fast link",
+    "No splitting a model that fits"
+   ],
+   "counters": [
+    {
+     "id": "fit",
+     "label": "70B fits?"
+    },
+    {
+     "id": "link",
+     "label": "All-reduce on"
+    },
+    {
+     "id": "eight",
+     "label": "8B plan"
+    }
+   ],
+   "parts": [
+    {
+     "id": "m70",
+     "label": "Llama-3-70B",
+     "x": 110,
+     "y": 430,
+     "color": "sky",
+     "icon": "neurology",
+     "sub": "140 GB BF16"
+    },
+    {
+     "id": "node",
+     "label": "8× H100 node",
+     "x": 400,
+     "y": 300,
+     "color": "lime",
+     "icon": "dns",
+     "sub": "NVLink 900 GB/s"
+    },
+    {
+     "id": "ib",
+     "label": "InfiniBand",
+     "x": 680,
+     "y": 450,
+     "color": "slate",
+     "icon": "cable",
+     "sub": "between nodes",
+     "kind": "tool",
+     "hidden": true
+    },
+    {
+     "id": "m8",
+     "label": "Llama-3-8B",
+     "x": 680,
+     "y": 200,
+     "color": "teal",
+     "icon": "neurology",
+     "sub": "16 GB",
+     "hidden": true
+    },
+    {
+     "id": "reps",
+     "label": "Replicas",
+     "x": 900,
+     "y": 300,
+     "color": "violet",
+     "icon": "content_copy",
+     "sub": "one per GPU",
+     "kind": "tool",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "m70",
+     "node"
+    ],
+    [
+     "node",
+     "ib"
+    ],
+    [
+     "m8",
+     "reps"
+    ],
+    [
+     "node",
+     "reps"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "m70",
+     "node"
+    ],
+    "counters": {
+     "fit": "no",
+     "link": "?",
+     "eight": "?"
+    },
+    "badCounters": [
+     "fit"
+    ],
+    "caption": "140 GB > 80 GB."
+   },
+   "missions": [
+    {
+     "name": "Fit the 70B",
+     "ask": "How do you serve the 70B on one node?",
+     "scene": {
+      "active": [
+       "m70",
+       "node"
+      ],
+      "caption": "Split inside the node first."
+     },
+     "files": {
+      "plan.md": "70B BF16 = 140 GB\nTP=4 on one 8×H100 node: 35 GB weights + ~40 GB KV per GPU (2 replicas per node)\nall-reduce every layer → must be NVLink"
+     },
+     "decision": "TP inside the NVLink node.",
+     "choices": [
+      {
+       "label": "**Tensor parallel, TP = 4 or 8**, inside the node: every layer split, all-reduce over NVLink",
+       "why": "Right. TP=4 holds 35 GB of weights per GPU and leaves ~40 GB each for KV; latency stays low because there are no pipeline bubbles.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "node",
+          "text": "TP=4 · 35 GB/GPU",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "fit": "yes, KV room",
+         "link": "NVLink"
+        }
+       }
+      },
+      {
+       "label": "Pipeline parallel across 2 nodes",
+       "why": "It fits, but you add a network hop and pipeline bubbles when one node would do.",
+       "scene": {
+        "show": [
+         "ib"
+        ],
+        "warn": [
+         "ib"
+        ],
+        "tags": [
+         {
+          "on": "ib",
+          "text": "extra hop + bubbles",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "fit": "yes",
+         "link": "InfiniBand"
+        },
+        "badCounters": [
+         "link"
+        ]
+       }
+      },
+      {
+       "label": "Offload layers to CPU memory",
+       "why": "Each token would pull weights over PCIe: tens of ms per layer.",
+       "scene": {
+        "warn": [
+         "node"
+        ],
+        "tags": [
+         {
+          "on": "node",
+          "text": "seconds per token",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "fit": "slowly"
+        },
+        "badCounters": [
+         "fit"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Bigger still",
+     "ask": "Next quarter a **405B** model arrives: 810 GB in BF16, more than one 8-GPU node (640 GB). Plan?",
+     "scene": {
+      "show": [
+       "ib"
+      ],
+      "active": [
+       "node",
+       "ib"
+      ],
+      "caption": "TP within, PP across."
+     },
+     "adds": [
+      "ib"
+     ],
+     "files": {
+      "plan.md": "70B BF16  = 140 GB → TP=4 on one node (NVLink)\n405B BF16 = 810 GB → TP=8 per node × PP=2 across nodes\n  vllm serve <405B> --tensor-parallel-size 8 --pipeline-parallel-size 2"
+     },
+     "decision": "TP within a node, PP across nodes.",
+     "choices": [
+      {
+       "label": "TP = 16 across two nodes",
+       "why": "TP all-reduces every layer; over InfiniBand that is many times slower than NVLink.",
+       "scene": {
+        "show": [
+         "ib"
+        ],
+        "warn": [
+         "ib"
+        ],
+        "tags": [
+         {
+          "on": "ib",
+          "text": "all-reduce over IB",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "link": "IB every layer"
+        },
+        "badCounters": [
+         "link"
+        ]
+       }
+      },
+      {
+       "label": "**TP = 8 inside each node, PP = 2 across nodes** (`--tensor-parallel-size 8 --pipeline-parallel-size 2`)",
+       "why": "Right. Heavy all-reduces stay on NVLink; only activations cross InfiniBand between pipeline stages.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "ib"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "ib",
+          "text": "activations only",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "node",
+          "to": "ib",
+          "label": "stage 1 → 2"
+         }
+        ],
+        "counters": {
+         "link": "NVLink + IB"
+        }
+       }
+      },
+      {
+       "label": "FP8 so it fits one node, no questions asked",
+       "why": "405 GB in FP8 might squeeze in, but with little KV room, and FP8 needs a quality check first.",
+       "scene": {
+        "show": [
+         "ib"
+        ],
+        "warn": [
+         "node"
+        ],
+        "tags": [
+         {
+          "on": "node",
+          "text": "no KV room",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "fit": "barely"
+        },
+        "badCounters": [
+         "fit"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The 8B",
+     "ask": "A teammate proposes **TP = 2** for the 8B \"to make it faster\". Good idea?",
+     "scene": {
+      "show": [
+       "m8"
+      ],
+      "active": [
+       "m8"
+      ],
+      "caption": "Don't split what fits."
+     },
+     "adds": [
+      "m8",
+      "reps"
+     ],
+     "decision": "Replicate models that fit on one GPU.",
+     "choices": [
+      {
+       "label": "Yes: two GPUs, twice the speed",
+       "why": "The all-reduce per layer eats most of the gain at this size, and you pay for two GPUs per copy.",
+       "scene": {
+        "show": [
+         "m8"
+        ],
+        "warn": [
+         "m8"
+        ],
+        "tags": [
+         {
+          "on": "m8",
+          "text": "1.3× for 2× GPUs",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "eight": "TP=2"
+        },
+        "badCounters": [
+         "eight"
+        ]
+       }
+      },
+      {
+       "label": "No: it fits one GPU. Run **8 replicas**, one per GPU, behind a router",
+       "why": "Right. Replicas scale throughput linearly with no communication. Split only what doesn't fit.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "m8",
+         "reps"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "reps",
+          "text": "8 independent copies",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "m8",
+          "to": "reps",
+          "label": "replicate"
+         }
+        ],
+        "counters": {
+         "eight": "8 replicas"
+        }
+       }
+      },
+      {
+       "label": "Use PP = 2 to halve memory",
+       "why": "It already fits; PP adds bubbles and latency for nothing.",
+       "scene": {
+        "show": [
+         "m8"
+        ],
+        "warn": [
+         "m8"
+        ],
+        "tags": [
+         {
+          "on": "m8",
+          "text": "bubbles",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "eight": "PP=2"
+        },
+        "badCounters": [
+         "eight"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 1 done: every model has a home",
+    "counters": {
+     "fit": "yes",
+     "link": "NVLink + IB",
+     "eight": "8 replicas"
+    },
+    "caption": "Next: add replicas when traffic grows."
+   }
+  },
+  {
+   "id": "scale",
+   "name": "Scale replicas",
+   "icon": "stacks",
+   "color": "violet",
+   "goal": "add replicas when users wait, fast enough to matter.",
+   "builds": "An autoscaler on queue depth, a shorter cold start and headroom sized from it.",
+   "brief": "The 70B service has 3 replicas. Traffic doubles every weekday at **09:00** in 6 minutes. A new replica takes **14 minutes**.",
+   "requirements": [
+    "Scale signal that means \"users wait\"",
+    "Cold start under 5 minutes",
+    "Headroom that covers the start time"
+   ],
+   "counters": [
+    {
+     "id": "sig",
+     "label": "Signal"
+    },
+    {
+     "id": "cold",
+     "label": "Cold start"
+    },
+    {
+     "id": "head",
+     "label": "Headroom"
+    }
+   ],
+   "parts": [
+    {
+     "id": "users",
+     "label": "Users",
+     "x": 110,
+     "y": 430,
+     "color": "slate",
+     "icon": "groups",
+     "sub": "09:00 spike",
+     "kind": "person"
+    },
+    {
+     "id": "q",
+     "label": "Queue",
+     "x": 400,
+     "y": 300,
+     "color": "peach",
+     "icon": "queue",
+     "sub": "num_requests_waiting",
+     "kind": "chip"
+    },
+    {
+     "id": "hpa",
+     "label": "Autoscaler",
+     "x": 680,
+     "y": 300,
+     "color": "violet",
+     "icon": "stacks",
+     "sub": "KEDA / HPA",
+     "kind": "tool"
+    },
+    {
+     "id": "new",
+     "label": "New replica",
+     "x": 900,
+     "y": 430,
+     "color": "rose",
+     "icon": "timer",
+     "sub": "14 min to ready",
+     "kind": "tool"
+    }
+   ],
+   "links": [
+    [
+     "users",
+     "q"
+    ],
+    [
+     "q",
+     "hpa"
+    ],
+    [
+     "hpa",
+     "new"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "users",
+     "q"
+    ],
+    "counters": {
+     "sig": "CPU",
+     "cold": "14 min",
+     "head": "0%"
+    },
+    "badCounters": [
+     "sig",
+     "cold",
+     "head"
+    ],
+    "caption": "At 09:06 users are already waiting."
+   },
+   "missions": [
+    {
+     "name": "The signal",
+     "ask": "The HPA scales on CPU, which sits at **15%** while users wait 20 s. What should it watch?",
+     "scene": {
+      "active": [
+       "q",
+       "hpa"
+      ],
+      "caption": "CPU is the wrong number for GPU servers."
+     },
+     "files": {
+      "scaledobject.yaml": "triggers:\n- type: prometheus\n  metadata:\n    query: sum(vllm:num_requests_waiting{model=\"llama-70b\"})\n    threshold: \"4\"      # per replica, from a load test"
+     },
+     "decision": "Scale on queue depth per replica.",
+     "choices": [
+      {
+       "label": "`vllm:num_requests_waiting` summed across replicas, divided by a per-replica target",
+       "why": "Right. It is zero until replicas are full and rises the moment users queue.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "q",
+          "text": "waiting > 0 → scale",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "q",
+          "to": "hpa",
+          "label": "sum(waiting)"
+         }
+        ],
+        "counters": {
+         "sig": "queue depth"
+        }
+       }
+      },
+      {
+       "label": "GPU utilization at 80%",
+       "why": "A batching server keeps the GPU near 100% busy at light and heavy load alike.",
+       "scene": {
+        "warn": [
+         "hpa"
+        ],
+        "tags": [
+         {
+          "on": "hpa",
+          "text": "98% either way",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "sig": "GPU util"
+        },
+        "badCounters": [
+         "sig"
+        ]
+       }
+      },
+      {
+       "label": "Requests per second",
+       "why": "A 50-token and a 2,000-token request count the same; RPS hides the real load.",
+       "scene": {
+        "warn": [
+         "hpa"
+        ],
+        "tags": [
+         {
+          "on": "hpa",
+          "text": "blind to length",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "sig": "RPS"
+        },
+        "badCounters": [
+         "sig"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cold start",
+     "ask": "The 14 minutes: node 6 min, image pull 4 min, weights download 3 min, load + warmup 1 min. Cheapest big cut?",
+     "scene": {
+      "active": [
+       "hpa",
+       "new"
+      ],
+      "warn": [
+       "new"
+      ],
+      "caption": "Most of the 14 minutes isn't the model."
+     },
+     "files": {
+      "scaledobject.yaml": "triggers:\n- type: prometheus\n  metadata:\n    query: sum(vllm:num_requests_waiting{model=\"llama-70b\"})\n    threshold: \"4\"\n# cold start: warm spare node + image pre-pull DaemonSet + weights on local NVMe → ~2 min"
+     },
+     "decision": "Warm node, pre-pulled image, local weights cache.",
+     "choices": [
+      {
+       "label": "A smaller container image",
+       "why": "The image is 4 of the 14 minutes; the node and the 140 GB of weights still dominate.",
+       "scene": {
+        "warn": [
+         "new"
+        ],
+        "tags": [
+         {
+          "on": "new",
+          "text": "10 min",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "cold": "10 min"
+        },
+        "badCounters": [
+         "cold"
+        ]
+       }
+      },
+      {
+       "label": "Keep a warm spare node, pre-pull the image with a DaemonSet, and cache weights on local NVMe",
+       "why": "Right. That removes node, pull and most of the download: about 2 minutes to ready.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "new",
+          "text": "≈ 2 min",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "cold": "≈ 2 min"
+        }
+       }
+      },
+      {
+       "label": "Bake the 140 GB of weights into the image",
+       "why": "Now the image pull is 140 GB: slower, and every model update rebuilds a giant image.",
+       "scene": {
+        "warn": [
+         "new"
+        ],
+        "tags": [
+         {
+          "on": "new",
+          "text": "140 GB pull",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "cold": "18 min"
+        },
+        "badCounters": [
+         "cold"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Headroom",
+     "ask": "Traffic can rise **20% in the ~2 minutes** a replica now takes. How much spare capacity do you keep, and how fast do you scale down?",
+     "scene": {
+      "active": [
+       "users",
+       "hpa"
+      ],
+      "caption": "Headroom = growth during the start time."
+     },
+     "decision": "Headroom from start time; slow scale-down.",
+     "choices": [
+      {
+       "label": "None: autoscaling handles it",
+       "why": "Two minutes of +20% traffic lands before the new replica is ready.",
+       "scene": {
+        "warn": [
+         "users"
+        ],
+        "tags": [
+         {
+          "on": "users",
+          "text": "TTFT spikes at 09:00",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "head": "0%"
+        },
+        "badCounters": [
+         "head"
+        ]
+       }
+      },
+      {
+       "label": "Keep **≥ 20%** spare; scale down after a 30–60 min stabilization window",
+       "why": "Right. Headroom covers what arrives during the start time; slow scale-down avoids paying the cold start twice.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "hpa",
+          "text": "20% spare · 45 min window",
+          "kind": "ok"
+         }
+        ],
+        "counters": {
+         "head": "20%"
+        }
+       }
+      },
+      {
+       "label": "Provision for the daily peak all day",
+       "why": "It works, but you pay peak price for the whole night.",
+       "scene": {
+        "warn": [
+         "hpa"
+        ],
+        "tags": [
+         {
+          "on": "hpa",
+          "text": "2–3× the bill",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "head": "200%"
+        },
+        "badCounters": [
+         "head"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 2 done: replicas arrive in time",
+    "counters": {
+     "sig": "queue depth",
+     "cold": "≈ 2 min",
+     "head": "20%"
+    },
+    "caption": "Next: send each request to the right replica."
+   }
+  },
+  {
+   "id": "route",
+   "name": "Route it",
+   "icon": "alt_route",
+   "color": "peach",
+   "goal": "balance real load and hit warm prefix caches.",
+   "builds": "A load-aware, prefix-aware router with safe handling of new and dead replicas.",
+   "brief": "8 replicas of the 8B serve a support bot with **3 different system prompts** of ~2,000 tokens. Some replicas are swamped while others idle.",
+   "requirements": [
+    "Load measured as work, not count",
+    "Same prefix lands on a warm replica",
+    "New replicas warm up before full traffic"
+   ],
+   "counters": [
+    {
+     "id": "bal",
+     "label": "Balance"
+    },
+    {
+     "id": "hit",
+     "label": "Prefix hit rate"
+    },
+    {
+     "id": "ttft",
+     "label": "TTFT p50"
+    }
+   ],
+   "parts": [
+    {
+     "id": "lb",
+     "label": "Router",
+     "x": 110,
+     "y": 430,
+     "color": "violet",
+     "icon": "alt_route",
+     "sub": "round-robin",
+     "kind": "tool"
+    },
+    {
+     "id": "ra",
+     "label": "Replica A",
+     "x": 400,
+     "y": 200,
+     "color": "lime",
+     "icon": "dns",
+     "sub": "prompt 1 cached",
+     "kind": "tool"
+    },
+    {
+     "id": "rb",
+     "label": "Replica B",
+     "x": 400,
+     "y": 430,
+     "color": "slate",
+     "icon": "dns",
+     "sub": "cold",
+     "kind": "tool"
+    },
+    {
+     "id": "long",
+     "label": "Long answers",
+     "x": 680,
+     "y": 300,
+     "color": "rose",
+     "icon": "subject",
+     "sub": "2,000 tokens",
+     "kind": "chip"
+    },
+    {
+     "id": "newr",
+     "label": "New replica",
+     "x": 900,
+     "y": 300,
+     "color": "teal",
+     "icon": "fiber_new",
+     "sub": "just started",
+     "kind": "tool",
+     "hidden": true
+    }
+   ],
+   "links": [
+    [
+     "lb",
+     "ra"
+    ],
+    [
+     "lb",
+     "rb"
+    ],
+    [
+     "ra",
+     "long"
+    ],
+    [
+     "lb",
+     "newr"
+    ]
+   ],
+   "intro": {
+    "active": [
+     "lb",
+     "ra",
+     "rb"
+    ],
+    "counters": {
+     "bal": "uneven",
+     "hit": "12%",
+     "ttft": "420 ms"
+    },
+    "badCounters": [
+     "bal",
+     "hit"
+    ],
+    "caption": "Equal counts, unequal work."
+   },
+   "missions": [
+    {
+     "name": "Balance",
+     "ask": "Round-robin sends equal **counts**. Replica A got four 2,000-token answers in a row and queues; B idles. Better policy?",
+     "scene": {
+      "active": [
+       "lb",
+       "ra",
+       "long"
+      ],
+      "warn": [
+       "ra"
+      ],
+      "caption": "Long answers pile up on one replica."
+     },
+     "files": {
+      "router.md": "policy: power-of-two-choices on vllm:num_requests_waiting"
+     },
+     "decision": "Route on live load, not counts.",
+     "choices": [
+      {
+       "label": "Weighted round-robin by GPU size",
+       "why": "All replicas are the same GPU; the imbalance is the requests, not the hardware.",
+       "scene": {
+        "warn": [
+         "ra"
+        ],
+        "tags": [
+         {
+          "on": "ra",
+          "text": "still swamped",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "bal": "uneven"
+        },
+        "badCounters": [
+         "bal"
+        ]
+       }
+      },
+      {
+       "label": "Least-loaded (lowest queue depth), or power-of-two-choices: sample 2 replicas, pick the less loaded",
+       "why": "Right. Routing on live queue depth follows actual work. Two random choices gets most of the benefit cheaply.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "rb",
+          "text": "takes the next one",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "lb",
+          "to": "rb",
+          "label": "least loaded"
+         }
+        ],
+        "counters": {
+         "bal": "even"
+        }
+       }
+      },
+      {
+       "label": "Sticky sessions per user",
+       "why": "Stickiness ignores load and pins heavy users to one replica.",
+       "scene": {
+        "warn": [
+         "ra"
+        ],
+        "tags": [
+         {
+          "on": "ra",
+          "text": "hot user pinned",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "bal": "worse"
+        },
+        "badCounters": [
+         "bal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Prefix",
+     "ask": "Each replica re-prefills the same 2,000-token system prompts. Prefix hit rate is **12%**. What raises it?",
+     "scene": {
+      "active": [
+       "lb",
+       "ra",
+       "rb"
+      ],
+      "caption": "Same prompt, different replica, prefill again."
+     },
+     "files": {
+      "router.md": "policy: hash(system prompt prefix) → preferred replicas,\n        fall back to power-of-two-choices if the preferred one is over its load cap"
+     },
+     "decision": "Prefix-aware routing with a load cap.",
+     "choices": [
+      {
+       "label": "Hash the prompt prefix (consistent hashing) so each system prompt goes to the same replicas, with a load cap",
+       "why": "Right. Warm caches skip the shared prefill: hit rate ~85%, TTFT p50 420 → 110 ms.",
+       "correct": true,
+       "scene": {
+        "warn": [],
+        "tags": [
+         {
+          "on": "ra",
+          "text": "prompt 1 → A",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "lb",
+          "to": "ra",
+          "label": "hash(prefix)"
+         }
+        ],
+        "counters": {
+         "hit": "85%",
+         "ttft": "110 ms"
+        }
+       }
+      },
+      {
+       "label": "Pure least-loaded routing",
+       "why": "It balances load but scatters each prompt over all 8 caches, so most requests miss.",
+       "scene": {
+        "warn": [
+         "rb"
+        ],
+        "tags": [
+         {
+          "on": "rb",
+          "text": "cold cache",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "hit": "12%"
+        },
+        "badCounters": [
+         "hit"
+        ]
+       }
+      },
+      {
+       "label": "Bigger GPUs so the cache holds everything",
+       "why": "Each replica still sees prompts it has never cached.",
+       "scene": {
+        "warn": [
+         "rb"
+        ],
+        "tags": [
+         {
+          "on": "rb",
+          "text": "still misses",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "hit": "15%"
+        },
+        "badCounters": [
+         "hit"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "New replica",
+     "ask": "The autoscaler adds a replica. The router sends it **1/9 of all traffic** at once; its TTFT is 3× worse for 2 minutes. Fix?",
+     "scene": {
+      "show": [
+       "newr"
+      ],
+      "active": [
+       "lb",
+       "newr"
+      ],
+      "caption": "Cold replicas join gently."
+     },
+     "adds": [
+      "newr"
+     ],
+     "decision": "Warm up, then slow-start new replicas.",
+     "choices": [
+      {
+       "label": "Nothing: it warms up eventually",
+       "why": "Users hitting it in those minutes get the slow path, and its empty cache makes it worse.",
+       "scene": {
+        "show": [
+         "newr"
+        ],
+        "warn": [
+         "newr"
+        ],
+        "tags": [
+         {
+          "on": "newr",
+          "text": "3× TTFT",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "ttft": "330 ms"
+        },
+        "badCounters": [
+         "ttft"
+        ]
+       }
+      },
+      {
+       "label": "Ready only after warmup (graph capture, a test request), then **slow-start** its share over a few minutes",
+       "why": "Right. It joins gradually while its caches fill. Also remove dead replicas fast on failed health checks.",
+       "correct": true,
+       "scene": {
+        "show": [
+         "newr"
+        ],
+        "warn": [],
+        "tags": [
+         {
+          "on": "newr",
+          "text": "slow-start",
+          "kind": "ok"
+         }
+        ],
+        "flows": [
+         {
+          "from": "lb",
+          "to": "newr",
+          "label": "5% → 11%"
+         }
+        ],
+        "counters": {
+         "ttft": "110 ms"
+        }
+       }
+      },
+      {
+       "label": "Send it 100% of new requests: it's empty",
+       "why": "That's the thundering herd: the coldest replica gets the most work.",
+       "scene": {
+        "show": [
+         "newr"
+        ],
+        "warn": [
+         "newr"
+        ],
+        "tags": [
+         {
+          "on": "newr",
+          "text": "thundering herd",
+          "kind": "err"
+         }
+        ],
+        "counters": {
+         "ttft": "1.4 s"
+        },
+        "badCounters": [
+         "ttft"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "finale": {
+    "heading": "Level 3 done: requests land where they're cheap",
+    "counters": {
+     "bal": "even",
+     "hit": "85%",
+     "ttft": "110 ms"
+    },
+    "caption": "Module 6 complete. Next: run it all in production."
+   }
+  }
+ ]
+}

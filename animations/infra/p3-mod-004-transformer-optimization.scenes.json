@@ -1,0 +1,338 @@
+{
+ "title": "Transformer optimization",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "llama",
+   "label": "Llama-3-8B",
+   "x": 500,
+   "y": 300,
+   "color": "sky",
+   "icon": "neurology",
+   "sub": "4K context · BF16",
+   "hidden": true
+  },
+  {
+   "id": "att",
+   "label": "Attention",
+   "x": 140,
+   "y": 200,
+   "color": "peach",
+   "icon": "blur_on",
+   "sub": "N×N scores",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "flash",
+   "label": "FlashAttention",
+   "x": 500,
+   "y": 200,
+   "color": "lime",
+   "icon": "bolt",
+   "sub": "tiles in SRAM",
+   "hidden": true
+  },
+  {
+   "id": "pages",
+   "label": "Paged KV",
+   "x": 860,
+   "y": 200,
+   "color": "teal",
+   "icon": "view_week",
+   "sub": "fixed-size blocks",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "ops",
+   "label": "~30 small ops",
+   "x": 140,
+   "y": 200,
+   "color": "peach",
+   "icon": "more_horiz",
+   "sub": "launch + HBM trip each",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "comp",
+   "label": "torch.compile",
+   "x": 500,
+   "y": 200,
+   "color": "violet",
+   "icon": "merge",
+   "sub": "Inductor → Triton",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "fused",
+   "label": "Fused kernels",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "rocket_launch",
+   "sub": "1.3–2× faster",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "draft",
+   "label": "Draft 1B",
+   "x": 140,
+   "y": 200,
+   "color": "teal",
+   "icon": "edit_note",
+   "sub": "proposes 5 tokens",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "target",
+   "label": "Target model",
+   "x": 500,
+   "y": 200,
+   "color": "sky",
+   "icon": "neurology",
+   "sub": "verifies in 1 pass",
+   "hidden": true
+  },
+  {
+   "id": "batch",
+   "label": "Continuous batch",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "stacks",
+   "sub": "join/leave every step",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "att",
+   "flash"
+  ],
+  [
+   "flash",
+   "pages"
+  ],
+  [
+   "ops",
+   "comp"
+  ],
+  [
+   "comp",
+   "fused"
+  ],
+  [
+   "draft",
+   "target"
+  ],
+  [
+   "target",
+   "batch"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lesson",
+   "label": "Lesson"
+  },
+  {
+   "id": "kv",
+   "label": "KV per request"
+  },
+  {
+   "id": "gain",
+   "label": "Speed-up"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "Module 004 · Transformer optimization: three lessons",
+   "show": [
+    "llama"
+   ],
+   "flows": [],
+   "caption": "Same model, same math. Much faster.",
+   "explain": [
+    "Every scene serves **Llama-3-8B at 4K context**. Nothing changes the answers it gives; everything changes how fast it gives them."
+   ],
+   "counters": {
+    "lesson": "0/3",
+    "kv": "0.54 GB",
+    "gain": "—"
+   },
+   "active": [
+    "llama"
+   ]
+  },
+  {
+   "name": "Lesson 1",
+   "icon": "blur_on",
+   "title": "Lesson 1 · Attention Optimization",
+   "show": [
+    "att",
+    "flash",
+    "pages"
+   ],
+   "flows": [
+    {
+     "from": "att",
+     "to": "flash",
+     "label": "never materialize N×N",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "flash",
+     "to": "pages",
+     "label": "KV in blocks",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "Do not write the N×N matrix to HBM. Do not waste KV memory.",
+   "explain": [
+    "FlashAttention computes attention **tile by tile in SRAM**: memory drops from O(N²) to O(N), 2–4× faster at long context.",
+    "KV per request = layers × KV heads × head_dim × 2 × bytes × tokens: **2.1 GB** without GQA, **0.54 GB** with 8 KV heads. PagedAttention stores it in blocks: **2–4× more requests** per GPU."
+   ],
+   "counters": {
+    "lesson": "1/3",
+    "kv": "2.1 → 0.54 GB",
+    "gain": "2–4×"
+   },
+   "tags": [
+    {
+     "on": "att",
+     "text": "O(N²) memory",
+     "kind": "err"
+    },
+    {
+     "on": "pages",
+     "text": "no fragmentation",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "att",
+    "flash",
+    "pages"
+   ]
+  },
+  {
+   "name": "Lesson 2",
+   "icon": "merge",
+   "title": "Lesson 2 · Kernel Fusion",
+   "show": [
+    "ops",
+    "comp",
+    "fused"
+   ],
+   "flows": [
+    {
+     "from": "ops",
+     "to": "comp",
+     "label": "trace",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "comp",
+     "to": "fused",
+     "label": "emit Triton",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "Fewer launches, fewer trips to HBM.",
+   "explain": [
+    "A transformer block runs about **30 ops**; unfused, each one launches a kernel and writes its result to HBM.",
+    "`torch.compile(model, mode=\"reduce-overhead\")` fuses them through Inductor and captures CUDA graphs: often **1.3–2×** with one line. Triton is the next step for the hottest op."
+   ],
+   "counters": {
+    "lesson": "2/3",
+    "kv": "0.54 GB",
+    "gain": "1.3–2×"
+   },
+   "tags": [
+    {
+     "on": "fused",
+     "text": "bias+GELU → 1 kernel",
+     "kind": "ok"
+    }
+   ],
+   "callouts": [
+    {
+     "on": "comp",
+     "title": "one line",
+     "code": "model = torch.compile(model, mode=\"reduce-overhead\")",
+     "width": 460,
+     "dx": -230,
+     "dy": 259
+    }
+   ],
+   "active": [
+    "ops",
+    "comp",
+    "fused"
+   ]
+  },
+  {
+   "name": "Lesson 3",
+   "icon": "edit_note",
+   "title": "Lesson 3 · Speculative Decoding + Other Inference Tricks",
+   "show": [
+    "draft",
+    "target",
+    "batch"
+   ],
+   "flows": [
+    {
+     "from": "draft",
+     "to": "target",
+     "label": "5 guesses",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "target",
+     "to": "batch",
+     "label": "4 accepted",
+     "delay": 0.7,
+     "dur": 3,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Guess cheap, verify in bulk, never wait for the slowest request.",
+   "explain": [
+    "A 1B draft proposes **5 tokens**; the target checks them in one pass and keeps the ones it agrees with: **2–3×** at low batch, little at high batch.",
+    "**Continuous batching** adds and drops requests every step (up to 23× over static batching); **prefix caching** reuses a shared system prompt: 2–4×."
+   ],
+   "counters": {
+    "lesson": "3/3",
+    "kv": "0.54 GB",
+    "gain": "2–3× latency"
+   },
+   "tags": [
+    {
+     "on": "batch",
+     "text": "up to 23× throughput",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "draft",
+    "target",
+    "batch"
+   ]
+  }
+ ]
+}

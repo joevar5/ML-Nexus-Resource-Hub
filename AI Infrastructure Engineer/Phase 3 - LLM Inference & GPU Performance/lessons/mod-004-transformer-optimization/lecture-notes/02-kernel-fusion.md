@@ -1,5 +1,14 @@
 # Lecture 02: Kernel Fusion
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Explain why each unfused op costs a launch and a trip to HBM
+- Pick between `torch.compile`, Triton and hand-written CUDA
+- Choose a `torch.compile` mode: default, `reduce-overhead`, `max-autotune`
+- Write a simple Triton kernel with a mask
+
 ## Why fusion matters
 
 A transformer block has ~30 ops. Each unfused op = a kernel launch + a global

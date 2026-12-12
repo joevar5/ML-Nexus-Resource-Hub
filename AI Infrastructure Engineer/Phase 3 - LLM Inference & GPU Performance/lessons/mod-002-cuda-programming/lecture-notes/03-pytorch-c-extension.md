@@ -1,5 +1,14 @@
 # Lecture 03: PyTorch C++ Extensions
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Wrap a CUDA kernel so Python calls it with `torch.Tensor` arguments
+- Build it with `CUDAExtension` and `pip install -e .`
+- Check inputs with `TORCH_CHECK` before launching
+- Benchmark it fairly against PyTorch: warm up, synchronize, report median and p95
+
 ## Why
 
 You wrote a CUDA kernel. Calling it from Python without ceremony is the goal.

@@ -1,0 +1,553 @@
+{
+ "title": "Production deployment",
+ "kind": "Flow",
+ "width": 1000,
+ "height": 590,
+ "parts": [
+  {
+   "id": "chat",
+   "label": "Chat product",
+   "x": 500,
+   "y": 300,
+   "color": "sky",
+   "icon": "forum",
+   "sub": "1M daily users",
+   "hidden": true
+  },
+  {
+   "id": "vllm",
+   "label": "vLLM",
+   "x": 140,
+   "y": 200,
+   "color": "lime",
+   "icon": "rocket_launch",
+   "sub": "default choice",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "sgl",
+   "label": "SGLang",
+   "x": 500,
+   "y": 200,
+   "color": "teal",
+   "icon": "account_tree",
+   "sub": "prefix-heavy, agents",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "trt",
+   "label": "TensorRT-LLM",
+   "x": 860,
+   "y": 200,
+   "color": "violet",
+   "icon": "bolt",
+   "sub": "peak NVIDIA, engine build",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "stable",
+   "label": "v1 · 95%",
+   "x": 140,
+   "y": 200,
+   "color": "slate",
+   "icon": "dns",
+   "sub": "stable",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "canary",
+   "label": "v2 FP8 · 5%",
+   "x": 500,
+   "y": 200,
+   "color": "peach",
+   "icon": "science",
+   "sub": "canary",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "gate",
+   "label": "Auto-revert gate",
+   "x": 860,
+   "y": 200,
+   "color": "violet",
+   "icon": "rule",
+   "sub": "5xx · p95 · quality",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "levers",
+   "label": "Cost levers",
+   "x": 500,
+   "y": 200,
+   "color": "lime",
+   "icon": "tune",
+   "sub": "spot · FP8 · routing",
+   "hidden": true
+  },
+  {
+   "id": "cli",
+   "label": "Browser",
+   "x": 140,
+   "y": 200,
+   "color": "slate",
+   "icon": "person",
+   "sub": "SSE",
+   "kind": "person",
+   "hidden": true
+  },
+  {
+   "id": "proxy",
+   "label": "Proxy",
+   "x": 500,
+   "y": 200,
+   "color": "violet",
+   "icon": "swap_horiz",
+   "sub": "no buffering",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "eng",
+   "label": "Engine",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "rocket_launch",
+   "sub": "queue → prefill → decode",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "hist",
+   "label": "Histograms",
+   "x": 140,
+   "y": 200,
+   "color": "sky",
+   "icon": "bar_chart",
+   "sub": "TTFT · TPOT · queue",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "p99",
+   "label": "p99 = 10× p50",
+   "x": 500,
+   "y": 200,
+   "color": "rose",
+   "icon": "warning",
+   "sub": "decompose, slice",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "cause",
+   "label": "Cause",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "search",
+   "sub": "long prefill stalls decode",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "load",
+   "label": "Peak load",
+   "x": 140,
+   "y": 200,
+   "color": "peach",
+   "icon": "trending_up",
+   "sub": "173.6 req/s",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "rep",
+   "label": "Replica",
+   "x": 500,
+   "y": 200,
+   "color": "violet",
+   "icon": "dns",
+   "sub": "2× H100 · 3.1 req/s",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "bill",
+   "label": "Bill",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "payments",
+   "sub": "$2,800/day",
+   "kind": "chip",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "vllm",
+   "sgl"
+  ],
+  [
+   "sgl",
+   "trt"
+  ],
+  [
+   "stable",
+   "canary"
+  ],
+  [
+   "canary",
+   "gate"
+  ],
+  [
+   "cli",
+   "proxy"
+  ],
+  [
+   "proxy",
+   "eng"
+  ],
+  [
+   "hist",
+   "p99"
+  ],
+  [
+   "p99",
+   "cause"
+  ],
+  [
+   "load",
+   "rep"
+  ],
+  [
+   "rep",
+   "bill"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lesson",
+   "label": "Lesson"
+  },
+  {
+   "id": "ttft",
+   "label": "TTFT"
+  },
+  {
+   "id": "cost",
+   "label": "Cost"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Start",
+   "icon": "flag",
+   "title": "Module 007 · Production deployment: six lessons",
+   "show": [
+    "chat"
+   ],
+   "flows": [],
+   "caption": "A chat product for a million people a day. Make it real.",
+   "explain": [
+    "Every scene serves the same product: **1M daily users, 5 chats each**, a 70B model in FP8 on H100s. Pick the engine, ship changes safely, stream, measure, and price it."
+   ],
+   "counters": {
+    "lesson": "0/6",
+    "ttft": "—",
+    "cost": "—"
+   },
+   "active": [
+    "chat"
+   ]
+  },
+  {
+   "name": "Lesson 1",
+   "icon": "rocket_launch",
+   "title": "Lesson 1 · Serving Frameworks",
+   "show": [
+    "vllm",
+    "sgl",
+    "trt"
+   ],
+   "flows": [
+    {
+     "from": "vllm",
+     "to": "sgl",
+     "label": "same traffic replay",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "sgl",
+     "to": "trt",
+     "label": "same SLOs",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "For LLMs, pick between three engines by benchmarking your traffic.",
+   "explain": [
+    "**vLLM** is the default: broadest model and hardware support. **SGLang** shines with shared prefixes and structured output. **TensorRT-LLM** gives peak NVIDIA speed after an engine build.",
+    "Anti-patterns: FastAPI alone for a high-QPS LLM (no continuous batching), vLLM for a classifier."
+   ],
+   "counters": {
+    "lesson": "1/6",
+    "ttft": "—",
+    "cost": "—"
+   },
+   "tags": [
+    {
+     "on": "vllm",
+     "text": "start here",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "vllm",
+    "sgl",
+    "trt"
+   ]
+  },
+  {
+   "name": "Lesson 2",
+   "icon": "science",
+   "title": "Lesson 2 · Deployment Patterns",
+   "show": [
+    "stable",
+    "canary",
+    "gate"
+   ],
+   "flows": [
+    {
+     "from": "stable",
+     "to": "canary",
+     "label": "5% traffic",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "canary",
+     "to": "gate",
+     "label": "p95 +40%",
+     "delay": 0.7,
+     "dur": 3,
+     "kind": "err"
+    }
+   ],
+   "caption": "Risky model change? Canary it, with a gate that reverts on its own.",
+   "explain": [
+    "Rolling for a retrain, **blue-green** for a schema change, **canary** for a risky change with metrics, **shadow** first for a new architecture.",
+    "Argo Rollouts reverts automatically on 5xx rate, p95 latency or a quality delta against the stable version."
+   ],
+   "counters": {
+    "lesson": "2/6",
+    "ttft": "—",
+    "cost": "—"
+   },
+   "tags": [
+    {
+     "on": "gate",
+     "text": "auto-revert",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "stable",
+    "canary",
+    "gate"
+   ]
+  },
+  {
+   "name": "Lesson 3",
+   "icon": "tune",
+   "title": "Lesson 3 · Cost Optimization",
+   "show": [
+    "levers"
+   ],
+   "flows": [],
+   "caption": "Levers that remove different waste multiply.",
+   "explain": [
+    "Spot for batch **60–70%**, quantization **50–75%**, continuous batching **5–20×** throughput, autoscaling instead of peak provisioning (often 2–3×), routing easy requests to a small model **50–70%**.",
+    "Cost per token ∝ 1 ÷ useful tokens per GPU-hour, so independent levers combine as a product."
+   ],
+   "counters": {
+    "lesson": "3/6",
+    "cost": "× 0.38 × 0.63",
+    "ttft": "—"
+   },
+   "tags": [
+    {
+     "on": "levers",
+     "text": "measure each one",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "levers"
+   ]
+  },
+  {
+   "name": "Lesson 4",
+   "icon": "swap_horiz",
+   "title": "Lesson 4 · The Request Lifecycle, Streaming and Cancellation",
+   "show": [
+    "cli",
+    "proxy",
+    "eng"
+   ],
+   "flows": [
+    {
+     "from": "eng",
+     "to": "proxy",
+     "label": "data: {\"delta\":\"Hel\"}",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "proxy",
+     "to": "cli",
+     "label": "flush per event",
+     "delay": 0.7,
+     "dur": 3
+    },
+    {
+     "from": "cli",
+     "to": "proxy",
+     "label": "tab closed → abort",
+     "delay": 1.4,
+     "dur": 3,
+     "kind": "err"
+    }
+   ],
+   "caption": "TTFT = network + routing + tokenize + queue + prefill.",
+   "explain": [
+    "8B on an H100, 2,000-token prompt: prefill ≈ 2 · 8e9 · 2000 ÷ (989e12 · 0.5) ≈ **65 ms**; each decode step ≥ 16 GB ÷ 3.35 TB/s ≈ **4.8 ms**.",
+    "Stream with SSE, a heartbeat every ~15 s, `proxy_buffering off`. When the tab closes, **close upstream** so the engine aborts and frees the KV blocks."
+   ],
+   "counters": {
+    "lesson": "4/6",
+    "ttft": "≈ 70–90 ms",
+    "cost": "—"
+   },
+   "tags": [
+    {
+     "on": "eng",
+     "text": "KV freed",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "cli",
+    "proxy",
+    "eng"
+   ]
+  },
+  {
+   "name": "Lesson 5",
+   "icon": "bar_chart",
+   "title": "Lesson 5 · Observability and Tail Latency",
+   "show": [
+    "hist",
+    "p99",
+    "cause"
+   ],
+   "flows": [
+    {
+     "from": "hist",
+     "to": "p99",
+     "label": "slow requests",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "p99",
+     "to": "cause",
+     "label": "ITL spikes = big prompts",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "Decompose the slow requests, then slice them.",
+   "explain": [
+    "Export **histograms**: TTFT, TPOT, queue time, KV use, prefix hit rate, preemptions, goodput, cost per request.",
+    "Split p99 into queue + prefill + decode. TPOT spikes for everyone when a 100K prompt arrives? A long prefill is stalling the batch: **chunked prefill** fixes it."
+   ],
+   "counters": {
+    "lesson": "5/6",
+    "ttft": "p99 1.4 s → 0.6 s",
+    "cost": "—"
+   },
+   "tags": [
+    {
+     "on": "cause",
+     "text": "chunked prefill",
+     "kind": "ok"
+    }
+   ],
+   "warn": [
+    "p99"
+   ],
+   "active": [
+    "hist",
+    "p99",
+    "cause"
+   ]
+  },
+  {
+   "name": "Lesson 6",
+   "icon": "payments",
+   "title": "Lesson 6 · Capacity Planning and Cost — a Worked Design",
+   "show": [
+    "load",
+    "rep",
+    "bill"
+   ],
+   "flows": [
+    {
+     "from": "load",
+     "to": "rep",
+     "label": "÷ 3.1 per replica",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "rep",
+     "to": "bill",
+     "label": "47 GPUs × 24 h × $2.50",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "Assumptions → peak load → replica capacity → GPUs → dollars.",
+   "explain": [
+    "5M requests a day ÷ 86,400 × 3 peak = **173.6 req/s**. A TP=2 H100 replica handles ~3.9 req/s; plan at 80%: **3.1**. That is 56 replicas at peak, 124 GPUs with headroom.",
+    "Autoscaled: ~47 GPUs on average, **$2,800/day** ($1.40 per 1M output tokens). Fixed for peak: $7,440/day."
+   ],
+   "counters": {
+    "lesson": "6/6",
+    "cost": "$2,800/day",
+    "ttft": "—"
+   },
+   "tags": [
+    {
+     "on": "bill",
+     "text": "2.7× cheaper than fixed",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "load",
+    "rep",
+    "bill"
+   ]
+  }
+ ]
+}

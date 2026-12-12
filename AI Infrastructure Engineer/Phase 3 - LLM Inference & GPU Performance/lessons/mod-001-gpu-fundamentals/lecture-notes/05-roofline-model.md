@@ -1,4 +1,13 @@
-# Lecture 1.5 — The Roofline Performance Model
+# Lecture 05: The Roofline Performance Model
+
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Compute the arithmetic intensity (FLOPs per byte) of a kernel
+- Find the ridge point of a GPU and place a kernel below or above it
+- Predict whether vector add, GEMM, softmax and ReLU are memory- or compute-bound
+- Derive why LLM decode is memory-bound
 
 > Lesson 5 of 6. Plan for ~75 minutes. The roofline is the single
 > diagnostic you'll reach for first on any new kernel for the rest

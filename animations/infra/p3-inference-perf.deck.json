@@ -1,0 +1,543 @@
+{
+  "title": "LLM Inference & GPU Performance",
+  "search": "Search… try “KV” or “ncu”",
+  "tagline": "The formulas, numbers, commands and flags from Phase 3, from the roofline to the bill.",
+  "zones": [
+    {
+      "id": "roof",
+      "name": "GPU numbers & roofline",
+      "icon": "show_chart",
+      "color": "#bfdbfe",
+      "hook": "Is it bound by FLOPs or by bytes? Compare intensity with the ridge."
+    },
+    {
+      "id": "cuda",
+      "name": "CUDA kernels",
+      "icon": "code",
+      "color": "#bbf7d0",
+      "hook": "Coalesce, tile into shared memory, vectorize, reduce in registers."
+    },
+    {
+      "id": "prof",
+      "name": "Profiling",
+      "icon": "troubleshoot",
+      "color": "#fde68a",
+      "hook": "nsys for where the time goes, ncu for why one kernel is slow."
+    },
+    {
+      "id": "attn",
+      "name": "Attention & decoding",
+      "icon": "blur_on",
+      "color": "#e9d5ff",
+      "hook": "KV bytes, attention IO, and how many tokens each step yields."
+    },
+    {
+      "id": "comp",
+      "name": "Compression",
+      "icon": "compress",
+      "color": "#ccfbf1",
+      "hook": "Fewer bytes per weight and activation, always behind an eval."
+    },
+    {
+      "id": "serve",
+      "name": "Serving with vLLM",
+      "icon": "stacks",
+      "color": "#fed7aa",
+      "hook": "Batch, page, chunk, cache, stream, and measure goodput."
+    },
+    {
+      "id": "plan",
+      "name": "Capacity & cost",
+      "icon": "calculate",
+      "color": "#fecaca",
+      "hook": "Load → replicas → GPUs → dollars. Write the assumptions first."
+    }
+  ],
+  "cards": [
+    {
+      "zone": "roof",
+      "cmd": "AI = FLOPs ÷ bytes",
+      "task": "Measure how much math a kernel does per byte it moves",
+      "meaning": "Arithmetic intensity",
+      "hook": "Elementwise ops ≈ 0.25–2. Big GEMMs: hundreds."
+    },
+    {
+      "zone": "roof",
+      "cmd": "ridge = peak FLOP/s ÷ bandwidth",
+      "task": "Find where a GPU switches from memory-bound to compute-bound",
+      "meaning": "Ridge point of the roofline",
+      "hook": "H100 BF16: 989 TF ÷ 3.35 TB/s ≈ 295 FLOP/byte."
+    },
+    {
+      "zone": "roof",
+      "cmd": "attainable = min(peak, AI × BW)",
+      "task": "Predict the best speed a kernel can reach",
+      "meaning": "The roofline itself",
+      "hook": "Below the ridge, only fewer bytes make it faster."
+    },
+    {
+      "zone": "roof",
+      "cmd": "H100 SXM: 80 GB · 3.35 TB/s · 989 TF",
+      "task": "Recall the H100's headline numbers",
+      "meaning": "HBM3 capacity, bandwidth, dense BF16 tensor FLOPs",
+      "hook": "H200: 141 GB · 4.8 TB/s, same compute."
+    },
+    {
+      "zone": "roof",
+      "cmd": "warp = 32 threads",
+      "task": "Name the unit a GPU schedules together",
+      "meaning": "All 32 run the same instruction (SIMT)",
+      "hook": "Branches inside a warp serialize (divergence)."
+    },
+    {
+      "zone": "roof",
+      "cmd": "occupancy = active warps ÷ max warps",
+      "task": "Check whether an SM has enough work to hide latency",
+      "meaning": "Limited by registers, shared memory and block size",
+      "hook": "Higher isn't always faster; enough to hide latency is the goal."
+    },
+    {
+      "zone": "roof",
+      "cmd": "step ≥ weight bytes ÷ bandwidth",
+      "task": "Bound one decode step from below",
+      "meaning": "Each step reads every weight once",
+      "hook": "8B BF16: 16 GB ÷ 3.35 TB/s ≈ 4.8 ms."
+    },
+    {
+      "zone": "cuda",
+      "cmd": "kernel<<<grid, block>>>(args)",
+      "task": "Launch a CUDA kernel",
+      "meaning": "grid = blocks, block = threads per block",
+      "hook": "Blocks of 128–256 threads are a good start."
+    },
+    {
+      "zone": "cuda",
+      "cmd": "grid = (n + B − 1) / B",
+      "task": "Cover n elements with blocks of size B",
+      "meaning": "Ceiling division, plus `if (i < n)` in the kernel",
+      "hook": "n / B drops the last partial block."
+    },
+    {
+      "zone": "cuda",
+      "cmd": "i = blockIdx.x * blockDim.x + threadIdx.x",
+      "task": "Compute a thread's global index",
+      "meaning": "Neighbouring threads get neighbouring i",
+      "hook": "That is what makes loads coalesced."
+    },
+    {
+      "zone": "cuda",
+      "cmd": "coalesced access",
+      "task": "Make a warp's loads one memory transaction",
+      "meaning": "Thread k reads address base + k",
+      "hook": "Strided access can cost up to 32× the transactions."
+    },
+    {
+      "zone": "cuda",
+      "cmd": "__shared__ float tile[TS][TS + 1]",
+      "task": "Reuse data across a block without bank conflicts",
+      "meaning": "On-chip tile; +1 padding shifts each row a bank",
+      "hook": "Tiled matmul reuses each loaded value TS times."
+    },
+    {
+      "zone": "cuda",
+      "cmd": "float4 / 16-byte loads",
+      "task": "Vectorize a memory-bound kernel",
+      "meaning": "8 BF16 values per load instruction",
+      "hook": "Add a scalar tail for n % 8."
+    },
+    {
+      "zone": "cuda",
+      "cmd": "__shfl_down_sync(0xffffffff, v, off)",
+      "task": "Reduce across a warp without shared memory",
+      "meaning": "Exchange registers between lanes",
+      "hook": "5 steps (16, 8, 4, 2, 1) sum 32 values."
+    },
+    {
+      "zone": "cuda",
+      "cmd": "torch.utils.cpp_extension.load(...)",
+      "task": "Call your CUDA kernel from PyTorch",
+      "meaning": "JIT-compiles C++/CUDA into a Python module",
+      "hook": "Check against the PyTorch op with torch.testing.assert_close."
+    },
+    {
+      "zone": "prof",
+      "cmd": "nsys profile -t cuda,nvtx -o run python bench.py",
+      "task": "Record a whole-run timeline",
+      "meaning": "Kernels, copies, syncs and gaps over time",
+      "hook": "Gaps between kernels mean CPU or launch overhead."
+    },
+    {
+      "zone": "prof",
+      "cmd": "nsys stats run.nsys-rep",
+      "task": "Summarise a timeline in the terminal",
+      "meaning": "Top kernels by total time",
+      "hook": "Optimize the top of this list, not your guess."
+    },
+    {
+      "zone": "prof",
+      "cmd": "ncu --set full -k regex:attn -c 3 -o k python bench.py",
+      "task": "Profile one kernel in depth",
+      "meaning": "Speed of Light, memory chart, warp stalls",
+      "hook": "Replays kernels: slow, so filter with -k and -c."
+    },
+    {
+      "zone": "prof",
+      "cmd": "torch.cuda.nvtx.range_push(\"decode\")",
+      "task": "Label regions so they show on the timeline",
+      "meaning": "NVTX ranges (pop with range_pop)",
+      "hook": "Profile a few marked steps, not the whole run."
+    },
+    {
+      "zone": "prof",
+      "cmd": "torch.cuda.Event(enable_timing=True)",
+      "task": "Time GPU work correctly",
+      "meaning": "Record start/end events, synchronize, elapsed_time",
+      "hook": "perf_counter without synchronize times the launch only."
+    },
+    {
+      "zone": "prof",
+      "cmd": "torch.cuda.max_memory_allocated()",
+      "task": "Find peak GPU memory",
+      "meaning": "Highest bytes held by the caching allocator",
+      "hook": "Call reset_peak_memory_stats() before the step."
+    },
+    {
+      "zone": "prof",
+      "cmd": "nvidia-smi dmon -s um",
+      "task": "Watch utilization and memory live",
+      "meaning": "SM %, memory %, per second",
+      "hook": "\"util\" only means a kernel was running."
+    },
+    {
+      "zone": "attn",
+      "cmd": "KV/token = 2 · L · H_kv · d · bytes",
+      "task": "Size the KV cache per token",
+      "meaning": "K and V for every layer and KV head",
+      "hook": "Llama-70B FP16: 2·80·8·128·2 = 320 KB."
+    },
+    {
+      "zone": "attn",
+      "cmd": "prefill FLOPs ≈ 2 · params · tokens",
+      "task": "Estimate prefill compute",
+      "meaning": "One multiply-add per weight per token",
+      "hook": "8B × 2K tokens ≈ 32 TFLOPs ≈ 65 ms on H100 at 50% MFU."
+    },
+    {
+      "zone": "attn",
+      "cmd": "scores = N² × heads × bytes",
+      "task": "Size the attention matrix FlashAttention avoids",
+      "meaning": "Written to HBM by unfused attention",
+      "hook": "4K tokens: 32 MB per head in BF16."
+    },
+    {
+      "zone": "attn",
+      "cmd": "GQA",
+      "task": "Cut KV size by sharing K/V heads",
+      "meaning": "Groups of query heads share one K/V head",
+      "hook": "Llama-70B: 64 Q heads, 8 KV heads → 8× less KV."
+    },
+    {
+      "zone": "attn",
+      "cmd": "online softmax",
+      "task": "Compute softmax tile by tile",
+      "meaning": "Running max m and sum l; rescale by exp(m_old − m_new)",
+      "hook": "The core trick of FlashAttention."
+    },
+    {
+      "zone": "attn",
+      "cmd": "E[tokens] = (1 − α^(k+1)) ÷ (1 − α)",
+      "task": "Predict the gain from speculative decoding",
+      "meaning": "Tokens per verify step for acceptance α and k drafts",
+      "hook": "α 0.8, k 4 → 3.4; α 0.4 → 1.65."
+    },
+    {
+      "zone": "comp",
+      "cmd": "scale = max|x| ÷ 127",
+      "task": "Quantize symmetric INT8",
+      "meaning": "q = round(x ÷ scale), x ≈ q × scale",
+      "hook": "One outlier stretches the scale for everyone."
+    },
+    {
+      "zone": "comp",
+      "cmd": "FP8 E4M3",
+      "task": "Pick the FP8 format for inference",
+      "meaning": "4 exponent bits, 3 mantissa bits, max ±448",
+      "hook": "Native on H100/Ada; E5M2 is for gradients."
+    },
+    {
+      "zone": "comp",
+      "cmd": "GPTQ / AWQ (INT4 weights)",
+      "task": "Quantize weights to 4 bits after training",
+      "meaning": "Error-compensating (GPTQ) or activation-aware (AWQ)",
+      "hook": "¼ the bytes; best for low-batch decode."
+    },
+    {
+      "zone": "comp",
+      "cmd": "SmoothQuant",
+      "task": "Make activations INT8-friendly",
+      "meaning": "Moves outlier scale from activations into weights",
+      "hook": "Needed for W8A8 on LLMs."
+    },
+    {
+      "zone": "comp",
+      "cmd": "2:4 sparsity",
+      "task": "Use structured sparsity on tensor cores",
+      "meaning": "2 of every 4 weights are zero",
+      "hook": "Up to ~2× math on Ampere+ if accuracy holds."
+    },
+    {
+      "zone": "comp",
+      "cmd": "trtexec --onnx=m.onnx --int8 --fp16 --calib=c.cache",
+      "task": "Build a TensorRT INT8 engine",
+      "meaning": "INT8 with FP16 fallback and calibration",
+      "hook": "Add min/opt/max shapes and a timing cache."
+    },
+    {
+      "zone": "comp",
+      "cmd": "LoRA params = r · (d_in + d_out)",
+      "task": "Count a LoRA adapter's parameters per matrix",
+      "meaning": "Two low-rank matrices instead of a full update",
+      "hook": "4096² at r 16: 131K vs 16.8M."
+    },
+    {
+      "zone": "serve",
+      "cmd": "--tensor-parallel-size 2",
+      "task": "Split a model across GPUs in one node",
+      "meaning": "Shards each layer; all-reduce per layer",
+      "hook": "Keep TP on NVLink."
+    },
+    {
+      "zone": "serve",
+      "cmd": "--quantization fp8 --kv-cache-dtype fp8",
+      "task": "Serve with FP8 weights and KV",
+      "meaning": "Half the bytes per weight and per KV value",
+      "hook": "Hopper or Ada only."
+    },
+    {
+      "zone": "serve",
+      "cmd": "--gpu-memory-utilization 0.90",
+      "task": "Give vLLM its memory budget",
+      "meaning": "Weights + activations + KV within 90% of the GPU",
+      "hook": "Everything left after weights becomes KV blocks."
+    },
+    {
+      "zone": "serve",
+      "cmd": "--max-num-seqs 256",
+      "task": "Cap sequences running at once",
+      "meaning": "Upper limit on the decode batch",
+      "hook": "Raise it until TPOT p99 hits the SLO."
+    },
+    {
+      "zone": "serve",
+      "cmd": "--max-num-batched-tokens 2048",
+      "task": "Set the per-step token budget",
+      "meaning": "Decode tokens + prefill chunks per iteration",
+      "hook": "Smaller = smoother TPOT, slower long prompts."
+    },
+    {
+      "zone": "serve",
+      "cmd": "--enable-prefix-caching",
+      "task": "Reuse KV for shared prefixes",
+      "meaning": "Hash-keyed KV blocks shared across requests",
+      "hook": "On by default in recent vLLM."
+    },
+    {
+      "zone": "serve",
+      "cmd": "vllm:num_requests_waiting",
+      "task": "Find the metric to autoscale on",
+      "meaning": "Requests queued, not yet running",
+      "hook": "Leads; GPU util lags."
+    },
+    {
+      "zone": "serve",
+      "cmd": "vllm bench serve --request-rate 10 --goodput ttft:500 tpot:60",
+      "task": "Benchmark an endpoint against an SLO",
+      "meaning": "Open-loop load at a rate, % of requests in SLO",
+      "hook": "Sweep the rate; capacity = last rate ≥ 95%."
+    },
+    {
+      "zone": "plan",
+      "cmd": "req/s = DAU × req/user ÷ 86,400",
+      "task": "Turn daily users into average load",
+      "meaning": "Average requests per second",
+      "hook": "1M × 5 ÷ 86,400 = 57.9."
+    },
+    {
+      "zone": "plan",
+      "cmd": "peak = average × peak factor",
+      "task": "Size for the busiest hour",
+      "meaning": "Typically 2–4× for consumer traffic",
+      "hook": "57.9 × 3 = 173.6 req/s."
+    },
+    {
+      "zone": "plan",
+      "cmd": "L = λ × W",
+      "task": "Relate concurrency, rate and latency",
+      "meaning": "Little's law: in flight = arrivals × time in system",
+      "hook": "174 req/s × 8 s = ~1,400 concurrent streams."
+    },
+    {
+      "zone": "plan",
+      "cmd": "replicas = ceil(peak ÷ req/s per replica)",
+      "task": "Get from load to replicas",
+      "meaning": "Use measured goodput at your SLO, at ~80%",
+      "hook": "173.6 ÷ 3.1 = 56."
+    },
+    {
+      "zone": "plan",
+      "cmd": "$/1M tok = $/h ÷ (tok/s × 3,600) × 10⁶",
+      "task": "Compute cost per million tokens",
+      "meaning": "Price of an hour ÷ tokens made in it",
+      "hook": "$5/h at 1,000 tok/s ≈ $1.39."
+    },
+    {
+      "zone": "plan",
+      "cmd": "goodput",
+      "task": "Name the throughput that counts",
+      "meaning": "Requests per second that meet TTFT and TPOT",
+      "hook": "Raw tokens/s at unlimited latency isn't capacity."
+    }
+  ],
+  "strips": [
+    {
+      "kind": "flow",
+      "zone": "prof",
+      "title": "The optimization loop",
+      "steps": [
+        {
+          "state": "baseline: correct + timed"
+        },
+        {
+          "via": "nsys",
+          "state": "top kernels, gaps"
+        },
+        {
+          "via": "ncu",
+          "state": "memory or compute bound?"
+        },
+        {
+          "via": "one change",
+          "state": "fuse / tile / quantize"
+        },
+        {
+          "via": "same benchmark",
+          "state": "keep or revert"
+        }
+      ],
+      "hook": "Correctness first, one change at a time, same benchmark every time."
+    },
+    {
+      "kind": "decode",
+      "zone": "roof",
+      "title": "H100 memory hierarchy (approx.)",
+      "rows": [
+        {
+          "key": "Registers",
+          "value": "256 KB per SM · fastest"
+        },
+        {
+          "key": "Shared / L1",
+          "value": "up to 228 KB shared per SM · ~30 cycles"
+        },
+        {
+          "key": "L2",
+          "value": "50 MB · shared by all SMs"
+        },
+        {
+          "key": "HBM3",
+          "value": "80 GB · 3.35 TB/s · ~500+ cycles"
+        },
+        {
+          "key": "Host (PCIe 5)",
+          "value": "~64 GB/s each way · avoid in the hot loop"
+        }
+      ],
+      "hook": "Each level down is bigger and slower. Fast kernels keep reused data high up."
+    },
+    {
+      "kind": "decode",
+      "zone": "serve",
+      "title": "Symptom → first knob",
+      "rows": [
+        {
+          "key": "TTFT high, queue long",
+          "value": "more replicas or admission control"
+        },
+        {
+          "key": "TPOT spikes with long prompts",
+          "value": "lower --max-num-batched-tokens"
+        },
+        {
+          "key": "Preemptions rising",
+          "value": "FP8 KV, lower --max-num-seqs, more GPUs"
+        },
+        {
+          "key": "Low prefix hit rate",
+          "value": "cache-aware routing"
+        },
+        {
+          "key": "GPU idle between steps",
+          "value": "CUDA graphs, remove syncs, faster tokenizer"
+        }
+      ],
+      "hook": "Read the queue, KV and preemption metrics before touching a flag."
+    }
+  ],
+  "pairs": [
+    {
+      "a": {
+        "cmd": "Memory-bound",
+        "says": "Judge by % of HBM bandwidth"
+      },
+      "b": {
+        "cmd": "Compute-bound",
+        "says": "Judge by % of tensor-core peak"
+      },
+      "rule": "Compare intensity with the ridge before choosing a target."
+    },
+    {
+      "a": {
+        "cmd": "Prefill",
+        "says": "Compute-bound, sets TTFT"
+      },
+      "b": {
+        "cmd": "Decode",
+        "says": "Memory-bound, sets TPOT"
+      },
+      "rule": "Different bounds, different fixes."
+    },
+    {
+      "a": {
+        "cmd": "PTQ",
+        "says": "Calibrate after training, minutes"
+      },
+      "b": {
+        "cmd": "QAT",
+        "says": "Train with fake quantization, hours"
+      },
+      "rule": "PTQ first; QAT only for the layers that fail the gate."
+    },
+    {
+      "a": {
+        "cmd": "Tensor parallel",
+        "says": "All-reduce every layer, needs NVLink"
+      },
+      "b": {
+        "cmd": "Pipeline parallel",
+        "says": "Point-to-point between stages, bubbles"
+      },
+      "rule": "TP inside a node, PP across nodes."
+    },
+    {
+      "a": {
+        "cmd": "Prefix caching",
+        "says": "Reuses KV for shared beginnings"
+      },
+      "b": {
+        "cmd": "Response caching",
+        "says": "Reuses whole answers"
+      },
+      "rule": "Chats share prefixes, rarely whole prompts."
+    }
+  ]
+}

@@ -1,5 +1,14 @@
 # Lecture 01: Kernels + Launch Configuration
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Write a CUDA kernel and launch it with `<<<grid, block>>>`
+- Pick a starting block size for memory-bound, compute-bound and reduction kernels
+- List the four limits on threads per SM
+- Avoid the common launch mistakes: odd block sizes, tiny grids, divergence
+
 ## The shape of a CUDA kernel
 
 ```cpp

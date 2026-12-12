@@ -1,5 +1,14 @@
 # Lecture 03: Memory Profiling
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Record a memory snapshot and read it in the PyTorch memory viewer
+- Say where inference memory goes: weights and KV cache
+- Pick a technique to cut memory pressure and know its speed cost
+- Read `torch.cuda.memory_summary()` for a quick check
+
 ## PyTorch memory snapshot
 
 ```python

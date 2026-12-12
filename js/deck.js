@@ -75,7 +75,7 @@
                     <button type="button" role="tab" data-view="sheet">${ico('grid_view')}Sheet</button>
                     <button type="button" role="tab" data-view="practice">${ico('style')}Practice</button>
                 </div>
-                <label class="dk-search">${ico('search')}<input type="search" placeholder="Find a command… try “logs”" aria-label="Find a command"></label>
+                <label class="dk-search">${ico('search')}<input type="search" placeholder="${esc(d.search || "Find a command… try “logs”")}" aria-label="Find a command"></label>
                 <span class="dk-score"><b>0</b> / ${d.cards.length} learned</span>
             </div>
             <p class="dk-tagline">${esc(d.tagline || '')}</p>

@@ -1,5 +1,14 @@
 # Lecture 02: Pruning + Distillation
 
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Tell unstructured, 2:4 and block sparsity apart and which ones GPUs speed up
+- Combine 2:4 sparsity with INT8 for ~3.5× smaller weights
+- Write the distillation loss and pick a good teacher
+- Choose between quantization, pruning and distillation for a goal
+
 ## Pruning
 
 Set unimportant weights to zero. Sparse computation skips them.
