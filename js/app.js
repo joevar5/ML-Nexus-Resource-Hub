@@ -608,14 +608,13 @@ function startFlap(board, words) {
     setInterval(() => { if (board.offsetParent) show(); }, 3200);
 }
 
-// One-time setup per view: flap ticker, cursor-tracked tilt/holo on cards, word-by-word reveal of intros.
+// One-time setup per view: flap ticker, cursor-tracked glow on cards (no tilt: user wants cards still), word-by-word reveal of intros.
 function initCardFx(view, flapId, words) {
     if (view.dataset.fx) return;
     view.dataset.fx = '1';
     if (flapId) startFlap(document.getElementById(flapId), words);
 
-    // Tilt + glow: at most one update per frame, transform-only so it stays on the compositor.
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Glow follows the cursor: at most one update per frame, transform-only so it stays on the compositor.
     let raf = 0, last = null, card = null, rect = null;
     view.addEventListener('pointermove', e => {
         last = e;
@@ -624,16 +623,15 @@ function initCardFx(view, flapId, words) {
             raf = 0;
             const c = last.target.closest('.ct-card');
             if (!c) return;
-            if (c !== card) { card = c; rect = c.getBoundingClientRect(); } // measure once, before it tilts
+            if (c !== card) { card = c; rect = c.getBoundingClientRect(); }
             const x = (last.clientX - rect.left) / rect.width, y = (last.clientY - rect.top) / rect.height;
-            if (!reduce) c.style.transform = `perspective(900px) rotateX(${(0.5 - y) * 6}deg) rotateY(${(x - 0.5) * 8}deg)`;
             const g = c.querySelector('.ct-glow');
             if (g) g.style.transform = `translate(${x * rect.width}px, ${y * rect.height}px)`;
         });
     });
     view.addEventListener('pointerout', e => {
         const c = e.target.closest('.ct-card');
-        if (c && !c.contains(e.relatedTarget)) { c.style.transform = ''; card = null; }
+        if (c && !c.contains(e.relatedTarget)) card = null;
     });
     window.addEventListener('scroll', () => { card = null; }, { passive: true }); // rect is stale after scroll
 
@@ -1509,7 +1507,7 @@ function learnMenuParts(cat) {
     if (cat.customView === 'dissections') return dissectionSections.map((d, i) => ({ label: d.title, sub: `${d.posts.length} write-ups`, hash: `dissections/${i}` }));
     if (cat.customView === 'papers') return paperDomains.map((d, i) => ({ label: d.title, sub: `${d.papers.length} papers`, hash: `papers/${i}` }));
     const view = cat.customView || cat.cardView, secs = SECTION_VIEWS[view]?.sections;
-    if (secs) return secs.map((d, i) => ({ label: d.title, sub: `${sectionItems(d).length} cards`, hash: `${view}/${i}` }));
+    if (secs) return secs.map((d, i) => ({ label: d.title, sub: (n => `${n} lesson${n === 1 ? "" : "s"}`)(sectionItems(d).length), hash: `${view}/${i}` }));
     if (view === 'coding') return [{ label: 'ML & GenAI coding', hash: 'coding' }, { label: 'Core interview skills', hash: 'coding' }];
     const node = filesTree.find(n => n.name === cat.dir);
     return (node?.children || []).filter(n => n.type === 'directory').map(n => {
