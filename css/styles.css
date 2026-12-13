@@ -3166,7 +3166,7 @@ html.dark .cp-formula { background: #141414; border: 1px solid #262626; }
 .pp-row.is-flash { animation: pp-flash 1.4s; }
 @keyframes pp-flash { 0%, 40% { background: rgba(var(--acc-rgb),.14); } }
 .pp-top { display: grid; gap: 16px; margin-bottom: 28px; }
-.pp-paths { padding: 18px; border: 1px solid var(--line); border-radius: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); column-gap: 28px; }
+.pp-paths { padding: 18px; border: 1px solid var(--line); border-radius: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); column-gap: 28px; }
 .pp-paths h3 { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 0 0 12px; font: 700 12px 'JetBrains Mono', monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 /* each path is a numbered vertical stepper; a step is done (green) when its row is ticked or its quiz is finished */
 .pp-path { display: grid; grid-template-columns: 1fr auto; align-content: start; gap: 8px 6px; padding: 12px 0 14px; border-top: 1px dashed var(--line); }
@@ -3179,3 +3179,13 @@ html.dark .cp-formula { background: #141414; border: 1px solid #262626; }
 .pp-step:is(.is-read, .is-done) .pp-dot { font-size: 0; border-color: var(--ok); background: var(--ok-soft); }
 .pp-step:is(.is-read, .is-done) .pp-dot::before { content: '✓'; font-size: 12px; color: var(--ok); }
 .pp-step:is(.is-read, .is-done):not(:last-child)::after { background: var(--ok); }
+
+/* ---------- phones & tablets ---------- */
+@media (max-width: 1023px) {
+    /* shorter pull-cord so the bulb sits inside the header instead of hanging over page content */
+    .theme-cord .cord { height: 104px; }
+}
+/* iOS Safari zooms the page when a form field under 16px gets focus; keep fields at 16px on touch screens */
+@media (pointer: coarse) {
+    input:not([type=range]):not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; }
+}

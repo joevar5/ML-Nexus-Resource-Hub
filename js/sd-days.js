@@ -53,7 +53,9 @@
         wallet: '<rect x="8" y="10" width="50" height="32" rx="4"/><path d="M58 20H46a6 6 0 0 0 0 12h12M64 16h12M64 26h12M64 36h12M72 12l4 4-4 4"/><circle cx="48" cy="26" r="1.5"/>',
         book: '<path d="M43 4v42"/><rect x="10" y="8" width="30" height="5"/><rect x="18" y="16" width="22" height="5"/><rect x="24" y="24" width="16" height="5"/><rect x="46" y="28" width="14" height="5"/><rect x="46" y="35" width="24" height="5"/><rect x="46" y="42" width="32" height="4"/>'
     };
-    const svg = k => `<svg class="sdd-ico" viewBox="0 0 86 50" aria-hidden="true">${ICONS[k] || ''}</svg>`;
+    // Number each shape so the hover can redraw them in order (same trick as #deep-dives); dashed shapes keep their own units.
+    const drawing = k => { let i = 0; return (ICONS[k] || '').replace(/<(path|rect|circle|ellipse|line)\b([^>]*)>/g, (m, tag, rest) => rest.includes('stroke-dasharray') ? m : `<${tag} pathLength="1" style="--i:${i++}"${rest}>`); };
+    const svg = k => `<svg class="sdd-ico" viewBox="0 0 86 50" aria-hidden="true">${drawing(k)}</svg>`;
 
     let index = null;
     const dayCache = {};
@@ -93,6 +95,7 @@
                 : pr.a ? `<span>${pr.stars || 0} / ${QUESTIONS} ★</span><span class="b">${d.quizOnly ? '' : pr.quizDone ? '◆ Build' : '◆ Locked'}</span>`
                 : `<span>Play</span><span class="${d.quizOnly ? 'm' : 'b'}">${d.quizOnly ? 'Quiz day' : '◆ Build'}</span>`;
             return `<a class="sdd-card${done ? ' is-done' : ''}${cur ? ' is-cur' : ''}${soon ? ' is-soon' : ''}" href="#system-design/${n}" aria-label="Day ${n}: ${esc(d.title)}${done ? ', done' : ''}">
+                <span class="sdd-glow" aria-hidden="true"><i></i></span>
                 ${done ? `<span class="sdd-check">${ico('check')}</span>` : ''}
                 <span class="sdd-h"><b>${pad(n)}</b><em>${cur ? 'Up next' : esc(d.tag)}</em></span>
                 <span class="sdd-t">${esc(d.title)}</span>${svg(d.icon)}
@@ -117,6 +120,23 @@
                     <div class="sdd-grid">${ds.map((d, k) => card(d, wi * 7 + k)).join('')}</div></section>`;
             }).join('')}
             <p class="sdd-note">Every day is open. Progress is saved in this browser.</p></div>`;
+        // Card glow follows the cursor, same as the #deep-dives cards: one update per frame, transform only.
+        if (!view.dataset.sddfx) {
+            view.dataset.sddfx = '1';
+            let raf = 0, last = null;
+            view.addEventListener('pointermove', e => {
+                last = e;
+                if (raf) return;
+                raf = requestAnimationFrame(() => {
+                    raf = 0;
+                    const c = last.target.closest?.('.sdd-card');
+                    if (!c) return;
+                    const r = c.getBoundingClientRect();
+                    c.style.setProperty('--gx', `${last.clientX - r.left}px`);
+                    c.style.setProperty('--gy', `${last.clientY - r.top}px`);
+                });
+            });
+        }
     }
 
     // ---------- day page ----------

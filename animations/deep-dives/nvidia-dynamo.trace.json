@@ -2,6 +2,45 @@
  "title": "Inside NVIDIA Dynamo: KV-aware routing and disaggregated serving",
  "minutes": 12,
  "hook": "How does Dynamo pick the worker that already holds your prompt's KV cache, and when does it split prefill from decode?",
+ "brief": {
+  "learn": [
+   "How a router can know which worker already holds a prompt's KV cache",
+   "How Dynamo weighs a cache hit against a worker's current load",
+   "When long prompts are sent to separate prefill workers, and why",
+   "How the KV cache moves between GPUs when prefill and decode are split"
+  ],
+  "scenario": "A fleet of GPU workers serves the same model. A new prompt arrives whose first 2,000 tokens match a conversation one worker served a minute ago. Sending it there skips most of the prefill, unless that worker is swamped. This deep dive follows the prompt through **NVIDIA Dynamo**'s KV-aware router and its split between **prefill** and **decode**.",
+  "cast": [
+   {
+    "node": "client",
+    "text": "Sends a request to an OpenAI-compatible API."
+   },
+   {
+    "node": "fe",
+    "text": "Tokenizes the prompt and hashes it into KV blocks, exactly as the engines do."
+   },
+   {
+    "node": "router",
+    "text": "Scores every worker on cached blocks and load, and picks the cheapest."
+   },
+   {
+    "node": "index",
+    "text": "A radix tree of block hashes recording which worker holds which blocks."
+   },
+   {
+    "node": "dec",
+    "text": "An engine (vLLM, SGLang or TRT-LLM) generating tokens."
+   },
+   {
+    "node": "pre",
+    "text": "A separate pool that runs long, uncached prompts, then ships the KV to a decode worker."
+   },
+   {
+    "node": "events",
+    "text": "Workers' reports of KV blocks stored or removed, which keep the index current."
+   }
+  ]
+ },
  "source": {
   "label": "NVIDIA Dynamo docs · architecture",
   "date": "v0.8, 2025",

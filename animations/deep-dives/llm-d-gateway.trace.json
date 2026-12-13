@@ -2,6 +2,49 @@
  "title": "Inside the llm-d inference gateway: the endpoint picker",
  "minutes": 10,
  "hook": "How does a Kubernetes gateway choose which vLLM pod should serve a prompt, using cache and queue signals?",
+ "brief": {
+  "learn": [
+   "How a standard Kubernetes gateway hands the routing choice to an endpoint picker",
+   "How the picker estimates which pod has a prompt's prefix cached",
+   "Why a short queue can beat a warm cache",
+   "How weighted scores turn into one routing decision"
+  ],
+  "scenario": "Ten vLLM pods sit behind one Kubernetes gateway. A plain load balancer would spread requests evenly, and throw away every pod's prefix cache in the process. This deep dive follows one prompt through **llm-d**'s **endpoint picker**, which chooses a pod using cache and queue signals.",
+  "cast": [
+   {
+    "node": "client",
+    "text": "Sends a request to an OpenAI-compatible API."
+   },
+   {
+    "node": "gw",
+    "text": "Envoy or Istio, the cluster's front door."
+   },
+   {
+    "node": "epp",
+    "text": "The endpoint picker. The gateway asks it, over ext-proc, which pod should serve the request."
+   },
+   {
+    "node": "prefix",
+    "text": "Scores each pod by how much of the prompt it was recently sent, in 64-character blocks."
+   },
+   {
+    "node": "queue",
+    "text": "Scores each pod by how short its waiting queue is."
+   },
+   {
+    "node": "podA",
+    "text": "A pod that already has this prompt's prefix cached."
+   },
+   {
+    "node": "podB",
+    "text": "A pod with a short queue but a cold cache."
+   },
+   {
+    "node": "pick",
+    "text": "Adds up the weighted scores and sends the request to the top pod."
+   }
+  ]
+ },
  "source": {
   "label": "Red Hat · llm-d inference scheduling",
   "date": "Jun 2026",

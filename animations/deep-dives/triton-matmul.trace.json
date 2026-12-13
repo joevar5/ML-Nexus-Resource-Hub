@@ -2,6 +2,49 @@
  "title": "Triton: tiling one matrix multiplication",
  "minutes": 10,
  "hook": "How does a ~60-line Python kernel match cuBLAS? Follow one tile of C through the official Triton matmul tutorial.",
+ "brief": {
+  "learn": [
+   "How Triton has you write code for a whole tile, not single threads",
+   "Why the order tiles run in changes how often data hits L2",
+   "How the K loop feeds tensor cores while summing in FP32",
+   "Why the best tile sizes are measured per GPU, not hard-coded"
+  ],
+  "scenario": "You multiply two large FP16 matrices, A × B = C. cuBLAS is fast, but you want to write your own kernel, for example to fuse an activation into it. This deep dive follows **one tile of C** through the official **Triton** matmul tutorial, about 60 lines of Python that reach cuBLAS speed.",
+  "cast": [
+   {
+    "node": "host",
+    "text": "Python code that picks the grid size and launches the kernel."
+   },
+   {
+    "node": "grid",
+    "text": "One program per tile of C."
+   },
+   {
+    "node": "tuner",
+    "text": "Tries several tile configurations once per matrix size and keeps the fastest."
+   },
+   {
+    "node": "hbm",
+    "text": "The GPU's main memory, where A, B and C live."
+   },
+   {
+    "node": "l2",
+    "text": "A cache shared by all programs. Good tile order means more reuse here."
+   },
+   {
+    "node": "sram",
+    "text": "Fast on-chip memory holding the current blocks of A and B."
+   },
+   {
+    "node": "tc",
+    "text": "Tensor cores, doing the block multiply in tl.dot."
+   },
+   {
+    "node": "acc",
+    "text": "Registers summing the partial results in FP32."
+   }
+  ]
+ },
  "source": {
   "label": "Triton tutorial · matrix multiplication",
   "date": "v3.4, 2025",

@@ -2,6 +2,45 @@
  "title": "Inside SGLang: RadixAttention and the overlap scheduler",
  "minutes": 12,
  "hook": "How does SGLang find shared prefixes in a tree, and keep the GPU busy while the CPU plans the next batch?",
+ "brief": {
+  "learn": [
+   "How a radix tree finds any shared prompt prefix in the KV cache",
+   "Why SGLang runs requests with the longest cached prefix first",
+   "How the scheduler plans the next batch while the GPU is still running this one",
+   "What gets evicted from the tree when memory runs short, and what never is"
+  ],
+  "scenario": "Many users chat with the same assistant, so every prompt starts with the same long system prompt, and follow-up turns repeat the whole conversation so far. Recomputing that shared text for every request wastes the GPU. This deep dive follows a request through **SGLang**, which keeps past KV cache in a **tree of tokens** and plans one batch ahead.",
+  "cast": [
+   {
+    "node": "client",
+    "text": "Sends an HTTP request with a prompt."
+   },
+   {
+    "node": "tok",
+    "text": "Turns text into token ids, in its own process."
+   },
+   {
+    "node": "sched",
+    "text": "Picks the next batch. By default it puts requests with the longest cached prefix first."
+   },
+   {
+    "node": "radix",
+    "text": "A tree of token runs. Walking it from the root finds how much of a prompt already has KV cache."
+   },
+   {
+    "node": "worker",
+    "text": "Runs the model's forward pass on the GPU."
+   },
+   {
+    "node": "kv",
+    "text": "The pool of GPU slots where each token's KV cache lives."
+   },
+   {
+    "node": "detok",
+    "text": "Turns output token ids back into text and streams it."
+   }
+  ]
+ },
  "source": {
   "label": "LMSYS · SGLang v0.4",
   "date": "Dec 2024",

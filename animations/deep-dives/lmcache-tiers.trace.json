@@ -2,6 +2,49 @@
  "title": "Inside LMCache: KV cache beyond GPU memory",
  "minutes": 11,
  "hook": "When a prompt's KV cache no longer fits on the GPU, how does LMCache store it on CPU and disk and load it back faster than recomputing?",
+ "brief": {
+  "learn": [
+   "How vLLM asks an outside cache how much of a prompt it can supply",
+   "How KV cache is chunked and keyed so a prefix can be found later",
+   "How the lookup moves from CPU memory to local disk to a remote store",
+   "Why loading KV layer by layer beats recomputing it"
+  ],
+  "scenario": "A user comes back to a long document chat after lunch. Their KV cache was pushed out of GPU memory long ago, so vLLM would normally recompute the whole prompt. This deep dive follows the request through **LMCache**, which keeps KV cache on **CPU, disk and remote storage** and streams it back into the GPU.",
+  "cast": [
+   {
+    "node": "vllm",
+    "text": "Asks, through its KV connector API, how many prompt tokens LMCache can supply."
+   },
+   {
+    "node": "conn",
+    "text": "LMCache's adapter that plugs into vLLM's connector interface."
+   },
+   {
+    "node": "tokdb",
+    "text": "Cuts tokens into 256-token chunks. Each key hashes a chunk plus everything before it."
+   },
+   {
+    "node": "gpu",
+    "text": "vLLM's own paged KV blocks on the GPU, where loaded KV ends up."
+   },
+   {
+    "node": "cpu",
+    "text": "The first and fastest tier: pinned CPU memory."
+   },
+   {
+    "node": "disk",
+    "text": "The second tier, filled in the background (write-behind)."
+   },
+   {
+    "node": "remote",
+    "text": "A shared store such as Redis that other servers can read too."
+   },
+   {
+    "node": "mgr",
+    "text": "Looks a chunk up tier by tier, fastest first."
+   }
+  ]
+ },
  "source": {
   "label": "LMCache paper",
   "date": "Oct 2025",

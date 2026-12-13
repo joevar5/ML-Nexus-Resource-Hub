@@ -2,6 +2,49 @@
  "title": "Inside NCCL: how one all-reduce picks a ring or a tree",
  "minutes": 11,
  "hook": "Every training step ends with an all-reduce. How does NCCL decide how to move the bytes, and why does message size change the answer?",
+ "brief": {
+  "learn": [
+   "Why an NCCL call returns before any data moves",
+   "How NCCL estimates the cost of each algorithm and protocol, and picks one",
+   "Why rings win for big messages and trees win at large scale",
+   "What channels are, and why collectives use some of the GPU"
+  ],
+  "scenario": "Every data-parallel training step ends the same way: each GPU has its own gradients, and all of them need the sum. That is one **all-reduce**, sometimes of a few kilobytes, sometimes of gigabytes, over 8 or 8,000 GPUs. This deep dive follows one `ncclAllReduce` call and shows how **NCCL** picks a ring or a tree.",
+  "cast": [
+   {
+    "node": "call",
+    "text": "Your code calling ncclAllReduce."
+   },
+   {
+    "node": "enq",
+    "text": "Queues the work. The kernel launches later, on your CUDA stream."
+   },
+   {
+    "node": "tune",
+    "text": "Estimates latency plus bytes divided by bandwidth for every option, and picks the fastest."
+   },
+   {
+    "node": "ring",
+    "text": "Passes chunks around a ring of GPUs. Best for big messages."
+   },
+   {
+    "node": "tree",
+    "text": "Reduces up a tree and broadcasts back down. Fewer steps at scale, best for small messages."
+   },
+   {
+    "node": "proto",
+    "text": "How data and 'ready' flags travel: LL, LL128 or Simple."
+   },
+   {
+    "node": "chan",
+    "text": "Parallel CUDA blocks, each running its own ring or tree on part of the buffer."
+   },
+   {
+    "node": "nvl",
+    "text": "The links bytes travel on: NVLink inside a node, InfiniBand between nodes."
+   }
+  ]
+ },
  "source": {
   "label": "Demystifying NCCL (HOTI 2025)",
   "date": "Jul 2025",

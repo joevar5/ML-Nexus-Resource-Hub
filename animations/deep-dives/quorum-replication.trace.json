@@ -2,6 +2,49 @@
  "title": "Inside quorum replication: Cassandra's R + W > N",
  "minutes": 10,
  "hook": "Cassandra has no leader: any replica takes writes. How do you still read your own write, and what heals replicas that missed one?",
+ "brief": {
+  "learn": [
+   "How any node can coordinate a write without a leader",
+   "Why R + W > N lets a read see the latest write",
+   "What hints do when a replica is down, and where they stop helping",
+   "How read repair fixes replicas that missed a write"
+  ],
+  "scenario": "Cassandra keeps **3 copies** of every row and has no leader: any replica takes writes. One replica is down when you save a user's new email, and a moment later you read it back. This deep dive follows that write and read through **Cassandra's quorums**, and shows what heals the replica that missed it.",
+  "cast": [
+   {
+    "node": "client",
+    "text": "Your app, reading and writing at consistency level QUORUM."
+   },
+   {
+    "node": "coord",
+    "text": "Whichever node received the request. It forwards it to the replicas."
+   },
+   {
+    "node": "r1",
+    "text": "A replica that stores the write and acknowledges it."
+   },
+   {
+    "node": "r2",
+    "text": "A second replica that acknowledges. Two acks make a quorum of three."
+   },
+   {
+    "node": "r3",
+    "text": "A replica that is down or slow, and misses the write."
+   },
+   {
+    "node": "hint",
+    "text": "A note the coordinator keeps, to replay the write when the replica returns."
+   },
+   {
+    "node": "repair",
+    "text": "Pushes the newest version to replicas that answered a read with old data."
+   },
+   {
+    "node": "ring",
+    "text": "Maps each key to the nodes that own it."
+   }
+  ]
+ },
  "source": {
   "label": "Amazon Dynamo paper",
   "date": "2007 · foundational",

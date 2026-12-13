@@ -2,6 +2,49 @@
  "title": "Inside Raft: how etcd elects a leader and commits a write",
  "minutes": 11,
  "hook": "Five servers, any two can crash, and every client must see the same order of writes. How does etcd's Raft library pull that off?",
+ "brief": {
+  "learn": [
+   "How a follower notices the leader is gone and starts an election",
+   "Why majorities make two leaders in one term impossible",
+   "How the leader makes every follower's log match its own",
+   "When an entry counts as committed, and why your code must store it before sending"
+  ],
+  "scenario": "**etcd** is the database behind Kubernetes: every Pod, Service and Secret is stored in it. Its servers must agree on one log of writes while machines crash and restart. This deep dive follows an **election**, then **one write**, through etcd's Raft library: who becomes leader, and when a write is safe.",
+  "cast": [
+   {
+    "node": "f1",
+    "text": "A server waiting to hear from a leader, with a random timer running."
+   },
+   {
+    "node": "cand",
+    "text": "A follower whose timer ran out. It starts a new term and asks for votes."
+   },
+   {
+    "node": "votes",
+    "text": "The yes votes counted so far. A majority wins."
+   },
+   {
+    "node": "lead",
+    "text": "The elected server. It appends client writes and sends them to the others."
+   },
+   {
+    "node": "f2",
+    "text": "The other servers, accepting entries only if their log matches the leader's."
+   },
+   {
+    "node": "commit",
+    "text": "The highest log index a majority has stored. Entries up to it are safe."
+   },
+   {
+    "node": "app",
+    "text": "Your code. It stores entries, sends messages and applies committed writes."
+   },
+   {
+    "node": "q",
+    "text": "The majority arithmetic the library uses for votes and commits."
+   }
+  ]
+ },
  "source": {
   "label": "Raft paper (Ongaro & Ousterhout)",
   "date": "2014 · foundational",

@@ -2,6 +2,41 @@
  "title": "Speculative decoding inside vLLM: EAGLE drafts and the rejection sampler",
  "minutes": 12,
  "hook": "How does vLLM produce several tokens per big-model pass without changing what the model would have said?",
+ "brief": {
+  "learn": [
+   "Why decoding one token per big-model pass leaves the GPU with spare compute",
+   "How EAGLE drafts several tokens cheaply from the big model's own hidden states",
+   "How one pass checks all the drafts, and why the output is exactly what the big model would say",
+   "Why the speedup shrinks as the batch grows"
+  ],
+  "scenario": "A chatbot answers one user, one token at a time. Each token costs a full pass of the big model, which mostly waits on memory, not maths. This deep dive follows **speculative decoding** in vLLM: a light **drafter** guesses the next few tokens, and one big-model pass keeps the guesses it agrees with.",
+  "cast": [
+   {
+    "node": "sched",
+    "text": "Counts the draft tokens in the step's budget and reserves KV slots for them."
+   },
+   {
+    "node": "target",
+    "text": "The big LLM whose answer must not change."
+   },
+   {
+    "node": "draft",
+    "text": "EAGLE: a light head on top of the big model that guesses the next k tokens."
+   },
+   {
+    "node": "rej",
+    "text": "Checks the guesses left to right, and keeps them only while they match what the big model would sample."
+   },
+   {
+    "node": "kv",
+    "text": "KV cache blocks, including room for the draft tokens."
+   },
+   {
+    "node": "out",
+    "text": "The accepted tokens, plus one corrected or bonus token, from each pass."
+   }
+  ]
+ },
  "source": {
   "label": "vLLM blog · Inside vLLM: Anatomy",
   "date": "Sep 2025",

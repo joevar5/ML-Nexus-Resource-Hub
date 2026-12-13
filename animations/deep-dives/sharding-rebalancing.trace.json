@@ -2,6 +2,49 @@
  "title": "Inside sharding: how CockroachDB splits and moves ranges",
  "minutes": 11,
  "hook": "A table grows from 1 GB to 10 TB and one customer gets 100× the traffic. How does CockroachDB reshard without downtime?",
+ "brief": {
+  "learn": [
+   "How CockroachDB cuts one sorted key space into ranges",
+   "When a range splits, and why a split moves no data",
+   "How requests find the right range when ranges keep moving",
+   "How replicas move to new machines without dropping below three copies"
+  ],
+  "scenario": "Your orders table grows from **1 GB to 10 TB**, and one big customer suddenly sends **100×** the traffic. You add machines, and the data must spread onto them while the app keeps running. This deep dive follows that growth through **CockroachDB**: splitting, routing and moving its ranges.",
+  "cast": [
+   {
+    "node": "sql",
+    "text": "A query, which touches a span of keys."
+   },
+   {
+    "node": "ds",
+    "text": "Splits the request by range and sends each part to the right node."
+   },
+   {
+    "node": "r1",
+    "text": "One range of keys (a to m), kept as three copies by its own Raft group."
+   },
+   {
+    "node": "r2",
+    "text": "The next range (m to z), with its own Raft group."
+   },
+   {
+    "node": "split",
+    "text": "Watches ranges and splits one that grows too big or too busy."
+   },
+   {
+    "node": "rep",
+    "text": "Moves replicas to better machines: add the new copy first, then remove one."
+   },
+   {
+    "node": "snap",
+    "text": "A copy of a range's data, streamed to a new replica."
+   },
+   {
+    "node": "meta",
+    "text": "The directory that says which range holds which keys."
+   }
+  ]
+ },
  "source": {
   "label": "CockroachDB docs · Architecture: distribution layer",
   "date": "2024",

@@ -2,6 +2,49 @@
  "title": "Inside exactly-once effects: idempotency keys and the outbox pattern",
  "minutes": 10,
  "hook": "A payment request times out, so the client retries. Did the customer just pay twice? And how does the \"payment done\" event reliably reach Kafka?",
+ "brief": {
+  "learn": [
+   "Why a timeout leaves the client unsure, and how an idempotency key makes retries safe",
+   "Why the key must be saved in the same transaction as the work",
+   "How the outbox pattern gets an event to Kafka without a dual write",
+   "Why consumers still dedupe, and what exactly-once really means"
+  ],
+  "scenario": "A customer taps **Pay**, the request times out, and the app retries. Did they just pay twice? And once the payment is saved, a 'payment done' event must reach Kafka, even if the server crashes right after the commit. This deep dive follows one payment from the retry to the consumer.",
+  "cast": [
+   {
+    "node": "cli",
+    "text": "The app, which retries when a request times out."
+   },
+   {
+    "node": "api",
+    "text": "The payments API. It reads the client's Idempotency-Key header."
+   },
+   {
+    "node": "db",
+    "text": "One database transaction that saves the payment and an outbox row together."
+   },
+   {
+    "node": "keys",
+    "text": "A table with a unique index on the key, so a retry cannot charge twice."
+   },
+   {
+    "node": "wal",
+    "text": "The database's commit log."
+   },
+   {
+    "node": "cdc",
+    "text": "Debezium: reads the commit log and publishes each outbox row to Kafka."
+   },
+   {
+    "node": "kafka",
+    "text": "The event topic, keyed by payment id so one payment's events stay in order."
+   },
+   {
+    "node": "cons",
+    "text": "A service reading the events, skipping any event id it has already handled."
+   }
+  ]
+ },
  "source": {
   "label": "Stripe · Designing robust APIs with idempotency",
   "date": "2017 · foundational",

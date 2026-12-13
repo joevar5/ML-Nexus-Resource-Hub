@@ -2,6 +2,49 @@
  "title": "Inside torch.compile: Dynamo, AOTAutograd and Inductor",
  "minutes": 12,
  "hook": "What happens between calling `torch.compile(model)` and a fused Triton kernel running on the GPU?",
+ "brief": {
+  "learn": [
+   "How Dynamo turns ordinary Python into a graph without changing your code",
+   "What guards are, and why changing shapes cause recompiles",
+   "Why compiling forward and backward together helps training",
+   "How Inductor fuses operations and emits Triton kernels"
+  ],
+  "scenario": "You wrap a model in `torch.compile(model)` and call it. The first call is slow, then every later call is faster. This deep dive follows that **first call**, from your Python function to **fused Triton kernels** running on the GPU, and shows what makes later calls skip all that work.",
+  "cast": [
+   {
+    "node": "py",
+    "text": "Your model's forward function, called as model(x)."
+   },
+   {
+    "node": "dynamo",
+    "text": "Reads the function's bytecode and records the tensor operations into an FX graph."
+   },
+   {
+    "node": "guards",
+    "text": "Checks on types, shapes and constants. If one fails on a later call, the code is recompiled."
+   },
+   {
+    "node": "aot",
+    "text": "Traces the forward and backward passes ahead of time."
+   },
+   {
+    "node": "ind",
+    "text": "The compiler. It lowers the operations to loops and fuses neighbours."
+   },
+   {
+    "node": "triton",
+    "text": "The generated GPU code."
+   },
+   {
+    "node": "sched",
+    "text": "Decides which operations can share one kernel."
+   },
+   {
+    "node": "cache",
+    "text": "Stores compiled code per set of guards, so later calls reuse it."
+   }
+  ]
+ },
  "source": {
   "label": "PyTorch docs · Dynamo core concepts",
   "date": "2025",

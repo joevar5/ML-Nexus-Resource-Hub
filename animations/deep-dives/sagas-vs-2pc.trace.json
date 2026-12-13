@@ -2,6 +2,49 @@
  "title": "Inside distributed transactions: two-phase commit vs sagas",
  "minutes": 10,
  "hook": "Moving money touches two services. Lock both until they agree (2PC), or do one step at a time and undo on failure (saga)?",
+ "brief": {
+  "learn": [
+   "Why two-phase commit holds locks while it waits, and what happens if the coordinator crashes",
+   "How a saga splits one transfer into local steps that each commit on their own",
+   "Why a saga undoes work with a compensation (a refund), not a rollback",
+   "How a durable orchestrator such as Temporal keeps a saga going through crashes"
+  ],
+  "scenario": "You move **$100** from an account at **Bank A** to an account at **Bank B**. Each bank is its own service with its own database, so no single database transaction covers both. The transfer must happen on both sides or on neither. This deep dive follows that one transfer two ways: first with **two-phase commit (2PC)**, then as a **saga**.",
+  "cast": [
+   {
+    "node": "coord",
+    "text": "Runs 2PC. Asks every bank to prepare, then tells all of them to commit or abort."
+   },
+   {
+    "node": "p1",
+    "text": "The bank the money leaves. In 2PC it locks the rows and waits for the decision."
+   },
+   {
+    "node": "p2",
+    "text": "The bank the money arrives at. Same role as Bank A in 2PC."
+   },
+   {
+    "node": "wf",
+    "text": "Runs the saga. Records every step in a durable history, so it can resume after a crash."
+   },
+   {
+    "node": "s1",
+    "text": "Saga step 1: take $100 out of Bank A and commit at once."
+   },
+   {
+    "node": "s2",
+    "text": "Saga step 2: put $100 into Bank B and commit at once."
+   },
+   {
+    "node": "comp",
+    "text": "If a later step fails, undo earlier ones with new actions, in reverse (refund the withdrawal)."
+   },
+   {
+    "node": "log",
+    "text": "What each bank writes to disk when it prepares, so its promise survives a restart."
+   }
+  ]
+ },
  "source": {
   "label": "Temporal samples · saga",
   "date": "2025",

@@ -2,6 +2,49 @@
  "title": "Inside FlashInfer: attention kernels for serving",
  "minutes": 10,
  "hook": "How does one attention library serve paged caches, radix trees and wildly uneven batches, and still work with CUDA graphs?",
+ "brief": {
+  "learn": [
+   "How one block-sparse format describes paged KV, radix trees and shared prefixes",
+   "Why attention is split into plan() once per step and run() once per layer",
+   "How long requests are split so a mixed batch keeps every part of the GPU busy",
+   "How partial results merge into the exact answer"
+  ],
+  "scenario": "A serving engine's batch mixes a 50-token chat with a 100,000-token document, and every layer of the model must run attention over all of it. The engines lay out KV cache in different ways, and they want CUDA graphs, which need a fixed launch shape. This deep dive follows one attention call through **FlashInfer**, the kernel library under several major engines.",
+  "cast": [
+   {
+    "node": "engine",
+    "text": "vLLM or SGLang, calling FlashInfer for attention."
+   },
+   {
+    "node": "plan",
+    "text": "Runs once per batch shape and decides who computes what. Reused by every layer."
+   },
+   {
+    "node": "fmt",
+    "text": "One format for every cache: rows are requests, non-zero blocks are KV pages."
+   },
+   {
+    "node": "sched",
+    "text": "Splits long requests into KV chunks so no single worker gets stuck with one."
+   },
+   {
+    "node": "jit",
+    "text": "Attention variants (masks, soft-capping, ALiBi) compiled just in time from templates."
+   },
+   {
+    "node": "run",
+    "text": "Runs the kernel once per layer, with a fixed grid that CUDA graphs can replay."
+   },
+   {
+    "node": "merge",
+    "text": "Combines partial outputs exactly, using each chunk's log-sum-exp."
+   },
+   {
+    "node": "gpu",
+    "text": "The GPU's thread blocks, each handling the chunks the plan gave it."
+   }
+  ]
+ },
  "source": {
   "label": "FlashInfer paper",
   "date": "MLSys 2025",

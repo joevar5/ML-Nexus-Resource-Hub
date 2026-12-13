@@ -2,6 +2,49 @@
  "title": "Inside isolation levels: Postgres snapshots, from Read Committed to Serializable",
  "minutes": 11,
  "hook": "Two doctors both go off call at once, and nobody is left on call. Which isolation level stops that, and how does Postgres do it without locking every row?",
+ "brief": {
+  "learn": [
+   "How a Postgres snapshot decides which row versions you see",
+   "The one real difference between Read Committed and Repeatable Read",
+   "What happens when two transactions update the same row",
+   "How Serializable catches write skew without locking every row"
+  ],
+  "scenario": "A hospital needs **at least one doctor on call**. Alice and Bob are both on call, and both feel ill. At the same moment, each checks that someone else is on call, then signs off. Now nobody is on call. This deep dive follows those two transactions through **Postgres**, level by level, to see which **isolation level** stops it.",
+  "cast": [
+   {
+    "node": "tx",
+    "text": "A transaction, starting with BEGIN."
+   },
+   {
+    "node": "snap",
+    "text": "A record of which transactions had committed when it was taken. It decides what you can see."
+   },
+   {
+    "node": "vis",
+    "text": "The check run on each row version against your snapshot."
+   },
+   {
+    "node": "rows",
+    "text": "Every row keeps old versions, each tagged with who created it (xmin) and who deleted it (xmax)."
+   },
+   {
+    "node": "upd",
+    "text": "Another transaction changing the same row at the same time."
+   },
+   {
+    "node": "ssi",
+    "text": "Serializable's tracker of who read what, which spots dangerous patterns."
+   },
+   {
+    "node": "abort",
+    "text": "The error that tells your app to retry the transaction."
+   },
+   {
+    "node": "procs",
+    "text": "The list of transactions still running, read when a snapshot is taken."
+   }
+  ]
+ },
  "source": {
   "label": "Postgres 17 docs · Transaction isolation",
   "date": "2024",

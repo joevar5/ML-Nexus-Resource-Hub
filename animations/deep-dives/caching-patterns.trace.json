@@ -2,6 +2,49 @@
  "title": "Inside a cache: groupcache's lookup, fill and stampede guard",
  "minutes": 10,
  "hook": "A popular key expires and 5,000 requests miss at once. How does a well-built cache avoid sending all of them to the database?",
+ "brief": {
+  "learn": [
+   "Why the hit ratio decides how much load reaches the database",
+   "How singleflight stops a stampede when a hot key misses",
+   "How consistent hashing gives each key one owner across a cluster",
+   "Why invalidation is hard, and how versioned keys avoid it"
+  ],
+  "scenario": "A celebrity's profile is cached, and its entry expires. In the next second, **5,000 requests** miss at once, and each one would query the database for the same row. This deep dive follows those requests through **groupcache**, a cache library from Google, to see how it sends just one of them on.",
+  "cast": [
+   {
+    "node": "req",
+    "text": "A request asking for a key."
+   },
+   {
+    "node": "local",
+    "text": "This server's own in-memory cache, least recently used entries dropped first."
+   },
+   {
+    "node": "sf",
+    "text": "Singleflight: concurrent misses for one key share a single load."
+   },
+   {
+    "node": "peer",
+    "text": "The one server that owns this key, found by consistent hashing."
+   },
+   {
+    "node": "db",
+    "text": "The database, called only when no cache has the value."
+   },
+   {
+    "node": "fill",
+    "text": "Stores the loaded value, evicting old entries to make room."
+   },
+   {
+    "node": "hot",
+    "text": "Copies of very popular keys kept on other servers too."
+   },
+   {
+    "node": "ring",
+    "text": "Maps every key to its owner server."
+   }
+  ]
+ },
  "source": {
   "label": "golang/groupcache (by memcached's author)",
   "date": "living repo",

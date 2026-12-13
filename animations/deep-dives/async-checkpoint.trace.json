@@ -2,6 +2,45 @@
  "title": "Inside async checkpointing: saving a 70B model without stopping training",
  "minutes": 10,
  "hook": "Saving a big model's state can pause thousands of GPUs for minutes. How does PyTorch save in the background, and what still blocks?",
+ "brief": {
+  "learn": [
+   "Why saving a checkpoint can pause thousands of GPUs, and which part still must",
+   "How staging to pinned CPU memory lets training continue",
+   "Why the writer runs in a separate process, not a thread",
+   "How writing the metadata last keeps a half-finished save from ever loading"
+  ],
+  "scenario": "You train a 70B model on hundreds of GPUs and save a checkpoint every so often, so a crash does not lose days of work. A plain save stops every GPU until the files are written. This deep dive follows one save through **PyTorch's async checkpointing**, which writes in the background.",
+  "cast": [
+   {
+    "node": "train",
+    "text": "The training loop, at step N."
+   },
+   {
+    "node": "save",
+    "text": "Starts a save and returns a future right away."
+   },
+   {
+    "node": "stage",
+    "text": "Copies the model state from GPU to pinned CPU memory. The only part training waits for."
+   },
+   {
+    "node": "plan",
+    "text": "Agrees which GPU writes which pieces. Cached after the first save."
+   },
+   {
+    "node": "proc",
+    "text": "A separate process doing the writing, so it does not compete with training for Python's GIL."
+   },
+   {
+    "node": "disk",
+    "text": "Where each GPU writes its own shards."
+   },
+   {
+    "node": "fut",
+    "text": "Completes when the save is done. The next save waits on it."
+   }
+  ]
+ },
  "source": {
   "label": "PyTorch blog · 6x faster async checkpointing",
   "date": "Apr 2025",

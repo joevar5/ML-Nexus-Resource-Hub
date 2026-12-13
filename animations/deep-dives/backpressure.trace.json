@@ -2,6 +2,49 @@
  "title": "Inside backpressure: Envoy's circuit breakers and adaptive concurrency",
  "minutes": 10,
  "hook": "Traffic doubles and a service slows down. Queues grow, timeouts fire, clients retry, and everything falls over. How does a proxy push back instead?",
+ "brief": {
+  "learn": [
+   "Why a queue grows without limit once arrivals beat capacity",
+   "How circuit breakers cap the queue and fail fast",
+   "How adaptive concurrency learns a safe limit from latency",
+   "Why rejecting some requests quickly keeps the rest fast"
+  ],
+  "scenario": "A flash sale doubles the traffic to a service. It slows down, queues grow, timeouts fire, clients retry, and the extra load knocks it over. This deep dive follows that overload through **Envoy**, the proxy in front of the service, which pushes back with fast rejections instead of letting everything fail slowly.",
+  "cast": [
+   {
+    "node": "cli",
+    "text": "Clients sending requests at some arrival rate."
+   },
+   {
+    "node": "cb",
+    "text": "Circuit breakers: caps on connections, pending and active requests, and retries."
+   },
+   {
+    "node": "ac",
+    "text": "Adaptive concurrency: a limit that shrinks when latency rises and grows when it recovers."
+   },
+   {
+    "node": "svc",
+    "text": "The service, which can finish only so many requests per second."
+   },
+   {
+    "node": "rtt",
+    "text": "Latency measurements, comparing the unloaded baseline (minRTT) with now."
+   },
+   {
+    "node": "shed",
+    "text": "An immediate 503 for requests over the limit, plus a cap on retries."
+   },
+   {
+    "node": "ovl",
+    "text": "The overload manager, which protects the proxy's own memory."
+   },
+   {
+    "node": "q",
+    "text": "Requests waiting. It grows whenever arrivals beat capacity."
+   }
+  ]
+ },
  "source": {
   "label": "Envoy docs · Adaptive concurrency",
   "date": "2024",

@@ -2,6 +2,53 @@
  "title": "Inside FSDP2: how fully_shard trains a model that fits on no single GPU",
  "minutes": 12,
  "hook": "A 70B model needs over 1 TB of memory for Adam training. How does FSDP2 spread that over GPUs and still keep them busy?",
+ "brief": {
+  "learn": [
+   "How fully_shard splits every parameter across GPUs as a DTensor",
+   "How each layer gathers its full weights just in time, and frees them after",
+   "How prefetching hides network time behind compute",
+   "Why gradients and optimizer state end up sharded too"
+  ],
+  "scenario": "You want to train a 70B model. With Adam, its weights, gradients and optimizer state need over **1 TB**, and no single GPU has that. This deep dive follows one training step through **FSDP2**, which keeps a slice of everything on each GPU and gathers whole layers only while they run.",
+  "cast": [
+   {
+    "node": "model",
+    "text": "Your model, with fully_shard applied to each layer."
+   },
+   {
+    "node": "shard",
+    "text": "Each parameter cut along dim 0, so every GPU keeps 1/N of it."
+   },
+   {
+    "node": "ag",
+    "text": "Collects a layer's shards from all GPUs into full weights, just before it runs."
+   },
+   {
+    "node": "fwd",
+    "text": "The forward pass, using the full weights."
+   },
+   {
+    "node": "rs",
+    "text": "Sums gradients across GPUs and leaves each GPU only its own shard."
+   },
+   {
+    "node": "bwd",
+    "text": "The backward pass, which gathers the weights again."
+   },
+   {
+    "node": "opt",
+    "text": "Updates only the local shard, so Adam's state is 1/N too."
+   },
+   {
+    "node": "stream",
+    "text": "A separate CUDA stream that fetches the next layer while this one computes."
+   },
+   {
+    "node": "nccl",
+    "text": "The library doing the actual collectives between GPUs."
+   }
+  ]
+ },
  "source": {
   "label": "TorchTitan (ICLR 2025) · FSDP2 in PyTorch",
   "date": "2025",

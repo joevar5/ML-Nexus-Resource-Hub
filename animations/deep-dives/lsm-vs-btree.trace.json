@@ -2,6 +2,49 @@
  "title": "Inside storage engines: RocksDB's LSM tree vs Postgres's B-tree",
  "minutes": 11,
  "hook": "Why do write-heavy systems choose RocksDB, while most databases still use B-trees? Follow one write through each.",
+ "brief": {
+  "learn": [
+   "How an LSM tree turns every write into sequential appends",
+   "What compaction costs, and what bloom filters save on reads",
+   "How a B-tree updates a page in place, and when it splits",
+   "Which design fits write-heavy and which fits read-heavy work"
+  ],
+  "scenario": "A sensor fleet writes a million readings a second, while a shop's database mostly reads orders. Both store keys and values on disk, but they pick different engines. This deep dive follows **one write** through **RocksDB's LSM tree**, then through **Postgres's B-tree**, to see what each one pays and when.",
+  "cast": [
+   {
+    "node": "w",
+    "text": "A write: put(key, value)."
+   },
+   {
+    "node": "wal",
+    "text": "An append-only log on disk, so a write survives a crash."
+   },
+   {
+    "node": "mem",
+    "text": "A sorted table in memory that takes new writes."
+   },
+   {
+    "node": "l0",
+    "text": "Memtables flushed to disk as sorted, never-changing files."
+   },
+   {
+    "node": "lv",
+    "text": "Deeper levels, merged by compaction so each key keeps only its newest version."
+   },
+   {
+    "node": "read",
+    "text": "Checks the memtable, then each level. Bloom filters skip files that cannot hold the key."
+   },
+   {
+    "node": "bt",
+    "text": "Postgres's B-tree: walks to one page and updates it in place."
+   },
+   {
+    "node": "split",
+    "text": "What happens when a B-tree page is full: it splits in two."
+   }
+  ]
+ },
  "source": {
   "label": "RocksDB wiki · Leveled compaction",
   "date": "2025",

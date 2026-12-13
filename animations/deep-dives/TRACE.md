@@ -1,10 +1,12 @@
 # Deep Dives trace files
 
-Each `<id>.trace.json` here is one code trace on `#deep-dives/<id>`. The list of topics and their layers lives in `LAYERS` in `js/deep-dives.js`. Run `npm run check:animations` after any edit.
+Each `<id>.trace.json` here is one code trace on `#deep-dives/<id>`. The list of topics lives in `LAYERS` in `js/deep-dives.js`: 4 tracks of 7, numbered 01–28 in order (a new topic needs a track, a `tag` and a line drawing in `ICONS`, 86×50; the validator checks it). Run `npm run check:animations` after any edit, and bump `DATA_V` in `js/deep-dives.js` so browsers refetch.
 
 ```jsonc
 {
   "title": "Inside X: …", "hook": "The question the trace answers", "minutes": 11,
+  "brief": { "learn": ["3–4 plain outcomes"], "scenario": "One concrete story the page follows, **bold** key terms",
+             "cast": [{ "node": "<node id>", "text": "What this box is, in one line" }] },   // one cast entry per node
   "source": { "label": "…", "date": "2025", "link": "https://…" },   // main source
   "extra":  [ { "label", "date", "link" } ],                          // optional, more sources
   "papers": [ { "title", "link" } ],                                  // optional, "Read before" chips

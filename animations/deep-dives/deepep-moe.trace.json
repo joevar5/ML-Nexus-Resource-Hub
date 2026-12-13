@@ -2,6 +2,49 @@
  "title": "Inside DeepEP: sending tokens to experts across GPUs",
  "minutes": 11,
  "hook": "A MoE layer sends every token to 8 of 256 experts, on other GPUs and other nodes. How does DeepSeek's library move them fast enough?",
+ "brief": {
+  "learn": [
+   "How a MoE layer counts where every token must go before sending",
+   "Why tokens cross the slow link between nodes only once",
+   "How expert results are sent back and combined",
+   "How low-latency mode hides communication during decoding"
+  ],
+  "scenario": "A mixture-of-experts model sends every token to **8 of 256 experts**, and those experts live on other GPUs, often on other machines. This happens twice in every MoE layer. This deep dive follows one batch of tokens through **DeepEP**, DeepSeek's library for moving them fast enough.",
+  "cast": [
+   {
+    "node": "router",
+    "text": "Picks the top-k experts for each token."
+   },
+   {
+    "node": "layout",
+    "text": "Counts how many tokens go to each GPU, node and expert, so buffers can be ready."
+   },
+   {
+    "node": "disp",
+    "text": "Sends each token to the GPUs that hold its experts (all-to-all)."
+   },
+   {
+    "node": "exp",
+    "text": "Each GPU's local experts, run on the tokens it received as one grouped matrix multiply."
+   },
+   {
+    "node": "comb",
+    "text": "Sends expert outputs back and sums them with the router's weights."
+   },
+   {
+    "node": "nvl",
+    "text": "The fast link between GPUs inside one machine."
+   },
+   {
+    "node": "rdma",
+    "text": "The slower network between machines."
+   },
+   {
+    "node": "ll",
+    "text": "A pure-RDMA mode for decoding that lets other work run while data is in flight."
+   }
+  ]
+ },
  "source": {
   "label": "DeepEP README (DeepSeek)",
   "date": "2025",

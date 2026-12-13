@@ -50,7 +50,26 @@ html.dark .sdd { --ink: #f5f5f5; --mute: #a3a3a3; --faint: #737373; --ln: #26262
 
 .sdd-card { border: 1px solid var(--ln2); border-radius: 12px; background: var(--card); display: flex; flex-direction: column; min-height: 214px;
     position: relative; color: inherit; text-decoration: none; transition: transform .15s, box-shadow .15s, border-color .15s; }
-.sdd-card:hover { border-color: var(--ink); transform: translateY(-2px); box-shadow: 0 8px 24px -12px rgba(0,0,0,.25); }
+.sdd-card { --gx: -999px; --gy: -999px; isolation: isolate; }
+.sdd-card:hover { border-color: color-mix(in srgb, var(--acc) 55%, var(--ln2)); transform: translateY(-3px); box-shadow: 0 18px 36px -18px rgba(0,0,0,.35); }
+/* cursor-following glow (same as #deep-dives); own clip box so the done check badge can still overhang the card */
+.sdd-glow { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.sdd-glow i { position: absolute; left: -200px; top: -200px; width: 400px; height: 400px; border-radius: 50%; opacity: 0; transform: translate(var(--gx), var(--gy)); transition: opacity .3s;
+    background: radial-gradient(circle, rgba(255,178,36,.22), rgba(56,189,248,.10) 34%, rgba(236,72,153,.06) 48%, transparent 64%); }
+.sdd-card:hover .sdd-glow i { opacity: 1; }
+.sdd-card.is-cur .sdd-glow i { opacity: .75; left: -150px; top: -130px; transform: none; }
+.sdd-card.is-cur:hover .sdd-glow i { opacity: 1; left: -200px; top: -200px; transform: translate(var(--gx), var(--gy)); }
+/* hover: icon lifts, strokes redraw in order, dashed lines flow, solid accents pop in last */
+.sdd-ico { transition: transform .45s cubic-bezier(.16,1,.3,1); overflow: visible; }
+.sdd-card:hover .sdd-ico { transform: translateY(-2px) scale(1.06); }
+/* not [pathLength]: Chrome lowercases it and then misses SVG elements when hover ends, so the redraw played only once */
+.sdd-card:hover .sdd-ico :not([stroke-dasharray]):not(.f) { animation: sdd-draw .7s cubic-bezier(.16,1,.3,1) calc(var(--i) * 28ms) both; }
+.sdd-card:hover .sdd-ico [stroke-dasharray] { animation: sdd-dash .9s linear infinite; }
+.sdd-card:hover .sdd-ico .f:not(.soft) { transform-box: fill-box; transform-origin: center; animation: sdd-pop .5s cubic-bezier(.16,1,.3,1) .35s both; }
+@keyframes sdd-draw { from { stroke-dasharray: 0 1; } to { stroke-dasharray: 1 0; } }
+@keyframes sdd-dash { to { stroke-dashoffset: -12; } }
+@keyframes sdd-pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sdd-card, .sdd-ico { transition: none; } .sdd-card:hover, .sdd-card:hover .sdd-ico { transform: none; } .sdd-card:hover .sdd-ico * { animation: none !important; } }
 .sdd-h { display: flex; justify-content: space-between; align-items: center; padding: 11px 13px; border-bottom: 1px dashed var(--ln2); }
 .sdd-h b { font: 600 18px var(--mono); }
 .sdd-h em { font: 500 10.5px var(--mono); font-style: normal; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }

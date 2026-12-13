@@ -1,6 +1,24 @@
 {
   "title": "Inside the vLLM V1 engine",
   "hook": "Follow one request from `curl` to the next token through vLLM V1's real call path.",
+  "brief": {
+    "learn": [
+      "Why vLLM V1 keeps tokenizing and streaming in a separate process from the GPU loop",
+      "How the scheduler fills each step under one token budget, mixing prompts and decodes",
+      "How KV cache is handed out in 16-token blocks, and how cached prefixes are reused by hash",
+      "Where V1's speedup over V0 actually came from"
+    ],
+    "scenario": "You send one prompt to a vLLM server with `curl`, and tokens start streaming back. On the way, the request crosses processes, waits for a scheduler slot, gets memory for its KV cache and rides in a shared batch on the GPU. This deep dive follows that **one request** to its **next token**, through the real V1 code.",
+    "cast": [
+      {"node": "client", "text": "You, sending POST /v1/completions."},
+      {"node": "api", "text": "Turns text into token ids and streams text back. A separate process, so this CPU work never stalls the GPU."},
+      {"node": "core", "text": "The busy loop at the centre: schedule, run the model, update, repeat."},
+      {"node": "gpu", "text": "Runs the model's forward pass for everything scheduled this step."},
+      {"node": "kv", "text": "GPU memory holding each request's attention keys and values, in 16-token blocks."},
+      {"node": "sched", "text": "Decides how many tokens each request gets this step, under a fixed token budget."},
+      {"node": "kvm", "text": "Hands out free KV blocks, and finds blocks it can reuse for a cached prefix."}
+    ]
+  },
   "minutes": 14,
   "source": { "label": "vLLM blog · Inside vLLM: Anatomy", "date": "Sep 2025", "link": "https://blog.vllm.ai/2025/09/05/anatomy-of-vllm.html" },
   "extra": [{ "label": "vLLM V1 release post", "date": "Jan 2025", "link": "https://blog.vllm.ai/2025/01/27/v1-alpha-release.html" }],

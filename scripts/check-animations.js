@@ -326,11 +326,16 @@ function checkTrace(file, d) {
         if (!c?.q || !(c.options?.length >= 2) || !c.why || !(c.answer >= 0 && c.answer < c.options.length)) say(file, `${at}: check needs q, options, a valid answer and why`);
     });
     if (!d.result?.takeaways?.length || !d.result?.production?.length || !d.result?.cap) say(file, 'result needs cap, takeaways and production');
+    if (d.brief) {
+        if (!d.brief.learn?.length || typeof d.brief.scenario !== 'string') say(file, 'brief needs learn[] and scenario');
+        (d.brief.cast || []).forEach(c => { if (!d.nodes?.[c.node] || !c.text) say(file, `brief cast "${c.node}" needs a real node and text`); });
+    }
     if (d.instrument) checkCoreMath(file, d.instrument);
 }
 {
-    const { LAYERS, logic } = require('../js/deep-dives.js');
+    const { LAYERS, logic, ICONS, key } = require('../js/deep-dives.js');
     for (const t of LAYERS.flatMap(l => l.topics)) {
+        if (!ICONS[key(t)]) problems.push(`js/deep-dives.js: topic "${key(t)}" has no card drawing in ICONS`);
         if (t.id && !fs.existsSync(path.join(ANIM, 'deep-dives', t.id + '.trace.json'))) problems.push(`js/deep-dives.js: topic "${t.id}" has no animations/deep-dives/${t.id}.trace.json`);
         if (t.core && !fs.existsSync(path.join(ANIM, t.core + '.core.json'))) problems.push(`js/deep-dives.js: topic core "${t.core}" does not exist`);
     }
