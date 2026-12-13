@@ -287,6 +287,7 @@
             if (a === 'map') lobby(run ? run.li : undefined);
             if (a === 'pick') pick(b);
             if (a === 'go') startLevel(+b.dataset.i);
+            if (a === 'resume') resumeLevel();
             if (a === 'files') body.querySelector('.ar-tabp[data-tab="files"]') ? tab('files') : filesDrawer();
             if (a === 'close-layer') layer.innerHTML = '';
             if (a === 'relaxed') { prog.relaxed = !prog.relaxed; save(); hudDraw(); toast(prog.relaxed ? 'Relaxed mode: no timers, slow incidents.' : 'Timers are back on.'); }
@@ -382,7 +383,7 @@
         // ----- lobby: levels rail · selected level · overview panel -----
         let sel; // selected lobby level; undefined = the next one to play
         const nextLevel = () => { const n = d.levels.findIndex((l, i) => unlocked(i) && !levelDone(l.id)); return n < 0 ? 0 : n; };
-        function lobby(li = nextLevel(), focusRail = false) {
+        function lobby(li = prog.resume?.li ?? nextLevel(), focusRail = false) {
             run = null; sel = li; SND?.stopMusic();
             const l = d.levels[li], r = logic.rank(prog.xp, d.ranks), act = d.levels.slice(0, li + 1).findLast(x => x.act)?.act;
             const pct = r.next ? ((prog.xp - r.at) / (r.next.xp - r.at)) : 1;
@@ -400,7 +401,9 @@
                         <p class="ar-goal">${icon('flag')}<span><b>Goal</b> ${md(l.goal)}</span></p></header>
                     <ol class="ar-chcards">${l.challenges.map((c, i) => `<li style="--i:${i}"><span class="ar-chcard-ico">${icon(TYPES[c.type][1])}</span><div><small>${i + 1} · ${kindOf(c)}</small><b>${esc(c.title)}</b>
                         ${c.targets?.length ? `<div class="ar-targets">${c.targets.map(t => `<span>${md(t)}</span>`).join('')}</div>` : ''}</div></li>`).join('')}</ol>
-                    <button type="button" class="ar-btn primary big" data-ar="go" data-i="${li}">Start level ${li + 1} ${icon('play_arrow')}</button>
+                    ${prog.resume?.li === li ? `<div class="ar-btns"><button type="button" class="ar-btn primary big" data-ar="resume">Continue · challenge ${prog.resume.ch + 1} of ${l.challenges.length} ${icon('play_arrow')}</button>
+                        <button type="button" class="ar-btn" data-ar="go" data-i="${li}">${icon('replay')}Start over</button></div>`
+                    : `<button type="button" class="ar-btn primary big" data-ar="go" data-i="${li}">Start level ${li + 1} ${icon('play_arrow')}</button>`}
                     <p class="ar-label">${icon('hub')}Your service</p>
                     <div class="ar-lobby-svc">${serviceSvg(d.service, lv => levelDone(lv))}<p class="ar-muted">Every level you clear adds its parts.</p></div>
                 </section>
@@ -435,17 +438,26 @@
         }
 
         // ----- a level -----
-        function startLevel(li) {
+        function startLevel(li, from) {
             if (!unlocked(li)) return;
             const l = d.levels[li];
             run = { li, level: l, ch: null, health: 100, hints: 0, outages: 0, mistakes: 0, levelMistakes: 0, shownHints: 0, solvedCount: 0, solved: false, newBadges: [], primary: null, score: 0, shown: 0, streak: 0 };
-            challenge(0);
+            if (from) RESUME.forEach(k => { if (from[k] != null) run[k] = from[k]; });
+            challenge(from?.ch ?? 0);
+        }
+        // pick up where a reload, closed tab or trip to the map left off
+        const RESUME = ['health', 'hints', 'outages', 'levelMistakes', 'score', 'streak', 'newBadges'];
+        function resumeLevel() {
+            const r = prog.resume, l = d.levels[r?.li];
+            if (!l?.challenges[r.ch] || !unlocked(r.li)) { delete prog.resume; save(); return lobby(); }
+            startLevel(r.li, r);
         }
 
         // ----- the workspace: rail · stage · panel -----
         function challenge(ci) {
             const ch = run.level.challenges[ci];
             Object.assign(run, { ch: ci, mistakes: 0, shownHints: 0, solved: false, primary: null });
+            prog.resume = { li: run.li, ch: ci, ...Object.fromEntries(RESUME.map(k => [k, run[k]])) }; save();
             hudDraw();
             screen(`<div class="ar-ws">
                 <aside class="ar-rail" aria-label="Level progress">
@@ -637,6 +649,7 @@
             prog.xp += gained;
             const champ = d.badges.find(b => b.auto === 'all3');
             if (champ && !prog.badges.includes(champ.id) && d.levels.every(x => prog.levels[x.id]?.stars === 3)) { prog.badges.push(champ.id); run.newBadges.push(champ.id); }
+            delete prog.resume;
             save();
             const last = run.li === d.levels.length - 1, li = run.li, newBadges = run.newBadges, score = arcade() ? run.score : null;
             const hs = store.get(HSKEY, {}), board = hs[l.id] || [], high = score != null && logic.isHigh(board, score);

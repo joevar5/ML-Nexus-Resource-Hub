@@ -168,7 +168,7 @@
         mark(qi, oi);
         root.querySelector(`.cp-q[data-qi="${qi}"] .cp-why`)?.focus({ preventScroll: true }); // the clicked button is now disabled
         if (score() === d.quiz.length) {
-            const m = doneMap(); m[id] = Date.now(); localStorage.setItem(DONE_KEY, JSON.stringify(m));
+            const m = doneMap(); m[id] = Date.now(); try { localStorage.setItem(DONE_KEY, JSON.stringify(m)); } catch (e) { }
             document.querySelectorAll(`[data-card-core="${CSS.escape(id)}"]`).forEach(c => c.classList.add('is-done'));
             document.dispatchEvent(new CustomEvent('core-done', { detail: id }));
         }

@@ -35,10 +35,11 @@ function openChatGPT(mode, selection = '') {
 
 let activeCategory = null;
 let stats = { lessons: '0', designs: '0', projects: '0' };
-let completedFiles = new Set(JSON.parse(localStorage.getItem('completed_files') || '[]'));
+// storage can be blocked (cookies off) or corrupted: either must not stop the site loading
+let completedFiles; try { completedFiles = new Set(JSON.parse(localStorage.getItem('completed_files')) || []); } catch (e) { completedFiles = new Set(); }
 
 function saveCompletedFiles() {
-    localStorage.setItem('completed_files', JSON.stringify(Array.from(completedFiles)));
+    try { localStorage.setItem('completed_files', JSON.stringify(Array.from(completedFiles))); } catch (e) { /* storage blocked: progress just won't persist */ }
 }
 
 function toggleFileCompletion(filePath) {
@@ -1216,7 +1217,7 @@ function setupTheme() {
     const applyTheme = (newTheme) => {
         document.documentElement.classList.toggle('dark', newTheme === 'dark');
         document.documentElement.classList.toggle('light', newTheme !== 'dark');
-        localStorage.setItem('theme', newTheme);
+        try { localStorage.setItem('theme', newTheme); } catch (e) { }
         if (window.mermaid) {
             mermaid.initialize({ theme: newTheme === 'dark' ? 'dark' : 'default' });
         }
@@ -2063,7 +2064,7 @@ function getPhase1Progress() {
 
 function shouldShowPhase2PrereqModal(decodedPath) {
     if (!decodedPath.startsWith(PHASE2_DIR + '/')) return false;
-    if (localStorage.getItem(PHASE2_PREREQ_KEY) === 'true') return false;
+    try { if (localStorage.getItem(PHASE2_PREREQ_KEY) === 'true') return false; } catch (e) { }
     return getPhase1Progress().pct < 100;
 }
 
@@ -2092,7 +2093,7 @@ function showPhase2PrereqModal(decodedPath) {
     document.getElementById('phase2-prereq-close').onclick = back;
     document.getElementById('phase2-prereq-back-btn').onclick = back;
     go.onclick = () => {
-        localStorage.setItem(PHASE2_PREREQ_KEY, 'true');
+        try { localStorage.setItem(PHASE2_PREREQ_KEY, 'true'); } catch (e) { }
         close(() => loadFile(decodedPath));
     };
 }

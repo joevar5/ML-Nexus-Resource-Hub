@@ -498,7 +498,7 @@
 
         function intro() {
             metrics(); board(null); status();
-            const best = +localStorage.getItem(bestKey) || 0;
+            let best = 0; try { best = +localStorage.getItem(bestKey) || 0; } catch (e) { }
             $('.dz-body').innerHTML = `<h3 class="dz-title">${esc(g.title)}</h3><p class="dz-intro">${esc(g.intro)}</p>
                 <p class="dz-rules">${g.steps.length} decisions · 3 lives · faster answers score more</p>
                 <button type="button" class="dz-cta" data-act="start">Start building <span class="material-symbols-outlined">arrow_forward</span></button>
@@ -544,8 +544,7 @@
         }
 
         function finish(won) {
-            const best = Math.max(+localStorage.getItem(bestKey) || 0, s.pts);
-            localStorage.setItem(bestKey, best);
+            let best = s.pts; try { best = Math.max(+localStorage.getItem(bestKey) || 0, s.pts); localStorage.setItem(bestKey, best); } catch (e) { }
             onDone?.(won);
             s.step = won ? g.steps.length : s.step;
             status(); board(null);
