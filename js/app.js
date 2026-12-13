@@ -2042,35 +2042,50 @@ function handleRouting() {
         return;
     }
 
-    if (shouldShowPhase2PrereqModal(decodedPath)) {
-        showPhase2PrereqModal(decodedPath);
+    const prereq = phasePrereqFor(decodedPath);
+    if (prereq) {
+        showPhasePrereqModal(decodedPath, prereq);
         return;
     }
 
     loadFile(decodedPath);
 }
 
-// ── Phase 2 prerequisite reminder ──
+// ── Phase prerequisite reminder: opening phase N before phase N-1 is done ──
 const PHASE1_DIR = 'AI Infrastructure Engineer/Phase 1 - Core AI Infrastructure & Foundations';
 const PHASE2_DIR = 'AI Infrastructure Engineer/Phase 2 - Advanced AI Infrastructure';
-const PHASE2_PREREQ_KEY = 'phase2_prereq_ack';
+const PHASE3_DIR = 'AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance';
+const PHASE_PREREQS = [
+    { n: 2, dir: PHASE2_DIR, prev: PHASE1_DIR, key: 'phase2_prereq_ack',
+      why: 'Phase 2 serves large language models on GPUs. It assumes you can already ship a model API with <b>Docker</b>, run it on <b>Kubernetes</b> and watch it with <b>Prometheus</b>.' },
+    { n: 3, dir: PHASE3_DIR, prev: PHASE2_DIR, key: 'phase3_prereq_ack',
+      why: 'Phase 3 makes LLM serving fast and cheap. It assumes you can already serve a model with <b>vLLM</b>, <b>fine-tune</b> it and run <b>GPUs on Kubernetes</b>.' },
+];
 
-function getPhase1Progress() {
-    const files = flattenedFiles.filter(f => f.path.startsWith(PHASE1_DIR + '/'));
+function getPhaseProgress(dir) {
+    const files = flattenedFiles.filter(f => f.path.startsWith(dir + '/'));
     const total = files.length;
     const completed = files.filter(f => completedFiles.has(f.path)).length;
     return { completed, total, pct: total ? Math.round((completed / total) * 100) : 0 };
 }
 
-function shouldShowPhase2PrereqModal(decodedPath) {
-    if (!decodedPath.startsWith(PHASE2_DIR + '/')) return false;
-    try { if (localStorage.getItem(PHASE2_PREREQ_KEY) === 'true') return false; } catch (e) { }
-    return getPhase1Progress().pct < 100;
+function phasePrereqFor(decodedPath) {
+    const p = PHASE_PREREQS.find(x => decodedPath.startsWith(x.dir + '/'));
+    if (!p) return null;
+    try { if (localStorage.getItem(p.key) === 'true') return null; } catch (e) { }
+    return getPhaseProgress(p.prev).pct < 100 ? p : null;
 }
 
-function showPhase2PrereqModal(decodedPath) {
-    const { completed, total, pct } = getPhase1Progress();
+function showPhasePrereqModal(decodedPath, p) {
+    const { completed, total, pct } = getPhaseProgress(p.prev);
     const modal = document.getElementById('phase2-prereq-modal');
+    document.getElementById('p2g-from').textContent = `P${p.n - 1}`;
+    document.getElementById('p2g-to').textContent = `P${p.n}`;
+    document.getElementById('p2g-why').innerHTML = p.why;
+    modal.querySelectorAll('.p2g-prev').forEach(el => { el.textContent = `Phase ${p.n - 1}`; });
+    modal.querySelectorAll('.p2g-next').forEach(el => { el.textContent = `Phase ${p.n}`; });
+    document.getElementById('p2g-back-label').textContent = `Review Phase ${p.n - 1}`;
+    document.getElementById('p2g-go-label').textContent = `Start Phase ${p.n}`;
     const ring = document.getElementById('p2g-ring'), bar = document.getElementById('phase2-prereq-progress-bar');
     document.getElementById('phase2-prereq-progress-text').textContent = `${completed} / ${total} pages · ${pct}%`;
     document.getElementById('p2g-pct').textContent = `${pct}%`;
@@ -2086,14 +2101,14 @@ function showPhase2PrereqModal(decodedPath) {
         modal.classList.add('is-closing');
         setTimeout(() => { modal.style.display = 'none'; modal.classList.remove('is-closing'); then(); }, 200);
     };
-    const back = () => close(() => { window.location.hash = toHash(PHASE1_DIR + '/phase-1-learning-plan.md'); });
+    const back = () => close(() => { window.location.hash = toHash(`${p.prev}/phase-${p.n - 1}-learning-plan.md`); });
     const onKey = e => { if (e.key === 'Escape') back(); };
     document.addEventListener('keydown', onKey);
     modal.onclick = e => { if (e.target === modal) back(); };
     document.getElementById('phase2-prereq-close').onclick = back;
     document.getElementById('phase2-prereq-back-btn').onclick = back;
     go.onclick = () => {
-        try { localStorage.setItem(PHASE2_PREREQ_KEY, 'true'); } catch (e) { }
+        try { localStorage.setItem(p.key, 'true'); } catch (e) { }
         close(() => loadFile(decodedPath));
     };
 }
