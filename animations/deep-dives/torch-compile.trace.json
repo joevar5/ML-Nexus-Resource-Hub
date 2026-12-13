@@ -1,0 +1,386 @@
+{
+ "title": "Inside torch.compile: Dynamo, AOTAutograd and Inductor",
+ "minutes": 12,
+ "hook": "What happens between calling `torch.compile(model)` and a fused Triton kernel running on the GPU?",
+ "source": {
+  "label": "PyTorch docs · Dynamo core concepts",
+  "date": "2025",
+  "link": "https://docs.pytorch.org/docs/main/user_guide/torch_compiler/compile/programming_model.dynamo_core_concepts.html"
+ },
+ "repo": "pytorch/pytorch",
+ "ref": "v2.8.0",
+ "note": "Code excerpts are simplified from PyTorch v2.8.0 (Aug 2025). The fusion calculator is a first-principles memory-traffic estimate, not a measured benchmark.",
+ "nodes": {
+  "py": {
+   "x": 20,
+   "y": 30,
+   "label": "Your Python",
+   "sub": "model(x)",
+   "z": 0
+  },
+  "dynamo": {
+   "x": 20,
+   "y": 200,
+   "label": "Dynamo",
+   "sub": "bytecode → FX graph",
+   "z": 0
+  },
+  "guards": {
+   "x": 20,
+   "y": 360,
+   "label": "Guards",
+   "sub": "recompile checks",
+   "z": 1
+  },
+  "aot": {
+   "x": 250,
+   "y": 200,
+   "label": "AOTAutograd",
+   "sub": "forward + backward",
+   "z": 0
+  },
+  "ind": {
+   "x": 470,
+   "y": 200,
+   "label": "Inductor",
+   "sub": "lower · fuse",
+   "z": 0
+  },
+  "triton": {
+   "x": 470,
+   "y": 30,
+   "label": "Triton kernels",
+   "sub": "generated code",
+   "z": 0
+  },
+  "sched": {
+   "x": 470,
+   "y": 360,
+   "label": "Fusion scheduler",
+   "sub": "group nodes",
+   "z": 2
+  },
+  "cache": {
+   "x": 250,
+   "y": 30,
+   "label": "Compiled code cache",
+   "sub": "per guard set",
+   "z": 1
+  }
+ },
+ "edges": [
+  [
+   "py",
+   "dynamo"
+  ],
+  [
+   "dynamo",
+   "guards"
+  ],
+  [
+   "dynamo",
+   "aot"
+  ],
+  [
+   "aot",
+   "ind"
+  ],
+  [
+   "ind",
+   "sched"
+  ],
+  [
+   "ind",
+   "triton"
+  ],
+  [
+   "triton",
+   "cache"
+  ],
+  [
+   "cache",
+   "py"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "Catch the Python frame",
+   "file": "torch/_dynamo/convert_frame.py",
+   "on": [
+    "py",
+    "dynamo"
+   ],
+   "flow": [
+    [
+     "py",
+     "dynamo"
+    ]
+   ],
+   "zoom": 0,
+   "code": "# CPython's frame evaluation hook (PEP 523) hands Dynamo each new frame\ndef __call__(self, frame, cache_entry, hooks, frame_state):\n    code = frame.f_code\n    if not has_tensor_in_frame(frame):\n        return None                     # run it as normal Python\n    # translate the bytecode; returns new bytecode that calls the compiled graph\n    return _compile(frame.f_code, frame.f_globals, frame.f_locals, ...)",
+   "hl": [
+    2,
+    7
+   ],
+   "cap": "**Dynamo** intercepts the function's Python frame before CPython runs it.",
+   "why": "**No rewrite needed.** Dynamo works on bytecode, so ordinary Python (loops, ifs, helper calls) can be compiled without changing your code.",
+   "check": {
+    "q": "At what level does Dynamo capture your model?",
+    "options": [
+     "Source text",
+     "Python bytecode, via the frame evaluation hook",
+     "CUDA kernels"
+    ],
+    "answer": 1,
+    "why": "Working on bytecode lets Dynamo trace real Python without a special model format."
+   }
+  },
+  {
+   "title": "Trace ops into an FX graph",
+   "file": "torch/_dynamo/symbolic_convert.py",
+   "on": [
+    "dynamo"
+   ],
+   "flow": [
+    [
+     "py",
+     "dynamo"
+    ]
+   ],
+   "zoom": 1,
+   "code": "class InstructionTranslator(InstructionTranslatorBase):\n    def step(self):\n        inst = self.instructions[self.instruction_pointer]\n        # symbolically \"run\" each bytecode; tensor ops become FX graph nodes\n        getattr(self, inst.opname)(inst)\n\n    def CALL_FUNCTION(self, inst):\n        fn = self.pop()\n        if not fn.is_supported():\n            self.compile_partial_subgraph()   # graph break: compile what we have\n            ...                               # run the unsupported call in Python, resume after",
+   "hl": [
+    5,
+    9,
+    10
+   ],
+   "cap": "Each bytecode is run **symbolically**; tensor ops become FX graph nodes.",
+   "why": "**Graph breaks.** Unsupported code ends the current graph, runs in plain Python and starts a new graph after it. Many breaks mean many small graphs and lost speed.",
+   "check": {
+    "q": "What happens at a graph break by default?",
+    "options": [
+     "Compilation fails",
+     "The graph so far is compiled, the unsupported code runs in Python, and tracing resumes",
+     "The whole function falls back to eager"
+    ],
+    "answer": 1,
+    "why": "`fullgraph=True` turns breaks into errors so you can find and remove them."
+   }
+  },
+  {
+   "title": "Install guards",
+   "file": "torch/_dynamo/guards.py",
+   "on": [
+    "guards",
+    "dynamo"
+   ],
+   "flow": [
+    [
+     "dynamo",
+     "guards"
+    ]
+   ],
+   "zoom": 1,
+   "code": "# assumptions made while tracing become checks run on every call\nguards = [\n    TENSOR_MATCH(x, dtype=torch.bfloat16, device=\"cuda:0\", requires_grad=False),\n    shape_env.guard(x.size(0) >= 2),          # dynamic dim, but known to be >= 2\n    ID_MATCH(self.training) == False,\n]\nif all(g(frame_locals) for g in guards):\n    return cached_compiled_code\nelse:\n    recompile()                               # a new entry in the cache",
+   "hl": [
+    4,
+    8,
+    10
+   ],
+   "cap": "**Guards** check types, shapes and constants on every call; a failed guard triggers a recompile.",
+   "why": "**Recompiles cost seconds.** Changing shapes are the usual cause; by default Dynamo marks a dimension dynamic after it sees it change.",
+   "check": {
+    "q": "You call a compiled model with a new batch size. What runs?",
+    "options": [
+     "The same graph",
+     "Guards fail, so it recompiles (and may make that dim dynamic)",
+     "An error"
+    ],
+    "answer": 1,
+    "why": "Shapes are guarded; the first change usually triggers a dynamic-shape recompile."
+   }
+  },
+  {
+   "title": "Trace the backward too",
+   "file": "torch/_functorch/aot_autograd.py",
+   "on": [
+    "aot"
+   ],
+   "flow": [
+    [
+     "dynamo",
+     "aot"
+    ]
+   ],
+   "zoom": 1,
+   "code": "def aot_module_simplified(mod, args, fw_compiler, bw_compiler, partition_fn, decompositions):\n    # trace forward and backward together as one joint graph of ATen ops\n    joint_graph = create_joint(fn_with_aten_decompositions(mod), args)\n    # split it: what to save for backward vs recompute (min-cut partitioner)\n    fw_graph, bw_graph = partition_fn(joint_graph, num_fwd_outputs)\n    return fw_compiler(fw_graph), bw_compiler(bw_graph)",
+   "hl": [
+    4,
+    6
+   ],
+   "cap": "**AOTAutograd** traces forward and backward ahead of time, as ATen ops.",
+   "why": "**One graph for training.** Seeing both passes lets the compiler choose which activations to save and which to recompute.",
+   "check": {
+    "q": "Why trace backward ahead of time?",
+    "options": [
+     "Autograd can't run otherwise",
+     "So the compiler can optimize the backward and choose what to save vs recompute",
+     "To save disk space"
+    ],
+    "answer": 1,
+    "why": "The partitioner trades memory for recompute using the joint graph."
+   }
+  },
+  {
+   "title": "Lower and fuse",
+   "file": "torch/_inductor/scheduler.py",
+   "on": [
+    "ind",
+    "sched"
+   ],
+   "flow": [
+    [
+     "aot",
+     "ind"
+    ],
+    [
+     "ind",
+     "sched"
+    ]
+   ],
+   "zoom": 2,
+   "code": "class Scheduler:\n    def fuse_nodes(self, nodes):\n        for node1, node2 in self.get_possible_fusions(nodes):\n            # fuse when they iterate the same way and fusing saves memory traffic\n            if self.can_fuse(node1, node2) and self.score_fusion_memory(node1, node2) > 0:\n                nodes = self.fuse(node1, node2)\n        return nodes",
+   "hl": [
+    5,
+    6
+   ],
+   "cap": "**Inductor** lowers ATen ops to its own loop IR and **fuses** neighbours into one kernel.",
+   "why": "**Fusion saves memory traffic.** Element-wise ops chained in eager mode each read and write the whole tensor; fused, the data is read once and written once.",
+   "check": {
+    "q": "What does fusing three element-wise ops mainly save?",
+    "options": [
+     "FLOPs",
+     "Reads and writes of intermediate tensors to GPU memory",
+     "Compile time"
+    ],
+    "answer": 1,
+    "why": "Element-wise ops are memory-bound; skipping intermediate tensors is where the speed comes from."
+   }
+  },
+  {
+   "title": "Emit Triton kernels",
+   "file": "torch/_inductor/codegen/triton.py",
+   "on": [
+    "triton",
+    "cache"
+   ],
+   "flow": [
+    [
+     "ind",
+     "triton"
+    ],
+    [
+     "triton",
+     "cache"
+    ]
+   ],
+   "zoom": 0,
+   "code": "@triton.jit\ndef triton_poi_fused_add_mul_relu_0(in_ptr0, in_ptr1, out_ptr0, xnumel, XBLOCK: tl.constexpr):\n    xoffset = tl.program_id(0) * XBLOCK\n    xindex = xoffset + tl.arange(0, XBLOCK)\n    x = tl.load(in_ptr0 + xindex, mask=xindex < xnumel)\n    y = tl.load(in_ptr1 + xindex, mask=xindex < xnumel)\n    out = tl.maximum(x * y + 1.0, 0.0)       # three ops, one pass over memory\n    tl.store(out_ptr0 + xindex, out, mask=xindex < xnumel)",
+   "hl": [
+    5,
+    6,
+    7,
+    8
+   ],
+   "cap": "Generated **Triton** code is compiled, cached, and replayed on the next call that passes the guards.",
+   "why": "**Read the output.** `TORCH_LOGS=output_code` prints these kernels, and `mode=\"reduce-overhead\"` adds CUDA graphs to cut launch overhead.",
+   "check": {
+    "q": "Where do Inductor's GPU kernels come from?",
+    "options": [
+     "Hand-written CUDA in PyTorch",
+     "Triton code it generates for your graph",
+     "cuBLAS only"
+    ],
+    "answer": 1,
+    "why": "Inductor writes Triton for fused ops and calls vendor libraries for big matmuls."
+   }
+  }
+ ],
+ "result": {
+  "cap": "Bytecode → FX graph (with guards) → joint forward/backward → fused loop IR → Triton.",
+  "takeaways": [
+   "**Graph breaks are the first thing to check** when torch.compile is not faster.",
+   "**Guards decide recompiles**; shape changes are the usual trigger.",
+   "**Fusion is the main win** for memory-bound element-wise work.",
+   "**AOTAutograd sees both passes**, so it can save or recompute activations."
+  ],
+  "production": [
+   "Run with `TORCH_LOGS=graph_breaks,recompiles` once and fix the top offenders.",
+   "Mark known-variable dims with `torch._dynamo.mark_dynamic` to avoid a recompile per shape.",
+   "Warm up compiled models before serving traffic; first calls pay compile time."
+  ]
+ },
+ "instrument": {
+  "intro": "A chain of element-wise ops on one tensor: run separately (eager) or fused into one kernel?",
+  "formula": "eager bytes = ops × 2 × tensor size     (each op reads + writes)\nfused bytes = 2 × tensor size\ntime        = bytes / memory bandwidth",
+  "legend": "First-principles estimate: element-wise ops are memory-bound, so time ≈ bytes moved / bandwidth. Launch overhead ignored.",
+  "inputs": [
+   {
+    "id": "n",
+    "label": "Element-wise ops",
+    "unit": "ops",
+    "min": 1,
+    "max": 20,
+    "step": 1,
+    "value": 4
+   },
+   {
+    "id": "S",
+    "label": "Tensor size",
+    "unit": "MB",
+    "min": 1,
+    "max": 4096,
+    "step": 1,
+    "value": 512
+   },
+   {
+    "id": "B",
+    "label": "HBM bandwidth",
+    "unit": "GB/s",
+    "min": 500,
+    "max": 8000,
+    "step": 100,
+    "value": 3350
+   }
+  ],
+  "values": {
+   "eager": "n * 2 * S / 1024",
+   "fused": "2 * S / 1024",
+   "te": "1000 * eager / B",
+   "tf": "1000 * fused / B"
+  },
+  "bars": [
+   {
+    "label": "Eager",
+    "expr": "te",
+    "unit": "ms"
+   },
+   {
+    "label": "Fused",
+    "expr": "tf",
+    "unit": "ms"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "n == 1",
+    "text": "One op: nothing to fuse."
+   },
+   {
+    "when": "true",
+    "text": "Fusing {n} ops moves **{fused} GB** instead of **{eager} GB**: **{tf} ms** vs **{te} ms**."
+   }
+  ],
+  "note": "3,350 GB/s is roughly an H100 SXM; set your own GPU."
+ }
+}

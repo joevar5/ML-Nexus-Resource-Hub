@@ -1,0 +1,369 @@
+{
+ "title": "Inside exactly-once effects: idempotency keys and the outbox pattern",
+ "minutes": 10,
+ "hook": "A payment request times out, so the client retries. Did the customer just pay twice? And how does the \"payment done\" event reliably reach Kafka?",
+ "source": {
+  "label": "Stripe · Designing robust APIs with idempotency",
+  "date": "2017 · foundational",
+  "link": "https://stripe.com/blog/idempotency"
+ },
+ "extra": [
+  {
+   "label": "Debezium docs · Outbox event router",
+   "date": "2024",
+   "link": "https://debezium.io/documentation/reference/3.0/transformations/outbox-event-router.html"
+  }
+ ],
+ "repo": "debezium/debezium",
+ "ref": "v3.0.0.Final",
+ "note": "Stop 1 is an illustrative HTTP exchange, and stops 2, 3 and 5 show SQL or pseudocode beside the real files that implement them. Debezium excerpts are simplified from 3.0.0.Final.",
+ "nodes": {
+  "cli": {
+   "x": 20,
+   "y": 30,
+   "label": "Client",
+   "sub": "retries on timeout",
+   "z": 0
+  },
+  "api": {
+   "x": 20,
+   "y": 200,
+   "label": "API",
+   "sub": "Idempotency-Key",
+   "z": 0
+  },
+  "db": {
+   "x": 250,
+   "y": 200,
+   "label": "Database tx",
+   "sub": "state + outbox row",
+   "z": 0
+  },
+  "keys": {
+   "x": 250,
+   "y": 30,
+   "label": "Keys table",
+   "sub": "unique key",
+   "z": 1
+  },
+  "wal": {
+   "x": 470,
+   "y": 200,
+   "label": "WAL",
+   "sub": "commit log",
+   "z": 0
+  },
+  "cdc": {
+   "x": 470,
+   "y": 380,
+   "label": "Debezium",
+   "sub": "reads the WAL",
+   "z": 0
+  },
+  "kafka": {
+   "x": 250,
+   "y": 380,
+   "label": "Kafka topic",
+   "sub": "by aggregate",
+   "z": 0
+  },
+  "cons": {
+   "x": 20,
+   "y": 380,
+   "label": "Consumer",
+   "sub": "dedupe by event id",
+   "z": 0
+  }
+ },
+ "edges": [
+  [
+   "cli",
+   "api"
+  ],
+  [
+   "api",
+   "keys"
+  ],
+  [
+   "api",
+   "db"
+  ],
+  [
+   "keys",
+   "db"
+  ],
+  [
+   "db",
+   "wal"
+  ],
+  [
+   "wal",
+   "cdc"
+  ],
+  [
+   "cdc",
+   "kafka"
+  ],
+  [
+   "kafka",
+   "cons"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "Retries create duplicates",
+   "file": "README.md",
+   "on": [
+    "cli",
+    "api"
+   ],
+   "flow": [
+    [
+     "cli",
+     "api"
+    ]
+   ],
+   "zoom": 0,
+   "code": "POST /v1/charges            amount=5000\n  ... server charges the card, commits ...\n  ... response lost: client sees a timeout ...\nPOST /v1/charges            amount=5000      # retry → second charge!\n\n# fix: the client picks a key once and sends it on every retry\nPOST /v1/charges   Idempotency-Key: 8f0c6e1a-...   amount=5000",
+   "hl": [
+    3,
+    4,
+    7
+   ],
+   "cap": "A timeout does not tell the client whether the server did the work. A blind retry can **do it twice**.",
+   "why": "**At-least-once is the default.** Networks retry. The server must make repeating a request safe, and a client-chosen **idempotency key** is how.",
+   "check": {
+    "q": "The client times out. What does it know?",
+    "options": [
+     "The charge failed",
+     "Nothing: it may or may not have happened",
+     "The charge succeeded"
+    ],
+    "answer": 1,
+    "why": "That uncertainty is why retries need idempotency."
+   }
+  },
+  {
+   "title": "Remember the key atomically",
+   "file": "src/backend/executor/nodeModifyTable.c",
+   "on": [
+    "api",
+    "keys",
+    "db"
+   ],
+   "flow": [
+    [
+     "api",
+     "keys"
+    ],
+    [
+     "keys",
+     "db"
+    ]
+   ],
+   "zoom": 1,
+   "code": "BEGIN;\nINSERT INTO idempotency_keys (key, request_hash, status)\n     VALUES ('8f0c6e1a-...', 'sha256:…', 'started')\nON CONFLICT (key) DO NOTHING;      -- speculative insert: a unique index decides\n-- 0 rows inserted → seen before: return the stored response instead\nUPDATE accounts SET balance = balance - 5000 WHERE id = 42;\nUPDATE idempotency_keys SET status = 'done', response = '{…}' WHERE key = '8f0c6e1a-...';\nCOMMIT;",
+   "hl": [
+    4,
+    5,
+    7
+   ],
+   "cap": "Store the key **in the same transaction** as the work. A unique index makes the second attempt a no-op that returns the saved response.",
+   "why": "**Same transaction or it does not count.** If the key and the charge commit separately, a crash between them breaks the guarantee.",
+   "check": {
+    "q": "The retry arrives while the first attempt is still running. What should the server return?",
+    "options": [
+     "A second charge",
+     "A conflict (409): try again shortly",
+     "Success immediately"
+    ],
+    "answer": 1,
+    "why": "Stripe returns 409 for a key that is still in progress."
+   },
+   "repo": "postgres/postgres",
+   "ref": "REL_17_0"
+  },
+  {
+   "title": "The dual-write problem → outbox",
+   "file": "debezium-core/src/main/java/io/debezium/transforms/outbox/EventRouter.java",
+   "on": [
+    "db",
+    "wal"
+   ],
+   "flow": [
+    [
+     "db",
+     "wal"
+    ]
+   ],
+   "zoom": 0,
+   "code": "-- wrong: two systems, no shared transaction\n--   db.commit();  kafka.send(event);    // crash in between = event lost\n-- outbox: write the event as a row in the SAME transaction\nINSERT INTO outbox (id, aggregatetype, aggregateid, type, payload)\n     VALUES (gen_random_uuid(), 'payment', '42', 'PaymentCompleted', '{\"amount\":5000}');\nCOMMIT;   -- state change and event are now all-or-nothing",
+   "hl": [
+    2,
+    4,
+    6
+   ],
+   "cap": "Writing to the database and then to Kafka can fail in between. The **outbox** writes the event as a row in the same transaction.",
+   "why": "**One commit, two effects.** Either both the payment and its event exist, or neither does. Delivery to Kafka becomes a separate, retryable step.",
+   "check": {
+    "q": "The service crashes after the DB commit but before `kafka.send`. Without an outbox…",
+    "options": [
+     "Kafka retries",
+     "The event is lost",
+     "The DB rolls back"
+    ],
+    "answer": 1,
+    "why": "Nothing remembers that the event still needed sending."
+   }
+  },
+  {
+   "title": "Debezium reads the WAL",
+   "file": "debezium-core/src/main/java/io/debezium/transforms/outbox/EventRouterDelegate.java",
+   "on": [
+    "wal",
+    "cdc",
+    "kafka"
+   ],
+   "flow": [
+    [
+     "wal",
+     "cdc"
+    ],
+    [
+     "cdc",
+     "kafka"
+    ]
+   ],
+   "zoom": 1,
+   "code": "public R apply(R r, RecordConverter<R> recordConverter) {\n    // only INSERTs into the outbox table become events\n    Struct afterValue = ((Struct) r.value()).getStruct(\"after\");\n    String routeBy = afterValue.getString(fieldEventRoutingKey);   // aggregatetype\n    String topic = \"outbox.event.\" + routeBy;                      // outbox.event.payment\n    Object key = afterValue.get(fieldEventKey);                    // aggregateid → partition\n    return r.newRecord(topic, null, keySchema, key, payloadSchema, payload, ...);\n}",
+   "hl": [
+    4,
+    5,
+    6
+   ],
+   "cap": "**Debezium** tails the database WAL, picks up outbox inserts and routes each to a topic, keyed by aggregate id.",
+   "why": "**Ordering per aggregate.** Using the aggregate id as the Kafka key puts all of one payment's events in one partition, in commit order.",
+   "check": {
+    "q": "Why key the Kafka message by aggregate id?",
+    "options": [
+     "Compression",
+     "Events for one entity land in one partition, so they stay in order",
+     "Security"
+    ],
+    "answer": 1,
+    "why": "Kafka only orders within a partition."
+   }
+  },
+  {
+   "title": "Consumers dedupe",
+   "file": "debezium-core/src/main/java/io/debezium/transforms/outbox/EventRouterConfigDefinition.java",
+   "on": [
+    "kafka",
+    "cons"
+   ],
+   "flow": [
+    [
+     "kafka",
+     "cons"
+    ]
+   ],
+   "zoom": 0,
+   "code": "// CDC is at-least-once: after a connector restart, some events repeat\nvoid handle(Event e) {\n    // the outbox row id travels as the event id header\n    if (processed.insertIfAbsent(e.id())) {     // same idea as the idempotency key\n        apply(e);                               // in the same tx as the insert\n    }\n}",
+   "hl": [
+    1,
+    4,
+    5
+   ],
+   "cap": "Delivery is **at-least-once**, so consumers keep a table of processed event ids and skip repeats.",
+   "why": "**Exactly-once effects, not exactly-once delivery.** Every hop may repeat; each receiver makes repeats harmless. That is how real systems get \"exactly once\".",
+   "check": {
+    "q": "What makes the whole pipeline safe against repeats?",
+    "options": [
+     "Kafka never repeats",
+     "Each step is idempotent: keys at the API, event ids at consumers",
+     "Debezium is exactly-once"
+    ],
+    "answer": 1,
+    "why": "Dedupe at every boundary."
+   }
+  }
+ ],
+ "result": {
+  "cap": "Client key → stored with the work in one tx → outbox row in the same tx → Debezium tails the WAL → Kafka by aggregate → consumers dedupe by id.",
+  "takeaways": [
+   "**A timeout is not a failure**; retries must be safe.",
+   "**Store keys and outbox rows in the same transaction** as the change.",
+   "**Never dual-write** to a database and a broker.",
+   "**Exactly-once = at-least-once + idempotent receivers.**"
+  ],
+  "production": [
+   "Expire idempotency keys after a set time (Stripe: 24 h).",
+   "Hash the request body with the key; reject the same key with a different body.",
+   "Delete or partition old outbox rows; they are only a buffer."
+  ],
+  "avoid": [
+   "Publishing from application code after commit and hoping."
+  ]
+ },
+ "instrument": {
+  "intro": "How many duplicates would retries create without idempotency keys?",
+  "formula": "duplicates/day = requests × (share that time out after committing) × (retries > 0)",
+  "legend": "A request that times out before the server commits is safe to retry; the danger is the ones that committed but lost the reply.",
+  "inputs": [
+   {
+    "id": "Q",
+    "label": "Requests per day",
+    "unit": "req",
+    "min": 1000,
+    "max": 10000000,
+    "step": 1000,
+    "value": 1000000
+   },
+   {
+    "id": "p",
+    "label": "Time out after commit",
+    "unit": "%",
+    "min": 0,
+    "max": 5,
+    "step": 0.01,
+    "value": 0.1
+   },
+   {
+    "id": "r",
+    "label": "Client retries",
+    "unit": "tries",
+    "min": 0,
+    "max": 5,
+    "step": 1,
+    "value": 3
+   }
+  ],
+  "values": {
+   "dup": "r > 0 ? Q * p / 100 : 0",
+   "zero": "0"
+  },
+  "bars": [
+   {
+    "label": "Duplicates, no key",
+    "expr": "dup",
+    "unit": "per day"
+   },
+   {
+    "label": "With idempotency key",
+    "expr": "zero",
+    "unit": "per day"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "r == 0",
+    "text": "No retries, no duplicates, but every timeout becomes a failure the user sees."
+   },
+   {
+    "when": "true",
+    "text": "Without keys: **{dup} duplicate charges per day**. With keys: 0, and retries stay safe."
+   }
+  ],
+  "note": "0.1% of a million requests is 1,000 double charges a day."
+ }
+}

@@ -1,0 +1,369 @@
+{
+ "title": "Inside async checkpointing: saving a 70B model without stopping training",
+ "minutes": 10,
+ "hook": "Saving a big model's state can pause thousands of GPUs for minutes. How does PyTorch save in the background, and what still blocks?",
+ "source": {
+  "label": "PyTorch blog · 6x faster async checkpointing",
+  "date": "Apr 2025",
+  "link": "https://pytorch.org/blog/6x-faster-async-checkpointing/"
+ },
+ "extra": [
+  {
+   "label": "PyTorch docs · Distributed Checkpoint",
+   "date": "2025",
+   "link": "https://docs.pytorch.org/docs/stable/distributed.checkpoint.html"
+  }
+ ],
+ "repo": "pytorch/pytorch",
+ "ref": "v2.8.0",
+ "note": "Code excerpts are simplified from PyTorch v2.8.0. Numbers are from the blog's Llama 3 70B runs on 1,856 H200 GPUs with TorchTitan. The calculator is the classic checkpoint-interval model, not from the blog.",
+ "nodes": {
+  "train": {
+   "x": 20,
+   "y": 30,
+   "label": "Training loop",
+   "sub": "step N",
+   "z": 0
+  },
+  "save": {
+   "x": 20,
+   "y": 200,
+   "label": "async_save",
+   "sub": "returns a future",
+   "z": 0
+  },
+  "stage": {
+   "x": 250,
+   "y": 200,
+   "label": "Staging",
+   "sub": "GPU → pinned CPU",
+   "z": 0
+  },
+  "plan": {
+   "x": 250,
+   "y": 30,
+   "label": "Save planner",
+   "sub": "cached plan",
+   "z": 1
+  },
+  "proc": {
+   "x": 470,
+   "y": 200,
+   "label": "Background process",
+   "sub": "no GIL fight",
+   "z": 0
+  },
+  "disk": {
+   "x": 470,
+   "y": 380,
+   "label": "Storage",
+   "sub": "FileSystemWriter",
+   "z": 0
+  },
+  "fut": {
+   "x": 20,
+   "y": 380,
+   "label": "Future",
+   "sub": "done → next save",
+   "z": 1
+  }
+ },
+ "edges": [
+  [
+   "train",
+   "save"
+  ],
+  [
+   "save",
+   "stage"
+  ],
+  [
+   "save",
+   "plan"
+  ],
+  [
+   "stage",
+   "proc"
+  ],
+  [
+   "proc",
+   "disk"
+  ],
+  [
+   "disk",
+   "fut"
+  ],
+  [
+   "fut",
+   "train"
+  ],
+  [
+   "stage",
+   "train"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "Call async_save",
+   "file": "torch/distributed/checkpoint/state_dict_saver.py",
+   "on": [
+    "train",
+    "save"
+   ],
+   "flow": [
+    [
+     "train",
+     "save"
+    ]
+   ],
+   "zoom": 0,
+   "code": "if step % checkpoint_every == 0:\n    if checkpoint_future is not None:\n        checkpoint_future.result()        # only one save in flight at a time\n    checkpoint_future = dcp.async_save(\n        state_dict, checkpoint_id=f\"step-{step}\",\n        async_checkpointer_type=AsyncCheckpointerType.PROCESS)\ntrain_step()                              # keeps going while the save runs",
+   "hl": [
+    3,
+    4,
+    7
+   ],
+   "cap": "`async_save` returns a **future** right away; training continues while the save runs.",
+   "why": "**One save in flight.** Waiting on the previous future before starting a new one bounds memory: there is only one staged copy of the state on the CPU.",
+   "check": {
+    "q": "What must happen before the next async save starts?",
+    "options": [
+     "Nothing",
+     "The previous save's future must finish",
+     "Training must pause for a full sync save"
+    ],
+    "answer": 1,
+    "why": "Otherwise staged copies pile up in CPU memory."
+   }
+  },
+  {
+   "title": "Stage to pinned CPU memory",
+   "file": "torch/distributed/checkpoint/staging.py",
+   "on": [
+    "save",
+    "stage",
+    "train"
+   ],
+   "flow": [
+    [
+     "save",
+     "stage"
+    ],
+    [
+     "stage",
+     "train"
+    ]
+   ],
+   "zoom": 0,
+   "code": "class BlockingAsyncStager(AsyncStager):\n    def stage(self, state_dict):\n        # the only part that blocks training: copy GPU tensors to CPU\n        # into pinned buffers (allocated once, reused every save)\n        self.state_dict_cache = _create_cpu_state_dict(state_dict, pin_memory=True)\n        return _copy_state_dict(state_dict, self.state_dict_cache)",
+   "hl": [
+    3,
+    5,
+    6
+   ],
+   "cap": "**Staging** copies the model state from GPU to **pinned CPU memory**. This is the only part training waits for.",
+   "why": "**Snapshot, then let go.** Once the copy exists, the GPU tensors can change again. The blog measured about **0.78 s** of blocking at 1,856 GPUs.",
+   "check": {
+    "q": "Why must staging block training?",
+    "options": [
+     "It doesn't need to",
+     "The next optimizer step would change the weights mid-copy",
+     "Because disks are slow"
+    ],
+    "answer": 1,
+    "why": "The snapshot must be consistent: all tensors from the same step."
+   }
+  },
+  {
+   "title": "Cache the save plan",
+   "file": "torch/distributed/checkpoint/default_planner.py",
+   "on": [
+    "plan",
+    "save"
+   ],
+   "flow": [
+    [
+     "save",
+     "plan"
+    ]
+   ],
+   "zoom": 1,
+   "code": "planner = DefaultSavePlanner(enable_plan_caching=True)\n# each rank proposes which shards it writes; rank 0 merges and\n# deduplicates → a global plan. Same model, same plan every time,\n# so after the first save the gather/scatter is skipped.",
+   "hl": [
+    1,
+    3,
+    4
+   ],
+   "cap": "Ranks agree on **who writes what** through a save plan. With caching, that collective runs only once.",
+   "why": "**Coordination costs at scale.** Planning gathers metadata from every rank. Caching it removes a slow step from every save after the first.",
+   "check": {
+    "q": "Why can the plan be cached?",
+    "options": [
+     "Plans are random",
+     "The model's shapes and sharding do not change between saves",
+     "Rank 0 stores everything"
+    ],
+    "answer": 1,
+    "why": "Same state dict structure → same plan."
+   }
+  },
+  {
+   "title": "Write from a separate process",
+   "file": "torch/distributed/checkpoint/_async_process_executor.py",
+   "on": [
+    "stage",
+    "proc"
+   ],
+   "flow": [
+    [
+     "stage",
+     "proc"
+    ]
+   ],
+   "zoom": 1,
+   "code": "class _ProcessBasedAsyncCheckpointExecutor(_AsyncCheckpointExecutor):\n    def execute_save(self, staged_state_dict, *, checkpoint_id, storage_writer, planner):\n        # the staged state goes to a long-lived background process,\n        # which serializes and writes it; the trainer keeps its GIL\n        return self._executor.submit(self._checkpoint_process.save,\n                                     staged_state_dict, checkpoint_id, ...)",
+   "hl": [
+    3,
+    5
+   ],
+   "cap": "The background work runs in a **separate process**, not a thread, so it does not fight the training loop for Python's GIL.",
+   "why": "**Threads slowed training.** With a thread, the first checkpoint cut throughput from about 700 to 320 tokens/s for ~467 s. Process mode cut background time from ~436 s to ~67 s (6.5×).",
+   "check": {
+    "q": "Why does a thread hurt training here?",
+    "options": [
+     "Threads use more GPU memory",
+     "Serialization holds the GIL, slowing the training loop's Python",
+     "Threads cannot write files"
+    ],
+    "answer": 1,
+    "why": "The GIL lets one thread run Python at a time."
+   }
+  },
+  {
+   "title": "Write shards to storage",
+   "file": "torch/distributed/checkpoint/filesystem.py",
+   "on": [
+    "proc",
+    "disk",
+    "fut"
+   ],
+   "flow": [
+    [
+     "proc",
+     "disk"
+    ],
+    [
+     "disk",
+     "fut"
+    ],
+    [
+     "fut",
+     "train"
+    ]
+   ],
+   "zoom": 0,
+   "code": "class FileSystemWriter(_FileSystemWriter, BlockingAsyncStager):\n    def write_data(self, plan, planner):\n        # each rank writes its own shards in parallel (thread_count files)\n        for item in plan.items:\n            stream.write(serialize(planner.resolve_data(item)))\n    def finish(self, metadata, results):\n        # rank 0 writes the .metadata file last: the checkpoint is now valid",
+   "hl": [
+    3,
+    7
+   ],
+   "cap": "Each rank writes **its own shards** in parallel; rank 0 writes the metadata last, which makes the checkpoint usable.",
+   "why": "**Metadata last = atomic.** A crash mid-save leaves no metadata, so a restart loads the previous good checkpoint instead of a half-written one.",
+   "check": {
+    "q": "A node dies halfway through writing. What does restart load?",
+    "options": [
+     "The half-written checkpoint",
+     "The previous complete checkpoint",
+     "Nothing"
+    ],
+    "answer": 1,
+    "why": "Without the metadata file, the new checkpoint is not considered complete."
+   }
+  }
+ ],
+ "result": {
+  "cap": "async_save → stage to pinned CPU (blocks ~1 s) → cached plan → background process writes shards → metadata last → future done.",
+  "takeaways": [
+   "**Only staging blocks**; the write happens while training runs.",
+   "**Use process mode**: threads fight the training loop for the GIL.",
+   "**Cache the plan** to skip a global collective each save.",
+   "**Cheaper saves allow more frequent saves**, so less work is lost on a failure."
+  ],
+  "production": [
+   "Keep one save in flight and check the previous future before starting another.",
+   "Budget pinned CPU memory for one full copy of the local state.",
+   "Test restore regularly; an unread checkpoint is not a backup."
+  ],
+  "avoid": [
+   "Saving synchronously every few minutes at large scale: thousands of GPUs sit idle each time."
+  ]
+ },
+ "instrument": {
+  "intro": "Share of training time lost to checkpoints: pauses to save, plus work redone after a failure.",
+  "formula": "lost = pause / interval + interval / (2 × MTBF)\nbest interval ≈ √(2 × pause × MTBF)     (Young's formula)",
+  "legend": "Pause in seconds, interval in minutes, MTBF (mean time between failures) for the whole job in hours.",
+  "inputs": [
+   {
+    "id": "I",
+    "label": "Checkpoint interval",
+    "unit": "min",
+    "min": 5,
+    "max": 240,
+    "step": 5,
+    "value": 30
+   },
+   {
+    "id": "ps",
+    "label": "Pause, sync save",
+    "unit": "s",
+    "min": 10,
+    "max": 600,
+    "step": 10,
+    "value": 120
+   },
+   {
+    "id": "pa",
+    "label": "Pause, async save",
+    "unit": "s",
+    "min": 0.5,
+    "max": 30,
+    "step": 0.5,
+    "value": 1
+   },
+   {
+    "id": "M",
+    "label": "Job MTBF",
+    "unit": "h",
+    "min": 1,
+    "max": 48,
+    "step": 1,
+    "value": 6
+   }
+  ],
+  "values": {
+   "redo": "I / (2 * M * 60) * 100",
+   "ls": "ps / (I * 60) * 100 + redo",
+   "la": "pa / (I * 60) * 100 + redo",
+   "best": "Math.sqrt(2 * pa * M)"
+  },
+  "bars": [
+   {
+    "label": "Sync save",
+    "expr": "ls",
+    "unit": "% lost"
+   },
+   {
+    "label": "Async save",
+    "expr": "la",
+    "unit": "% lost"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "true",
+    "text": "At a {I}-min interval: **{ls}%** lost with sync saves, **{la}%** with async. With async, the best interval is about **{best} min**."
+   }
+  ],
+  "note": "Big jobs fail often: a few hours MTBF is common at thousands of GPUs."
+ }
+}

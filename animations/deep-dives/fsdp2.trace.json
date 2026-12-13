@@ -1,0 +1,436 @@
+{
+ "title": "Inside FSDP2: how fully_shard trains a model that fits on no single GPU",
+ "minutes": 12,
+ "hook": "A 70B model needs over 1 TB of memory for Adam training. How does FSDP2 spread that over GPUs and still keep them busy?",
+ "source": {
+  "label": "TorchTitan (ICLR 2025) · FSDP2 in PyTorch",
+  "date": "2025",
+  "link": "https://arxiv.org/abs/2410.06511"
+ },
+ "extra": [
+  {
+   "label": "PyTorch docs · fully_shard",
+   "date": "2025",
+   "link": "https://docs.pytorch.org/docs/stable/distributed.fsdp.fully_shard.html"
+  }
+ ],
+ "papers": [
+  {
+   "title": "ZeRO",
+   "link": "https://arxiv.org/abs/1910.02054"
+  },
+  {
+   "title": "PyTorch FSDP",
+   "link": "https://arxiv.org/abs/2304.11277"
+  }
+ ],
+ "repo": "pytorch/pytorch",
+ "ref": "v2.8.0",
+ "note": "Code excerpts are simplified from PyTorch v2.8.0. Speedups are TorchTitan's H100 results. The memory calculator uses the ZeRO paper's 16 bytes per parameter and ignores activations.",
+ "nodes": {
+  "model": {
+   "x": 20,
+   "y": 30,
+   "label": "Your model",
+   "sub": "fully_shard(layer)",
+   "z": 0
+  },
+  "shard": {
+   "x": 20,
+   "y": 200,
+   "label": "DTensor shards",
+   "sub": "dim-0 · 1/N each",
+   "z": 0
+  },
+  "ag": {
+   "x": 250,
+   "y": 120,
+   "label": "All-gather",
+   "sub": "unshard a layer",
+   "z": 0
+  },
+  "fwd": {
+   "x": 470,
+   "y": 120,
+   "label": "Forward",
+   "sub": "full params",
+   "z": 0
+  },
+  "rs": {
+   "x": 250,
+   "y": 300,
+   "label": "Reduce-scatter",
+   "sub": "grads → shards",
+   "z": 0
+  },
+  "bwd": {
+   "x": 470,
+   "y": 300,
+   "label": "Backward",
+   "sub": "all-gather again",
+   "z": 0
+  },
+  "opt": {
+   "x": 20,
+   "y": 400,
+   "label": "Optimizer",
+   "sub": "local shards only",
+   "z": 0
+  },
+  "stream": {
+   "x": 250,
+   "y": 30,
+   "label": "All-gather stream",
+   "sub": "prefetch next",
+   "z": 1
+  },
+  "nccl": {
+   "x": 470,
+   "y": 420,
+   "label": "NCCL",
+   "sub": "collectives",
+   "z": 2
+  }
+ },
+ "edges": [
+  [
+   "model",
+   "shard"
+  ],
+  [
+   "shard",
+   "ag"
+  ],
+  [
+   "ag",
+   "fwd"
+  ],
+  [
+   "stream",
+   "ag"
+  ],
+  [
+   "fwd",
+   "bwd"
+  ],
+  [
+   "bwd",
+   "rs"
+  ],
+  [
+   "rs",
+   "shard"
+  ],
+  [
+   "shard",
+   "opt"
+  ],
+  [
+   "rs",
+   "nccl"
+  ],
+  [
+   "ag",
+   "nccl"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "Shard every parameter",
+   "file": "torch/distributed/fsdp/_fully_shard/_fsdp_param.py",
+   "on": [
+    "model",
+    "shard"
+   ],
+   "flow": [
+    [
+     "model",
+     "shard"
+    ]
+   ],
+   "zoom": 0,
+   "code": "def _init_sharded_param(self, param, device, shard_placement_fn):\n    # each parameter is chunked on dim 0; this rank keeps one chunk\n    chunks = torch.chunk(param, self.mesh_info.shard_mesh_size, dim=0)\n    sharded_param = chunks[self.mesh_info.shard_mesh_rank]\n    # wrapped as a DTensor so its global shape and placement are known\n    self.sharded_param = nn.Parameter(\n        DTensor.from_local(sharded_param, mesh, [Shard(0)]))",
+   "hl": [
+    3,
+    4,
+    7
+   ],
+   "cap": "`fully_shard` splits **each parameter** on dim 0 and keeps 1/N of it on each GPU, as a **DTensor**.",
+   "why": "**Per-parameter sharding.** FSDP1 flattened a whole module into one big buffer. FSDP2 keeps each parameter separate, so freezing, mixed dtypes and checkpoints work on normal parameters.",
+   "check": {
+    "q": "With 8 GPUs, how much of a 4096×4096 weight does each GPU hold between uses?",
+    "options": [
+     "All of it",
+     "A 512×4096 slice (dim 0 split in 8)",
+     "A 4096×512 slice"
+    ],
+    "answer": 1,
+    "why": "Shard(0) splits rows: 4096 / 8 = 512 rows each."
+   }
+  },
+  {
+   "title": "All-gather before forward",
+   "file": "torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py",
+   "on": [
+    "shard",
+    "ag",
+    "fwd"
+   ],
+   "flow": [
+    [
+     "shard",
+     "ag"
+    ],
+    [
+     "ag",
+     "fwd"
+    ]
+   ],
+   "zoom": 0,
+   "code": "def pre_forward(self, module, args, kwargs):\n    with record_function(\"FSDP::pre_forward\"):\n        self.unshard(self.unshard_async_op)   # issue the all-gather\n        self.wait_for_unshard()               # params are now full size\n        return args, kwargs\n\ndef unshard(self, async_op=False):\n    self._all_gather_result = foreach_all_gather(\n        self.fsdp_params, self._all_gather_process_group, async_op, ...)",
+   "hl": [
+    3,
+    4,
+    8
+   ],
+   "cap": "Just before a layer runs, its group **all-gathers** the shards into the full weights.",
+   "why": "**One collective per layer group.** `foreach_all_gather` copies all the group's shards into one buffer so NCCL makes one call, not one per parameter.",
+   "check": {
+    "q": "When does a layer's full weight exist on a GPU?",
+    "options": [
+     "Always",
+     "Only around that layer's forward and backward",
+     "Only in the optimizer step"
+    ],
+    "answer": 1,
+    "why": "Full weights are temporary; that is the memory saving."
+   }
+  },
+  {
+   "title": "Prefetch the next layer",
+   "file": "torch/distributed/fsdp/_fully_shard/_fully_shard.py",
+   "on": [
+    "stream",
+    "ag",
+    "fwd"
+   ],
+   "flow": [
+    [
+     "stream",
+     "ag"
+    ]
+   ],
+   "zoom": 1,
+   "code": "# the all-gather runs on its own CUDA stream, so layer i+1's gather\n# overlaps layer i's compute (implicit prefetching)\nself.comm_ctx.all_gather_stream = torch.cuda.Stream(priority=high_priority)\n\n# explicit prefetching: start more than one gather ahead\nfor i, layer in enumerate(model.layers[:-1]):\n    layer.set_modules_to_forward_prefetch([model.layers[i + 1]])",
+   "hl": [
+    3,
+    7
+   ],
+   "cap": "All-gathers run on a **separate stream**, so the next layer's weights arrive while this layer computes.",
+   "why": "**Overlap hides the network.** If the gather takes less time than the layer's compute, communication is free. If not, GPUs wait.",
+   "check": {
+    "q": "Why does a separate CUDA stream matter here?",
+    "options": [
+     "It uses less memory",
+     "Communication can overlap compute instead of waiting for it",
+     "It makes all-gather exact"
+    ],
+    "answer": 1,
+    "why": "Kernels on different streams can run at the same time."
+   }
+  },
+  {
+   "title": "Reshard after forward",
+   "file": "torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py",
+   "on": [
+    "fwd",
+    "shard"
+   ],
+   "flow": [
+    [
+     "fwd",
+     "bwd"
+    ]
+   ],
+   "zoom": 1,
+   "code": "def post_forward(self, module, input, output):\n    with record_function(\"FSDP::post_forward\"):\n        if self._reshard_after_forward:\n            self.reshard()          # free full params; backward gathers again\n        return output\n\n# fully_shard(layer, reshard_after_forward=True)   # ZeRO-3 style (default)\n# fully_shard(model, reshard_after_forward=False)  # keep root's params: no re-gather",
+   "hl": [
+    3,
+    4
+   ],
+   "cap": "After its forward, a layer **frees** the full weights; backward will gather them again.",
+   "why": "**Memory vs network trade.** `reshard_after_forward=False` keeps the weights (ZeRO-2 style) and saves one all-gather per layer, at the cost of memory.",
+   "check": {
+    "q": "What does `reshard_after_forward=False` save?",
+    "options": [
+     "Memory",
+     "One all-gather per layer in backward",
+     "The reduce-scatter"
+    ],
+    "answer": 1,
+    "why": "The weights stay gathered, so backward does not need to gather them again."
+   }
+  },
+  {
+   "title": "Backward: gather, then reduce-scatter grads",
+   "file": "torch/distributed/fsdp/_fully_shard/_fsdp_collectives.py",
+   "on": [
+    "bwd",
+    "rs",
+    "shard"
+   ],
+   "flow": [
+    [
+     "bwd",
+     "rs"
+    ],
+    [
+     "rs",
+     "shard"
+    ]
+   ],
+   "zoom": 1,
+   "code": "def post_backward(self, *unused):\n    # this layer's full gradients are ready\n    self.reshard()\n    self._post_reduce_event, ... = foreach_reduce(\n        fsdp_params, unsharded_grads, self._reduce_scatter_process_group, ...)\n\ndef foreach_reduce(fsdp_params, unsharded_grads, group, ...):\n    # sum gradients across ranks, but each rank gets back only its shard\n    dist.reduce_scatter_tensor(output=reduce_output, input=reduce_scatter_input,\n                               group=group, op=reduce_op)",
+   "hl": [
+    4,
+    9
+   ],
+   "cap": "Each GPU computes full gradients for the layer, then a **reduce-scatter** sums them and leaves each GPU only its shard.",
+   "why": "**Same bytes as all-reduce, half the work.** DDP all-reduces full gradients; FSDP reduce-scatters, since each GPU only updates its own slice.",
+   "check": {
+    "q": "After reduce-scatter, what gradient does each GPU hold?",
+    "options": [
+     "The full summed gradient",
+     "The summed gradient for its own shard only",
+     "Only its local gradient"
+    ],
+    "answer": 1,
+    "why": "Reduce-scatter = sum across ranks + split the result."
+   }
+  },
+  {
+   "title": "Optimizer steps on shards",
+   "file": "torch/optim/adamw.py",
+   "on": [
+    "shard",
+    "opt"
+   ],
+   "flow": [
+    [
+     "shard",
+     "opt"
+    ]
+   ],
+   "zoom": 0,
+   "code": "# params are DTensors, so Adam runs on the local shard only\noptim = torch.optim.AdamW(model.parameters(), lr=3e-4, fused=True)\nloss.backward()            # grads arrive already sharded\noptim.step()               # m, v and the FP32 update all live at 1/N size\noptim.zero_grad()",
+   "hl": [
+    2,
+    4
+   ],
+   "cap": "The optimizer updates only the **local shard**, so its state (Adam's m and v) is also 1/N.",
+   "why": "**All three are sharded**: parameters, gradients and optimizer state. That is the ZeRO-3 idea, and why memory drops close to 16P/N.",
+   "check": {
+    "q": "What is the biggest memory item for mixed-precision Adam per parameter?",
+    "options": [
+     "BF16 weights (2 B)",
+     "FP32 master weights + Adam m and v (12 B)",
+     "Gradients (2 B)"
+    ],
+    "answer": 1,
+    "why": "ZeRO counts 2 + 2 + 12 = 16 bytes per parameter; 12 of them are optimizer state."
+   }
+  }
+ ],
+ "result": {
+  "cap": "Shard params → all-gather per layer (prefetched) → free after forward → gather again in backward → reduce-scatter grads → local optimizer step.",
+  "takeaways": [
+   "**Memory scales with 1/N**, plus one gathered layer group at a time.",
+   "**Overlap is everything**: all-gathers run on their own stream ahead of compute.",
+   "**reshard_after_forward** trades memory for one less all-gather.",
+   "TorchTitan measured **65% faster** with FSDP2 at 128 GPUs (Llama 3.1 8B), and gains from adding TP and PP at 256 and 512 GPUs."
+  ],
+  "production": [
+   "Call `fully_shard` on each transformer block, then on the root model.",
+   "Use `MixedPrecisionPolicy(param_dtype=bfloat16, reduce_dtype=float32)` for stable grads.",
+   "Profile for gaps between layers; they mean the all-gather is not hidden."
+  ],
+  "avoid": [
+   "Wrapping only the root: then the whole model is gathered at once and memory does not drop."
+  ]
+ },
+ "instrument": {
+  "intro": "Memory per GPU for mixed-precision Adam training: plain data parallel (DDP) vs FSDP2.",
+  "formula": "DDP   = 16 × P\nFSDP2 = 16 × P / N + 4 × L     (one gathered group: BF16 params + grads)\n(GB when P and L are in billions)",
+  "legend": "ZeRO paper accounting: 16 bytes per parameter. Activations are not counted; they add more on top.",
+  "inputs": [
+   {
+    "id": "P",
+    "label": "Model size",
+    "unit": "B params",
+    "min": 1,
+    "max": 405,
+    "step": 1,
+    "value": 70
+   },
+   {
+    "id": "N",
+    "label": "GPUs (shard group)",
+    "unit": "GPUs",
+    "min": 1,
+    "max": 512,
+    "step": 1,
+    "value": 64
+   },
+   {
+    "id": "L",
+    "label": "Largest layer group",
+    "unit": "B params",
+    "min": 0.1,
+    "max": 10,
+    "step": 0.1,
+    "value": 1
+   },
+   {
+    "id": "G",
+    "label": "GPU memory",
+    "unit": "GB",
+    "min": 16,
+    "max": 192,
+    "step": 8,
+    "value": 80
+   }
+  ],
+  "values": {
+   "ddp": "16 * P",
+   "fsdp": "16 * P / N + 4 * L",
+   "free": "G - fsdp"
+  },
+  "bars": [
+   {
+    "label": "DDP",
+    "expr": "ddp",
+    "unit": "GB"
+   },
+   {
+    "label": "FSDP2",
+    "expr": "fsdp",
+    "unit": "GB"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "fsdp > G",
+    "text": "Even sharded, **{fsdp} GB** does not fit in {G} GB: add GPUs, or shard further with TP."
+   },
+   {
+    "when": "ddp > G",
+    "text": "DDP needs **{ddp} GB**, which does not fit; FSDP2 needs **{fsdp} GB**, leaving {free} GB for activations."
+   },
+   {
+    "when": "true",
+    "text": "Both fit. FSDP2 still frees memory ({fsdp} vs {ddp} GB) for bigger batches."
+   }
+  ],
+  "note": "80 GB is an H100; 1 B params of a 70B model is about one transformer block."
+ }
+}

@@ -1049,7 +1049,7 @@ function renderPapersView() {
     initCardFx(view, 'papers-flap', PAPERS_FLAP_WORDS);
 }
 
-// ── Section card views: #ml-design, #deep-dives (#system-design is the day calendar in js/sd-days.js) ──
+// ── Section card views: #ml-design (#system-design is the day calendar in js/sd-days.js, #deep-dives is js/deep-dives.js) ──
 // Each section: { title, blurb, items } or { title, blurb, dir } (dir: lessons indexed from structure.json).
 // Items use the dissection card shape; core + peek add a "Learn the core" panel (animations/<core>.core.json).
 const SECTION_VIEWS = {
@@ -1067,36 +1067,6 @@ const SECTION_VIEWS = {
                     { title: 'Adaptive Ranking Model for ads', team: 'Meta', description: 'Serving LLM-scale ads ranking in a sub-second budget: per-request compute, FP8 and sharded embeddings.', icon: 'ads_click', tags: ['Meta', '2026', 'Ads CTR'], link: 'https://engineering.fb.com/2026/03/31/ml-applications/meta-adaptive-ranking-model-bending-the-inference-scaling-curve-to-serve-llm-scale-models-for-ads/', core: 'ml-design/meta-adaptive-ranking', peek: 'Request-level compute, selective FP8' },
                     { title: 'Multi-locale RAG for customer support', team: 'Ring / AWS', description: 'One central knowledge base with locale filters instead of a RAG deployment per region.', icon: 'travel_explore', tags: ['AWS', '2026', 'RAG'], link: 'https://aws.amazon.com/blogs/machine-learning/how-ring-scales-global-customer-support-with-amazon-bedrock-knowledge-bases', core: 'ml-design/ring-multilocale-rag', peek: 'Locale metadata, evaluate then promote' },
                     { title: 'Rebuilding AI infrastructure around an LLM gateway', team: 'WRITER', description: 'One OpenAI-compatible API, live config, reusable guardrails and per-request cost for every provider.', icon: 'router', tags: ['WRITER', '2025', 'LLM gateway'], link: 'https://writer.com/engineering/rebuilding-ai-infrastructure-scale-llm-gateway', core: 'ml-design/writer-llm-gateway', peek: 'One API, config not deploys, guardrails' }
-                ]
-            }
-        ]
-    },
-    'deep-dives': {
-        cat: 'Deep Dives',
-        sections: [
-            {
-                title: 'Inside inference engines',
-                blurb: 'How the serving engines actually run a request: schedulers, KV-cache managers and the forward pass, read from the code.',
-                items: [
-                    { title: 'Inside the vLLM V1 engine', team: 'vLLM', description: 'One request through V1: split processes, a token-budget scheduler, 16-token KV blocks, hashed prefix caching and CUDA graphs.', icon: 'memory', tags: ['vLLM', '2025', 'Inference'], link: 'https://blog.vllm.ai/2025/09/05/anatomy-of-vllm.html', core: 'deep-dives/vllm-v1-engine', peek: 'Token budget, KV blocks, prefix hashing', papers: ['2309.06180', '2403.02310'] }
-                ]
-            },
-            {
-                title: 'Data and messaging',
-                blurb: 'The storage and streaming systems most ML platforms sit on, and what changed inside them in 2025.',
-                items: [
-                    { title: 'Kafka 4.0: KRaft only, plus queues', team: 'Apache Kafka', description: 'ZooKeeper is gone, and share groups let many consumers work one partition with per-record acks.', icon: 'stream', tags: ['Kafka', '2025', 'Streaming'], link: 'https://kafka.apache.org/blog/2025/03/18/apache-kafka-4.0.0-release-announcement/', core: 'deep-dives/kafka-4-share-groups', peek: 'Share groups, locks, delivery counts' },
-                    { title: 'Redis 8: new I/O threads and replication', team: 'Redis', description: 'How single-threaded Redis uses more cores for socket work, and syncs replicas in two streams.', icon: 'bolt', tags: ['Redis', '2025', 'Caching'], link: 'https://redis.io/blog/redis-8-ga/', core: 'deep-dives/redis-8-io-threads', peek: 'Main vs I/O threads, dual-stream sync' },
-                    { title: 'PostgreSQL 18 asynchronous I/O', team: 'credativ', description: 'Keeping many reads in flight: io_method, I/O workers and io_uring, with real benchmark numbers.', icon: 'database', tags: ['Postgres', '2025', 'Storage'], link: 'https://www.credativ.de/en/blog/postgresql-en/postgresql-18-asynchronous-disk-i-o-deep-dive-into-implementation/', core: 'deep-dives/postgres-18-async-io', peek: 'sync vs worker vs io_uring' },
-                    { title: 'Vector search over 100 billion vectors', team: 'turbopuffer', description: 'Object storage first, a centroid tree sized to the memory hierarchy, and 1-bit quantization.', icon: 'scatter_plot', tags: ['turbopuffer', '2026', 'Vector DB'], link: 'https://turbopuffer.com/blog/ann-v3', core: 'deep-dives/turbopuffer-ann-v3', peek: 'Cache tiers, SPFresh, RaBitQ' }
-                ]
-            },
-            {
-                title: 'Scheduling and RPC',
-                blurb: 'How work gets placed on machines, and how services talk once it is there.',
-                items: [
-                    { title: 'Dynamic Resource Allocation is GA', team: 'Kubernetes', description: 'Asking the scheduler for GPUs by their attributes with claims, classes and slices.', icon: 'deployed_code', tags: ['Kubernetes', '2025', 'Scheduler'], link: 'https://kubernetes.io/blog/2025/09/01/kubernetes-v1-34-dra-updates/', core: 'deep-dives/kubernetes-dra', peek: 'Claims, DeviceClasses, ResourceSlices' },
-                    { title: 'Intelligent Kubernetes load balancing for gRPC', team: 'Databricks', description: 'Why HTTP/2 defeats L4 balancing, and per-request client-side balancing over xDS.', icon: 'swap_calls', tags: ['Databricks', '2025', 'gRPC'], link: 'https://www.databricks.com/blog/intelligent-kubernetes-load-balancing-databricks', core: 'deep-dives/databricks-grpc-load-balancing', peek: 'HTTP/2 pinning, xDS, Power of Two Choices' }
                 ]
             }
         ]
@@ -1220,7 +1190,9 @@ const CARD_VIEWS = {
     papers: { cat: 'Research Papers', render: () => renderPapersView() },
     ...Object.fromEntries(Object.entries(SECTION_VIEWS).map(([k, v]) => [k, { cat: v.cat, render: () => renderSectionView(k) }])),
     // #system-design = 28-day calendar, #system-design/7 = day 7, #system-design/w2 = week 2 of the calendar
-    'system-design': { cat: 'System Design', render: section => window.SDDays?.show(document.getElementById('system-design-view'), section) }
+    'system-design': { cat: 'System Design', render: section => window.SDDays?.show(document.getElementById('system-design-view'), section) },
+    // #deep-dives = stack map, #deep-dives/3 = layer 4, #deep-dives/<topic id> = that code trace
+    'deep-dives': { cat: 'Deep Dives', render: section => window.DeepDives?.show(document.getElementById('deep-dives-view'), section) }
 };
 function hideCardViews(except) {
     Object.keys(CARD_VIEWS).forEach(k => { const id = k + '-view'; document.getElementById(id).style.display = id === except ? 'block' : 'none'; });
@@ -1549,6 +1521,7 @@ function learnMenuParts(cat) {
     if (cat.customView === 'dissections') return dissectionSections.map((d, i) => ({ label: d.title, sub: `${d.posts.length} write-ups`, hash: `dissections/${i}` }));
     if (cat.customView === 'papers') return paperDomains.map((d, i) => ({ label: d.title, sub: `${d.papers.length} papers`, hash: `papers/${i}` }));
     if (cat.customView === 'system-design') return ['Basics', 'Classics', 'Geo & data', 'Hard mode'].map((w, i) => ({ label: `Week ${i + 1} · ${w}`, sub: `Days ${i * 7 + 1}–${i * 7 + 7}`, hash: `system-design/w${i + 1}` }));
+    if (cat.customView === 'deep-dives') return (window.DeepDives?.layers || []).map((l, i) => ({ label: l.title, sub: `${l.topics.length} deep dives`, hash: `deep-dives/${i}` }));
     const view = cat.customView || cat.cardView, secs = SECTION_VIEWS[view]?.sections;
     if (secs) return secs.map((d, i) => ({ label: d.title, sub: (n => `${n} lesson${n === 1 ? "" : "s"}`)(sectionItems(d).length), hash: `${view}/${i}` }));
     if (view === 'coding') return [{ label: 'ML & GenAI coding', hash: 'coding' }, { label: 'Core interview skills', hash: 'coding' }];
@@ -2063,7 +2036,7 @@ function handleRouting() {
 
     const [cardPath, cardSection] = decodedPath.split('/');
     const cv = CARD_VIEWS[cardPath];
-    if (cv && (!cardSection || /^w?\d+$/.test(cardSection))) {
+    if (cv && (!cardSection || /^w?\d+$/.test(cardSection) || (cardPath === 'deep-dives' && /^[a-z0-9-]+$/.test(cardSection)))) {
         showCardView(cardPath + '-view', cv.cat, cv.render, cardSection);
         return;
     }

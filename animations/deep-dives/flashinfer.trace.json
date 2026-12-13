@@ -1,0 +1,418 @@
+{
+ "title": "Inside FlashInfer: attention kernels for serving",
+ "minutes": 10,
+ "hook": "How does one attention library serve paged caches, radix trees and wildly uneven batches, and still work with CUDA graphs?",
+ "source": {
+  "label": "FlashInfer paper",
+  "date": "MLSys 2025",
+  "link": "https://arxiv.org/abs/2501.01005"
+ },
+ "papers": [
+  {
+   "title": "FlashAttention-2",
+   "link": "https://arxiv.org/abs/2307.08691"
+  },
+  {
+   "title": "PagedAttention",
+   "link": "https://arxiv.org/abs/2309.06180"
+  }
+ ],
+ "repo": "flashinfer-ai/flashinfer",
+ "ref": "v0.2.5",
+ "note": "Code excerpts are simplified from FlashInfer v0.2.5 (2025).",
+ "nodes": {
+  "engine": {
+   "x": 20,
+   "y": 200,
+   "label": "Serving engine",
+   "sub": "vLLM · SGLang",
+   "z": 0
+  },
+  "plan": {
+   "x": 250,
+   "y": 200,
+   "label": "plan()",
+   "sub": "once per batch shape",
+   "z": 0
+  },
+  "fmt": {
+   "x": 20,
+   "y": 30,
+   "label": "Block-sparse KV",
+   "sub": "indptr · indices",
+   "z": 1
+  },
+  "sched": {
+   "x": 250,
+   "y": 360,
+   "label": "Load balancer",
+   "sub": "split long KV",
+   "z": 1
+  },
+  "jit": {
+   "x": 250,
+   "y": 30,
+   "label": "JIT templates",
+   "sub": "attention variants",
+   "z": 2
+  },
+  "run": {
+   "x": 470,
+   "y": 200,
+   "label": "run()",
+   "sub": "CUDA-graph safe",
+   "z": 0
+  },
+  "merge": {
+   "x": 470,
+   "y": 360,
+   "label": "Merge states",
+   "sub": "combine with LSE",
+   "z": 2
+  },
+  "gpu": {
+   "x": 470,
+   "y": 30,
+   "label": "GPU CTAs",
+   "sub": "tiles of work",
+   "z": 0
+  }
+ },
+ "edges": [
+  [
+   "engine",
+   "plan"
+  ],
+  [
+   "engine",
+   "fmt"
+  ],
+  [
+   "fmt",
+   "plan"
+  ],
+  [
+   "plan",
+   "sched"
+  ],
+  [
+   "plan",
+   "jit"
+  ],
+  [
+   "plan",
+   "run"
+  ],
+  [
+   "run",
+   "gpu"
+  ],
+  [
+   "run",
+   "merge"
+  ],
+  [
+   "jit",
+   "gpu"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "Describe the KV layout",
+   "file": "flashinfer/page.py",
+   "on": [
+    "engine",
+    "fmt"
+   ],
+   "flow": [
+    [
+     "engine",
+     "fmt"
+    ]
+   ],
+   "zoom": 1,
+   "code": "# paged KV cache as a block-sparse (CSR-style) matrix:\n#   kv_indptr[i]..kv_indptr[i+1]  → the pages of request i\n#   kv_indices                     → physical page ids\n#   kv_last_page_len[i]            → tokens used in request i's last page\nkv_indptr = torch.tensor([0, 3, 4, 9], dtype=torch.int32)   # 3 requests: 3, 1 and 5 pages\nkv_indices = torch.tensor([7, 2, 9, 4, 0, 1, 5, 8, 3], dtype=torch.int32)\nkv_last_page_len = torch.tensor([5, 16, 2], dtype=torch.int32)",
+   "hl": [
+    5,
+    6
+   ],
+   "cap": "Every cache layout becomes one **block-sparse format**: rows are requests, non-zero blocks are KV pages.",
+   "why": "**One format for many caches.** vLLM's pages, SGLang's radix tree and shared prefixes all map onto it, so one kernel family serves them all.",
+   "check": {
+    "q": "In this layout, how many pages does request 3 use?",
+    "options": [
+     "3",
+     "4",
+     "5"
+    ],
+    "answer": 2,
+    "why": "kv_indptr[3] − kv_indptr[2] = 9 − 4 = 5."
+   }
+  },
+  {
+   "title": "Plan once per batch shape",
+   "file": "flashinfer/decode.py",
+   "on": [
+    "plan",
+    "engine"
+   ],
+   "flow": [
+    [
+     "engine",
+     "plan"
+    ],
+    [
+     "fmt",
+     "plan"
+    ]
+   ],
+   "zoom": 0,
+   "code": "wrapper = flashinfer.BatchDecodeWithPagedKVCacheWrapper(workspace, \"NHD\", use_cuda_graph=True)\n# plan(): CPU-side scheduling for this batch: work split, tile sizes, buffers\nwrapper.plan(kv_indptr, kv_indices, kv_last_page_len,\n             num_qo_heads=32, num_kv_heads=8, head_dim=128, page_size=16)\nfor layer in model.layers:\n    # run(): reuses the plan for every layer of this step\n    o = wrapper.run(q[layer], kv_cache[layer])",
+   "hl": [
+    3,
+    7
+   ],
+   "cap": "The API splits work into **plan()** (once per step) and **run()** (once per layer).",
+   "why": "**Pay planning once.** A 32-layer model runs attention 32 times per step with the same batch shape, so scheduling is done once and reused.",
+   "check": {
+    "q": "Why separate plan() from run()?",
+    "options": [
+     "To use less GPU memory",
+     "Scheduling is computed once per step and reused for every layer",
+     "run() needs a different GPU"
+    ],
+    "answer": 1,
+    "why": "The batch layout is the same for all layers in a step."
+   }
+  },
+  {
+   "title": "Balance uneven requests",
+   "file": "include/flashinfer/attention/scheduler.cuh",
+   "on": [
+    "sched",
+    "plan"
+   ],
+   "flow": [
+    [
+     "plan",
+     "sched"
+    ]
+   ],
+   "zoom": 1,
+   "code": "// split each request's KV into chunks so every CTA gets similar work\nauto [split_kv, max_chunk] = PrefillBinarySearchKVChunkSize(\n    max_grid_size, num_kv_heads, packed_qo_len_arr, kv_len_arr, qo_chunk_size);\nfor (uint32_t i = 0; i < batch_size; ++i) {\n    uint32_t num_chunks = ceil_div(kv_len_arr[i], max_chunk);\n    for (uint32_t j = 0; j < num_chunks; ++j) work_items.push_back({i, j});   // (request, chunk)\n}\n// fixed grid size → the same kernel launch every step: CUDA-graph compatible",
+   "hl": [
+    2,
+    5,
+    8
+   ],
+   "cap": "Long requests are **split into KV chunks** so no single CTA is stuck with one huge request.",
+   "why": "**Dynamic work, static launch.** The grid size stays fixed, so CUDA graphs can replay it, while the plan decides which chunks each CTA handles.",
+   "check": {
+    "q": "A batch has one 32K-token request and many 500-token ones. Without splitting, what limits the step?",
+    "options": [
+     "The short requests",
+     "The one CTA working through the 32K-token request",
+     "Nothing"
+    ],
+    "answer": 1,
+    "why": "The step ends when the slowest CTA finishes; splitting spreads the long request out."
+   }
+  },
+  {
+   "title": "Compile the variant",
+   "file": "flashinfer/jit/attention/pytorch.py",
+   "on": [
+    "jit",
+    "gpu"
+   ],
+   "flow": [
+    [
+     "plan",
+     "jit"
+    ],
+    [
+     "jit",
+     "gpu"
+    ]
+   ],
+   "zoom": 2,
+   "code": "# attention variants are templates filled in at JIT compile time\nvariant_decl = \"\"\"\nstruct MyVariant : AttentionVariantBase {\n  template <typename T> __device__ T LogitsTransform(T logits, uint32_t qo_idx, uint32_t kv_idx) {\n    return logits * sm_scale;                      // e.g. add soft-capping or ALiBi here\n  }\n  __device__ bool LogitsMask(uint32_t qo_idx, uint32_t kv_idx) { return kv_idx <= qo_idx; }\n};\"\"\"\nmodule = gen_customize_batch_prefill_module(variant_decl, dtype_q=torch.bfloat16, head_dim=128)",
+   "hl": [
+    4,
+    7,
+    9
+   ],
+   "cap": "New attention variants (masks, soft-capping, ALiBi) are **templates compiled just in time**.",
+   "why": "**Custom without forking.** Tile sizes are picked at compile time; sequence lengths arrive at run time.",
+   "check": {
+    "q": "What is fixed at JIT compile time vs at run time?",
+    "options": [
+     "Everything at run time",
+     "Variant, layout and tile sizes at compile time; sequence lengths at run time",
+     "Everything at compile time"
+    ],
+    "answer": 1,
+    "why": "That split is what lets one kernel handle changing batches efficiently."
+   }
+  },
+  {
+   "title": "Run and merge partial results",
+   "file": "flashinfer/cascade.py",
+   "on": [
+    "run",
+    "merge",
+    "gpu"
+   ],
+   "flow": [
+    [
+     "plan",
+     "run"
+    ],
+    [
+     "run",
+     "gpu"
+    ],
+    [
+     "run",
+     "merge"
+    ]
+   ],
+   "zoom": 2,
+   "code": "# each KV chunk produces a partial output and its log-sum-exp (LSE)\no_chunk, lse_chunk = attention_on_chunk(q, kv_chunk)\n# partial results combine exactly: attention states are composable\no, lse = flashinfer.merge_state(o_a, lse_a, o_b, lse_b)\n#   o = (o_a * exp(lse_a) + o_b * exp(lse_b)) / (exp(lse_a) + exp(lse_b))",
+   "hl": [
+    2,
+    4,
+    5
+   ],
+   "cap": "Chunks produce partial outputs plus **log-sum-exp**, which merge into the exact result.",
+   "why": "**Composable attention.** The same merge lets a shared prefix be computed once and combined with each request's own suffix.",
+   "check": {
+    "q": "Why carry the log-sum-exp with each partial output?",
+    "options": [
+     "For debugging",
+     "It holds the softmax normalizer, so partial results can be merged exactly",
+     "To save memory"
+    ],
+    "answer": 1,
+    "why": "Softmax over the union needs each part's normalizer."
+   }
+  },
+  {
+   "title": "What it buys",
+   "file": "flashinfer/prefill.py",
+   "on": [
+    "engine",
+    "run"
+   ],
+   "flow": [
+    [
+     "engine",
+     "plan"
+    ],
+    [
+     "plan",
+     "run"
+    ]
+   ],
+   "zoom": 0,
+   "code": "# compared with compiler backends in LLM serving benchmarks:\n#   inter-token latency  -29% to -69%\n#   long-context latency -28% to -30%\n#   parallel generation  +13% to +17%\n# integrated into SGLang, vLLM and MLC-Engine",
+   "hl": [
+    2
+   ],
+   "cap": "The paper reports **29–69%** lower inter-token latency and **28–30%** lower long-context latency.",
+   "why": "**Best paper at MLSys 2025.** It is the attention backend under several major engines.",
+   "check": {
+    "q": "Which engines use FlashInfer?",
+    "options": [
+     "Only its own server",
+     "SGLang, vLLM and MLC-Engine",
+     "None in production"
+    ],
+    "answer": 1,
+    "why": "The paper lists all three as integrations."
+   }
+  }
+ ],
+ "result": {
+  "cap": "One block-sparse format, plan once per step, balance chunks, merge with log-sum-exp.",
+  "takeaways": [
+   "**A unified KV format** lets one kernel family serve paged and tree caches.",
+   "**plan() / run()** moves scheduling off the per-layer path.",
+   "**Split long requests** so uneven batches keep every CTA busy.",
+   "**Log-sum-exp makes attention composable**: chunk, then merge exactly."
+  ],
+  "production": [
+   "Check which attention backend your engine uses (`VLLM_ATTENTION_BACKEND`, SGLang `--attention-backend`) and benchmark on your sequence-length mix.",
+   "Long-context and mixed-length batches gain most from load-balanced scheduling.",
+   "Prefer JIT variants over forking kernels when you need a custom mask."
+  ]
+ },
+ "instrument": {
+  "intro": "One long request and many short ones in a decode batch, spread over the GPU's CTAs.",
+  "formula": "unbalanced step ≈ longest request\nbalanced step   ≈ max(total KV / CTAs, chunk size)",
+  "legend": "Work measured in KV tokens per CTA; a simplification of FlashInfer's scheduler, not its exact cost model.",
+  "inputs": [
+   {
+    "id": "L",
+    "label": "Long request",
+    "unit": "tok",
+    "min": 1000,
+    "max": 128000,
+    "step": 1000,
+    "value": 32000
+   },
+   {
+    "id": "n",
+    "label": "Short requests",
+    "unit": "req",
+    "min": 1,
+    "max": 256,
+    "step": 1,
+    "value": 63
+   },
+   {
+    "id": "s",
+    "label": "Short length",
+    "unit": "tok",
+    "min": 100,
+    "max": 8000,
+    "step": 100,
+    "value": 500
+   },
+   {
+    "id": "C",
+    "label": "CTAs",
+    "unit": "CTA",
+    "min": 8,
+    "max": 264,
+    "step": 8,
+    "value": 132
+   }
+  ],
+  "values": {
+   "total": "L + n * s",
+   "chunk": "Math.ceil(total / C)",
+   "unbal": "Math.max(L, s)",
+   "bal": "Math.max(chunk, Math.min(s, chunk))"
+  },
+  "bars": [
+   {
+    "label": "Unbalanced",
+    "expr": "unbal",
+    "unit": "tok/CTA"
+   },
+   {
+    "label": "Load-balanced",
+    "expr": "bal",
+    "unit": "tok/CTA"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "true",
+    "text": "Splitting cuts the slowest CTA's work from **{unbal}** to about **{bal}** KV tokens."
+   }
+  ],
+  "note": "132 CTAs ≈ one per SM on an H100 SXM."
+ }
+}

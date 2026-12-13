@@ -1,0 +1,403 @@
+{
+ "title": "Inside distributed transactions: two-phase commit vs sagas",
+ "minutes": 10,
+ "hook": "Moving money touches two services. Lock both until they agree (2PC), or do one step at a time and undo on failure (saga)?",
+ "source": {
+  "label": "Temporal samples · saga",
+  "date": "2025",
+  "link": "https://github.com/temporalio/samples-go/tree/main/saga"
+ },
+ "extra": [
+  {
+   "label": "Postgres 17 docs · PREPARE TRANSACTION",
+   "date": "2024",
+   "link": "https://www.postgresql.org/docs/17/sql-prepare-transaction.html"
+  }
+ ],
+ "papers": [
+  {
+   "title": "Sagas (Garcia-Molina & Salem, 1987)",
+   "link": "https://dl.acm.org/doi/10.1145/38713.38742"
+  }
+ ],
+ "repo": "temporalio/samples-go",
+ "ref": "4be61eeebcae418747264e8ab935c0b1e05bf62a",
+ "note": "The Temporal code is quoted from its saga sample, with comments added; Postgres stops show the SQL, with the C functions it calls named in comments.",
+ "nodes": {
+  "coord": {
+   "x": 20,
+   "y": 200,
+   "label": "Coordinator",
+   "sub": "2PC",
+   "z": 0
+  },
+  "p1": {
+   "x": 250,
+   "y": 110,
+   "label": "Bank A",
+   "sub": "PREPARED · locked",
+   "z": 0
+  },
+  "p2": {
+   "x": 250,
+   "y": 290,
+   "label": "Bank B",
+   "sub": "PREPARED · locked",
+   "z": 0
+  },
+  "wf": {
+   "x": 20,
+   "y": 30,
+   "label": "Saga workflow",
+   "sub": "durable history",
+   "z": 1
+  },
+  "s1": {
+   "x": 250,
+   "y": 30,
+   "label": "Withdraw",
+   "sub": "local commit",
+   "z": 1
+  },
+  "s2": {
+   "x": 470,
+   "y": 30,
+   "label": "Deposit",
+   "sub": "local commit",
+   "z": 1
+  },
+  "comp": {
+   "x": 470,
+   "y": 200,
+   "label": "Compensate",
+   "sub": "undo in reverse",
+   "z": 1
+  },
+  "log": {
+   "x": 20,
+   "y": 380,
+   "label": "Prepared state",
+   "sub": "survives crash",
+   "z": 2
+  }
+ },
+ "edges": [
+  [
+   "coord",
+   "p1"
+  ],
+  [
+   "coord",
+   "p2"
+  ],
+  [
+   "coord",
+   "log"
+  ],
+  [
+   "wf",
+   "s1"
+  ],
+  [
+   "s1",
+   "s2"
+  ],
+  [
+   "s2",
+   "comp"
+  ],
+  [
+   "comp",
+   "s1"
+  ],
+  [
+   "p1",
+   "log"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "2PC phase 1: prepare",
+   "file": "src/backend/access/transam/twophase.c",
+   "on": [
+    "coord",
+    "p1",
+    "p2",
+    "log"
+   ],
+   "flow": [
+    [
+     "coord",
+     "p1"
+    ],
+    [
+     "coord",
+     "p2"
+    ],
+    [
+     "p1",
+     "log"
+    ]
+   ],
+   "zoom": 0,
+   "code": "-- on each participant, after doing the work:\nPREPARE TRANSACTION 'transfer-991';\n-- Postgres: MarkAsPreparing() saves the tx's state to disk (WAL);\n-- its row locks stay held, and the tx survives a restart.\n-- The participant has promised: \"I can commit if you tell me to.\"",
+   "hl": [
+    2,
+    3,
+    4
+   ],
+   "cap": "In phase 1 each participant does the work and **prepares**: it saves its state durably and keeps its **locks**.",
+   "why": "**A promise under lock.** After preparing, a participant cannot decide on its own; it must wait for the coordinator.",
+   "check": {
+    "q": "After PREPARE, may a participant abort on its own?",
+    "options": [
+     "Yes, any time",
+     "No: it promised to follow the coordinator's decision",
+     "Only after a timeout"
+    ],
+    "answer": 1,
+    "why": "That promise is what makes the commit atomic, and what makes 2PC block."
+   },
+   "repo": "postgres/postgres",
+   "ref": "REL_17_0"
+  },
+  {
+   "title": "2PC phase 2: commit everywhere",
+   "file": "src/backend/access/transam/twophase.c",
+   "on": [
+    "coord",
+    "p1",
+    "p2"
+   ],
+   "flow": [
+    [
+     "coord",
+     "p1"
+    ],
+    [
+     "coord",
+     "p2"
+    ]
+   ],
+   "zoom": 0,
+   "code": "-- coordinator: all participants said \"prepared\" → decide COMMIT, log it, then:\nCOMMIT PREPARED 'transfer-991';     -- FinishPreparedTransaction(gid, true)\n-- any \"no\" (or a timeout) → ROLLBACK PREPARED on everyone\n-- if the coordinator dies here, prepared txs hold their locks until it returns",
+   "hl": [
+    1,
+    2,
+    4
+   ],
+   "cap": "If every participant prepared, the coordinator decides **commit** and tells each one; one \"no\" means roll back everywhere.",
+   "why": "**The blocking problem.** If the coordinator crashes after prepare, participants wait with locks held. That is why Postgres ships with `max_prepared_transactions = 0`.",
+   "check": {
+    "q": "The coordinator crashes after all participants prepared. What happens to their locks?",
+    "options": [
+     "Released",
+     "Held until the coordinator recovers or someone resolves it by hand",
+     "Converted to read locks"
+    ],
+    "answer": 1,
+    "why": "Prepared transactions are durable: they wait."
+   },
+   "repo": "postgres/postgres",
+   "ref": "REL_17_0"
+  },
+  {
+   "title": "Saga: one local transaction per step",
+   "file": "saga/workflow.go",
+   "on": [
+    "wf",
+    "s1",
+    "s2"
+   ],
+   "flow": [
+    [
+     "wf",
+     "s1"
+    ],
+    [
+     "s1",
+     "s2"
+    ]
+   ],
+   "zoom": 1,
+   "code": "func TransferMoney(ctx workflow.Context, transferDetails TransferDetails) (err error) {\n    err = workflow.ExecuteActivity(ctx, Withdraw, transferDetails).Get(ctx, nil)\n    if err != nil {\n        return err\n    }\n    // each activity commits in its own service right away: no cross-service locks\n    err = workflow.ExecuteActivity(ctx, Deposit, transferDetails).Get(ctx, nil)\n    ...\n}",
+   "hl": [
+    2,
+    6,
+    7
+   ],
+   "cap": "A **saga** runs each step as its own **local transaction**, committed immediately.",
+   "why": "**No global locks, no global isolation.** Between steps, other readers can see money withdrawn but not yet deposited. You design for that.",
+   "check": {
+    "q": "Between Withdraw and Deposit, what can another reader see?",
+    "options": [
+     "Nothing changed",
+     "The withdrawal, without the deposit",
+     "A lock error"
+    ],
+    "answer": 1,
+    "why": "Sagas give up isolation for availability."
+   }
+  },
+  {
+   "title": "Undo with compensations",
+   "file": "saga/workflow.go",
+   "on": [
+    "comp",
+    "s1",
+    "s2"
+   ],
+   "flow": [
+    [
+     "s2",
+     "comp"
+    ],
+    [
+     "comp",
+     "s1"
+    ]
+   ],
+   "zoom": 1,
+   "code": "    err = workflow.ExecuteActivity(ctx, Withdraw, transferDetails).Get(ctx, nil)\n    if err != nil {\n        return err\n    }\n\n    defer func() {\n        if err != nil {\n            errCompensation := workflow.ExecuteActivity(ctx, WithdrawCompensation, transferDetails).Get(ctx, nil)\n            err = multierr.Append(err, errCompensation)\n        }\n    }()",
+   "hl": [
+    6,
+    7,
+    8
+   ],
+   "cap": "After each step succeeds, register its **compensation**; if a later step fails, they run **in reverse order**.",
+   "why": "**Compensate, don't roll back.** A refund is a new action, not an undo; it must be idempotent and must not fail for business reasons.",
+   "check": {
+    "q": "Withdraw and Deposit succeed, then the third step fails. What runs?",
+    "options": [
+     "Nothing",
+     "DepositCompensation, then WithdrawCompensation",
+     "WithdrawCompensation only"
+    ],
+    "answer": 1,
+    "why": "Go runs defers last-in, first-out: reverse order."
+   }
+  },
+  {
+   "title": "Durable execution survives crashes",
+   "file": "saga/activity.go",
+   "on": [
+    "wf",
+    "comp"
+   ],
+   "flow": [
+    [
+     "wf",
+     "s1"
+    ],
+    [
+     "comp",
+     "s1"
+    ]
+   ],
+   "zoom": 2,
+   "code": "func Withdraw(ctx context.Context, transferDetails TransferDetails) error {\n    fmt.Printf(\"\\nWithdrawing $%f from account %s. ReferenceId: %s\\n\",\n        transferDetails.Amount, transferDetails.FromAccount, transferDetails.ReferenceID)\n    // the sample only prints. A real bank call would pass ReferenceID as an\n    // idempotency key, because Temporal retries activities (RetryPolicy).\n    return nil\n}\n// Temporal records every activity result in the workflow's event history:\n// if the worker dies mid-saga, another worker replays it and continues.",
+   "hl": [
+    4,
+    5,
+    8,
+    9
+   ],
+   "cap": "The orchestrator writes each result to a **durable history**, so a crashed saga resumes where it left off.",
+   "why": "**The saga's own state must not be lost.** Without durable orchestration, a crash between steps leaves money gone and no one to compensate.",
+   "check": {
+    "q": "Why must saga steps be idempotent?",
+    "options": [
+     "For speed",
+     "The orchestrator retries steps after timeouts and crashes",
+     "For logging"
+    ],
+    "answer": 1,
+    "why": "Retries plus idempotency keys again (see the idempotency deep dive)."
+   }
+  }
+ ],
+ "result": {
+  "cap": "2PC: prepare (locks held) → coordinator decides → commit everywhere. Saga: local commits step by step → compensations in reverse on failure → durable orchestrator.",
+  "takeaways": [
+   "**2PC is atomic and isolated, but blocks** if the coordinator fails, and needs every participant up.",
+   "**Sagas stay available** but show intermediate states.",
+   "**Compensations are new actions**, must be idempotent, and run in reverse.",
+   "**Inside one database, just use a transaction.**"
+  ],
+  "production": [
+   "Use 2PC only within one trusted system with a highly available coordinator.",
+   "For cross-service flows, run sagas on a durable orchestrator (Temporal, Step Functions).",
+   "Design states users can see mid-saga (\"pending\")."
+  ],
+  "avoid": [
+   "Sagas whose compensation can fail for business reasons (a refund to a closed account)."
+  ]
+ },
+ "instrument": {
+  "intro": "What 2PC costs as you add services: availability needed, and how long locks are held.",
+  "formula": "2PC succeeds only if all N are up:  A^N\n2PC locks held ≈ N × step + 2 × RTT\nsaga locks held ≈ one step",
+  "legend": "Assumes steps run one after another and each service is up independently.",
+  "inputs": [
+   {
+    "id": "N",
+    "label": "Services",
+    "unit": "svc",
+    "min": 2,
+    "max": 10,
+    "step": 1,
+    "value": 3
+   },
+   {
+    "id": "A",
+    "label": "Availability each",
+    "unit": "%",
+    "min": 90,
+    "max": 99.99,
+    "step": 0.01,
+    "value": 99.9
+   },
+   {
+    "id": "s",
+    "label": "Step time",
+    "unit": "ms",
+    "min": 1,
+    "max": 500,
+    "step": 1,
+    "value": 30
+   },
+   {
+    "id": "t",
+    "label": "Round trip",
+    "unit": "ms",
+    "min": 1,
+    "max": 200,
+    "step": 1,
+    "value": 10
+   }
+  ],
+  "values": {
+   "all": "Math.pow(A / 100, N) * 100",
+   "lk2": "N * s + 2 * t",
+   "lks": "s"
+  },
+  "bars": [
+   {
+    "label": "2PC: locks held",
+    "expr": "lk2",
+    "unit": "ms"
+   },
+   {
+    "label": "Saga: locks held",
+    "expr": "lks",
+    "unit": "ms"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "true",
+    "text": "With {N} services at {A}% each, 2PC can commit only **{all}%** of the time, holding locks **{lk2} ms**. A saga holds each lock about {lks} ms."
+   }
+  ],
+  "note": "Three services at 99.9% each gives 99.7%: about 26 hours a year when 2PC cannot commit."
+ }
+}

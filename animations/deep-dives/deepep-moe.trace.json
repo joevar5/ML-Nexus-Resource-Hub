@@ -1,0 +1,397 @@
+{
+ "title": "Inside DeepEP: sending tokens to experts across GPUs",
+ "minutes": 11,
+ "hook": "A MoE layer sends every token to 8 of 256 experts, on other GPUs and other nodes. How does DeepSeek's library move them fast enough?",
+ "source": {
+  "label": "DeepEP README (DeepSeek)",
+  "date": "2025",
+  "link": "https://github.com/deepseek-ai/DeepEP"
+ },
+ "papers": [
+  {
+   "title": "DeepSeek-V3",
+   "link": "https://arxiv.org/abs/2412.19437"
+  }
+ ],
+ "repo": "deepseek-ai/DeepEP",
+ "ref": "d24bbebafe10bdde5b6816c0047dc1bec28761bf",
+ "note": "Code excerpts are simplified from DeepEP's Python API. Bandwidths and latencies are from its README on H800 with CX7 400 Gb/s InfiniBand. The calculator is a bytes-over-bandwidth estimate.",
+ "nodes": {
+  "router": {
+   "x": 20,
+   "y": 30,
+   "label": "Router",
+   "sub": "top-k experts",
+   "z": 0
+  },
+  "layout": {
+   "x": 20,
+   "y": 200,
+   "label": "Dispatch layout",
+   "sub": "counts per rank",
+   "z": 0
+  },
+  "disp": {
+   "x": 250,
+   "y": 200,
+   "label": "Dispatch",
+   "sub": "all-to-all",
+   "z": 0
+  },
+  "exp": {
+   "x": 470,
+   "y": 200,
+   "label": "Experts",
+   "sub": "grouped GEMM",
+   "z": 0
+  },
+  "comb": {
+   "x": 250,
+   "y": 380,
+   "label": "Combine",
+   "sub": "weighted sum back",
+   "z": 0
+  },
+  "nvl": {
+   "x": 250,
+   "y": 30,
+   "label": "NVLink",
+   "sub": "inside a node",
+   "z": 1
+  },
+  "rdma": {
+   "x": 470,
+   "y": 30,
+   "label": "RDMA",
+   "sub": "across nodes",
+   "z": 1
+  },
+  "ll": {
+   "x": 470,
+   "y": 380,
+   "label": "Low-latency mode",
+   "sub": "pure RDMA · hook",
+   "z": 2
+  }
+ },
+ "edges": [
+  [
+   "router",
+   "layout"
+  ],
+  [
+   "layout",
+   "disp"
+  ],
+  [
+   "disp",
+   "exp"
+  ],
+  [
+   "exp",
+   "comb"
+  ],
+  [
+   "comb",
+   "router"
+  ],
+  [
+   "disp",
+   "nvl"
+  ],
+  [
+   "disp",
+   "rdma"
+  ],
+  [
+   "rdma",
+   "nvl"
+  ],
+  [
+   "ll",
+   "disp"
+  ],
+  [
+   "ll",
+   "comb"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "Count where tokens go",
+   "file": "deep_ep/buffer.py",
+   "on": [
+    "router",
+    "layout"
+   ],
+   "flow": [
+    [
+     "router",
+     "layout"
+    ]
+   ],
+   "zoom": 0,
+   "code": "# topk_idx: [num_tokens, 8] — the router's chosen experts per token\nnum_tokens_per_rank, num_tokens_per_rdma_rank, num_tokens_per_expert, \\\n    is_token_in_rank, event = buffer.get_dispatch_layout(topk_idx, num_experts)\n# tells every rank how much it will send and receive before any data moves",
+   "hl": [
+    2,
+    3
+   ],
+   "cap": "From the router's top-k choices, `get_dispatch_layout` counts tokens **per rank, per node and per expert**.",
+   "why": "**Sizes first.** Receivers must allocate buffers before data arrives. A token going to 3 experts on the same GPU is sent there once.",
+   "check": {
+    "q": "Why count tokens per rank before dispatching?",
+    "options": [
+     "To pick the experts",
+     "So each rank knows how much it will receive and can place it",
+     "To sort by length"
+    ],
+    "answer": 1,
+    "why": "All-to-all needs every send and receive size up front."
+   }
+  },
+  {
+   "title": "Dispatch: NVLink inside, RDMA across",
+   "file": "csrc/kernels/internode.cu",
+   "on": [
+    "disp",
+    "nvl",
+    "rdma"
+   ],
+   "flow": [
+    [
+     "layout",
+     "disp"
+    ],
+    [
+     "disp",
+     "rdma"
+    ],
+    [
+     "rdma",
+     "nvl"
+    ]
+   ],
+   "zoom": 1,
+   "code": "recv_x, recv_topk_idx, recv_topk_weights, num_recv_tokens_per_expert, handle, event = \\\n    buffer.dispatch(x, topk_idx=topk_idx, topk_weights=topk_weights,\n                    num_tokens_per_rank=num_tokens_per_rank,\n                    num_tokens_per_rdma_rank=num_tokens_per_rdma_rank,\n                    is_token_in_rank=is_token_in_rank,\n                    num_tokens_per_expert=num_tokens_per_expert)\n# internode: a token crosses the network once to the same-index GPU on the\n# target node, then is forwarded over NVLink to the GPUs that need it",
+   "hl": [
+    2,
+    7,
+    8
+   ],
+   "cap": "**Dispatch** sends each token to the GPUs holding its experts: over **NVLink** in a node, over **RDMA then NVLink** across nodes.",
+   "why": "**Cross the slow link once.** InfiniBand is ~3× slower than NVLink here (≈50 vs ≈155 GB/s), so a token goes once to the target node and is copied locally from there.",
+   "check": {
+    "q": "A token needs two experts on node B, on GPUs 3 and 5. How many times does it cross InfiniBand?",
+    "options": [
+     "Two",
+     "Once, then NVLink forwards it",
+     "Zero"
+    ],
+    "answer": 1,
+    "why": "Deduplicating per node is the main trick for internode bandwidth."
+   }
+  },
+  {
+   "title": "Experts run on received tokens",
+   "file": "deep_ep/buffer.py",
+   "on": [
+    "exp"
+   ],
+   "flow": [
+    [
+     "disp",
+     "exp"
+    ]
+   ],
+   "zoom": 0,
+   "code": "# recv_x holds tokens for this GPU's experts; counts say how to split them\noutputs = grouped_gemm(recv_x, expert_weights,\n                       splits=num_recv_tokens_per_expert)   # one GEMM per local expert\n# FP8 dispatch halves the bytes; experts compute in FP8 too",
+   "hl": [
+    2,
+    3
+   ],
+   "cap": "Each GPU runs its **local experts** on the tokens it received, as one grouped GEMM.",
+   "why": "**Load imbalance shows up here.** A popular expert gets more tokens, and every GPU waits for the slowest one at combine.",
+   "check": {
+    "q": "What does a hot expert cause?",
+    "options": [
+     "Lower accuracy",
+     "Its GPU finishes last, so everyone waits at combine",
+     "Dropped tokens always"
+    ],
+    "answer": 1,
+    "why": "All-to-all is a barrier: the slowest rank sets the pace."
+   }
+  },
+  {
+   "title": "Combine: send results back",
+   "file": "csrc/kernels/intranode.cu",
+   "on": [
+    "comb",
+    "router"
+   ],
+   "flow": [
+    [
+     "exp",
+     "comb"
+    ],
+    [
+     "comb",
+     "router"
+    ]
+   ],
+   "zoom": 0,
+   "code": "# the reverse trip: results return to each token's home GPU and\n# are summed with the router weights\ncombined_x, _, event = buffer.combine(outputs, handle,\n                                      topk_weights=recv_topk_weights)\n# handle remembers the dispatch layout, so combine needs no new counts",
+   "hl": [
+    3,
+    5
+   ],
+   "cap": "**Combine** sends expert outputs back and sums them with the router weights.",
+   "why": "**Twice per layer, every layer.** Dispatch and combine run in every MoE layer, forward and backward, so their speed sets MoE training throughput.",
+   "check": {
+    "q": "Why does combine take a `handle` from dispatch?",
+    "options": [
+     "For security",
+     "It replays the same layout in reverse without recounting",
+     "To pick new experts"
+    ],
+    "answer": 1,
+    "why": "The routes are already known."
+   }
+  },
+  {
+   "title": "Low-latency mode for decoding",
+   "file": "csrc/kernels/internode_ll.cu",
+   "on": [
+    "ll",
+    "disp",
+    "comb"
+   ],
+   "flow": [
+    [
+     "ll",
+     "disp"
+    ],
+    [
+     "ll",
+     "comb"
+    ]
+   ],
+   "zoom": 2,
+   "code": "recv_x, recv_count, handle, event, hook = buffer.low_latency_dispatch(\n    x, topk_idx, num_max_dispatch_tokens_per_rank, num_experts,\n    use_fp8=True, return_recv_hook=True)\n# RDMA writes are issued and the call returns: no SMs are held waiting\nattention_of_next_microbatch()     # overlap\nhook()                             # now actually wait for the data",
+   "hl": [
+    3,
+    4,
+    6
+   ],
+   "cap": "For decoding, **low-latency mode** uses pure RDMA and returns a **hook**, so other work runs while data is in flight.",
+   "why": "**Zero SMs for communication.** The README reports 77 µs dispatch at EP8 rising to 194 µs at EP256 (128 tokens, FP8). Overlap hides most of it.",
+   "check": {
+    "q": "What does `return_recv_hook=True` let you do?",
+    "options": [
+     "Skip the transfer",
+     "Run other work and wait for the data only when you call the hook",
+     "Use NVLink instead"
+    ],
+    "answer": 1,
+    "why": "Splitting send and receive enables two-microbatch overlap."
+   }
+  }
+ ],
+ "result": {
+  "cap": "Router top-k → count per rank/node/expert → dispatch (RDMA once, NVLink fan-out) → grouped experts → combine back.",
+  "takeaways": [
+   "**MoE is an all-to-all problem**: compute is cheap, moving tokens is not.",
+   "**Cross the slow link once per node**, then fan out over NVLink.",
+   "**FP8 dispatch halves bytes**; combine stays BF16 for accuracy.",
+   "**Low-latency mode frees SMs** and overlaps with a hook."
+  ],
+  "production": [
+   "Use normal mode for training and prefill; low-latency mode for decode.",
+   "Tune the SM count (`Buffer.set_num_sms`) against your GEMMs.",
+   "Watch expert load balance; one hot expert stalls the layer."
+  ],
+  "avoid": [
+   "Placing experts without regard to nodes: more tokens cross InfiniBand."
+  ]
+ },
+ "instrument": {
+  "intro": "Bytes one GPU sends in a dispatch, and the time at a given link speed.",
+  "formula": "bytes = tokens × top-k × hidden × bytes per value\ntime  = bytes / bandwidth",
+  "legend": "An upper bound: tokens whose experts are local, or share a node, send less. Combine uses BF16 (2 bytes).",
+  "inputs": [
+   {
+    "id": "T",
+    "label": "Tokens per GPU",
+    "unit": "tok",
+    "min": 1,
+    "max": 8192,
+    "step": 1,
+    "value": 128
+   },
+   {
+    "id": "K",
+    "label": "Experts per token (top-k)",
+    "unit": "k",
+    "min": 1,
+    "max": 16,
+    "step": 1,
+    "value": 8
+   },
+   {
+    "id": "H",
+    "label": "Hidden size",
+    "unit": "dim",
+    "min": 1024,
+    "max": 16384,
+    "step": 512,
+    "value": 7168
+   },
+   {
+    "id": "b",
+    "label": "Bytes per value",
+    "unit": "B",
+    "min": 1,
+    "max": 2,
+    "step": 1,
+    "value": 1
+   },
+   {
+    "id": "B",
+    "label": "Link bandwidth",
+    "unit": "GB/s",
+    "min": 10,
+    "max": 400,
+    "step": 5,
+    "value": 50
+   }
+  ],
+  "values": {
+   "mb": "T * K * H * b / 1e6",
+   "us": "mb / B * 1000",
+   "bf": "T * K * H * 2 / 1e6 / B * 1000"
+  },
+  "bars": [
+   {
+    "label": "This dispatch",
+    "expr": "us",
+    "unit": "µs"
+   },
+   {
+    "label": "Same in BF16",
+    "expr": "bf",
+    "unit": "µs"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "b == 2",
+    "text": "BF16 dispatch moves **{mb} MB**: about **{us} µs**. FP8 would halve it."
+   },
+   {
+    "when": "true",
+    "text": "FP8 dispatch moves **{mb} MB**: about **{us} µs**, vs {bf} µs in BF16."
+   }
+  ],
+  "note": "With the defaults (DeepSeek-V3 decode shape) this gives ~147 µs; DeepEP measures 77–194 µs because local tokens skip the network."
+ }
+}

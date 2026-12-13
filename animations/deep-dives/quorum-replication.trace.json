@@ -1,0 +1,393 @@
+{
+ "title": "Inside quorum replication: Cassandra's R + W > N",
+ "minutes": 10,
+ "hook": "Cassandra has no leader: any replica takes writes. How do you still read your own write, and what heals replicas that missed one?",
+ "source": {
+  "label": "Amazon Dynamo paper",
+  "date": "2007 · foundational",
+  "link": "https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf"
+ },
+ "extra": [
+  {
+   "label": "Cassandra 5.0 docs · Dynamo architecture",
+   "date": "2024",
+   "link": "https://cassandra.apache.org/doc/5.0/cassandra/architecture/dynamo.html"
+  }
+ ],
+ "repo": "apache/cassandra",
+ "ref": "cassandra-5.0.0",
+ "note": "Code excerpts are simplified from Cassandra 5.0.0.",
+ "nodes": {
+  "client": {
+   "x": 20,
+   "y": 30,
+   "label": "Client",
+   "sub": "CL = QUORUM",
+   "z": 0
+  },
+  "coord": {
+   "x": 20,
+   "y": 200,
+   "label": "Coordinator",
+   "sub": "any node",
+   "z": 0
+  },
+  "r1": {
+   "x": 250,
+   "y": 110,
+   "label": "Replica 1",
+   "sub": "ack",
+   "z": 0
+  },
+  "r2": {
+   "x": 250,
+   "y": 290,
+   "label": "Replica 2",
+   "sub": "ack",
+   "z": 0
+  },
+  "r3": {
+   "x": 470,
+   "y": 200,
+   "label": "Replica 3",
+   "sub": "down / slow",
+   "z": 0
+  },
+  "hint": {
+   "x": 20,
+   "y": 380,
+   "label": "Hints",
+   "sub": "stored for later",
+   "z": 1
+  },
+  "repair": {
+   "x": 470,
+   "y": 380,
+   "label": "Read repair",
+   "sub": "fix stale copy",
+   "z": 1
+  },
+  "ring": {
+   "x": 250,
+   "y": 420,
+   "label": "Token ring",
+   "sub": "who owns the key",
+   "z": 2
+  }
+ },
+ "edges": [
+  [
+   "client",
+   "coord"
+  ],
+  [
+   "coord",
+   "r1"
+  ],
+  [
+   "coord",
+   "r2"
+  ],
+  [
+   "coord",
+   "r3"
+  ],
+  [
+   "coord",
+   "hint"
+  ],
+  [
+   "hint",
+   "r3"
+  ],
+  [
+   "repair",
+   "r3"
+  ],
+  [
+   "coord",
+   "ring"
+  ],
+  [
+   "r2",
+   "repair"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "Find the replicas",
+   "file": "src/java/org/apache/cassandra/locator/ReplicaPlans.java",
+   "on": [
+    "coord",
+    "ring",
+    "r1",
+    "r2",
+    "r3"
+   ],
+   "flow": [
+    [
+     "client",
+     "coord"
+    ],
+    [
+     "coord",
+     "ring"
+    ]
+   ],
+   "zoom": 1,
+   "code": "// the key's token decides its N replicas on the ring\nToken tk = DatabaseDescriptor.getPartitioner().getToken(mutation.key().getKey());\nReplicaPlan.ForWrite plan = ReplicaPlans.forWrite(keyspace, consistencyLevel, tk,\n                                                  ReplicaPlans.writeNormal);\n// plan.contacts(): every live replica; plan.writeQuorum(): how many acks to wait for",
+   "hl": [
+    2,
+    3,
+    5
+   ],
+   "cap": "The **coordinator** (any node) hashes the key to a token and finds its **N** replicas on the ring.",
+   "why": "**No leader.** Every replica accepts writes; the client chooses how many must answer with its **consistency level**.",
+   "check": {
+    "q": "Which node coordinates a write?",
+    "options": [
+     "Always the first replica",
+     "Whichever node the client connected to",
+     "A leader elected per key"
+    ],
+    "answer": 1,
+    "why": "Any node can coordinate; it forwards to the replicas."
+   }
+  },
+  {
+   "title": "Wait for W acks",
+   "file": "src/java/org/apache/cassandra/db/ConsistencyLevel.java",
+   "on": [
+    "coord",
+    "r1",
+    "r2",
+    "r3"
+   ],
+   "flow": [
+    [
+     "coord",
+     "r1"
+    ],
+    [
+     "coord",
+     "r2"
+    ],
+    [
+     "coord",
+     "r3"
+    ]
+   ],
+   "zoom": 0,
+   "code": "public static int quorumFor(AbstractReplicationStrategy rs) {\n    return (rs.getReplicationFactor().allReplicas / 2) + 1;\n}\n// StorageProxy.performWrite sends to ALL replicas, then the\n// AbstractWriteResponseHandler returns to the client after blockFor() acks\nint blockFor = consistencyLevel.blockForWrite(replicationStrategy, pending);",
+   "hl": [
+    2,
+    4,
+    6
+   ],
+   "cap": "The write goes to **all** replicas, but the client gets an answer after **W** acks (QUORUM = N/2 + 1).",
+   "why": "**Slow replicas do not block you.** With N = 3 and QUORUM, the two fastest acks answer the client; the third catches up.",
+   "check": {
+    "q": "With N = 3 and CL = QUORUM, how many replicas receive the write?",
+    "options": [
+     "2",
+     "3",
+     "1"
+    ],
+    "answer": 1,
+    "why": "All three get it; the coordinator only waits for two."
+   }
+  },
+  {
+   "title": "Hint for the down replica",
+   "file": "src/java/org/apache/cassandra/service/StorageProxy.java",
+   "on": [
+    "hint",
+    "r3"
+   ],
+   "flow": [
+    [
+     "coord",
+     "hint"
+    ],
+    [
+     "hint",
+     "r3"
+    ]
+   ],
+   "zoom": 1,
+   "code": "// a replica that is down when we write gets a hint instead\nif (!FailureDetector.instance.isAlive(destination)) {\n    submitHint(mutation, destination, responseHandler);   // stored on the coordinator\n    continue;\n}\n// HintsService replays stored hints when the node comes back\n// (only within max_hint_window, default 3 hours)",
+   "hl": [
+    3,
+    7
+   ],
+   "cap": "If a replica is down, the coordinator stores a **hint** and replays it when the node returns.",
+   "why": "**Hints are a shortcut, not a guarantee.** After the hint window, or if the coordinator dies, the replica stays stale until repair.",
+   "check": {
+    "q": "A replica is down for 6 hours with the default hint window. What fixes its missed writes?",
+    "options": [
+     "Hints, fully",
+     "Hints cover ~3 hours; the rest needs repair",
+     "Nothing is missed"
+    ],
+    "answer": 1,
+    "why": "Past the window, hints stop; run repair."
+   }
+  },
+  {
+   "title": "Read R replicas",
+   "file": "src/java/org/apache/cassandra/service/reads/AbstractReadExecutor.java",
+   "on": [
+    "coord",
+    "r1",
+    "r2"
+   ],
+   "flow": [
+    [
+     "coord",
+     "r1"
+    ],
+    [
+     "coord",
+     "r2"
+    ]
+   ],
+   "zoom": 0,
+   "code": "public void executeAsync() {\n    // one replica returns the full data, the others only a hash (digest)\n    makeFullDataRequests(replicaPlan().contacts().subList(0, 1));\n    makeDigestRequests(replicaPlan().contacts().subList(1, blockFor));\n}\n// ReadCallback waits for blockFor responses; if digests differ,\n// the coordinator asks for full data and keeps the newest timestamp",
+   "hl": [
+    3,
+    4,
+    7
+   ],
+   "cap": "A read asks **R** replicas: one for full data, the rest for a **digest**. Mismatches resolve by **newest timestamp**.",
+   "why": "**R + W > N means overlap.** With W = 2 and R = 2 out of 3, at least one read replica has the latest write.",
+   "check": {
+    "q": "N = 3, W = 1, R = 1. Can a read miss the latest write?",
+    "options": [
+     "No",
+     "Yes: the read may hit a replica the write has not reached",
+     "Only during a crash"
+    ],
+    "answer": 1,
+    "why": "1 + 1 = 2, not more than 3: no guaranteed overlap."
+   }
+  },
+  {
+   "title": "Repair what was stale",
+   "file": "src/java/org/apache/cassandra/service/reads/repair/BlockingReadRepair.java",
+   "on": [
+    "repair",
+    "r2",
+    "r3"
+   ],
+   "flow": [
+    [
+     "r2",
+     "repair"
+    ],
+    [
+     "repair",
+     "r3"
+    ]
+   ],
+   "zoom": 1,
+   "code": "// digests disagreed: merge the full responses, newest cell wins,\n// then send the merged result to replicas that were behind\npublic void repairPartition(DecoratedKey key, Map<Replica, Mutation> mutations, ...) {\n    for (Map.Entry<Replica, Mutation> e : mutations.entrySet())\n        sendRepairMutation(e.getValue(), e.getKey());\n    // blocking: the read returns only after enough replicas are fixed\n}",
+   "hl": [
+    1,
+    5
+   ],
+   "cap": "**Read repair** pushes the newest version to replicas that answered with old data.",
+   "why": "**Last write wins by timestamp.** Clock skew between clients can make an older write win; Cassandra uses lightweight transactions (Paxos) when order really matters.",
+   "check": {
+    "q": "Two writes for the same cell have timestamps 100 and 105. Which survives repair?",
+    "options": [
+     "The one that arrived first",
+     "Timestamp 105",
+     "Both, as siblings"
+    ],
+    "answer": 1,
+    "why": "Cassandra resolves by highest timestamp per cell."
+   }
+  }
+ ],
+ "result": {
+  "cap": "Token → N replicas → write to all, wait for W → hint the down ones → read R with digests → repair the stale.",
+  "takeaways": [
+   "**R + W > N** gives read-your-writes overlap; QUORUM/QUORUM is the common choice.",
+   "**No leader**: any node coordinates, and slow replicas do not block.",
+   "**Hints and read repair heal quickly; full repair heals the rest.**",
+   "**Last write wins** by timestamp; clocks matter."
+  ],
+  "production": [
+   "Use LOCAL_QUORUM per data centre to avoid cross-region latency.",
+   "Run incremental repair on a schedule shorter than gc_grace_seconds.",
+   "Use LWT only where you need compare-and-set."
+  ],
+  "avoid": [
+   "CL = ONE for writes you later read with ONE and expect to see."
+  ]
+ },
+ "instrument": {
+  "intro": "Pick N, R and W: does every read overlap the latest write?",
+  "formula": "overlap = R + W − N     (> 0 means every read sees the latest write)",
+  "legend": "R and W above N are capped at N.",
+  "inputs": [
+   {
+    "id": "N",
+    "label": "Replicas (N)",
+    "unit": "copies",
+    "min": 1,
+    "max": 7,
+    "step": 1,
+    "value": 3
+   },
+   {
+    "id": "R",
+    "label": "Read replicas (R)",
+    "unit": "copies",
+    "min": 1,
+    "max": 7,
+    "step": 1,
+    "value": 2
+   },
+   {
+    "id": "W",
+    "label": "Write acks (W)",
+    "unit": "copies",
+    "min": 1,
+    "max": 7,
+    "step": 1,
+    "value": 2
+   }
+  ],
+  "values": {
+   "r": "Math.min(R, N)",
+   "w": "Math.min(W, N)",
+   "ov": "r + w - N",
+   "wf": "N - w",
+   "rf": "N - r"
+  },
+  "bars": [
+   {
+    "label": "Read replicas",
+    "expr": "r",
+    "unit": "copies"
+   },
+   {
+    "label": "Write acks",
+    "expr": "w",
+    "unit": "copies"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "ov > 0",
+    "text": "Overlap of **{ov}**: every read sees the latest write. Writes survive {wf} slow or down replicas, reads {rf}."
+   },
+   {
+    "when": "true",
+    "text": "No guaranteed overlap: a read can miss the latest write. Raise R or W so R + W > {N}."
+   }
+  ],
+  "note": "N = 3 with QUORUM reads and writes (2 + 2 > 3) is the usual default."
+ }
+}

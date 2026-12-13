@@ -1,0 +1,103 @@
+{
+  "title": "Inside the vLLM V1 engine",
+  "hook": "Follow one request from `curl` to the next token through vLLM V1's real call path.",
+  "minutes": 14,
+  "source": { "label": "vLLM blog · Inside vLLM: Anatomy", "date": "Sep 2025", "link": "https://blog.vllm.ai/2025/09/05/anatomy-of-vllm.html" },
+  "extra": [{ "label": "vLLM V1 release post", "date": "Jan 2025", "link": "https://blog.vllm.ai/2025/01/27/v1-alpha-release.html" }],
+  "papers": [{ "title": "PagedAttention", "link": "https://arxiv.org/abs/2309.06180" }, { "title": "Sarathi-Serve", "link": "https://arxiv.org/abs/2403.02310" }],
+  "repo": "vllm-project/vllm", "ref": "42172ad18fbc22c89d0063184e4570cc84186e16",
+  "note": "Code excerpts are simplified from vLLM at commit 42172ad (Aug 2025), the version the Anatomy post analysed. \"Open the real file\" links to that commit.",
+  "nodes": {
+    "client": { "x": 20, "y": 30, "label": "Client", "sub": "POST /v1/completions", "z": 0 },
+    "api": { "x": 20, "y": 200, "label": "API server", "sub": "tokenize · stream", "z": 0 },
+    "core": { "x": 250, "y": 200, "label": "EngineCore", "sub": "busy loop", "z": 0 },
+    "gpu": { "x": 470, "y": 200, "label": "GPU worker", "sub": "model runner", "z": 0 },
+    "kv": { "x": 470, "y": 30, "label": "KV cache", "sub": "16-token blocks", "z": 1 },
+    "sched": { "x": 250, "y": 360, "label": "Scheduler", "sub": "token budget", "z": 1 },
+    "kvm": { "x": 470, "y": 360, "label": "KV cache manager", "sub": "free_block_queue", "z": 2 }
+  },
+  "boxes": [{ "x": 232, "y": 175, "w": 400, "h": 270, "label": "ENGINECORE PROCESS", "z": 1 }],
+  "edges": [["client", "api"], ["api", "core"], ["core", "gpu"], ["core", "sched"], ["sched", "kvm"], ["kvm", "kv"], ["gpu", "kv"]],
+  "stops": [
+    { "title": "Request arrives", "file": "vllm/entrypoints/openai/api_server.py", "on": ["client", "api"], "flow": [["client", "api"]], "zoom": 0,
+      "code": "# API server process: the CPU-heavy work lives here\nasync def create_completion(request):\n    prompt_ids = await tokenizer.encode(request.prompt)\n    params = SamplingParams(temperature=0.7, max_tokens=50)\n    async for out in engine.generate(prompt_ids, params, request_id):\n        yield detokenize(out)   # streamed back as tokens arrive",
+      "hl": [3, 5],
+      "cap": "Tokenizing and streaming run in the **API server process**, away from the GPU loop.",
+      "why": "**Why a separate process?** For Llama-8B on an H100 a GPU step is only ~5 ms. Any CPU work in the same loop shows up as an idle GPU.",
+      "check": { "q": "What would happen if tokenizing ran inside the engine's step loop?", "options": ["Nothing, tokenizing is cheap", "The GPU would wait between steps", "Prefix caching would stop working"], "answer": 1, "why": "With a ~5 ms step, even a few ms of CPU work per step is a big share of GPU time lost." } },
+    { "title": "Handed to EngineCore", "file": "vllm/v1/engine/core.py", "on": ["api", "core"], "flow": [["api", "core"]], "zoom": 1,
+      "code": "class EngineCore:\n    def step(self):\n        # 1. decide which requests run and how many tokens each\n        scheduler_output = self.scheduler.schedule()\n        # 2. run the model on that batch\n        model_output = self.model_executor.execute_model(scheduler_output)\n        # 3. append tokens, check stop conditions, free finished requests\n        return self.scheduler.update_from_output(scheduler_output, model_output)",
+      "hl": [4, 6, 8],
+      "cap": "Token ids cross a **ZeroMQ** socket. EngineCore's loop does three things: schedule, execute, update.",
+      "why": "**The busy loop.** Everything else (tokenizing, multimodal preprocessing, detokenizing, streaming) now overlaps with this loop instead of adding to it.",
+      "check": { "q": "Which process owns the scheduler?", "options": ["The API server", "EngineCore", "Each GPU worker"], "answer": 1, "why": "EngineCore runs only the scheduler and the model executor, in its own process." } },
+    { "title": "Scheduler picks tokens", "file": "vllm/v1/core/sched/scheduler.py", "on": ["sched"], "flow": [["core", "sched"]], "zoom": 1,
+      "code": "token_budget = self.max_num_scheduled_tokens\n# running requests first: they are decoding\nfor req in self.running:\n    n = req.num_new_tokens          # usually 1, more with spec decode\n    token_budget -= n\n    num_scheduled[req.id] = n\n# then waiting requests: new prompts\nfor req in self.waiting:\n    n = min(req.num_prompt_tokens_left, token_budget)  # chunked prefill\n    num_scheduled[req.id] = n\n    token_budget -= n",
+      "hl": [3, 8, 9],
+      "cap": "The result is just **{request_id: num_tokens}** under a fixed budget.",
+      "why": "**Tokens, not phases.** V0 could run only prefills or only decodes in one step. V1 mixes them: a long prompt that does not fit is simply cut, which is chunked prefill.",
+      "check": { "q": "Budget 2048, 300 requests decoding, a 5000-token prompt arrives. How many prompt tokens run this step?", "options": ["0", "1748", "2048"], "answer": 1, "why": "Decodes go first (300 tokens); the prompt takes the 1748 left and finishes over later steps." } },
+    { "title": "KV blocks allocated", "file": "vllm/v1/core/kv_cache_manager.py", "on": ["kvm", "kv"], "flow": [["sched", "kvm"], ["kvm", "kv"]], "zoom": 2,
+      "code": "def allocate_slots(self, request, num_new_tokens):\n    # full 16-token blocks already cached under the same hash chain\n    hit_blocks = self.find_longest_cache_hit(request.block_hashes)\n    need = ceil((num_new_tokens - len(hit_blocks) * 16) / 16)\n    if need > self.block_pool.num_free_blocks:\n        return None            # scheduler preempts and recomputes later\n    blocks = self.block_pool.get_new_blocks(need)  # pop from free_block_queue\n    self.req_to_blocks[request.id] += hit_blocks + blocks",
+      "hl": [3, 4, 6],
+      "cap": "Blocks of **16 tokens** come off the free queue; cached prefix blocks are reused by hash.",
+      "why": "**The hash chain.** Each full block's hash covers the previous block's hash plus its own tokens, so a hit means the whole prefix matches. Partial blocks are never cached.",
+      "check": { "q": "Two prompts share a 40-token prefix. How many tokens can the second reuse?", "options": ["40", "32", "16"], "answer": 1, "why": "Only full 16-token blocks are hashed: 2 blocks (32 tokens) are reused, the last 8 are recomputed." } },
+    { "title": "Forward pass on the GPU", "file": "vllm/v1/worker/gpu_model_runner.py", "on": ["gpu", "kv"], "flow": [["core", "gpu"], ["gpu", "kv"]], "zoom": 1,
+      "code": "def execute_model(self, scheduler_output):\n    self._update_states(scheduler_output)   # persistent batch: apply the diff\n    input_ids, positions, slot_mapping = self._prepare_inputs()\n    if self.use_cuda_graph and num_tokens in self.cudagraph_batch_sizes:\n        hidden = self.cudagraphs[num_tokens].replay()\n    else:\n        hidden = self.model(input_ids, positions)   # one flattened sequence\n    logits = self.model.compute_logits(hidden[last_token_index])\n    return self.sampler(logits)",
+      "hl": [2, 5, 7],
+      "cap": "Every sequence is packed into **one flattened sequence**; a captured CUDA graph replays the step.",
+      "why": "**Diffs, not rebuilds.** Input tensors persist between steps and only the changes are applied. `slot_mapping` tells the paged-attention kernel where each token's KV lives.",
+      "check": { "q": "Why replay a pre-captured CUDA graph?", "options": ["To skip per-kernel launch overhead", "To use less KV memory", "To fit more requests in a batch"], "answer": 0, "why": "A graph launches the whole step's kernels at once, cutting CPU launch cost per step." } },
+    { "title": "Token streams back", "file": "vllm/v1/engine/output_processor.py", "on": ["api", "client"], "flow": [["api", "client"], ["core", "api"]], "zoom": 0,
+      "code": "for out in engine_core_outputs:\n    req = self.request_states[out.request_id]\n    req.append(out.new_token_ids)\n    if out.finished:   # EOS, max_tokens, stop string\n        self.free(req)   # its KV blocks go back to the pool\n    queue.put(detokenize(req))   # streamed to the client",
+      "hl": [4, 5],
+      "cap": "Finished requests return their blocks. Same GPU kernels as V0, **up to 1.7× the throughput**.",
+      "why": "**Where the 1.7× came from:** cutting CPU overhead across the stack, not faster kernels. Prefix caching costs under 1% even at 0% hits, so it is on by default.",
+      "check": { "q": "V1 prefix caching at a 0% hit rate costs about…", "options": ["20% throughput", "5% throughput", "under 1% throughput"], "answer": 2, "why": "Constant-time eviction and fewer Python objects made the bookkeeping nearly free." } }
+  ],
+  "result": {
+    "cap": "The whole V1 path: split processes, one token budget, 16-token blocks, hashed prefixes, CUDA graphs.",
+    "takeaways": [
+      "**On fast GPUs, CPU overhead is the enemy.** V1's gain came from moving CPU work off the hot loop.",
+      "**A token budget unifies features.** Chunked prefill, prefix caching and speculative decoding all become \"how many tokens for this request this step\".",
+      "**Decodes go first**, which protects inter-token latency.",
+      "**Only full blocks are cached**, so align shared prefixes to 16 tokens if you can."
+    ],
+    "production": [
+      "Put a **stable system prompt and tool list** first in every request so prefix caching gets long hits.",
+      "Tune `max_num_batched_tokens` with `vllm bench serve` against your TTFT and inter-token SLOs.",
+      "Watch **preemptions** in the metrics: each one is a recompute and means the KV pool is too small.",
+      "Use a **cache salt** for tenants that must never share cached prefixes."
+    ],
+    "avoid": ["Prefix caching won't help when prompts differ from the first token, such as per-user data placed before shared instructions."]
+  },
+  "instrument": {
+    "intro": "One scheduler step: decodes take their tokens first, a new prompt gets the rest, minus whatever the prefix cache holds.",
+    "formula": "room          = token budget − running decodes\nprefill steps = ceil(prompt tokens to compute / room)\ncached        = full 16-token blocks of the shared prefix",
+    "legend": "Block size 16 and full-blocks-only caching come from the post. Speculative tokens and other waiting prompts are ignored.",
+    "inputs": [
+      { "id": "B", "label": "Token budget", "unit": "tok", "min": 256, "max": 16384, "step": 256, "value": 2048 },
+      { "id": "D", "label": "Running decodes", "unit": "req", "min": 0, "max": 1024, "step": 8, "value": 128 },
+      { "id": "P", "label": "New prompt", "unit": "tok", "min": 16, "max": 32768, "step": 16, "value": 8000 },
+      { "id": "C", "label": "Prefix already cached", "unit": "tok", "min": 0, "max": 32768, "step": 16, "value": 6000 }
+    ],
+    "values": {
+      "room": "Math.max(0, B - D)",
+      "cached": "Math.floor(Math.min(C, P - 1) / 16) * 16",
+      "reused": "cached / 16",
+      "blocks": "Math.ceil(P / 16)",
+      "stepsNo": "room > 0 ? Math.ceil(P / room) : 0",
+      "stepsYes": "room > 0 ? Math.ceil((P - cached) / room) : 0"
+    },
+    "bars": [
+      { "label": "Steps, no prefix cache", "expr": "stepsNo", "unit": "steps" },
+      { "label": "Steps, with prefix cache", "expr": "stepsYes", "unit": "steps" }
+    ],
+    "verdict": [
+      { "when": "room <= 0", "text": "The **{D}** decodes use the whole budget, so the prompt waits." },
+      { "when": "true", "text": "**{room}** tokens of room per step. The prompt needs **{stepsNo}** steps alone; the cache reuses **{reused}** of **{blocks}** blocks and cuts that to **{stepsYes}**." }
+    ],
+    "note": "The last prompt token always runs, because its logits are needed to sample the first output token."
+  }
+}

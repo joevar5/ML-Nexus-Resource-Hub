@@ -1,0 +1,407 @@
+{
+ "title": "Inside SGLang: RadixAttention and the overlap scheduler",
+ "minutes": 12,
+ "hook": "How does SGLang find shared prefixes in a tree, and keep the GPU busy while the CPU plans the next batch?",
+ "source": {
+  "label": "LMSYS · SGLang v0.4",
+  "date": "Dec 2024",
+  "link": "https://www.lmsys.org/blog/2024-12-04-sglang-v0-4"
+ },
+ "extra": [
+  {
+   "label": "SGLang paper (RadixAttention)",
+   "date": "NeurIPS 2024",
+   "link": "https://arxiv.org/abs/2312.07104"
+  }
+ ],
+ "papers": [
+  {
+   "title": "SGLang",
+   "link": "https://arxiv.org/abs/2312.07104"
+  },
+  {
+   "title": "PagedAttention",
+   "link": "https://arxiv.org/abs/2309.06180"
+  }
+ ],
+ "repo": "sgl-project/sglang",
+ "ref": "v0.4.0",
+ "note": "Code excerpts are simplified from SGLang v0.4.0 (Dec 2024), the release the LMSYS post describes. Kept as a core topic: RadixAttention and the overlap scheduler are still how SGLang works.",
+ "nodes": {
+  "client": {
+   "x": 20,
+   "y": 30,
+   "label": "Client",
+   "sub": "HTTP request",
+   "z": 0
+  },
+  "tok": {
+   "x": 20,
+   "y": 200,
+   "label": "TokenizerManager",
+   "sub": "tokenize",
+   "z": 0
+  },
+  "sched": {
+   "x": 250,
+   "y": 200,
+   "label": "Scheduler",
+   "sub": "policy: lpm",
+   "z": 0
+  },
+  "radix": {
+   "x": 250,
+   "y": 360,
+   "label": "Radix cache",
+   "sub": "token tree → KV",
+   "z": 1
+  },
+  "worker": {
+   "x": 470,
+   "y": 200,
+   "label": "TP worker",
+   "sub": "forward pass",
+   "z": 0
+  },
+  "kv": {
+   "x": 470,
+   "y": 360,
+   "label": "KV pool",
+   "sub": "token slots",
+   "z": 2
+  },
+  "detok": {
+   "x": 20,
+   "y": 360,
+   "label": "Detokenizer",
+   "sub": "stream text",
+   "z": 1
+  }
+ },
+ "boxes": [
+  {
+   "x": 232,
+   "y": 175,
+   "w": 400,
+   "h": 270,
+   "label": "SCHEDULER PROCESS + GPU",
+   "z": 1
+  }
+ ],
+ "edges": [
+  [
+   "client",
+   "tok"
+  ],
+  [
+   "tok",
+   "sched"
+  ],
+  [
+   "sched",
+   "radix"
+  ],
+  [
+   "sched",
+   "worker"
+  ],
+  [
+   "radix",
+   "kv"
+  ],
+  [
+   "worker",
+   "kv"
+  ],
+  [
+   "worker",
+   "detok"
+  ],
+  [
+   "detok",
+   "client"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "Tokenize and hand off",
+   "file": "python/sglang/srt/managers/tokenizer_manager.py",
+   "on": [
+    "client",
+    "tok"
+   ],
+   "flow": [
+    [
+     "client",
+     "tok"
+    ],
+    [
+     "tok",
+     "sched"
+    ]
+   ],
+   "zoom": 0,
+   "code": "async def generate_request(self, obj):\n    input_ids = self.tokenizer.encode(obj.text)\n    tokenized = TokenizedGenerateReqInput(obj.rid, input_ids, obj.sampling_params)\n    self.send_to_scheduler.send_pyobj(tokenized)   # ZeroMQ to the scheduler process\n    async for out in self._wait_one_response(obj):\n        yield out",
+   "hl": [
+    2,
+    4
+   ],
+   "cap": "Like vLLM, the **tokenizer**, **scheduler** and **detokenizer** are separate processes linked by ZeroMQ.",
+   "why": "**Three processes.** An unoptimized engine can spend as much as half its time on CPU overhead, so text work stays off the scheduler loop.",
+   "check": {
+    "q": "Why is the detokenizer its own process?",
+    "options": [
+     "It needs its own GPU",
+     "Turning ids into text is CPU work that would otherwise delay scheduling",
+     "ZeroMQ requires it"
+    ],
+    "answer": 1,
+    "why": "Every millisecond of CPU work in the scheduler loop is a millisecond the next batch is not being prepared."
+   }
+  },
+  {
+   "title": "Match the prefix in the tree",
+   "file": "python/sglang/srt/mem_cache/radix_cache.py",
+   "on": [
+    "sched",
+    "radix"
+   ],
+   "flow": [
+    [
+     "sched",
+     "radix"
+    ]
+   ],
+   "zoom": 1,
+   "code": "def match_prefix(self, key: List[int]):\n    value, node = [], self.root_node\n    while len(key) > 0 and key[0] in node.children:\n        child = node.children[key[0]]\n        prefix_len = _key_match(child.key, key)   # tokens that agree\n        if prefix_len < len(child.key):\n            new_node = self._split_node(child.key, child, prefix_len)\n            value.append(new_node.value); node = new_node; break\n        value.append(child.value); node = child; key = key[prefix_len:]\n    return torch.concat(value), node   # KV slot indices + deepest node",
+   "hl": [
+    3,
+    5,
+    7
+   ],
+   "cap": "Each edge of the **radix tree** holds a run of token ids; its value holds where their KV lives.",
+   "why": "**A tree, not a hash table.** Any shared prefix, of any length, is found by walking from the root. Nodes split where two requests diverge, so a match is exact to the token.",
+   "check": {
+    "q": "Two prompts share their first 37 tokens. How much KV does the second reuse?",
+    "options": [
+     "32 tokens (2 blocks of 16)",
+     "37 tokens",
+     "None until the first finishes"
+    ],
+    "answer": 1,
+    "why": "The radix tree splits a node at the exact divergence point, so reuse is token-precise rather than block-rounded."
+   }
+  },
+  {
+   "title": "Order the queue by prefix",
+   "file": "python/sglang/srt/managers/schedule_policy.py",
+   "on": [
+    "sched",
+    "radix"
+   ],
+   "flow": [
+    [
+     "sched",
+     "radix"
+    ]
+   ],
+   "zoom": 1,
+   "code": "def calc_priority(self, waiting_queue):\n    if len(waiting_queue) > 128 and self.policy == \"lpm\":\n        policy = \"fcfs\"      # matching every request gets too expensive\n    else:\n        policy = self.policy\n    if policy == \"lpm\":      # longest prefix match\n        for r in waiting_queue:\n            r.prefix_indices, r.last_node = self.tree_cache.match_prefix(r.adjust_max_prefix_ids())\n        waiting_queue.sort(key=lambda r: -len(r.prefix_indices))",
+   "hl": [
+    2,
+    3,
+    9
+   ],
+   "cap": "The default policy **lpm** runs requests with the longest cached prefix first.",
+   "why": "**Cache-aware scheduling.** Serving requests that hit the cache first keeps their shared nodes alive in memory. Past 128 waiting requests it falls back to first come, first served.",
+   "check": {
+    "q": "Why switch to FCFS when more than 128 requests wait?",
+    "options": [
+     "FCFS is always faster",
+     "Matching and sorting every waiting request on each step costs too much CPU",
+     "The tree can only hold 128 requests"
+    ],
+    "answer": 1,
+    "why": "lpm calls match_prefix for every waiting request, which grows expensive exactly when the server is busiest."
+   }
+  },
+  {
+   "title": "Plan one batch ahead",
+   "file": "python/sglang/srt/managers/tp_worker_overlap_thread.py",
+   "on": [
+    "sched",
+    "worker"
+   ],
+   "flow": [
+    [
+     "sched",
+     "worker"
+    ]
+   ],
+   "zoom": 1,
+   "code": "def forward_batch_generation(self, model_worker_batch):\n    # queue the batch for the GPU thread and return at once\n    self.input_queue.put((model_worker_batch.copy(), self.future_token_ids_ct))\n    bs = len(model_worker_batch.seq_lens)\n    # placeholders the NEXT batch can reference before these tokens exist\n    future_next_token_ids = torch.arange(-(self.future_token_ids_ct + bs),\n                                         -self.future_token_ids_ct, dtype=torch.int32)\n    self.future_token_ids_ct += bs\n    return None, future_next_token_ids",
+   "hl": [
+    3,
+    6,
+    7
+   ],
+   "cap": "The scheduler prepares batch N+1 while the GPU is still running batch N.",
+   "why": "**Future tokens.** The next batch refers to tokens that do not exist yet with negative ids, which the GPU thread resolves in place. This hides radix-cache work and metadata prep behind GPU compute.",
+   "check": {
+    "q": "What does the overlap scheduler hide?",
+    "options": [
+     "GPU kernel time",
+     "CPU work such as radix-cache operations and batch metadata",
+     "Network latency to the client"
+    ],
+    "answer": 1,
+    "why": "The CPU runs one batch ahead, so its work overlaps the GPU step instead of sitting between steps."
+   }
+  },
+  {
+   "title": "Insert and evict",
+   "file": "python/sglang/srt/mem_cache/radix_cache.py",
+   "on": [
+    "radix",
+    "kv"
+   ],
+   "flow": [
+    [
+     "radix",
+     "kv"
+    ]
+   ],
+   "zoom": 2,
+   "code": "def cache_finished_req(self, req):\n    token_ids = (req.origin_input_ids + req.output_ids)[:-1]\n    kv_indices = self.req_to_token_pool.req_to_token[req.req_pool_idx, :len(token_ids)]\n    new_prefix_len = self.insert(token_ids, kv_indices.clone())   # keep it for later\n    self.token_to_kv_pool.free(kv_indices[len(req.prefix_indices):new_prefix_len])\n    self.dec_lock_ref(req.last_node)       # node may now be evicted\n\ndef evict(self, num_tokens):\n    leaves = self._collect_leaves()        # only unlocked leaves (lock_ref == 0)\n    heapq.heapify(leaves)                  # ordered by last access time: LRU",
+   "hl": [
+    4,
+    6,
+    9,
+    10
+   ],
+   "cap": "Finished requests stay in the tree; **LRU leaves** are evicted when memory runs short.",
+   "why": "**Lock counts.** A node in use by a running request has `lock_ref > 0` and is never evicted. Eviction only removes unlocked leaves, oldest first.",
+   "check": {
+    "q": "Which nodes can be evicted?",
+    "options": [
+     "Any node",
+     "Only leaves with no running request using them",
+     "Only the root"
+    ],
+    "answer": 1,
+    "why": "Removing an inner node would break its children; removing a locked node would pull KV out from under a running request."
+   }
+  },
+  {
+   "title": "Stream back",
+   "file": "python/sglang/srt/managers/detokenizer_manager.py",
+   "on": [
+    "detok",
+    "client"
+   ],
+   "flow": [
+    [
+     "worker",
+     "detok"
+    ],
+    [
+     "detok",
+     "client"
+    ]
+   ],
+   "zoom": 0,
+   "code": "def event_loop(self):\n    while True:\n        recv_obj = self.recv_from_scheduler.recv_pyobj()\n        texts = self.tokenizer.batch_decode(recv_obj.decode_ids)\n        self.send_to_tokenizer.send_pyobj(BatchStrOut(recv_obj.rids, texts))",
+   "hl": [
+    4
+   ],
+   "cap": "Overlap gave **1.1×** over SGLang's previous version and **1.3×** over other baselines.",
+   "why": "**Measured, not assumed.** The team checked with Nsight: five consecutive decode batches with no idle GPU time.",
+   "check": {
+    "q": "The overlap scheduler helps most when…",
+    "options": [
+     "Models are huge and GPU steps are long",
+     "Models are small or tensor parallelism is large, so CPU time is a bigger share",
+     "Prompts are very long"
+    ],
+    "answer": 1,
+    "why": "The post says the speedup is largest on small models and large TP sizes, where each GPU step is short."
+   }
+  }
+ ],
+ "result": {
+  "cap": "A radix tree finds any shared prefix; a one-batch-ahead scheduler hides the CPU work.",
+  "takeaways": [
+   "**A radix tree reuses prefixes to the exact token**, not rounded to blocks.",
+   "**Longest-prefix-first** keeps shared nodes hot, until the queue is too long to sort.",
+   "**Overlap CPU with GPU** by planning batch N+1 during batch N, using placeholder token ids.",
+   "**Lock counts protect live KV**; only unlocked leaves are evicted."
+  ],
+  "production": [
+   "Use the **cache-aware router** (`sglang-router`) across replicas: the post reports up to **1.9×** throughput and **3.8×** higher hit rate.",
+   "Keep system prompts and few-shot examples **identical byte for byte** across requests so they land on the same tree path.",
+   "If you see stalls with many waiting requests, remember lpm turns into FCFS past 128 queued requests."
+  ]
+ },
+ "instrument": {
+  "intro": "N requests share a system prompt of S tokens, each followed by U unique tokens. How many prompt tokens must actually be computed?",
+  "formula": "without prefix reuse = N × (S + U)\nwith a radix cache  = S + N × U   (first request computes the prefix)",
+  "legend": "Assumes the shared prefix stays in the tree between requests.",
+  "inputs": [
+   {
+    "id": "N",
+    "label": "Requests",
+    "unit": "req",
+    "min": 1,
+    "max": 1000,
+    "step": 1,
+    "value": 200
+   },
+   {
+    "id": "S",
+    "label": "Shared prefix",
+    "unit": "tok",
+    "min": 0,
+    "max": 16000,
+    "step": 100,
+    "value": 3000
+   },
+   {
+    "id": "U",
+    "label": "Unique part",
+    "unit": "tok",
+    "min": 1,
+    "max": 4000,
+    "step": 10,
+    "value": 200
+   }
+  ],
+  "values": {
+   "without": "N * (S + U)",
+   "withc": "S + N * U",
+   "saved": "1 - withc / without"
+  },
+  "bars": [
+   {
+    "label": "Computed, no reuse",
+    "expr": "without",
+    "unit": "tok"
+   },
+   {
+    "label": "Computed, radix cache",
+    "expr": "withc",
+    "unit": "tok"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "S == 0",
+    "text": "No shared prefix, nothing to reuse."
+   },
+   {
+    "when": "true",
+    "text": "The radix cache skips **{saved}** of the prompt work: **{withc}** tokens instead of **{without}**."
+   }
+  ],
+  "note": "Shown as a fraction: 0.9 means 90% of prefill compute saved."
+ }
+}

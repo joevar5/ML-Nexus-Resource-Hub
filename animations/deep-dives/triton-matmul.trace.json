@@ -1,0 +1,389 @@
+{
+ "title": "Triton: tiling one matrix multiplication",
+ "minutes": 10,
+ "hook": "How does a ~60-line Python kernel match cuBLAS? Follow one tile of C through the official Triton matmul tutorial.",
+ "source": {
+  "label": "Triton tutorial · matrix multiplication",
+  "date": "v3.4, 2025",
+  "link": "https://triton-lang.org/main/getting-started/tutorials/03-matrix-multiplication.html"
+ },
+ "repo": "triton-lang/triton",
+ "ref": "v3.4.0",
+ "note": "Code is quoted from python/tutorials/03-matrix-multiplication.py at Triton v3.4.0, lightly trimmed.",
+ "nodes": {
+  "host": {
+   "x": 20,
+   "y": 30,
+   "label": "Python launcher",
+   "sub": "grid + autotune",
+   "z": 0
+  },
+  "grid": {
+   "x": 20,
+   "y": 200,
+   "label": "Program grid",
+   "sub": "one per C tile",
+   "z": 0
+  },
+  "tuner": {
+   "x": 250,
+   "y": 30,
+   "label": "Autotuner",
+   "sub": "tries configs",
+   "z": 1
+  },
+  "hbm": {
+   "x": 250,
+   "y": 200,
+   "label": "HBM",
+   "sub": "A, B, C",
+   "z": 0
+  },
+  "l2": {
+   "x": 250,
+   "y": 360,
+   "label": "L2 cache",
+   "sub": "shared by programs",
+   "z": 1
+  },
+  "sram": {
+   "x": 470,
+   "y": 200,
+   "label": "SRAM tiles",
+   "sub": "A and B blocks",
+   "z": 0
+  },
+  "tc": {
+   "x": 470,
+   "y": 360,
+   "label": "Tensor cores",
+   "sub": "tl.dot",
+   "z": 2
+  },
+  "acc": {
+   "x": 470,
+   "y": 30,
+   "label": "FP32 accumulator",
+   "sub": "registers",
+   "z": 2
+  }
+ },
+ "edges": [
+  [
+   "host",
+   "tuner"
+  ],
+  [
+   "host",
+   "grid"
+  ],
+  [
+   "grid",
+   "hbm"
+  ],
+  [
+   "hbm",
+   "l2"
+  ],
+  [
+   "l2",
+   "sram"
+  ],
+  [
+   "hbm",
+   "sram"
+  ],
+  [
+   "sram",
+   "tc"
+  ],
+  [
+   "tc",
+   "acc"
+  ],
+  [
+   "acc",
+   "hbm"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "Launch one program per tile",
+   "file": "python/tutorials/03-matrix-multiplication.py",
+   "on": [
+    "host",
+    "grid"
+   ],
+   "flow": [
+    [
+     "host",
+     "grid"
+    ]
+   ],
+   "zoom": 0,
+   "code": "def matmul(a, b, activation=\"\"):\n    M, K = a.shape\n    K, N = b.shape\n    c = torch.empty((M, N), device=a.device, dtype=torch.float16)\n    # 1D launch grid: one program instance per [BLOCK_SIZE_M, BLOCK_SIZE_N] block of C\n    grid = lambda META: (triton.cdiv(M, META['BLOCK_SIZE_M']) * triton.cdiv(N, META['BLOCK_SIZE_N']), )\n    matmul_kernel[grid](a, b, c, M, N, K, a.stride(0), a.stride(1), b.stride(0), b.stride(1),\n                        c.stride(0), c.stride(1), ACTIVATION=activation)\n    return c",
+   "hl": [
+    6,
+    7
+   ],
+   "cap": "Each **program** computes one BLOCK_M × BLOCK_N tile of C.",
+   "why": "**Blocks, not threads.** In Triton you write code for a whole tile; the compiler maps it onto warps and threads.",
+   "check": {
+    "q": "What does one Triton program instance compute here?",
+    "options": [
+     "One element of C",
+     "One BLOCK_M × BLOCK_N tile of C",
+     "All of C"
+    ],
+    "answer": 1,
+    "why": "The grid has one program per output tile."
+   }
+  },
+  {
+   "title": "Reorder tiles for L2 reuse",
+   "file": "python/tutorials/03-matrix-multiplication.py",
+   "on": [
+    "grid",
+    "l2"
+   ],
+   "flow": [
+    [
+     "grid",
+     "hbm"
+    ],
+    [
+     "hbm",
+     "l2"
+    ]
+   ],
+   "zoom": 1,
+   "code": "pid = tl.program_id(axis=0)\nnum_pid_m = tl.cdiv(M, BLOCK_SIZE_M)\nnum_pid_n = tl.cdiv(N, BLOCK_SIZE_N)\nnum_pid_in_group = GROUP_SIZE_M * num_pid_n\ngroup_id = pid // num_pid_in_group\nfirst_pid_m = group_id * GROUP_SIZE_M\ngroup_size_m = min(num_pid_m - first_pid_m, GROUP_SIZE_M)\npid_m = first_pid_m + ((pid % num_pid_in_group) % group_size_m)\npid_n = (pid % num_pid_in_group) // group_size_m",
+   "hl": [
+    4,
+    8,
+    9
+   ],
+   "cap": "Programs run in **groups of GROUP_SIZE_M rows**, so neighbours share A and B blocks in L2.",
+   "why": "**Order matters.** For a 9 × 9-block matmul, the first 9 output tiles need 90 block loads in row-major order but only 54 grouped; the tutorial measured 220 → 245 TFLOPS on an A100.",
+   "check": {
+    "q": "Why does launch order change speed when the math is identical?",
+    "options": [
+     "It changes FLOPs",
+     "Programs running together reuse the same A/B blocks from L2 instead of HBM",
+     "It avoids masking"
+    ],
+    "answer": 1,
+    "why": "Grouped ordering raises the L2 hit rate, so less data comes from slow HBM."
+   }
+  },
+  {
+   "title": "Build pointer blocks",
+   "file": "python/tutorials/03-matrix-multiplication.py",
+   "on": [
+    "sram",
+    "hbm"
+   ],
+   "flow": [
+    [
+     "hbm",
+     "sram"
+    ]
+   ],
+   "zoom": 1,
+   "code": "offs_am = (pid_m * BLOCK_SIZE_M + tl.arange(0, BLOCK_SIZE_M)) % M\noffs_bn = (pid_n * BLOCK_SIZE_N + tl.arange(0, BLOCK_SIZE_N)) % N\noffs_k = tl.arange(0, BLOCK_SIZE_K)\n# a_ptrs is a [BLOCK_SIZE_M, BLOCK_SIZE_K] block of pointers\na_ptrs = a_ptr + (offs_am[:, None] * stride_am + offs_k[None, :] * stride_ak)\n# b_ptrs is a [BLOCK_SIZE_K, BLOCK_SIZE_N] block of pointers\nb_ptrs = b_ptr + (offs_k[:, None] * stride_bk + offs_bn[None, :] * stride_bn)",
+   "hl": [
+    5,
+    7
+   ],
+   "cap": "Broadcasting row and column offsets builds a whole **block of pointers** at once.",
+   "why": "**Strides make it general.** The same code handles row-major, column-major or transposed inputs.",
+   "check": {
+    "q": "What shape is `a_ptrs`?",
+    "options": [
+     "[BLOCK_SIZE_M]",
+     "[BLOCK_SIZE_M, BLOCK_SIZE_K]",
+     "[M, K]"
+    ],
+    "answer": 1,
+    "why": "offs_am[:, None] × offs_k[None, :] broadcasts to a 2-D tile of addresses."
+   }
+  },
+  {
+   "title": "Loop over K on tensor cores",
+   "file": "python/tutorials/03-matrix-multiplication.py",
+   "on": [
+    "sram",
+    "tc",
+    "acc"
+   ],
+   "flow": [
+    [
+     "sram",
+     "tc"
+    ],
+    [
+     "tc",
+     "acc"
+    ]
+   ],
+   "zoom": 2,
+   "code": "accumulator = tl.zeros((BLOCK_SIZE_M, BLOCK_SIZE_N), dtype=tl.float32)\nfor k in range(0, tl.cdiv(K, BLOCK_SIZE_K)):\n    # load the next blocks of A and B; out-of-bounds K is masked to 0\n    a = tl.load(a_ptrs, mask=offs_k[None, :] < K - k * BLOCK_SIZE_K, other=0.0)\n    b = tl.load(b_ptrs, mask=offs_k[:, None] < K - k * BLOCK_SIZE_K, other=0.0)\n    accumulator = tl.dot(a, b, accumulator)     # tensor-core matmul on the tiles\n    a_ptrs += BLOCK_SIZE_K * stride_ak\n    b_ptrs += BLOCK_SIZE_K * stride_bk",
+   "hl": [
+    1,
+    6
+   ],
+   "cap": "Tiles stream through on-chip memory; `tl.dot` multiplies them and adds into an **FP32 accumulator**.",
+   "why": "**FP16 in, FP32 sums.** Accumulating in FP32 keeps precision over thousands of additions; the result is cast back at the end.",
+   "check": {
+    "q": "Why accumulate in FP32 when inputs are FP16?",
+    "options": [
+     "Tensor cores require it",
+     "To avoid precision loss when adding many products",
+     "To use more memory"
+    ],
+    "answer": 1,
+    "why": "Long sums in FP16 lose accuracy; FP32 accumulation is standard practice."
+   }
+  },
+  {
+   "title": "Fuse the epilogue and store",
+   "file": "python/tutorials/03-matrix-multiplication.py",
+   "on": [
+    "acc",
+    "hbm"
+   ],
+   "flow": [
+    [
+     "acc",
+     "hbm"
+    ]
+   ],
+   "zoom": 1,
+   "code": "# fuse an activation while the accumulator is still FP32 in registers\nif ACTIVATION == \"leaky_relu\":\n    accumulator = leaky_relu(accumulator)\nc = accumulator.to(tl.float16)\noffs_cm = pid_m * BLOCK_SIZE_M + tl.arange(0, BLOCK_SIZE_M)\noffs_cn = pid_n * BLOCK_SIZE_N + tl.arange(0, BLOCK_SIZE_N)\nc_ptrs = c_ptr + stride_cm * offs_cm[:, None] + stride_cn * offs_cn[None, :]\nc_mask = (offs_cm[:, None] < M) & (offs_cn[None, :] < N)\ntl.store(c_ptrs, c, mask=c_mask)",
+   "hl": [
+    3,
+    9
+   ],
+   "cap": "The activation is applied **before** writing, so C goes to HBM once.",
+   "why": "**Free fusion.** Doing the activation in registers avoids a second kernel that would read and write C again.",
+   "check": {
+    "q": "What does fusing leaky_relu into the matmul save?",
+    "options": [
+     "A second full read and write of C",
+     "Tensor-core time",
+     "Nothing"
+    ],
+    "answer": 0,
+    "why": "A separate activation kernel would round-trip C through HBM."
+   }
+  },
+  {
+   "title": "Autotune the tile sizes",
+   "file": "python/tutorials/03-matrix-multiplication.py",
+   "on": [
+    "tuner",
+    "host"
+   ],
+   "flow": [
+    [
+     "host",
+     "tuner"
+    ]
+   ],
+   "zoom": 1,
+   "code": "@triton.autotune(\n    configs=[\n        triton.Config({'BLOCK_SIZE_M': 128, 'BLOCK_SIZE_N': 256, 'BLOCK_SIZE_K': 64, 'GROUP_SIZE_M': 8}, num_stages=3, num_warps=8),\n        triton.Config({'BLOCK_SIZE_M': 64, 'BLOCK_SIZE_N': 256, 'BLOCK_SIZE_K': 32, 'GROUP_SIZE_M': 8}, num_stages=4, num_warps=4),\n        triton.Config({'BLOCK_SIZE_M': 128, 'BLOCK_SIZE_N': 128, 'BLOCK_SIZE_K': 32, 'GROUP_SIZE_M': 8}, num_stages=4, num_warps=4),\n        # ...\n    ],\n    key=['M', 'N', 'K'],   # re-tune when the problem shape changes\n)\n@triton.jit\ndef matmul_kernel(...): ...",
+   "hl": [
+    3,
+    8
+   ],
+   "cap": "The **autotuner** benchmarks each config once per (M, N, K) and keeps the fastest. The tutorial reaches cuBLAS-level FP16 speed.",
+   "why": "**Hardware-specific answers.** The best tile size and pipeline depth (`num_stages`) differ per GPU, so they are measured, not hard-coded.",
+   "check": {
+    "q": "When does the autotuner benchmark again?",
+    "options": [
+     "Every call",
+     "When the key (M, N, K) changes",
+     "Never"
+    ],
+    "answer": 1,
+    "why": "Results are cached per key; a new shape triggers a new search."
+   }
+  }
+ ],
+ "result": {
+  "cap": "Program per tile → grouped order for L2 → pointer blocks → K loop on tensor cores → fused store.",
+  "takeaways": [
+   "**Think in tiles.** Triton programs own a block of output; the compiler handles threads.",
+   "**Launch order is a performance knob**: grouping raised A100 speed from 220 to 245 TFLOPS.",
+   "**Accumulate in FP32**, cast once at the end.",
+   "**Fuse epilogues** while data is still in registers."
+  ],
+  "production": [
+   "Before writing a kernel, check whether torch.compile already generates it.",
+   "Autotune on the GPU you deploy on; configs do not transfer between generations.",
+   "Always mask edges: real shapes are rarely multiples of the block size."
+  ]
+ },
+ "instrument": {
+  "intro": "The tutorial's L2 example: blocks loaded to compute the first T output tiles, row-major vs grouped.",
+  "formula": "row-major  = Kb + T × Kb          (1 row of A, T columns of B)\ngrouped    = G × Kb + ceil(T / G) × Kb",
+  "legend": "Kb = number of K blocks. With Kb = 9, T = 9, G = 3 you get the tutorial's 90 vs 54.",
+  "inputs": [
+   {
+    "id": "Kb",
+    "label": "K blocks",
+    "unit": "blk",
+    "min": 1,
+    "max": 64,
+    "step": 1,
+    "value": 9
+   },
+   {
+    "id": "T",
+    "label": "Output tiles computed",
+    "unit": "tiles",
+    "min": 1,
+    "max": 64,
+    "step": 1,
+    "value": 9
+   },
+   {
+    "id": "G",
+    "label": "Group size (rows)",
+    "unit": "rows",
+    "min": 1,
+    "max": 16,
+    "step": 1,
+    "value": 3
+   }
+  ],
+  "values": {
+   "g": "Math.min(G, T)",
+   "row": "Kb + T * Kb",
+   "grp": "g * Kb + Math.ceil(T / g) * Kb"
+  },
+  "bars": [
+   {
+    "label": "Row-major loads",
+    "expr": "row",
+    "unit": "blocks"
+   },
+   {
+    "label": "Grouped loads",
+    "expr": "grp",
+    "unit": "blocks"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "grp < row",
+    "text": "Grouping loads **{grp}** blocks instead of **{row}**."
+   },
+   {
+    "when": "true",
+    "text": "No gain with these settings: try a group size near √T."
+   }
+  ],
+  "note": "Fewer loads means more L2 hits; the speedup depends on how much L2 the GPU has."
+ }
+}

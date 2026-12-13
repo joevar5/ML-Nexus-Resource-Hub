@@ -1,0 +1,401 @@
+{
+ "title": "Inside Raft: how etcd elects a leader and commits a write",
+ "minutes": 11,
+ "hook": "Five servers, any two can crash, and every client must see the same order of writes. How does etcd's Raft library pull that off?",
+ "source": {
+  "label": "Raft paper (Ongaro & Ousterhout)",
+  "date": "2014 · foundational",
+  "link": "https://raft.github.io/raft.pdf"
+ },
+ "extra": [
+  {
+   "label": "etcd-io/raft README",
+   "date": "2025",
+   "link": "https://github.com/etcd-io/raft"
+  }
+ ],
+ "repo": "etcd-io/raft",
+ "ref": "v3.6.0",
+ "note": "Code excerpts are simplified from etcd-io/raft v3.6.0, the library etcd, CockroachDB and others build on.",
+ "nodes": {
+  "f1": {
+   "x": 20,
+   "y": 30,
+   "label": "Follower",
+   "sub": "timer running",
+   "z": 0
+  },
+  "cand": {
+   "x": 20,
+   "y": 200,
+   "label": "Candidate",
+   "sub": "term + 1",
+   "z": 0
+  },
+  "votes": {
+   "x": 250,
+   "y": 200,
+   "label": "Votes",
+   "sub": "majority?",
+   "z": 0
+  },
+  "lead": {
+   "x": 470,
+   "y": 200,
+   "label": "Leader",
+   "sub": "appends entries",
+   "z": 0
+  },
+  "f2": {
+   "x": 470,
+   "y": 30,
+   "label": "Followers",
+   "sub": "match log",
+   "z": 0
+  },
+  "commit": {
+   "x": 470,
+   "y": 380,
+   "label": "Commit index",
+   "sub": "majority stored",
+   "z": 0
+  },
+  "app": {
+   "x": 250,
+   "y": 380,
+   "label": "Your app",
+   "sub": "Ready loop",
+   "z": 1
+  },
+  "q": {
+   "x": 250,
+   "y": 30,
+   "label": "Quorum math",
+   "sub": "majority.go",
+   "z": 2
+  }
+ },
+ "edges": [
+  [
+   "f1",
+   "cand"
+  ],
+  [
+   "cand",
+   "votes"
+  ],
+  [
+   "votes",
+   "lead"
+  ],
+  [
+   "votes",
+   "q"
+  ],
+  [
+   "lead",
+   "f2"
+  ],
+  [
+   "f2",
+   "commit"
+  ],
+  [
+   "lead",
+   "commit"
+  ],
+  [
+   "commit",
+   "app"
+  ],
+  [
+   "q",
+   "commit"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "Election timeout fires",
+   "file": "raft.go",
+   "on": [
+    "f1",
+    "cand"
+   ],
+   "flow": [
+    [
+     "f1",
+     "cand"
+    ]
+   ],
+   "zoom": 0,
+   "code": "func (r *raft) tickElection() {\n    r.electionElapsed++\n    // no heartbeat from a leader for a random 150–300 ms-style timeout\n    if r.promotable() && r.pastElectionTimeout() {\n        r.electionElapsed = 0\n        r.Step(pb.Message{From: r.id, Type: pb.MsgHup})   // start an election\n    }\n}",
+   "hl": [
+    4,
+    6
+   ],
+   "cap": "A follower that hears nothing from a leader for its **randomized** timeout becomes a candidate.",
+   "why": "**Random timeouts break ties.** If all followers timed out together they would split the vote forever; randomness makes one usually go first.",
+   "check": {
+    "q": "Why is the election timeout randomized?",
+    "options": [
+     "For security",
+     "So one node usually starts first and split votes are rare",
+     "To save CPU"
+    ],
+    "answer": 1,
+    "why": "Split votes waste a whole timeout each."
+   }
+  },
+  {
+   "title": "Ask for votes",
+   "file": "raft.go",
+   "on": [
+    "cand",
+    "votes"
+   ],
+   "flow": [
+    [
+     "cand",
+     "votes"
+    ]
+   ],
+   "zoom": 0,
+   "code": "func (r *raft) campaign(t CampaignType) {\n    r.becomeCandidate()                 // term++, vote for self\n    for _, id := range r.trk.VoterNodes() {\n        // tell voters how up to date our log is\n        r.send(pb.Message{To: id, Term: r.Term, Type: pb.MsgVote,\n            Index: r.raftLog.lastIndex(), LogTerm: r.raftLog.lastTerm()})\n    }\n}\n// a voter grants at most one vote per term, and only if\n// r.raftLog.isUpToDate(m.Index, m.LogTerm)",
+   "hl": [
+    2,
+    6,
+    10
+   ],
+   "cap": "The candidate bumps the **term**, votes for itself and asks the others, sending its last log index and term.",
+   "why": "**Only up-to-date logs win.** A voter refuses a candidate whose log is behind its own, so a new leader always has every committed entry.",
+   "check": {
+    "q": "A candidate's log is missing an entry this voter has. What does the voter do?",
+    "options": [
+     "Vote yes",
+     "Refuse the vote",
+     "Send the entry first"
+    ],
+    "answer": 1,
+    "why": "The up-to-date check is what keeps committed entries safe across elections."
+   }
+  },
+  {
+   "title": "Count to a majority",
+   "file": "quorum/majority.go",
+   "on": [
+    "votes",
+    "q",
+    "lead"
+   ],
+   "flow": [
+    [
+     "votes",
+     "q"
+    ],
+    [
+     "votes",
+     "lead"
+    ]
+   ],
+   "zoom": 1,
+   "code": "func (c MajorityConfig) VoteResult(votes map[uint64]bool) VoteResult {\n    var votedCnt int; var missing int\n    for id := range c {\n        v, ok := votes[id]\n        if !ok { missing++; continue }\n        if v { votedCnt++ }\n    }\n    q := len(c)/2 + 1\n    if votedCnt >= q { return VoteWon }\n    if votedCnt+missing >= q { return VotePending }\n    return VoteLost\n}",
+   "hl": [
+    8,
+    9,
+    10
+   ],
+   "cap": "With **N/2 + 1** yes votes the candidate becomes leader. Any two majorities share a node.",
+   "why": "**Overlap is the whole trick.** Because every majority shares at least one member with every other, two leaders can never be elected in the same term.",
+   "check": {
+    "q": "How many votes does a 5-node cluster need to elect a leader?",
+    "options": [
+     "2",
+     "3",
+     "5"
+    ],
+    "answer": 1,
+    "why": "5/2 + 1 = 3 (integer division)."
+   }
+  },
+  {
+   "title": "Replicate the log",
+   "file": "log.go",
+   "on": [
+    "lead",
+    "f2"
+   ],
+   "flow": [
+    [
+     "lead",
+     "f2"
+    ]
+   ],
+   "zoom": 0,
+   "code": "// leader → follower: \"entries after (prevIndex, prevTerm)\"\nr.send(pb.Message{To: to, Type: pb.MsgApp, Index: pr.Next - 1,\n    LogTerm: prevTerm, Entries: ents, Commit: r.raftLog.committed})\n\n// follower:\nfunc (l *raftLog) maybeAppend(a logSlice, committed uint64) (lastnewi uint64, ok bool) {\n    if !l.matchTerm(a.prev) { return 0, false }   // gap or mismatch: reject, leader backs up\n    ci := l.findConflict(a.entries)              // first entry whose term differs\n    l.append(a.entries[ci-offset:]...)           // overwrite from there\n    l.commitTo(min(committed, lastnewi))\n    return lastnewi, true\n}",
+   "hl": [
+    2,
+    7,
+    8,
+    9
+   ],
+   "cap": "The leader sends entries with the **index and term just before them**; a follower accepts only if that matches its own log.",
+   "why": "**Logs converge.** On a mismatch the leader steps back and retries; conflicting entries on the follower are overwritten by the leader's.",
+   "check": {
+    "q": "A follower's entry at the previous index has a different term. What happens?",
+    "options": [
+     "It accepts anyway",
+     "It rejects; the leader retries from an earlier index",
+     "It becomes leader"
+    ],
+    "answer": 1,
+    "why": "This consistency check is how Raft repairs diverged logs."
+   }
+  },
+  {
+   "title": "Commit at a majority",
+   "file": "quorum/majority.go",
+   "on": [
+    "commit",
+    "q",
+    "f2"
+   ],
+   "flow": [
+    [
+     "f2",
+     "commit"
+    ],
+    [
+     "q",
+     "commit"
+    ]
+   ],
+   "zoom": 1,
+   "code": "func (c MajorityConfig) CommittedIndex(l AckedIndexer) Index {\n    // gather each voter's highest stored index, sort them...\n    srt := sortedMatchIndexes(c, l)\n    // ...the value at the majority position is stored on a majority\n    pos := n - (n/2 + 1)\n    return Index(srt[pos])\n}\n// raft.maybeCommit only advances if that entry is from the current term",
+   "hl": [
+    5,
+    6,
+    8
+   ],
+   "cap": "An entry is **committed** once a majority has it; the leader finds that index by sorting followers' match indexes.",
+   "why": "**Current term only.** A leader never commits an old-term entry by counting replicas alone (paper §5.4.2); it commits a new entry, which commits everything before it.",
+   "check": {
+    "q": "Match indexes on 5 nodes are 9, 9, 7, 5, 4. What is the commit index?",
+    "options": [
+     "9",
+     "7",
+     "5"
+    ],
+    "answer": 1,
+    "why": "Sorted high to low: 9, 9, 7 — three nodes (a majority) have at least 7."
+   }
+  },
+  {
+   "title": "Your app does the I/O",
+   "file": "node.go",
+   "on": [
+    "commit",
+    "app"
+   ],
+   "flow": [
+    [
+     "commit",
+     "app"
+    ]
+   ],
+   "zoom": 1,
+   "code": "for {\n    select {\n    case rd := <-n.Ready():\n        storage.Append(rd.Entries)          // 1. persist new entries (fsync)\n        transport.Send(rd.Messages)         // 2. then send messages\n        for _, e := range rd.CommittedEntries {\n            apply(e)                        // 3. apply to your state machine\n        }\n        n.Advance()\n    case <-ticker.C:\n        n.Tick()\n    }\n}",
+   "hl": [
+    4,
+    5,
+    7
+   ],
+   "cap": "etcd-io/raft does **no disk or network I/O**. Your loop persists entries, sends messages and applies committed entries from `Ready()`.",
+   "why": "**Persist before you send.** A node must not acknowledge an entry it has not stored; otherwise a crash could lose a committed write.",
+   "check": {
+    "q": "Why does the Raft library leave I/O to the application?",
+    "options": [
+     "It is unfinished",
+     "So each system can use its own storage and transport, and test deterministically",
+     "For speed only"
+    ],
+    "answer": 1,
+    "why": "A pure state machine is easy to test and embed."
+   }
+  }
+ ],
+ "result": {
+  "cap": "Timeout → candidate asks for votes → majority elects a leader → leader replicates with a consistency check → majority commit → app applies.",
+  "takeaways": [
+   "**Majorities overlap**, so there is at most one leader per term and committed entries survive.",
+   "**Odd sizes**: 4 nodes tolerate 1 failure, the same as 3.",
+   "**Every write waits for a majority**, so commit latency is set by the median-fast follower.",
+   "**Persist before acknowledging.**"
+  ],
+  "production": [
+   "Run 3 or 5 voters; more makes writes slower without much gain.",
+   "Put etcd on fast disks: fsync latency is write latency.",
+   "Spread members across failure zones."
+  ],
+  "avoid": [
+   "Even-sized clusters and members in one rack."
+  ]
+ },
+ "instrument": {
+  "intro": "How many nodes can fail before a Raft cluster stops accepting writes?",
+  "formula": "quorum    = ⌊N / 2⌋ + 1\ntolerated = ⌊(N − 1) / 2⌋",
+  "legend": "A cluster can elect a leader and commit only while a quorum of voters is up.",
+  "inputs": [
+   {
+    "id": "N",
+    "label": "Voters",
+    "unit": "nodes",
+    "min": 1,
+    "max": 9,
+    "step": 1,
+    "value": 5
+   },
+   {
+    "id": "f",
+    "label": "Failed nodes",
+    "unit": "nodes",
+    "min": 0,
+    "max": 9,
+    "step": 1,
+    "value": 2
+   }
+  ],
+  "values": {
+   "q": "Math.floor(N / 2) + 1",
+   "tol": "Math.floor((N - 1) / 2)",
+   "up": "Math.max(N - f, 0)",
+   "odd": "N - 1"
+  },
+  "bars": [
+   {
+    "label": "Votes needed",
+    "expr": "q",
+    "unit": "nodes"
+   },
+   {
+    "label": "Nodes up",
+    "expr": "up",
+    "unit": "nodes"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "up < q",
+    "text": "No quorum: **{up}** of {N} up, **{q}** needed. No leader, no writes."
+   },
+   {
+    "when": "N % 2 == 0",
+    "text": "Works, but **{N} nodes tolerate {tol} failures, the same as {odd}**: the extra node adds latency, not safety."
+   },
+   {
+    "when": "true",
+    "text": "Healthy: **{up}** up, {q} needed. This cluster survives **{tol}** failures."
+   }
+  ],
+  "note": "Reads served by the leader also need it to confirm it still leads (ReadIndex)."
+ }
+}

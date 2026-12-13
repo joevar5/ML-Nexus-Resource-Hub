@@ -1,0 +1,435 @@
+{
+ "title": "Inside storage engines: RocksDB's LSM tree vs Postgres's B-tree",
+ "minutes": 11,
+ "hook": "Why do write-heavy systems choose RocksDB, while most databases still use B-trees? Follow one write through each.",
+ "source": {
+  "label": "RocksDB wiki · Leveled compaction",
+  "date": "2025",
+  "link": "https://github.com/facebook/rocksdb/wiki/Leveled-Compaction"
+ },
+ "extra": [
+  {
+   "label": "Postgres docs · B-tree implementation",
+   "date": "2024",
+   "link": "https://www.postgresql.org/docs/17/btree.html"
+  }
+ ],
+ "papers": [
+  {
+   "title": "The LSM-tree",
+   "link": "https://www.cs.umb.edu/~poneil/lsmtree.pdf"
+  }
+ ],
+ "repo": "facebook/rocksdb",
+ "ref": "v9.10.0",
+ "note": "Code excerpts are simplified from RocksDB 9.10 and Postgres 17. The calculator's write-amplification figures are rough textbook estimates.",
+ "nodes": {
+  "w": {
+   "x": 20,
+   "y": 30,
+   "label": "Write",
+   "sub": "put(k, v)",
+   "z": 0
+  },
+  "wal": {
+   "x": 20,
+   "y": 200,
+   "label": "WAL",
+   "sub": "append + fsync",
+   "z": 0
+  },
+  "mem": {
+   "x": 250,
+   "y": 30,
+   "label": "Memtable",
+   "sub": "sorted, in RAM",
+   "z": 0
+  },
+  "l0": {
+   "x": 250,
+   "y": 200,
+   "label": "L0 SSTables",
+   "sub": "flushed files",
+   "z": 0
+  },
+  "lv": {
+   "x": 470,
+   "y": 200,
+   "label": "L1…Ln",
+   "sub": "compacted, sorted",
+   "z": 0
+  },
+  "read": {
+   "x": 470,
+   "y": 30,
+   "label": "Read path",
+   "sub": "mem → bloom → levels",
+   "z": 1
+  },
+  "bt": {
+   "x": 250,
+   "y": 380,
+   "label": "B-tree page",
+   "sub": "update in place",
+   "z": 0
+  },
+  "split": {
+   "x": 470,
+   "y": 380,
+   "label": "Page split",
+   "sub": "when full",
+   "z": 2
+  }
+ },
+ "edges": [
+  [
+   "w",
+   "wal"
+  ],
+  [
+   "w",
+   "mem"
+  ],
+  [
+   "mem",
+   "l0"
+  ],
+  [
+   "l0",
+   "lv"
+  ],
+  [
+   "read",
+   "mem"
+  ],
+  [
+   "read",
+   "lv"
+  ],
+  [
+   "w",
+   "bt"
+  ],
+  [
+   "bt",
+   "split"
+  ],
+  [
+   "wal",
+   "bt"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "Append to the WAL, insert in the memtable",
+   "file": "db/db_impl/db_impl_write.cc",
+   "on": [
+    "w",
+    "wal",
+    "mem"
+   ],
+   "flow": [
+    [
+     "w",
+     "wal"
+    ],
+    [
+     "w",
+     "mem"
+    ]
+   ],
+   "zoom": 0,
+   "code": "Status DBImpl::WriteImpl(const WriteOptions& opts, WriteBatch* batch, ...) {\n    // writers queue up; one leader writes the whole group at once\n    write_thread_.JoinBatchGroup(&w);\n    status = WriteToWAL(write_group, log_writer, ...);      // sequential append\n    status = WriteBatchInternal::InsertInto(write_group, ..., memtable);  // skiplist\n}",
+   "hl": [
+    3,
+    4,
+    5
+   ],
+   "cap": "A RocksDB write is a **sequential append** to the log plus an insert into an in-memory sorted **memtable**.",
+   "why": "**No random disk writes.** Disks and SSDs are fastest at sequential writes; that is the LSM's whole bet. Group commit shares one fsync across many writers.",
+   "check": {
+    "q": "What does a RocksDB put write to disk right away?",
+    "options": [
+     "The final sorted file",
+     "Only the WAL record",
+     "A B-tree page"
+    ],
+    "answer": 1,
+    "why": "The data reaches sorted files later, in flushes and compactions."
+   }
+  },
+  {
+   "title": "Flush the memtable to L0",
+   "file": "db/flush_job.cc",
+   "on": [
+    "mem",
+    "l0"
+   ],
+   "flow": [
+    [
+     "mem",
+     "l0"
+    ]
+   ],
+   "zoom": 0,
+   "code": "Status FlushJob::WriteLevel0Table() {\n    // the full memtable becomes immutable; a new one takes writes\n    // its sorted contents are written as one SSTable file\n    s = BuildTable(dbname_, versions_, ..., iter /* memtable in key order */, &meta_);\n    edit_->AddFile(0 /* level */, meta_);   // L0 files may overlap each other\n}",
+   "hl": [
+    4,
+    5
+   ],
+   "cap": "A full memtable (64 MB by default) is written out, already sorted, as an **L0 SSTable**.",
+   "why": "**Files are immutable.** Nothing is updated in place; newer files shadow older ones. That makes writes cheap but leaves old versions to clean up.",
+   "check": {
+    "q": "Why can L0 files overlap in key range?",
+    "options": [
+     "A bug",
+     "Each is a flush of whatever keys were written in that period",
+     "Compression"
+    ],
+    "answer": 1,
+    "why": "Flushes are time-ordered, not key-partitioned."
+   }
+  },
+  {
+   "title": "Compact down the levels",
+   "file": "db/compaction/compaction_job.cc",
+   "on": [
+    "l0",
+    "lv"
+   ],
+   "flow": [
+    [
+     "l0",
+     "lv"
+    ]
+   ],
+   "zoom": 1,
+   "code": "Status CompactionJob::Run() {\n    // merge-sort overlapping files from level L and L+1\n    ProcessKeyValueCompaction(sub_compact);   // newest version wins, tombstones drop\n    // each level is ~10× bigger than the last (max_bytes_for_level_multiplier)\n}",
+   "hl": [
+    3,
+    4
+   ],
+   "cap": "**Compaction** merges files into the next level, keeping only the newest version of each key.",
+   "why": "**Write amplification.** A key may be rewritten once per level, so one logical write costs many physical ones. That is the price of sequential writes.",
+   "check": {
+    "q": "What does compaction do with a deleted key?",
+    "options": [
+     "Keeps it forever",
+     "Drops it once the tombstone reaches the bottom level",
+     "Moves it to L0"
+    ],
+    "answer": 1,
+    "why": "Deletes are tombstones until compaction removes them."
+   }
+  },
+  {
+   "title": "Read: memtable, bloom filters, levels",
+   "file": "db/version_set.cc",
+   "on": [
+    "read",
+    "mem",
+    "lv"
+   ],
+   "flow": [
+    [
+     "read",
+     "mem"
+    ],
+    [
+     "read",
+     "lv"
+    ]
+   ],
+   "zoom": 1,
+   "code": "void Version::Get(const ReadOptions& read_options, const LookupKey& k, ...) {\n    // memtables were checked first by DBImpl::GetImpl\n    FilePicker fp(..., user_key, ..., storage_info_.num_non_empty_levels_);\n    for (FdWithKeyRange* f = fp.GetNextFile(); f; f = fp.GetNextFile()) {\n        // a bloom filter says \"definitely not here\" for most files\n        *status = table_cache_->Get(read_options, *f, ikey, &get_context, ...);\n        if (get_context.State() == GetContext::kFound) return;\n    }\n}",
+   "hl": [
+    3,
+    5,
+    6
+   ],
+   "cap": "A read checks the memtable, then each level; **bloom filters** skip files that cannot hold the key.",
+   "why": "**Read amplification.** Without filters a miss could touch every level. With ~10 bits per key the filter is wrong only about 1% of the time.",
+   "check": {
+    "q": "What does a bloom filter answer?",
+    "options": [
+     "Where the key is",
+     "\"Definitely not here\" or \"maybe here\"",
+     "The value"
+    ],
+    "answer": 1,
+    "why": "No false negatives, rare false positives."
+   }
+  },
+  {
+   "title": "B-tree: find the page, update in place",
+   "file": "src/backend/access/nbtree/nbtinsert.c",
+   "on": [
+    "w",
+    "bt"
+   ],
+   "flow": [
+    [
+     "w",
+     "bt"
+    ],
+    [
+     "wal",
+     "bt"
+    ]
+   ],
+   "zoom": 0,
+   "code": "bool _bt_doinsert(Relation rel, IndexTuple itup, IndexUniqueCheck checkUnique, ...) {\n    // descend root → leaf, one page per level (usually 3–4 levels)\n    stack = _bt_search(rel, heaprel, insertstate.itup_key, &insertstate.buf, BT_WRITE);\n    newitemoff = _bt_findinsertloc(rel, &insertstate, checkingunique, ...);\n    // write the tuple into the leaf page in place; the change is WAL-logged\n    _bt_insertonpg(rel, ..., insertstate.buf, ..., newitemoff, ...);\n}",
+   "hl": [
+    3,
+    4,
+    6
+   ],
+   "cap": "A **B-tree** walks root to leaf and writes the entry **into the page in place**, logging the change to the WAL.",
+   "why": "**One place per key.** Reads touch one path of 3–4 pages, but each write dirties a whole 8 KB page, often at a random spot on disk.",
+   "check": {
+    "q": "How many pages does a B-tree lookup read for a billion keys?",
+    "options": [
+     "About 30",
+     "About 3–4",
+     "One per key"
+    ],
+    "answer": 1,
+    "why": "With hundreds of keys per page, the tree is very shallow."
+   },
+   "repo": "postgres/postgres",
+   "ref": "REL_17_0"
+  },
+  {
+   "title": "B-tree: split a full page",
+   "file": "src/backend/access/nbtree/nbtinsert.c",
+   "on": [
+    "bt",
+    "split"
+   ],
+   "flow": [
+    [
+     "bt",
+     "split"
+    ]
+   ],
+   "zoom": 2,
+   "code": "if (PageGetFreeSpace(page) < itemsz) {\n    // no room: split the leaf into two half-full pages and\n    // add a pointer to the new page in the parent (may split upward)\n    Buffer rbuf = _bt_split(rel, heaprel, itup_key, buf, cbuf, newitemoff, itemsz, itup, ...);\n    _bt_insert_parent(rel, heaprel, buf, rbuf, stack, isroot, isonly);\n}",
+   "hl": [
+    1,
+    4,
+    5
+   ],
+   "cap": "When a page is full it **splits** in two and the parent gets a new pointer.",
+   "why": "**Space vs speed.** Splits leave pages about half full, so B-trees use more space than compacted LSM files, but they never need background compaction.",
+   "check": {
+    "q": "Random inserts into a B-tree tend to leave pages how full?",
+    "options": [
+     "100%",
+     "Around 70%",
+     "10%"
+    ],
+    "answer": 1,
+    "why": "Split pages start half full and fill up; random workloads average around two-thirds."
+   },
+   "repo": "postgres/postgres",
+   "ref": "REL_17_0"
+  }
+ ],
+ "result": {
+  "cap": "LSM: WAL + memtable → flush to L0 → compact down levels; reads use bloom filters. B-tree: walk to the leaf, update in place, split when full.",
+  "takeaways": [
+   "**LSM trades reads and background work for cheap writes.**",
+   "**B-trees trade random writes for fast, predictable reads.**",
+   "**Write amplification** is the key number: compaction rewrites data per level.",
+   "**Bloom filters make LSM point reads cheap**; range scans still touch every level."
+  ],
+  "production": [
+   "Use RocksDB-style engines for ingest-heavy or SSD-wear-sensitive workloads.",
+   "Watch compaction debt: if it falls behind, writes stall.",
+   "For B-trees, keep indexes few and narrow; each one is another in-place write."
+  ],
+  "avoid": [
+   "Picking an engine without measuring read, write and space amplification on your workload."
+  ]
+ },
+ "instrument": {
+  "intro": "Rough write amplification: bytes written to disk per byte you write.",
+  "formula": "levels   = ⌈log_T(data / memtable)⌉\nLSM      ≈ 2 + levels × T / 2      (WAL + flush + compactions)\nB-tree   ≈ 1 + page / row          (WAL + a whole page per change)",
+  "legend": "Textbook estimates. A B-tree that changes many rows on one page before writing it does far better; this is the worst case.",
+  "inputs": [
+   {
+    "id": "D",
+    "label": "Data size",
+    "unit": "GB",
+    "min": 10,
+    "max": 10000,
+    "step": 10,
+    "value": 500
+   },
+   {
+    "id": "M",
+    "label": "Memtable",
+    "unit": "MB",
+    "min": 16,
+    "max": 1024,
+    "step": 16,
+    "value": 64
+   },
+   {
+    "id": "T",
+    "label": "Level fanout",
+    "unit": "×",
+    "min": 4,
+    "max": 20,
+    "step": 1,
+    "value": 10
+   },
+   {
+    "id": "R",
+    "label": "Row size",
+    "unit": "bytes",
+    "min": 50,
+    "max": 4000,
+    "step": 50,
+    "value": 200
+   },
+   {
+    "id": "P",
+    "label": "Page size",
+    "unit": "KB",
+    "min": 4,
+    "max": 16,
+    "step": 4,
+    "value": 8
+   }
+  ],
+  "values": {
+   "L": "Math.max(1, Math.ceil(Math.log(D * 1024 / M) / Math.log(T)))",
+   "lsm": "2 + L * T / 2",
+   "bt": "1 + P * 1024 / R"
+  },
+  "bars": [
+   {
+    "label": "LSM (leveled)",
+    "expr": "lsm",
+    "unit": "×"
+   },
+   {
+    "label": "B-tree (worst case)",
+    "expr": "bt",
+    "unit": "×"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "lsm < bt",
+    "text": "LSM writes about **{lsm}×** over {L} levels vs a worst-case B-tree **{bt}×**: small rows favour the LSM."
+   },
+   {
+    "when": "true",
+    "text": "B-tree about **{bt}×** vs LSM **{lsm}×**: big rows fill pages, so in-place updates waste less."
+   }
+  ],
+  "note": "RocksDB defaults: 64 MB memtable, fanout 10."
+ }
+}

@@ -1,0 +1,404 @@
+{
+ "title": "Inside backpressure: Envoy's circuit breakers and adaptive concurrency",
+ "minutes": 10,
+ "hook": "Traffic doubles and a service slows down. Queues grow, timeouts fire, clients retry, and everything falls over. How does a proxy push back instead?",
+ "source": {
+  "label": "Envoy docs · Adaptive concurrency",
+  "date": "2024",
+  "link": "https://www.envoyproxy.io/docs/envoy/v1.32.0/configuration/http/http_filters/adaptive_concurrency_filter"
+ },
+ "extra": [
+  {
+   "label": "Envoy docs · Circuit breaking",
+   "date": "2024",
+   "link": "https://www.envoyproxy.io/docs/envoy/v1.32.0/intro/arch_overview/upstream/circuit_breaking"
+  }
+ ],
+ "papers": [
+  {
+   "title": "Netflix: Performance under load",
+   "link": "https://netflixtechblog.medium.com/performance-under-load-3e6fa9a60581"
+  }
+ ],
+ "repo": "envoyproxy/envoy",
+ "ref": "v1.32.0",
+ "note": "Code excerpts are simplified from Envoy v1.32.0; stop 1 is explanatory comments beside the resource manager. The calculator is a fluid queue model.",
+ "nodes": {
+  "cli": {
+   "x": 20,
+   "y": 30,
+   "label": "Clients",
+   "sub": "arrival rate",
+   "z": 0
+  },
+  "cb": {
+   "x": 20,
+   "y": 200,
+   "label": "Circuit breaker",
+   "sub": "max pending / requests",
+   "z": 0
+  },
+  "ac": {
+   "x": 250,
+   "y": 200,
+   "label": "Adaptive concurrency",
+   "sub": "gradient limit",
+   "z": 0
+  },
+  "svc": {
+   "x": 470,
+   "y": 200,
+   "label": "Service",
+   "sub": "capacity",
+   "z": 0
+  },
+  "rtt": {
+   "x": 470,
+   "y": 30,
+   "label": "Latency samples",
+   "sub": "minRTT vs now",
+   "z": 1
+  },
+  "shed": {
+   "x": 250,
+   "y": 380,
+   "label": "503 + retry budget",
+   "sub": "fail fast",
+   "z": 0
+  },
+  "ovl": {
+   "x": 470,
+   "y": 380,
+   "label": "Overload manager",
+   "sub": "proxy's own memory",
+   "z": 2
+  },
+  "q": {
+   "x": 250,
+   "y": 30,
+   "label": "Queue",
+   "sub": "grows if λ > μ",
+   "z": 0
+  }
+ },
+ "edges": [
+  [
+   "cli",
+   "q"
+  ],
+  [
+   "q",
+   "cb"
+  ],
+  [
+   "cli",
+   "cb"
+  ],
+  [
+   "cb",
+   "ac"
+  ],
+  [
+   "ac",
+   "svc"
+  ],
+  [
+   "svc",
+   "rtt"
+  ],
+  [
+   "rtt",
+   "ac"
+  ],
+  [
+   "cb",
+   "shed"
+  ],
+  [
+   "ac",
+   "shed"
+  ],
+  [
+   "ovl",
+   "shed"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "Queues grow when arrivals beat capacity",
+   "file": "source/common/upstream/resource_manager_impl.h",
+   "on": [
+    "cli",
+    "q",
+    "svc"
+   ],
+   "flow": [
+    [
+     "cli",
+     "q"
+    ]
+   ],
+   "zoom": 0,
+   "code": "// Little's law: requests in flight = arrival rate × time in system\n//   1,000 req/s × 50 ms = 50 in flight.  Fine.\n// If arrivals exceed capacity, the queue grows without limit:\n//   1,200 req/s in, 1,000 out → +200 queued every second,\n//   and every queued request waits longer than the last.\n// Unbounded queues turn overload into timeouts for everyone.",
+   "hl": [
+    1,
+    3,
+    4
+   ],
+   "cap": "When requests arrive faster than the service finishes them, the **queue grows every second** and so does everyone's wait.",
+   "why": "**Latency is the first symptom.** By the time errors appear, clients have been waiting, timing out and retrying, which adds even more load.",
+   "check": {
+    "q": "1,100 req/s arrive at a service that handles 1,000. After 60 s, how many are queued?",
+    "options": [
+     "100",
+     "6,000",
+     "0"
+    ],
+    "answer": 1,
+    "why": "+100 per second × 60 s."
+   }
+  },
+  {
+   "title": "Circuit breakers bound the queue",
+   "file": "source/common/upstream/resource_manager_impl.h",
+   "on": [
+    "cb",
+    "shed"
+   ],
+   "flow": [
+    [
+     "q",
+     "cb"
+    ],
+    [
+     "cb",
+     "shed"
+    ]
+   ],
+   "zoom": 0,
+   "code": "class ResourceManagerImpl : public ResourceManager {\n    // per upstream cluster and priority; defaults are 1024 / 1024 / 1024 / 3\n    ManagedResourceImpl connections_;       // max_connections\n    ManagedResourceImpl pending_requests_;  // max_pending_requests\n    ManagedResourceImpl requests_;          // max_requests\n    ManagedResourceImpl retries_;           // max_retries (concurrent)\n};\n// over a limit → the request fails at once with 503 (upstream_rq_pending_overflow)",
+   "hl": [
+    4,
+    5,
+    6,
+    8
+   ],
+   "cap": "Envoy's **circuit breakers** cap connections, pending requests, active requests and retries; above a cap it returns **503 at once**.",
+   "why": "**Fail fast beats fail slow.** A quick 503 lets the client back off or try elsewhere; a request stuck in a queue just times out later.",
+   "check": {
+    "q": "Why limit concurrent **retries** separately?",
+    "options": [
+     "Retries are free",
+     "So retries cannot multiply load during an outage (retry storm)",
+     "For logging"
+    ],
+    "answer": 1,
+    "why": "Default max_retries is 3 concurrent retries per cluster."
+   }
+  },
+  {
+   "title": "Measure the healthy latency",
+   "file": "source/extensions/filters/http/adaptive_concurrency/controller/gradient_controller.cc",
+   "on": [
+    "rtt",
+    "svc",
+    "ac"
+   ],
+   "flow": [
+    [
+     "svc",
+     "rtt"
+    ],
+    [
+     "rtt",
+     "ac"
+    ]
+   ],
+   "zoom": 1,
+   "code": "void GradientController::enterMinRTTSamplingWindow() {\n    // briefly drop concurrency to a small value (min_concurrency, default 3)\n    // and measure latency with almost no queueing: that is minRTT\n    num_rq_outstanding_limit_ = config_.minConcurrency();\n    min_rtt_calc_active_ = true;\n}\n// minRTT is re-measured periodically (min_rtt_calc_interval)",
+   "hl": [
+    2,
+    3,
+    4
+   ],
+   "cap": "Every so often Envoy cuts concurrency to a few requests to measure **minRTT**: latency with no queueing.",
+   "why": "**A baseline from the service itself.** No one has to guess a good limit; the proxy learns what \"unloaded\" looks like.",
+   "check": {
+    "q": "Why drop to very low concurrency to measure minRTT?",
+    "options": [
+     "To save power",
+     "So queueing does not inflate the measurement",
+     "To test errors"
+    ],
+    "answer": 1,
+    "why": "With almost nothing in flight, latency is just service time."
+   }
+  },
+  {
+   "title": "Adjust the limit by the gradient",
+   "file": "source/extensions/filters/http/adaptive_concurrency/controller/gradient_controller.cc",
+   "on": [
+    "ac",
+    "rtt"
+   ],
+   "flow": [
+    [
+     "rtt",
+     "ac"
+    ]
+   ],
+   "zoom": 1,
+   "code": "uint32_t GradientController::calculateNewLimit() {\n    // latency now vs latency unloaded (plus a buffer, default 25%)\n    const double gradient = std::max<double>(0.5, std::min<double>(2.0,\n        (min_rtt_ + buffer) / sample_rtt_));\n    const double limit = concurrencyLimit() * gradient;\n    const double burst_headroom = sqrt(limit);\n    return std::clamp(limit + burst_headroom, minConcurrency(), maxConcurrencyLimit());\n}",
+   "hl": [
+    3,
+    4,
+    5,
+    6
+   ],
+   "cap": "If current latency is above minRTT, the **gradient** falls below 1 and the concurrency limit **shrinks**; when latency recovers, it grows.",
+   "why": "**TCP-style congestion control for requests.** The limit settles where the service stays fast: queueing shows up as latency, and latency pulls the limit down.",
+   "check": {
+    "q": "minRTT 20 ms (+25% buffer = 25 ms), current sample 50 ms, limit 100. Roughly what is the new limit?",
+    "options": [
+     "200",
+     "About 50 + √50 ≈ 57",
+     "100"
+    ],
+    "answer": 1,
+    "why": "Gradient = 25 / 50 = 0.5; 100 × 0.5 = 50, plus headroom √50 ≈ 7."
+   }
+  },
+  {
+   "title": "Reject over the limit",
+   "file": "source/extensions/filters/http/adaptive_concurrency/adaptive_concurrency_filter.cc",
+   "on": [
+    "ac",
+    "shed",
+    "ovl"
+   ],
+   "flow": [
+    [
+     "ac",
+     "shed"
+    ],
+    [
+     "ovl",
+     "shed"
+    ]
+   ],
+   "zoom": 0,
+   "code": "Http::FilterHeadersStatus AdaptiveConcurrencyFilter::decodeHeaders(Http::RequestHeaderMap&, bool) {\n    if (controller_->forwardingDecision() == RequestForwardingAction::Block) {\n        // outstanding requests are at the limit: shed this one now\n        decoder_callbacks_->sendLocalReply(Http::Code::ServiceUnavailable, \"reached concurrency limit\", ...);\n        return Http::FilterHeadersStatus::StopIteration;\n    }\n    return Http::FilterHeadersStatus::Continue;\n}\n// the overload manager does the same for Envoy itself: stop accepting\n// connections or shed load when its own heap passes a threshold",
+   "hl": [
+    2,
+    4,
+    9
+   ],
+   "cap": "At the limit, new requests get a **503 right away**. Envoy's **overload manager** protects the proxy itself the same way.",
+   "why": "**Push back at the edge.** Shedding some requests quickly keeps latency low for the rest, instead of slow failure for all.",
+   "check": {
+    "q": "Which is better under overload?",
+    "options": [
+     "Queue every request",
+     "Reject some fast so the rest stay fast",
+     "Retry every failure immediately"
+    ],
+    "answer": 1,
+    "why": "Goodput stays high when the queue stays short."
+   }
+  }
+ ],
+ "result": {
+  "cap": "Arrivals > capacity → queue grows → circuit breakers cap it → adaptive concurrency learns minRTT and shrinks the limit → fast 503s at the edge.",
+  "takeaways": [
+   "**Little's law**: in-flight = rate × latency. Overload shows as latency first.",
+   "**Bound every queue**; unbounded queues turn overload into timeouts for all.",
+   "**Limit retries**, or they multiply load during an outage.",
+   "**Adaptive limits** follow the service's real capacity instead of a guessed number."
+  ],
+  "production": [
+   "Set timeouts shorter than the caller's, so work is not done for clients that gave up.",
+   "Use retry budgets (e.g. retries ≤ 20% of requests) instead of fixed counts.",
+   "Alert on 503 overflow counters, not just errors from the service."
+  ],
+  "avoid": [
+   "Retrying immediately on 503 without backoff and jitter."
+  ]
+ },
+ "instrument": {
+  "intro": "A queue in front of a service: how fast it grows, and what a bounded queue does instead.",
+  "formula": "growth = max(0, arrivals − capacity) × seconds\nqueued = min(growth, limit)\nextra wait = queued / capacity",
+  "legend": "Fluid model; real traffic is bursty, so queues build even below 100% load.",
+  "inputs": [
+   {
+    "id": "lam",
+    "label": "Arrival rate",
+    "unit": "req/s",
+    "min": 100,
+    "max": 20000,
+    "step": 100,
+    "value": 1200
+   },
+   {
+    "id": "mu",
+    "label": "Service capacity",
+    "unit": "req/s",
+    "min": 100,
+    "max": 20000,
+    "step": 100,
+    "value": 1000
+   },
+   {
+    "id": "t",
+    "label": "Overload lasts",
+    "unit": "s",
+    "min": 1,
+    "max": 300,
+    "step": 1,
+    "value": 60
+   },
+   {
+    "id": "L",
+    "label": "Queue limit",
+    "unit": "req",
+    "min": 0,
+    "max": 100000,
+    "step": 100,
+    "value": 1000
+   }
+  ],
+  "values": {
+   "grow": "Math.max(0, lam - mu) * t",
+   "q": "Math.min(grow, L)",
+   "wait": "q / mu * 1000",
+   "shed": "Math.max(0, grow - L)",
+   "uw": "grow / mu * 1000"
+  },
+  "bars": [
+   {
+    "label": "Queued",
+    "expr": "q",
+    "unit": "req"
+   },
+   {
+    "label": "Added wait",
+    "expr": "wait",
+    "unit": "ms"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "lam <= mu",
+    "text": "Stable: capacity keeps up, nothing queues."
+   },
+   {
+    "when": "grow > L",
+    "text": "The limit holds: **{q}** queued, wait **{wait} ms**, and **{shed}** requests get a fast 503. Unbounded, the wait would be {uw} ms."
+   },
+   {
+    "when": "true",
+    "text": "Queue reaches **{grow}** requests; each waits **{wait} ms** more. Lower the limit to fail fast."
+   }
+  ],
+  "note": "Try 1,200 in, 1,000 out for 60 s: unbounded, the last request waits 12 s."
+ }
+}

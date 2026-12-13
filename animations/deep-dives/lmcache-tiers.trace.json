@@ -1,0 +1,416 @@
+{
+ "title": "Inside LMCache: KV cache beyond GPU memory",
+ "minutes": 11,
+ "hook": "When a prompt's KV cache no longer fits on the GPU, how does LMCache store it on CPU and disk and load it back faster than recomputing?",
+ "source": {
+  "label": "LMCache paper",
+  "date": "Oct 2025",
+  "link": "https://arxiv.org/abs/2510.09665"
+ },
+ "papers": [
+  {
+   "title": "PagedAttention",
+   "link": "https://arxiv.org/abs/2309.06180"
+  }
+ ],
+ "repo": "LMCache/LMCache",
+ "ref": "v0.3.8",
+ "note": "Code excerpts are simplified from LMCache v0.3.8 (Oct 2025). The 128 KB-per-token figure for Llama 3 8B is from the Gateway API Inference Extension source comments.",
+ "nodes": {
+  "vllm": {
+   "x": 20,
+   "y": 200,
+   "label": "vLLM scheduler",
+   "sub": "KV connector API",
+   "z": 0
+  },
+  "conn": {
+   "x": 250,
+   "y": 200,
+   "label": "LMCache connector",
+   "sub": "vllm_v1_adapter",
+   "z": 0
+  },
+  "tokdb": {
+   "x": 20,
+   "y": 360,
+   "label": "Token database",
+   "sub": "256-token chunks",
+   "z": 2
+  },
+  "gpu": {
+   "x": 250,
+   "y": 30,
+   "label": "GPU paged KV",
+   "sub": "vLLM blocks",
+   "z": 0
+  },
+  "cpu": {
+   "x": 470,
+   "y": 30,
+   "label": "Local CPU",
+   "sub": "pinned memory",
+   "z": 0
+  },
+  "disk": {
+   "x": 470,
+   "y": 200,
+   "label": "Local disk",
+   "sub": "write-behind",
+   "z": 1
+  },
+  "remote": {
+   "x": 470,
+   "y": 360,
+   "label": "Remote store",
+   "sub": "Redis · shared",
+   "z": 1
+  },
+  "mgr": {
+   "x": 250,
+   "y": 360,
+   "label": "Storage manager",
+   "sub": "tier lookup",
+   "z": 1
+  }
+ },
+ "edges": [
+  [
+   "vllm",
+   "conn"
+  ],
+  [
+   "conn",
+   "tokdb"
+  ],
+  [
+   "conn",
+   "mgr"
+  ],
+  [
+   "mgr",
+   "cpu"
+  ],
+  [
+   "mgr",
+   "disk"
+  ],
+  [
+   "mgr",
+   "remote"
+  ],
+  [
+   "conn",
+   "gpu"
+  ],
+  [
+   "cpu",
+   "gpu"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "vLLM asks: how much is cached?",
+   "file": "lmcache/integration/vllm/vllm_v1_adapter.py",
+   "on": [
+    "vllm",
+    "conn"
+   ],
+   "flow": [
+    [
+     "vllm",
+     "conn"
+    ]
+   ],
+   "zoom": 0,
+   "code": "def get_num_new_matched_tokens(self, request, num_computed_tokens):\n    # vLLM already found num_computed_tokens in its own GPU prefix cache\n    num_external_hit_tokens = self.lookup_client.lookup(request.prompt_token_ids)\n    need_to_allocate = num_external_hit_tokens - num_computed_tokens\n    if need_to_allocate <= 0:\n        return 0\n    return need_to_allocate   # vLLM allocates blocks for these, LMCache fills them",
+   "hl": [
+    3,
+    4
+   ],
+   "cap": "During scheduling, vLLM's **KV connector** asks LMCache how many extra prompt tokens it can supply.",
+   "why": "**A plug-in seam.** LMCache sits behind vLLM's connector interface, which decouples it from fast-changing engine internals.",
+   "check": {
+    "q": "vLLM's GPU cache covers 1,000 tokens and LMCache can supply 3,000. How many does LMCache load?",
+    "options": [
+     "3,000",
+     "2,000",
+     "1,000"
+    ],
+    "answer": 1,
+    "why": "Only the tokens beyond what the GPU prefix cache already holds."
+   }
+  },
+  {
+   "title": "Chunk and hash the tokens",
+   "file": "lmcache/v1/token_database.py",
+   "on": [
+    "conn",
+    "tokdb"
+   ],
+   "flow": [
+    [
+     "conn",
+     "tokdb"
+    ]
+   ],
+   "zoom": 2,
+   "code": "class ChunkedTokenDatabase(TokenDatabase):\n    def process_tokens(self, tokens):\n        prefix_hash = self._get_init_hash()\n        for start in range(0, len(tokens), self.chunk_size):   # chunk_size default 256\n            chunk = tokens[start:start + self.chunk_size]\n            prefix_hash = self._hash(chunk, prefix_hash)     # chained: depends on all before\n            yield start, start + len(chunk), self._make_key(prefix_hash)",
+   "hl": [
+    4,
+    6
+   ],
+   "cap": "Tokens are cut into **256-token chunks**; each key hashes the chunk plus everything before it.",
+   "why": "**Bigger than engine blocks.** 256-token chunks keep the number of stored objects and lookups small, at the cost of coarser reuse.",
+   "check": {
+    "q": "Why chain each chunk's hash to the previous one?",
+    "options": [
+     "To save space",
+     "Because a chunk's KV depends on every token before it",
+     "For encryption"
+    ],
+    "answer": 1,
+    "why": "Identical text after a different prefix has different KV, so the key must include the prefix."
+   }
+  },
+  {
+   "title": "Look through the tiers",
+   "file": "lmcache/v1/storage_backend/storage_manager.py",
+   "on": [
+    "mgr",
+    "cpu",
+    "disk",
+    "remote"
+   ],
+   "flow": [
+    [
+     "conn",
+     "mgr"
+    ],
+    [
+     "mgr",
+     "cpu"
+    ],
+    [
+     "mgr",
+     "disk"
+    ],
+    [
+     "mgr",
+     "remote"
+    ]
+   ],
+   "zoom": 1,
+   "code": "def contains(self, key, search_range=None):\n    # fastest tier first: local CPU, then local disk, then remote\n    for backend_name, backend in self.storage_backends.items():\n        if search_range and backend_name not in search_range:\n            continue\n        if backend.contains(key):\n            return backend_name\n    return None",
+   "hl": [
+    3,
+    6
+   ],
+   "cap": "Lookup tries **CPU memory**, then **local disk**, then a **remote** store such as Redis.",
+   "why": "**A memory hierarchy.** The paper reports user KV stored over time growing far beyond GPU memory, so it has to live somewhere cheaper.",
+   "check": {
+    "q": "Why check CPU memory before disk?",
+    "options": [
+     "CPU memory is bigger",
+     "It is the fastest tier to load from",
+     "Disk can't store KV"
+    ],
+    "answer": 1,
+    "why": "Each tier is slower and larger than the one before; check fast tiers first."
+   }
+  },
+  {
+   "title": "Load into GPU blocks, layer by layer",
+   "file": "lmcache/v1/cache_engine.py",
+   "on": [
+    "conn",
+    "gpu",
+    "cpu"
+   ],
+   "flow": [
+    [
+     "cpu",
+     "gpu"
+    ],
+    [
+     "conn",
+     "gpu"
+    ]
+   ],
+   "zoom": 1,
+   "code": "def retrieve_layer(self, tokens, **kwargs):\n    # yields once per layer, so the model can start layer i\n    # while layer i+1's KV is still being copied in\n    for layer_id in range(self.num_layers):\n        memory_objs = self.storage_manager.batched_get(keys_for_layer(layer_id))\n        self.gpu_connector.batched_to_gpu(memory_objs, kwargs[\"slot_mapping\"])\n        yield layer_id",
+   "hl": [
+    5,
+    6,
+    7
+   ],
+   "cap": "KV is copied into vLLM's paged blocks **one layer at a time**, overlapping with compute.",
+   "why": "**Pipelining.** Batched copies plus compute/I-O overlap are what make loading beat recomputing; the paper credits them for its speed.",
+   "check": {
+    "q": "What does loading KV layer by layer allow?",
+    "options": [
+     "Smaller files",
+     "Starting compute on early layers while later layers are still loading",
+     "Skipping layers"
+    ],
+    "answer": 1,
+    "why": "Overlapping transfer with compute hides much of the copy time."
+   }
+  },
+  {
+   "title": "Store after prefill",
+   "file": "lmcache/v1/storage_backend/local_cpu_backend.py",
+   "on": [
+    "gpu",
+    "cpu",
+    "disk"
+   ],
+   "flow": [
+    [
+     "cpu",
+     "gpu"
+    ],
+    [
+     "mgr",
+     "disk"
+    ]
+   ],
+   "zoom": 1,
+   "code": "def submit_put_task(self, key, memory_obj):\n    # GPU → pinned CPU memory first: fast, and frees the engine quickly\n    self.hot_cache[key] = memory_obj\n    memory_obj.ref_count_up()\n    if self.local_disk_backend is not None:\n        self.local_disk_backend.submit_put_task(key, memory_obj)   # written to disk in the background\n    self.evict_if_needed()   # LRU when the CPU budget is full",
+   "hl": [
+    3,
+    6,
+    7
+   ],
+   "cap": "New KV goes to **pinned CPU memory**, then is written to disk in the background.",
+   "why": "**Write-behind.** The engine only waits for the fast GPU→CPU copy; slower tiers fill asynchronously.",
+   "check": {
+    "q": "Why write to disk in the background?",
+    "options": [
+     "Disk writes are free",
+     "So the engine waits only for the fast GPU→CPU copy",
+     "Disk is the primary copy"
+    ],
+    "answer": 1,
+    "why": "Persisting to slow storage should not hold up serving."
+   }
+  },
+  {
+   "title": "What it buys",
+   "file": "lmcache/integration/vllm/vllm_v1_adapter.py",
+   "on": [
+    "vllm",
+    "conn",
+    "gpu"
+   ],
+   "flow": [
+    [
+     "vllm",
+     "conn"
+    ]
+   ],
+   "zoom": 0,
+   "code": "# vLLM config:\nkv_transfer_config = KVTransferConfig(\n    kv_connector=\"LMCacheConnectorV1\",\n    kv_role=\"kv_both\",          # store and load\n)\n# reported: up to 15x throughput with vLLM on multi-round QA and document analysis",
+   "hl": [
+    3,
+    6
+   ],
+   "cap": "With vLLM, the paper reports up to **15×** throughput on multi-round QA and document analysis.",
+   "why": "**Same plumbing, two uses.** The connector serves prefix reuse across queries and KV transfer for prefill/decode disaggregation.",
+   "check": {
+    "q": "Which workloads gain the most?",
+    "options": [
+     "Single-shot unique prompts",
+     "Multi-turn chats and repeated documents that reuse long contexts",
+     "Very short prompts"
+    ],
+    "answer": 1,
+    "why": "Reuse only pays when the same long context comes back."
+   }
+  }
+ ],
+ "result": {
+  "cap": "Chunk, hash, find in the fastest tier, and load layer by layer instead of recomputing.",
+  "takeaways": [
+   "**Recompute vs load is a bandwidth question**: loading wins when the link moves KV faster than the GPU can rebuild it.",
+   "**Keys chain over the prefix**, like engine blocks, but in bigger chunks.",
+   "**Pipelining makes it work**: layer-by-layer loads overlap with compute.",
+   "**Write-behind** keeps slow tiers off the critical path."
+  ],
+  "production": [
+   "Size the CPU tier from your working set: hot multi-turn sessions and shared documents.",
+   "Measure TTFT with and without the connector on real conversations before rolling out.",
+   "Use a shared remote tier only where the network is fast; slow links can be worse than recomputing."
+  ]
+ },
+ "instrument": {
+  "intro": "Recompute a cached prefix, or load its KV from another tier?",
+  "formula": "recompute ms = tokens / prefill throughput\nload ms      = tokens × KV per token / link bandwidth",
+  "legend": "Prefill throughput and link speeds are assumptions you set; 128 KB per token is Llama 3 8B.",
+  "inputs": [
+   {
+    "id": "T",
+    "label": "Tokens to reuse",
+    "unit": "tok",
+    "min": 256,
+    "max": 128000,
+    "step": 256,
+    "value": 16384
+   },
+   {
+    "id": "K",
+    "label": "KV per token",
+    "unit": "KB",
+    "min": 16,
+    "max": 512,
+    "step": 16,
+    "value": 128
+   },
+   {
+    "id": "X",
+    "label": "Prefill throughput",
+    "unit": "tok/s",
+    "min": 1000,
+    "max": 100000,
+    "step": 1000,
+    "value": 20000
+   },
+   {
+    "id": "L",
+    "label": "Link bandwidth",
+    "unit": "GB/s",
+    "min": 1,
+    "max": 100,
+    "step": 1,
+    "value": 25
+   }
+  ],
+  "values": {
+   "rec": "1000 * T / X",
+   "load": "1000 * T * K * 1024 / (L * 1e9)"
+  },
+  "bars": [
+   {
+    "label": "Recompute",
+    "expr": "rec",
+    "unit": "ms"
+   },
+   {
+    "label": "Load from tier",
+    "expr": "load",
+    "unit": "ms"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "load < rec",
+    "text": "Loading wins: **{load} ms** vs **{rec} ms** to recompute."
+   },
+   {
+    "when": "true",
+    "text": "Recomputing wins: this link is too slow for {K} KB per token."
+   }
+  ],
+  "note": "Layer-by-layer pipelining hides part of the load time, so real loads can beat this estimate."
+ }
+}

@@ -1,0 +1,417 @@
+{
+ "title": "Inside a cache: groupcache's lookup, fill and stampede guard",
+ "minutes": 10,
+ "hook": "A popular key expires and 5,000 requests miss at once. How does a well-built cache avoid sending all of them to the database?",
+ "source": {
+  "label": "golang/groupcache (by memcached's author)",
+  "date": "living repo",
+  "link": "https://github.com/golang/groupcache"
+ },
+ "extra": [
+  {
+   "label": "AWS · Caching best practices",
+   "date": "2025",
+   "link": "https://aws.amazon.com/caching/best-practices/"
+  }
+ ],
+ "repo": "golang/groupcache",
+ "ref": "2c02b8208cf8c02a3e358cb1d9b60950647543fc",
+ "note": "groupcache's code is quoted close to the original. The write-path stop describes the usual cache-aside pattern, which groupcache avoids by design.",
+ "nodes": {
+  "req": {
+   "x": 20,
+   "y": 30,
+   "label": "Request",
+   "sub": "Get(key)",
+   "z": 0
+  },
+  "local": {
+   "x": 20,
+   "y": 200,
+   "label": "Local cache",
+   "sub": "LRU · main + hot",
+   "z": 0
+  },
+  "sf": {
+   "x": 250,
+   "y": 200,
+   "label": "Singleflight",
+   "sub": "one load per key",
+   "z": 0
+  },
+  "peer": {
+   "x": 470,
+   "y": 110,
+   "label": "Owner peer",
+   "sub": "consistent hash",
+   "z": 0
+  },
+  "db": {
+   "x": 470,
+   "y": 290,
+   "label": "Database",
+   "sub": "getter",
+   "z": 0
+  },
+  "fill": {
+   "x": 250,
+   "y": 380,
+   "label": "Populate",
+   "sub": "evict LRU",
+   "z": 1
+  },
+  "hot": {
+   "x": 20,
+   "y": 380,
+   "label": "Hot cache",
+   "sub": "copies of popular keys",
+   "z": 2
+  },
+  "ring": {
+   "x": 250,
+   "y": 30,
+   "label": "Hash ring",
+   "sub": "replicas × peers",
+   "z": 1
+  }
+ },
+ "edges": [
+  [
+   "req",
+   "local"
+  ],
+  [
+   "local",
+   "sf"
+  ],
+  [
+   "sf",
+   "peer"
+  ],
+  [
+   "sf",
+   "db"
+  ],
+  [
+   "db",
+   "fill"
+  ],
+  [
+   "fill",
+   "local"
+  ],
+  [
+   "peer",
+   "hot"
+  ],
+  [
+   "hot",
+   "local"
+  ],
+  [
+   "sf",
+   "ring"
+  ],
+  [
+   "ring",
+   "peer"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "Look in the local cache",
+   "file": "groupcache.go",
+   "on": [
+    "req",
+    "local"
+   ],
+   "flow": [
+    [
+     "req",
+     "local"
+    ]
+   ],
+   "zoom": 0,
+   "code": "func (g *Group) Get(ctx context.Context, key string, dest Sink) error {\n    g.Stats.Gets.Add(1)\n    value, cacheHit := g.lookupCache(key)   // mainCache, then hotCache\n    if cacheHit {\n        g.Stats.CacheHits.Add(1)\n        return setSinkView(dest, value)\n    }\n    value, destPopulated, err := g.load(ctx, key, dest)\n    ...\n}",
+   "hl": [
+    3,
+    4,
+    8
+   ],
+   "cap": "Check the in-process **LRU** first; only a miss goes further.",
+   "why": "**Hit ratio decides everything.** At 99% hits, 1 in 100 requests reaches the database; at 90%, ten times as many.",
+   "check": {
+    "q": "Hit ratio drops from 99% to 98%. Database load becomes…",
+    "options": [
+     "2% higher",
+     "Twice as high",
+     "Unchanged"
+    ],
+    "answer": 1,
+    "why": "Misses go from 1% to 2% of traffic."
+   }
+  },
+  {
+   "title": "One load per key (stampede guard)",
+   "file": "singleflight/singleflight.go",
+   "on": [
+    "sf",
+    "local"
+   ],
+   "flow": [
+    [
+     "local",
+     "sf"
+    ]
+   ],
+   "zoom": 0,
+   "code": "func (g *Group) Do(key string, fn func() (interface{}, error)) (interface{}, error) {\n    g.mu.Lock()\n    if c, ok := g.m[key]; ok {      // someone is already loading this key\n        g.mu.Unlock()\n        c.wg.Wait()                 // wait for their result\n        return c.val, c.err\n    }\n    c := new(call); c.wg.Add(1); g.m[key] = c\n    g.mu.Unlock()\n    c.val, c.err = fn()             // only the first caller runs the load\n    c.wg.Done()\n    delete(g.m, key)\n    return c.val, c.err\n}",
+   "hl": [
+    3,
+    5,
+    10
+   ],
+   "cap": "**Singleflight**: concurrent misses for the same key share one load; the rest wait for its result.",
+   "why": "**Stampedes, a.k.a. thundering herd.** Without this, every request that misses during the load hits the database too, often exactly when a hot key expires.",
+   "check": {
+    "q": "1,000 requests miss the same key in the same 50 ms. With singleflight, how many database calls?",
+    "options": [
+     "1,000",
+     "1",
+     "50"
+    ],
+    "answer": 1,
+    "why": "They overlap, so they collapse into one call."
+   }
+  },
+  {
+   "title": "Ask the key's owner",
+   "file": "consistenthash/consistenthash.go",
+   "on": [
+    "sf",
+    "ring",
+    "peer"
+   ],
+   "flow": [
+    [
+     "sf",
+     "ring"
+    ],
+    [
+     "ring",
+     "peer"
+    ]
+   ],
+   "zoom": 1,
+   "code": "func (m *Map) Get(key string) string {\n    hash := int(m.hash([]byte(key)))\n    // first virtual node clockwise from the key's hash\n    idx := sort.Search(len(m.keys), func(i int) bool { return m.keys[i] >= hash })\n    if idx == len(m.keys) { idx = 0 }   // wrap around the ring\n    return m.hashMap[m.keys[idx]]\n}",
+   "hl": [
+    2,
+    4,
+    5
+   ],
+   "cap": "Each key has one **owner** peer, found by **consistent hashing**; other peers ask the owner instead of the database.",
+   "why": "**One copy per cluster.** The owner loads the key once for everyone, so N servers do not each hit the database for the same miss.",
+   "check": {
+    "q": "You add a 5th peer. Roughly what share of keys change owner?",
+    "options": [
+     "All of them",
+     "About 1/5",
+     "None"
+    ],
+    "answer": 1,
+    "why": "Consistent hashing moves only the keys the new peer takes over."
+   }
+  },
+  {
+   "title": "Load and populate",
+   "file": "groupcache.go",
+   "on": [
+    "db",
+    "fill",
+    "local"
+   ],
+   "flow": [
+    [
+     "sf",
+     "db"
+    ],
+    [
+     "db",
+     "fill"
+    ],
+    [
+     "fill",
+     "local"
+    ]
+   ],
+   "zoom": 0,
+   "code": "viewi, err := g.loadGroup.Do(key, func() (interface{}, error) {\n    if value, cacheHit := g.lookupCache(key); cacheHit {   // check again\n        return value, nil\n    }\n    if peer, ok := g.peers.PickPeer(key); ok {\n        if value, err := g.getFromPeer(ctx, peer, key); err == nil { return value, nil }\n    }\n    value, err := g.getLocally(ctx, key, dest)   // your getter: the database\n    g.populateCache(key, value, &g.mainCache)    // evicts LRU entries if over size\n    return value, nil\n})",
+   "hl": [
+    2,
+    5,
+    8,
+    9
+   ],
+   "cap": "If no peer owns it (or the owner fails), call the **getter** (the database) and store the result.",
+   "why": "**Check again inside the guard.** Two requests can miss one after another, not overlapping; the second check stops a duplicate load and double-counted size.",
+   "check": {
+    "q": "Why look up the cache again inside the singleflight callback?",
+    "options": [
+     "Habit",
+     "A previous load may have finished just before this one started",
+     "To refresh TTLs"
+    ],
+    "answer": 1,
+    "why": "Singleflight only merges calls that overlap in time."
+   }
+  },
+  {
+   "title": "Hot keys and invalidation",
+   "file": "groupcache.go",
+   "on": [
+    "hot",
+    "peer",
+    "local"
+   ],
+   "flow": [
+    [
+     "peer",
+     "hot"
+    ],
+    [
+     "hot",
+     "local"
+    ]
+   ],
+   "zoom": 2,
+   "code": "// keys owned by another peer are sometimes copied into a local hotCache,\n// so one very popular key does not overload its owner\nif rand.Intn(10) == 0 { g.populateCache(key, value, &g.hotCache) }\n\n// groupcache has no Set or Delete: values never change.\n// To \"update\", change the key: \"user:42:v7\" instead of \"user:42\".",
+   "hl": [
+    3,
+    5,
+    6
+   ],
+   "cap": "Popular keys get copied to a **hot cache** on other peers. And groupcache never invalidates: **keys are versioned** instead.",
+   "why": "**Invalidation is the hard part.** With a mutable cache, the safe order is write the database, then *delete* the cache entry (cache-aside). Versioned keys avoid the race entirely.",
+   "check": {
+    "q": "In cache-aside, after updating the database you should…",
+    "options": [
+     "Write the new value to the cache",
+     "Delete the cache entry, so the next read loads fresh",
+     "Do nothing; TTL fixes it"
+    ],
+    "answer": 1,
+    "why": "Deleting avoids a race where an older read writes stale data back last."
+   }
+  }
+ ],
+ "result": {
+  "cap": "Local LRU → singleflight per key → owner peer by consistent hashing → getter (DB) → populate; hot keys copied; keys versioned.",
+  "takeaways": [
+   "**Hit ratio sets database load**; small drops in hits double the misses.",
+   "**Singleflight stops stampedes** on popular keys.",
+   "**Consistent hashing** gives each key one owner and moves few keys when peers change.",
+   "**Invalidation is the hard part**: delete after write, or version keys."
+  ],
+  "production": [
+   "Add jitter to TTLs so hot keys do not expire together.",
+   "Alert on hit ratio, not just latency.",
+   "Cap cache memory and watch eviction rate."
+  ],
+  "avoid": [
+   "Writing the cache before the database: a failed DB write leaves a lie in the cache."
+  ]
+ },
+ "instrument": {
+  "intro": "Steady database load from misses, and what one hot key's expiry does without singleflight.",
+  "formula": "DB load        = requests × (1 − hit ratio)\nexpiry herd    = hot key req/s × DB time\naverage time   = hit × cache + miss × (cache + DB)",
+  "legend": "The herd is every request for the hot key that arrives while the first load is still running.",
+  "inputs": [
+   {
+    "id": "Q",
+    "label": "Requests",
+    "unit": "req/s",
+    "min": 100,
+    "max": 100000,
+    "step": 100,
+    "value": 20000
+   },
+   {
+    "id": "h",
+    "label": "Hit ratio",
+    "unit": "%",
+    "min": 0,
+    "max": 99.9,
+    "step": 0.1,
+    "value": 98
+   },
+   {
+    "id": "c",
+    "label": "Cache time",
+    "unit": "ms",
+    "min": 0.1,
+    "max": 5,
+    "step": 0.1,
+    "value": 0.5
+   },
+   {
+    "id": "d",
+    "label": "Database time",
+    "unit": "ms",
+    "min": 1,
+    "max": 500,
+    "step": 1,
+    "value": 40
+   },
+   {
+    "id": "C",
+    "label": "Database capacity",
+    "unit": "q/s",
+    "min": 100,
+    "max": 50000,
+    "step": 100,
+    "value": 2000
+   },
+   {
+    "id": "k",
+    "label": "Hot key share",
+    "unit": "%",
+    "min": 0,
+    "max": 50,
+    "step": 1,
+    "value": 10
+   }
+  ],
+  "values": {
+   "miss": "Q * (1 - h / 100)",
+   "herd": "Q * k / 100 * d / 1000",
+   "lat": "h / 100 * c + (1 - h / 100) * (c + d)"
+  },
+  "bars": [
+   {
+    "label": "DB queries (steady)",
+    "expr": "miss",
+    "unit": "q/s"
+   },
+   {
+    "label": "Herd at hot-key expiry",
+    "expr": "herd",
+    "unit": "queries"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "miss > C",
+    "text": "Misses alone send **{miss} q/s**, over the database's {C}. Raise the hit ratio or add capacity."
+   },
+   {
+    "when": "herd > 1",
+    "text": "Steady load {miss} q/s is fine, but when the hot key expires **~{herd} requests** hit the database at once. Singleflight makes it 1. Avg time {lat} ms."
+   },
+   {
+    "when": "true",
+    "text": "Healthy: {miss} q/s to the database, average **{lat} ms** per request."
+   }
+  ],
+  "note": "Try lowering the hit ratio from 98% to 96%: database load doubles."
+ }
+}

@@ -1,0 +1,394 @@
+{
+ "title": "Speculative decoding inside vLLM: EAGLE drafts and the rejection sampler",
+ "minutes": 12,
+ "hook": "How does vLLM produce several tokens per big-model pass without changing what the model would have said?",
+ "source": {
+  "label": "vLLM blog · Inside vLLM: Anatomy",
+  "date": "Sep 2025",
+  "link": "https://blog.vllm.ai/2025/09/05/anatomy-of-vllm.html"
+ },
+ "extra": [
+  {
+   "label": "EAGLE-3 paper",
+   "date": "Mar 2025",
+   "link": "https://arxiv.org/abs/2503.01840"
+  }
+ ],
+ "papers": [
+  {
+   "title": "Speculative decoding",
+   "link": "https://arxiv.org/abs/2211.17192"
+  },
+  {
+   "title": "Medusa",
+   "link": "https://arxiv.org/abs/2401.10774"
+  }
+ ],
+ "repo": "vllm-project/vllm",
+ "ref": "42172ad18fbc22c89d0063184e4570cc84186e16",
+ "note": "Code excerpts are simplified from vLLM at commit 42172ad (Aug 2025), the version the Anatomy post analysed.",
+ "nodes": {
+  "sched": {
+   "x": 20,
+   "y": 200,
+   "label": "Scheduler",
+   "sub": "reserves k+1 slots",
+   "z": 0
+  },
+  "target": {
+   "x": 250,
+   "y": 200,
+   "label": "Target model",
+   "sub": "the big LLM",
+   "z": 0
+  },
+  "draft": {
+   "x": 470,
+   "y": 200,
+   "label": "EAGLE drafter",
+   "sub": "light head on target",
+   "z": 0
+  },
+  "rej": {
+   "x": 250,
+   "y": 360,
+   "label": "Rejection sampler",
+   "sub": "accept left → right",
+   "z": 1
+  },
+  "kv": {
+   "x": 470,
+   "y": 30,
+   "label": "KV cache",
+   "sub": "blocks for drafts",
+   "z": 1
+  },
+  "out": {
+   "x": 20,
+   "y": 360,
+   "label": "Output",
+   "sub": "accepted tokens",
+   "z": 0
+  }
+ },
+ "edges": [
+  [
+   "sched",
+   "target"
+  ],
+  [
+   "target",
+   "draft"
+  ],
+  [
+   "draft",
+   "sched"
+  ],
+  [
+   "target",
+   "rej"
+  ],
+  [
+   "rej",
+   "out"
+  ],
+  [
+   "target",
+   "kv"
+  ],
+  [
+   "sched",
+   "kv"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "A normal step first",
+   "file": "vllm/v1/worker/gpu_model_runner.py",
+   "on": [
+    "target"
+   ],
+   "flow": [
+    [
+     "sched",
+     "target"
+    ]
+   ],
+   "zoom": 0,
+   "code": "hidden_states = self.model(input_ids, positions)\nlogits = self.model.compute_logits(hidden_states[last_token_indices])\nsampled = self.sampler(logits)          # one token per request\nif self.speculative_config:\n    # hand the target's hidden states to the drafter\n    draft_ids = self.drafter.propose(sampled, hidden_states, ...)",
+   "hl": [
+    3,
+    6
+   ],
+   "cap": "Without speculation, every token costs one **full pass** of the big model.",
+   "why": "**Decode is memory-bound.** Each pass reloads every weight just to make one token per request, so the GPU has compute to spare.",
+   "check": {
+    "q": "Why is decoding one token per pass wasteful?",
+    "options": [
+     "The GPU runs out of memory",
+     "Loading all weights for one token leaves most compute idle",
+     "Sampling is slow"
+    ],
+    "answer": 1,
+    "why": "Decode is bound by memory bandwidth; extra tokens in the same pass cost little extra time."
+   }
+  },
+  {
+   "title": "Draft k tokens cheaply",
+   "file": "vllm/v1/spec_decode/eagle.py",
+   "on": [
+    "draft",
+    "target"
+   ],
+   "flow": [
+    [
+     "target",
+     "draft"
+    ]
+   ],
+   "zoom": 1,
+   "code": "def propose(self, target_token_ids, target_hidden_states, ...):\n    # EAGLE reuses the target's embeddings and LM head; only a small layer is new\n    hidden = self.model(input_ids=target_token_ids, hidden_states=target_hidden_states)\n    draft = [self.model.compute_logits(hidden).argmax(-1)]\n    for _ in range(self.num_speculative_tokens - 1):\n        hidden = self.model(input_ids=draft[-1], hidden_states=hidden)\n        draft.append(self.model.compute_logits(hidden).argmax(-1))\n    return torch.stack(draft, dim=1)    # [batch, k]",
+   "hl": [
+    3,
+    5
+   ],
+   "cap": "The **drafter** guesses k tokens using the target model's own hidden states.",
+   "why": "**Model surgery.** EAGLE keeps the target's embeddings and LM head and replaces the transformer stack with a light layer. V1 does not support a separate small draft LLM; it offers n-gram, EAGLE and Medusa.",
+   "check": {
+    "q": "What does the EAGLE drafter reuse from the target model?",
+    "options": [
+     "Nothing, it is a separate small LLM",
+     "Its embeddings, LM head and hidden states",
+     "Its KV cache only"
+    ],
+    "answer": 1,
+    "why": "Reusing the target's features is what makes EAGLE drafts both cheap and accurate."
+   }
+  },
+  {
+   "title": "Reserve room for the drafts",
+   "file": "vllm/v1/core/sched/scheduler.py",
+   "on": [
+    "sched",
+    "kv"
+   ],
+   "flow": [
+    [
+     "draft",
+     "sched"
+    ],
+    [
+     "sched",
+     "kv"
+    ]
+   ],
+   "zoom": 1,
+   "code": "for request in self.running:\n    num_new_tokens = 1 + len(request.spec_token_ids)   # 1 real + k drafts\n    new_blocks = self.kv_cache_manager.allocate_slots(request, num_new_tokens)\n    if new_blocks is None:\n        self._preempt_lowest_priority()\n    scheduled_spec_decode_tokens[request.request_id] = request.spec_token_ids",
+   "hl": [
+    2,
+    3
+   ],
+   "cap": "The scheduler counts the k draft tokens in the **token budget** and allocates KV slots for them.",
+   "why": "**Same budget, more tokens.** Drafts are just extra tokens for this request this step, so the V1 scheduler needs no special path.",
+   "check": {
+    "q": "With k = 3 drafts, how many new tokens does a decoding request schedule?",
+    "options": [
+     "1",
+     "3",
+     "4"
+    ],
+    "answer": 2,
+    "why": "One for the last real token plus three drafts to verify."
+   }
+  },
+  {
+   "title": "Verify in one pass",
+   "file": "vllm/v1/worker/gpu_model_runner.py",
+   "on": [
+    "target",
+    "kv"
+   ],
+   "flow": [
+    [
+     "sched",
+     "target"
+    ],
+    [
+     "target",
+     "kv"
+    ]
+   ],
+   "zoom": 1,
+   "code": "# input = context's last token + k draft tokens, laid out in one flattened batch\nspec_metadata = self._calc_spec_decode_metadata(num_draft_tokens, cu_num_scheduled_tokens)\nhidden_states = self.model(input_ids, positions)\n# logits at every draft position + 1 bonus position\nlogits = self.model.compute_logits(hidden_states[spec_metadata.logits_indices])\noutput = self.rejection_sampler(spec_metadata, draft_probs, logits, sampling_metadata)",
+   "hl": [
+    3,
+    5,
+    6
+   ],
+   "cap": "One big-model pass scores all k drafts and yields **k + 1** distributions.",
+   "why": "**The trick.** Checking k guesses in parallel costs about as much as making one token, because decode is memory-bound.",
+   "check": {
+    "q": "One verify pass over k drafts gives how many target distributions?",
+    "options": [
+     "k",
+     "k + 1",
+     "2k"
+    ],
+    "answer": 1,
+    "why": "One per draft position plus one bonus position after the last draft."
+   }
+  },
+  {
+   "title": "Accept or reject, left to right",
+   "file": "vllm/v1/sample/rejection_sampler.py",
+   "on": [
+    "rej",
+    "out"
+   ],
+   "flow": [
+    [
+     "target",
+     "rej"
+    ],
+    [
+     "rej",
+     "out"
+    ]
+   ],
+   "zoom": 1,
+   "code": "for i, tok in enumerate(draft_tokens):\n    p, q = target_probs[i, tok], draft_probs[i, tok]\n    if uniform() < min(1.0, p / q):     # always accept when p >= q\n        accepted.append(tok)\n    else:   # resample from what the target wanted but the draft under-weighted\n        accepted.append(sample(normalize(clamp(target_probs[i] - draft_probs[i], min=0))))\n        break\nelse:\n    accepted.append(sample(target_probs[k]))   # all k accepted: free bonus token",
+   "hl": [
+    3,
+    6,
+    9
+   ],
+   "cap": "Accepted drafts plus one corrected or **bonus** token come out of each pass.",
+   "why": "**Exactly the same distribution.** The accept rule guarantees the output is distributed as if the big model had sampled token by token. Parts of vLLM's sampler are written in Triton.",
+   "check": {
+    "q": "A draft token has p_target = 0.3 and p_draft = 0.6. What happens?",
+    "options": [
+     "Always accepted",
+     "Accepted with probability 0.5",
+     "Always rejected"
+    ],
+    "answer": 1,
+    "why": "Accept probability is min(1, p/q) = 0.3 / 0.6 = 0.5."
+   }
+  },
+  {
+   "title": "What it buys",
+   "file": "vllm/v1/spec_decode/eagle.py",
+   "on": [
+    "out",
+    "draft"
+   ],
+   "flow": [
+    [
+     "rej",
+     "out"
+    ]
+   ],
+   "zoom": 0,
+   "code": "# EAGLE-3 (Mar 2025): direct token prediction + fusion of\n# low, middle and high layer features (\"training-time test\")\nspeculative_config = {\n    \"method\": \"eagle3\",\n    \"model\": \"<eagle3-head-for-your-target>\",\n    \"num_speculative_tokens\": 3,\n}",
+   "hl": [
+    4,
+    6
+   ],
+   "cap": "EAGLE-3 reports up to **6.5×** speedup, about **1.4×** over EAGLE-2, and **1.38×** throughput at batch 64 in SGLang.",
+   "why": "**Gains shrink with batch size.** At large batches the GPU is already busy, so spare compute for verifying drafts runs out.",
+   "check": {
+    "q": "Why does speculative decoding help less at large batch sizes?",
+    "options": [
+     "Drafts get worse",
+     "The GPU is closer to compute-bound, so verifying drafts is no longer nearly free",
+     "The KV cache is smaller"
+    ],
+    "answer": 1,
+    "why": "The \"free\" compute that verification uses only exists while decode is memory-bound."
+   }
+  }
+ ],
+ "result": {
+  "cap": "Draft cheaply, verify in one pass, accept with a rule that keeps the target distribution exact.",
+  "takeaways": [
+   "**Speculation spends idle compute** in memory-bound decode to make several tokens per pass.",
+   "**The rejection rule is exact**: quality matches the big model.",
+   "**EAGLE reuses target features**, so drafts are cheap and accurate.",
+   "**Gains fall at high batch sizes**, where compute is no longer idle."
+  ],
+  "production": [
+   "Measure **acceptance rate** on your real traffic before turning it on; code and structured output usually accept more.",
+   "Start with k = 2 to 4; more drafts cost KV slots and waste work when acceptance is low.",
+   "Try the **n-gram** method first for repetitive outputs (code edits, RAG quoting): no extra model needed."
+  ],
+  "avoid": [
+   "Throughput-bound batch jobs at large batch sizes, where the GPU is already compute-bound."
+  ]
+ },
+ "instrument": {
+  "intro": "Expected tokens per big-model pass with k drafts and per-token acceptance rate α, from the speculative decoding paper.",
+  "formula": "tokens per pass  = (1 − α^(k+1)) / (1 − α)\nspeedup          = tokens per pass / (1 + k × c)",
+  "legend": "c = cost of one draft step relative to one target step. Formulas from Leviathan et al. (2023); α treated as independent per token.",
+  "inputs": [
+   {
+    "id": "a",
+    "label": "Acceptance rate α",
+    "unit": "",
+    "min": 0.05,
+    "max": 0.95,
+    "step": 0.05,
+    "value": 0.7
+   },
+   {
+    "id": "k",
+    "label": "Draft tokens k",
+    "unit": "tok",
+    "min": 1,
+    "max": 10,
+    "step": 1,
+    "value": 3
+   },
+   {
+    "id": "c",
+    "label": "Draft cost c",
+    "unit": "× target",
+    "min": 0,
+    "max": 0.5,
+    "step": 0.01,
+    "value": 0.05
+   }
+  ],
+  "values": {
+   "E": "(1 - Math.pow(a, k + 1)) / (1 - a)",
+   "speed": "E / (1 + k * c)"
+  },
+  "bars": [
+   {
+    "label": "Tokens per pass, no spec",
+    "expr": "1",
+    "unit": "tok"
+   },
+   {
+    "label": "Tokens per pass, spec",
+    "expr": "E",
+    "unit": "tok"
+   },
+   {
+    "label": "Wall-clock speedup",
+    "expr": "speed",
+    "unit": "×"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "speed < 1",
+    "text": "At **{speed}×** this is slower than no speculation: acceptance is too low for {k} drafts."
+   },
+   {
+    "when": "true",
+    "text": "Each pass yields **{E}** tokens on average, a **{speed}×** speedup."
+   }
+  ],
+  "note": "Real speedups are lower at large batch sizes, where verification is no longer nearly free."
+ }
+}

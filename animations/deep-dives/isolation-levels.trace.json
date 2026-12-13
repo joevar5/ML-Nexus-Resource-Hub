@@ -1,0 +1,375 @@
+{
+ "title": "Inside isolation levels: Postgres snapshots, from Read Committed to Serializable",
+ "minutes": 11,
+ "hook": "Two doctors both go off call at once, and nobody is left on call. Which isolation level stops that, and how does Postgres do it without locking every row?",
+ "source": {
+  "label": "Postgres 17 docs · Transaction isolation",
+  "date": "2024",
+  "link": "https://www.postgresql.org/docs/17/transaction-iso.html"
+ },
+ "papers": [
+  {
+   "title": "Serializable Snapshot Isolation in PostgreSQL",
+   "link": "https://arxiv.org/abs/1208.4179"
+  }
+ ],
+ "repo": "postgres/postgres",
+ "ref": "REL_17_0",
+ "note": "Code excerpts are simplified from Postgres 17.0.",
+ "nodes": {
+  "tx": {
+   "x": 20,
+   "y": 30,
+   "label": "Transaction",
+   "sub": "BEGIN",
+   "z": 0
+  },
+  "snap": {
+   "x": 20,
+   "y": 200,
+   "label": "Snapshot",
+   "sub": "xmin · xmax · in-progress",
+   "z": 0
+  },
+  "vis": {
+   "x": 250,
+   "y": 200,
+   "label": "Visibility check",
+   "sub": "per row version",
+   "z": 0
+  },
+  "rows": {
+   "x": 250,
+   "y": 30,
+   "label": "Row versions",
+   "sub": "xmin / xmax",
+   "z": 1
+  },
+  "upd": {
+   "x": 470,
+   "y": 200,
+   "label": "Concurrent update",
+   "sub": "conflict?",
+   "z": 0
+  },
+  "ssi": {
+   "x": 470,
+   "y": 380,
+   "label": "SSI",
+   "sub": "rw-dependencies",
+   "z": 1
+  },
+  "abort": {
+   "x": 250,
+   "y": 380,
+   "label": "Serialization failure",
+   "sub": "retry the tx",
+   "z": 0
+  },
+  "procs": {
+   "x": 470,
+   "y": 30,
+   "label": "Proc array",
+   "sub": "running xids",
+   "z": 2
+  }
+ },
+ "edges": [
+  [
+   "tx",
+   "snap"
+  ],
+  [
+   "snap",
+   "vis"
+  ],
+  [
+   "rows",
+   "vis"
+  ],
+  [
+   "vis",
+   "upd"
+  ],
+  [
+   "upd",
+   "abort"
+  ],
+  [
+   "ssi",
+   "abort"
+  ],
+  [
+   "upd",
+   "ssi"
+  ],
+  [
+   "procs",
+   "snap"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "Take a snapshot",
+   "file": "src/backend/storage/ipc/procarray.c",
+   "on": [
+    "tx",
+    "snap",
+    "procs"
+   ],
+   "flow": [
+    [
+     "tx",
+     "snap"
+    ],
+    [
+     "procs",
+     "snap"
+    ]
+   ],
+   "zoom": 0,
+   "code": "Snapshot GetSnapshotData(Snapshot snapshot) {\n    // xmax: first xid not yet started; anything >= xmax is invisible\n    // xip[]: transactions running right now; also invisible\n    for (int i = 0; i < numProcs; i++)\n        if (TransactionIdIsNormal(xid) && xid != myXid)\n            snapshot->xip[count++] = xid;\n    snapshot->xmin = oldest running xid;\n}",
+   "hl": [
+    2,
+    3,
+    7
+   ],
+   "cap": "A **snapshot** records which transactions had committed when it was taken: everything below xmax except those still running.",
+   "why": "**MVCC: readers never block writers.** Each row keeps old versions; a snapshot decides which version you see, so no read locks are needed.",
+   "check": {
+    "q": "A transaction started after your snapshot commits a row. Do you see it?",
+    "options": [
+     "Yes",
+     "No: its xid is at or above your snapshot's xmax",
+     "Only if it committed fast"
+    ],
+    "answer": 1,
+    "why": "Your snapshot fixed the set of visible transactions."
+   }
+  },
+  {
+   "title": "Read Committed vs Repeatable Read",
+   "file": "src/backend/utils/time/snapmgr.c",
+   "on": [
+    "snap"
+   ],
+   "flow": [
+    [
+     "tx",
+     "snap"
+    ]
+   ],
+   "zoom": 0,
+   "code": "Snapshot GetTransactionSnapshot(void) {\n    if (!FirstSnapshotSet) { ... first snapshot of the transaction ... }\n    if (IsolationUsesXactSnapshot())     // REPEATABLE READ or SERIALIZABLE\n        return CurrentSnapshot;           // keep the first one\n    // READ COMMITTED: a fresh snapshot for every statement\n    CurrentSnapshot = GetSnapshotData(&CurrentSnapshotData);\n    return CurrentSnapshot;\n}",
+   "hl": [
+    3,
+    4,
+    6
+   ],
+   "cap": "**Read Committed** takes a new snapshot per statement; **Repeatable Read** keeps the first one for the whole transaction.",
+   "why": "**That is the whole difference** for reads. Two SELECTs in one Read Committed transaction can see different data; in Repeatable Read they cannot.",
+   "check": {
+    "q": "In Read Committed, you run the same SELECT twice and another tx commits in between. What happens?",
+    "options": [
+     "Same result",
+     "The second SELECT can see the new data",
+     "An error"
+    ],
+    "answer": 1,
+    "why": "Each statement gets its own snapshot."
+   }
+  },
+  {
+   "title": "Check each row version",
+   "file": "src/backend/access/heap/heapam_visibility.c",
+   "on": [
+    "rows",
+    "vis"
+   ],
+   "flow": [
+    [
+     "rows",
+     "vis"
+    ],
+    [
+     "snap",
+     "vis"
+    ]
+   ],
+   "zoom": 1,
+   "code": "static bool HeapTupleSatisfiesMVCC(HeapTuple htup, Snapshot snapshot, Buffer buffer) {\n    // inserted by a tx we can't see? invisible\n    if (XidInMVCCSnapshot(HeapTupleHeaderGetRawXmin(tuple), snapshot)) return false;\n    // not deleted, or deleted by a tx we can't see? visible\n    if (tuple->t_infomask & HEAP_XMAX_INVALID) return true;\n    if (XidInMVCCSnapshot(HeapTupleHeaderGetRawXmax(tuple), snapshot)) return true;\n    return false;   // deleted by a tx our snapshot sees as committed\n}",
+   "hl": [
+    3,
+    5,
+    6
+   ],
+   "cap": "Every row version carries **xmin** (who created it) and **xmax** (who deleted it); the snapshot decides if it is visible.",
+   "why": "**Updates are delete + insert.** An UPDATE writes a new version and sets xmax on the old. VACUUM later removes versions no snapshot can see.",
+   "check": {
+    "q": "Why does a long-running transaction make tables bloat?",
+    "options": [
+     "It holds write locks",
+     "Its old snapshot keeps dead row versions from being vacuumed",
+     "It fills the WAL"
+    ],
+    "answer": 1,
+    "why": "VACUUM can only remove versions older than the oldest snapshot."
+   }
+  },
+  {
+   "title": "Two writers, one row",
+   "file": "src/backend/access/heap/heapam.c",
+   "on": [
+    "upd",
+    "abort"
+   ],
+   "flow": [
+    [
+     "vis",
+     "upd"
+    ],
+    [
+     "upd",
+     "abort"
+    ]
+   ],
+   "zoom": 0,
+   "code": "result = heap_update(relation, otid, newtup, cid, crosscheck, wait, &tmfd, ...);\nif (result == TM_Updated) {\n    if (IsolationUsesXactSnapshot())\n        ereport(ERROR, (errcode(ERRCODE_T_R_SERIALIZATION_FAILURE),\n                errmsg(\"could not serialize access due to concurrent update\")));\n    // READ COMMITTED: re-read the newest version and re-check WHERE (EvalPlanQual)\n}",
+   "hl": [
+    2,
+    3,
+    6
+   ],
+   "cap": "If another transaction updated the row first, **Repeatable Read aborts**; **Read Committed** re-checks against the newest version and continues.",
+   "why": "**Lost updates.** Read Committed can silently overwrite a value computed from stale data (read, then write back). Repeatable Read turns that into an error you retry.",
+   "check": {
+    "q": "Under Repeatable Read, you update a row another tx changed after your snapshot. Result?",
+    "options": [
+     "Your update wins",
+     "Serialization failure: retry",
+     "Both updates merge"
+    ],
+    "answer": 1,
+    "why": "Postgres refuses to update a version your snapshot did not see."
+   }
+  },
+  {
+   "title": "Serializable: catch write skew",
+   "file": "src/backend/storage/lmgr/predicate.c",
+   "on": [
+    "ssi",
+    "abort",
+    "upd"
+   ],
+   "flow": [
+    [
+     "upd",
+     "ssi"
+    ],
+    [
+     "ssi",
+     "abort"
+    ]
+   ],
+   "zoom": 1,
+   "code": "// SERIALIZABLE adds SIREAD \"locks\": records of what each tx read (they block nothing)\n// a write to something another tx read = an rw-dependency between them\nvoid CheckForSerializableConflictOut(Relation relation, TransactionId xid, Snapshot snapshot);\n// two rw-dependencies in a row (T1 → T2 → T3) can form a cycle → abort one\nvoid PreCommit_CheckForSerializationFailure(void) {\n    if (MySerializableXact->flags & SXACT_FLAG_DOOMED)\n        ereport(ERROR, (errcode(ERRCODE_T_R_SERIALIZATION_FAILURE), ...));\n}",
+   "hl": [
+    1,
+    2,
+    4
+   ],
+   "cap": "**Serializable** (SSI) tracks what each transaction **read**; a dangerous pattern of read-write dependencies aborts one transaction.",
+   "why": "**Write skew.** Both doctors read \"2 on call\", each removes themselves from a *different* row. No row conflict, so Repeatable Read allows it. SSI sees the dependency cycle and aborts one.",
+   "check": {
+    "q": "Why does Repeatable Read allow the two-doctors bug?",
+    "options": [
+     "A bug in Postgres",
+     "They wrote different rows, so there is no write-write conflict",
+     "Snapshots are too new"
+    ],
+    "answer": 1,
+    "why": "Only Serializable checks read-write dependencies."
+   }
+  }
+ ],
+ "result": {
+  "cap": "Snapshot → per-row xmin/xmax visibility → write conflicts abort (RR) or re-check (RC) → SSI tracks reads to catch write skew.",
+  "takeaways": [
+   "**Read Committed** = snapshot per statement. **Repeatable Read** = one per transaction.",
+   "**Readers never block writers** under MVCC.",
+   "**Write skew** needs Serializable (or explicit locks like `SELECT … FOR UPDATE`).",
+   "**Higher levels mean retries**, so your code must retry on SQLSTATE 40001."
+  ],
+  "production": [
+   "Retry the whole transaction on serialization failures, with backoff.",
+   "Kill idle-in-transaction sessions: their snapshots block VACUUM.",
+   "Use Serializable for invariants across rows; keep those transactions short."
+  ],
+  "avoid": [
+   "Read-modify-write in Read Committed without `FOR UPDATE` or an atomic `UPDATE … SET x = x + 1`."
+  ]
+ },
+ "instrument": {
+  "intro": "Serializable aborts are retried. How much extra work do retries cost?",
+  "formula": "attempts per commit = 1 / (1 − p)\nwork run             = commits/s × attempts",
+  "legend": "Assumes each attempt conflicts independently with probability p. Real conflicts cluster on hot rows.",
+  "inputs": [
+   {
+    "id": "Q",
+    "label": "Commits needed",
+    "unit": "tx/s",
+    "min": 100,
+    "max": 20000,
+    "step": 100,
+    "value": 2000
+   },
+   {
+    "id": "p",
+    "label": "Abort chance per attempt",
+    "unit": "%",
+    "min": 0,
+    "max": 60,
+    "step": 1,
+    "value": 5
+   },
+   {
+    "id": "t",
+    "label": "Transaction time",
+    "unit": "ms",
+    "min": 1,
+    "max": 200,
+    "step": 1,
+    "value": 20
+   }
+  ],
+  "values": {
+   "att": "1 / (1 - p / 100)",
+   "run": "Q * att",
+   "waste": "(att - 1) / att * 100",
+   "busy": "run * t / 1000"
+  },
+  "bars": [
+   {
+    "label": "Transactions run",
+    "expr": "run",
+    "unit": "tx/s"
+   },
+   {
+    "label": "Committed",
+    "expr": "Q",
+    "unit": "tx/s"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "p >= 30",
+    "text": "At {p}% aborts, **{waste}%** of work is thrown away and ~{busy} transactions are always in flight. Fix the hot rows first."
+   },
+   {
+    "when": "true",
+    "text": "Retries add {waste}% work: **{run}** tx/s run to commit {Q}. Usually worth it for correctness."
+   }
+  ],
+  "note": "Keeping transactions short lowers p, because fewer overlap."
+ }
+}

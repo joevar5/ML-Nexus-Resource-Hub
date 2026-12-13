@@ -1,0 +1,414 @@
+{
+ "title": "Inside NVIDIA Dynamo: KV-aware routing and disaggregated serving",
+ "minutes": 12,
+ "hook": "How does Dynamo pick the worker that already holds your prompt's KV cache, and when does it split prefill from decode?",
+ "source": {
+  "label": "NVIDIA Dynamo docs · architecture",
+  "date": "v0.8, 2025",
+  "link": "https://docs.nvidia.com/dynamo/v-0-8-0/design-docs/overall-architecture"
+ },
+ "papers": [
+  {
+   "title": "DistServe",
+   "link": "https://arxiv.org/abs/2401.09670"
+  },
+  {
+   "title": "Splitwise",
+   "link": "https://arxiv.org/abs/2311.18677"
+  }
+ ],
+ "repo": "ai-dynamo/dynamo",
+ "ref": "v0.4.0",
+ "note": "Code excerpts are simplified from Dynamo v0.4.0 (2025); the router cost formula and the local-prefill threshold are quoted from that code.",
+ "nodes": {
+  "client": {
+   "x": 20,
+   "y": 30,
+   "label": "Client",
+   "sub": "OpenAI API",
+   "z": 0
+  },
+  "fe": {
+   "x": 20,
+   "y": 200,
+   "label": "Frontend",
+   "sub": "tokenize · hash blocks",
+   "z": 0
+  },
+  "router": {
+   "x": 250,
+   "y": 200,
+   "label": "KV router",
+   "sub": "score workers",
+   "z": 0
+  },
+  "index": {
+   "x": 250,
+   "y": 360,
+   "label": "Radix tree index",
+   "sub": "block hash → workers",
+   "z": 1
+  },
+  "dec": {
+   "x": 470,
+   "y": 200,
+   "label": "Decode worker",
+   "sub": "vLLM / SGLang / TRT-LLM",
+   "z": 0
+  },
+  "pre": {
+   "x": 470,
+   "y": 30,
+   "label": "Prefill worker",
+   "sub": "long prompts",
+   "z": 1
+  },
+  "events": {
+   "x": 470,
+   "y": 360,
+   "label": "KV events",
+   "sub": "stored · removed",
+   "z": 2
+  }
+ },
+ "edges": [
+  [
+   "client",
+   "fe"
+  ],
+  [
+   "fe",
+   "router"
+  ],
+  [
+   "router",
+   "index"
+  ],
+  [
+   "router",
+   "dec"
+  ],
+  [
+   "dec",
+   "events"
+  ],
+  [
+   "events",
+   "index"
+  ],
+  [
+   "dec",
+   "pre"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "Hash the prompt into blocks",
+   "file": "lib/llm/src/kv_router.rs",
+   "on": [
+    "client",
+    "fe"
+   ],
+   "flow": [
+    [
+     "client",
+     "fe"
+    ],
+    [
+     "fe",
+     "router"
+    ]
+   ],
+   "zoom": 0,
+   "code": "pub async fn find_best_match(&self, tokens: &[u32]) -> Result<(i64, u32)> {\n    let isl_tokens = tokens.len();\n    // one hash per block of block_size tokens, chained like the engines do\n    let block_hashes = compute_block_hash_for_seq(tokens, self.block_size);\n    let overlap_scores = self.indexer.find_matches(block_hashes).await?;\n    let best_worker = self.scheduler.schedule(overlap_scores, isl_tokens).await?;\n    Ok(best_worker)\n}",
+   "hl": [
+    4,
+    5,
+    6
+   ],
+   "cap": "The frontend tokenizes and hashes the prompt into **KV blocks**, the same way the engines do.",
+   "why": "**Speak the engine's language.** If the router hashes blocks exactly like vLLM does, a hash match means that worker really holds that KV.",
+   "check": {
+    "q": "Why must the router hash blocks the same way as the engines?",
+    "options": [
+     "For security",
+     "So a hash match means the worker truly has that KV cached",
+     "To compress the prompt"
+    ],
+    "answer": 1,
+    "why": "The index is only useful if router hashes and engine hashes name the same blocks."
+   }
+  },
+  {
+   "title": "Workers publish KV events",
+   "file": "lib/llm/src/kv_router/indexer.rs",
+   "on": [
+    "events",
+    "index"
+   ],
+   "flow": [
+    [
+     "dec",
+     "events"
+    ],
+    [
+     "events",
+     "index"
+    ]
+   ],
+   "zoom": 2,
+   "code": "pub fn apply_event(&mut self, event: RouterEvent) {\n    let worker_id = event.worker_id;\n    match event.event.data {\n        KvCacheEventData::Stored(store) => {\n            // walk from the parent block and add children tagged with this worker\n            for block in store.blocks { self.insert_block(parent, block.block_hash, worker_id); }\n        }\n        KvCacheEventData::Removed(remove) => {\n            for hash in remove.block_hashes { self.remove_worker_from_block(hash, worker_id); }\n        }\n    }\n}",
+   "hl": [
+    4,
+    6,
+    8,
+    9
+   ],
+   "cap": "Each engine reports blocks it **stored** or **removed**; the router keeps a global radix tree of who has what.",
+   "why": "**A global view.** No single engine knows what the others hold. Events keep one radix tree in the router current across all workers.",
+   "check": {
+    "q": "How does the router learn what a worker has cached?",
+    "options": [
+     "It asks each worker on every request",
+     "Workers push stored/removed block events into its index",
+     "It guesses from request history only"
+    ],
+    "answer": 1,
+    "why": "Dynamo uses an event plane: engines publish KV events and the indexer applies them."
+   }
+  },
+  {
+   "title": "Count overlap per worker",
+   "file": "lib/llm/src/kv_router/indexer.rs",
+   "on": [
+    "router",
+    "index"
+   ],
+   "flow": [
+    [
+     "router",
+     "index"
+    ]
+   ],
+   "zoom": 1,
+   "code": "pub fn find_matches(&self, sequence: Vec<LocalBlockHash>, early_exit: bool) -> OverlapScores {\n    let mut scores = OverlapScores::new();\n    let mut current = self.root.clone();\n    for block_hash in sequence {\n        let Some(next) = current.children.get(&block_hash) else { break };\n        // every worker holding this block gets +1 matched block\n        scores.update_scores(&next.workers);\n        if early_exit && next.workers.len() == 1 { break; }\n        current = next.clone();\n    }\n    scores\n}",
+   "hl": [
+    5,
+    7
+   ],
+   "cap": "Walking the tree gives each worker a count of **matched prefix blocks**.",
+   "why": "**Prefix only.** The walk stops at the first block no one has, because KV for later blocks depends on everything before it.",
+   "check": {
+    "q": "A worker holds blocks 1–4 and 6 of a prompt but not block 5. How many count as matched?",
+    "options": [
+     "5",
+     "4",
+     "6"
+    ],
+    "answer": 1,
+    "why": "KV for block 6 depends on block 5, so only the unbroken prefix (blocks 1–4) is reusable."
+   }
+  },
+  {
+   "title": "Score: overlap vs load",
+   "file": "lib/llm/src/kv_router/scheduler.rs",
+   "on": [
+    "router",
+    "dec"
+   ],
+   "flow": [
+    [
+     "router",
+     "dec"
+    ]
+   ],
+   "zoom": 1,
+   "code": "for instance in workers.iter() {\n    // tokens this worker would have to prefill if it got the request (uncached part + its queue)\n    let potential_prefill_blocks = potential_tokens / (block_size as f64);\n    // blocks this worker would be decoding over\n    let potential_blocks = potential_active_blocks[&worker_id] as f64;\n    // lower is better\n    let logit = self.kv_router_config.overlap_score_weight * potential_prefill_blocks\n              + potential_blocks;\n    worker_logits.insert(worker_id, logit);\n}\nsoftmax_sample(&worker_logits, self.kv_router_config.router_temperature)",
+   "hl": [
+    3,
+    7,
+    8,
+    11
+   ],
+   "cap": "Cost = **weight × prefill blocks + decode blocks**. Lowest cost wins (temperature 0 by default).",
+   "why": "**Cache hits are not everything.** A worker with the prefix cached but a long queue can lose to an idle worker. The weight (default 1.0) sets the trade-off.",
+   "check": {
+    "q": "Worker A has the prefix cached but is busy decoding many long requests. What can happen?",
+    "options": [
+     "A always wins",
+     "An idle worker B can win if A's decode load outweighs the saved prefill",
+     "The request is rejected"
+    ],
+    "answer": 1,
+    "why": "The cost adds decode load to prefill work, so a hot but overloaded worker can lose."
+   }
+  },
+  {
+   "title": "Prefill remotely if long",
+   "file": "lib/llm/src/disagg_router.rs",
+   "on": [
+    "dec",
+    "pre"
+   ],
+   "flow": [
+    [
+     "dec",
+     "pre"
+    ]
+   ],
+   "zoom": 1,
+   "code": "pub fn prefill_remote(&self, prefill_length: i32, prefix_hit_length: i32) -> bool {\n    let max_local_prefill_length = *self.max_local_prefill_length.lock().unwrap();   // default 1000\n    // only the uncached part of the prompt needs prefill\n    prefill_length - prefix_hit_length > max_local_prefill_length\n}\n// remote: a prefill worker computes the KV, then NIXL copies it\n// GPU memory → GPU memory into the decode worker, without blocking either GPU",
+   "hl": [
+    4,
+    6
+   ],
+   "cap": "Long uncached prompts go to a **prefill worker**; **NIXL** moves the KV straight into the decode worker's GPU.",
+   "why": "**Why split?** Prefill is compute-bound and decode is memory-bound. Separate pools stop long prompts from stalling every decode, and each pool can scale on its own.",
+   "check": {
+    "q": "A 5,000-token prompt has 4,500 tokens cached. With the default threshold, where does prefill run?",
+    "options": [
+     "On a remote prefill worker",
+     "Locally on the decode worker",
+     "It is skipped"
+    ],
+    "answer": 1,
+    "why": "Only 500 tokens need prefill, below the 1,000-token threshold, so it stays local."
+   }
+  },
+  {
+   "title": "What it buys",
+   "file": "lib/llm/src/kv_router/scheduler.rs",
+   "on": [
+    "client",
+    "router",
+    "dec"
+   ],
+   "flow": [
+    [
+     "fe",
+     "router"
+    ],
+    [
+     "router",
+     "dec"
+    ]
+   ],
+   "zoom": 0,
+   "code": "// KV-aware routing, 100K real R1 queries on 2 H100 nodes:\n//   TTFT 3x better, average request latency 2x lower\n// Disaggregated prefill/decode, Llama 70B FP8 on H100:\n//   single node +30% throughput/GPU, two nodes over 2x\n// KV Block Manager offloading to CPU memory: TTFT 2.2x-12x better",
+   "hl": [
+    2,
+    4
+   ],
+   "cap": "NVIDIA reports **3×** better TTFT from KV-aware routing and **over 2×** throughput from two-node disaggregation.",
+   "why": "**The Planner** watches the event plane and scales prefill or decode workers, for example adding prefill workers when long prompts surge.",
+   "check": {
+    "q": "Which component scales prefill vs decode workers?",
+    "options": [
+     "The KV router",
+     "The Planner",
+     "NIXL"
+    ],
+    "answer": 1,
+    "why": "The Planner reacts to signals on the event plane and adjusts the worker pools."
+   }
+  }
+ ],
+ "result": {
+  "cap": "Hash blocks, index who has them, score overlap against load, and split long prefills off.",
+  "takeaways": [
+   "**Route to the cache, but price the load.** Dynamo's cost adds decode load to uncached prefill.",
+   "**Only the unbroken prefix counts** as a cache hit.",
+   "**Disaggregate only long prefills**: short ones are cheaper to run locally than to transfer.",
+   "**Events keep a global index** without polling engines."
+  ],
+  "production": [
+   "Tune `overlap_score_weight` on real traffic: raise it for long shared prompts (agents, RAG), lower it for unique prompts.",
+   "Set the local-prefill threshold from measurements: KV transfer must be cheaper than recomputing.",
+   "Track TTFT and inter-token latency separately; disaggregation lets you trade one against the other."
+  ]
+ },
+ "instrument": {
+  "intro": "Two workers. Worker A has part of the prompt cached; B has nothing cached but may be less busy. Lower cost wins.",
+  "formula": "prefill blocks = queued prefill blocks + (prompt blocks − cached blocks)\ndecode blocks  = active decode blocks + prompt blocks\ncost           = weight × prefill blocks + decode blocks",
+  "legend": "Mirrors the logit in Dynamo v0.4.0 scheduler.rs; queue sizes are simplified to block counts.",
+  "inputs": [
+   {
+    "id": "R",
+    "label": "Prompt blocks",
+    "unit": "blk",
+    "min": 1,
+    "max": 1000,
+    "step": 1,
+    "value": 250
+   },
+   {
+    "id": "H",
+    "label": "Cached on A",
+    "unit": "blk",
+    "min": 0,
+    "max": 1000,
+    "step": 1,
+    "value": 200
+   },
+   {
+    "id": "QA",
+    "label": "A: decode blocks",
+    "unit": "blk",
+    "min": 0,
+    "max": 5000,
+    "step": 10,
+    "value": 1500
+   },
+   {
+    "id": "QB",
+    "label": "B: decode blocks",
+    "unit": "blk",
+    "min": 0,
+    "max": 5000,
+    "step": 10,
+    "value": 400
+   },
+   {
+    "id": "W",
+    "label": "Overlap weight",
+    "unit": "",
+    "min": 0,
+    "max": 5,
+    "step": 0.1,
+    "value": 1
+   }
+  ],
+  "values": {
+   "h": "Math.min(H, R)",
+   "costA": "W * (R - h) + (QA + R)",
+   "costB": "W * R + (QB + R)"
+  },
+  "bars": [
+   {
+    "label": "Cost on A (cached)",
+    "expr": "costA",
+    "unit": ""
+   },
+   {
+    "label": "Cost on B (idle)",
+    "expr": "costB",
+    "unit": ""
+   }
+  ],
+  "verdict": [
+   {
+    "when": "costA < costB",
+    "text": "Route to **A**: the **{h}** cached blocks outweigh its extra load."
+   },
+   {
+    "when": "costA == costB",
+    "text": "A tie; the router picks either."
+   },
+   {
+    "when": "true",
+    "text": "Route to **B**: A's decode load costs more than the **{h}** blocks of prefill it would save."
+   }
+  ],
+  "note": "Temperature 0 means the lowest cost always wins; a higher temperature samples workers with softmax."
+ }
+}

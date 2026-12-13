@@ -1,0 +1,372 @@
+{
+ "title": "Inside sharding: how CockroachDB splits and moves ranges",
+ "minutes": 11,
+ "hook": "A table grows from 1 GB to 10 TB and one customer gets 100× the traffic. How does CockroachDB reshard without downtime?",
+ "source": {
+  "label": "CockroachDB docs · Architecture: distribution layer",
+  "date": "2024",
+  "link": "https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer"
+ },
+ "extra": [
+  {
+   "label": "CockroachDB docs · Load-based splitting",
+   "date": "2024",
+   "link": "https://www.cockroachlabs.com/docs/stable/load-based-splitting"
+  }
+ ],
+ "papers": [
+  {
+   "title": "CockroachDB (SIGMOD 2020)",
+   "link": "https://dl.acm.org/doi/10.1145/3318464.3386134"
+  }
+ ],
+ "repo": "cockroachdb/cockroach",
+ "ref": "v24.3.0",
+ "note": "Code excerpts are simplified from CockroachDB v24.3.0. Each range is a Raft group (see the Raft deep dive).",
+ "nodes": {
+  "sql": {
+   "x": 20,
+   "y": 30,
+   "label": "SQL query",
+   "sub": "key span",
+   "z": 0
+  },
+  "ds": {
+   "x": 20,
+   "y": 200,
+   "label": "DistSender",
+   "sub": "range cache",
+   "z": 0
+  },
+  "r1": {
+   "x": 250,
+   "y": 110,
+   "label": "Range [a, m)",
+   "sub": "Raft group",
+   "z": 0
+  },
+  "r2": {
+   "x": 250,
+   "y": 290,
+   "label": "Range [m, z)",
+   "sub": "Raft group",
+   "z": 0
+  },
+  "split": {
+   "x": 470,
+   "y": 110,
+   "label": "Split queue",
+   "sub": "size · load",
+   "z": 0
+  },
+  "rep": {
+   "x": 470,
+   "y": 290,
+   "label": "Replicate queue",
+   "sub": "allocator",
+   "z": 0
+  },
+  "snap": {
+   "x": 470,
+   "y": 420,
+   "label": "Snapshot",
+   "sub": "new replica",
+   "z": 1
+  },
+  "meta": {
+   "x": 20,
+   "y": 380,
+   "label": "Meta ranges",
+   "sub": "key → range",
+   "z": 2
+  }
+ },
+ "edges": [
+  [
+   "sql",
+   "ds"
+  ],
+  [
+   "ds",
+   "r1"
+  ],
+  [
+   "ds",
+   "r2"
+  ],
+  [
+   "ds",
+   "meta"
+  ],
+  [
+   "r1",
+   "split"
+  ],
+  [
+   "split",
+   "r2"
+  ],
+  [
+   "r2",
+   "rep"
+  ],
+  [
+   "rep",
+   "snap"
+  ],
+  [
+   "rep",
+   "r1"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "Data is split into ranges",
+   "file": "pkg/kv/kvserver/split_queue.go",
+   "on": [
+    "r1",
+    "r2"
+   ],
+   "flow": [
+    [
+     "ds",
+     "r1"
+    ],
+    [
+     "ds",
+     "r2"
+    ]
+   ],
+   "zoom": 0,
+   "code": "// the whole keyspace is one sorted map, cut into contiguous ranges\n// /Table/53/1/\"alice\" ... /Table/53/1/\"mallory\"  → range 12\n// /Table/53/1/\"mallory\" ... /Table/53/2          → range 13\nfunc (sq *splitQueue) shouldQueue(ctx context.Context, now hlc.ClockTimestamp, repl *Replica, ...) (bool, float64) {\n    // over range_max_bytes (512 MiB by default)?  or too much load?\n    return repl.needsSplitBySize() || repl.loadBasedSplitter.MaybeSplitKey(...) != nil\n}",
+   "hl": [
+    1,
+    6
+   ],
+   "cap": "All data is one **sorted key space**, cut into **ranges** (512 MiB max by default); each range is a separate Raft group.",
+   "why": "**Range sharding, not hash.** Neighbouring keys stay together, so range scans hit few shards. The cost: sequential keys (timestamps) all land on the last range.",
+   "check": {
+    "q": "Inserting rows with increasing timestamps as the primary key causes…",
+    "options": [
+     "Even spread",
+     "A hot spot on the last range",
+     "More splits elsewhere"
+    ],
+    "answer": 1,
+    "why": "Every new key is the largest, so it goes to the same range."
+   }
+  },
+  {
+   "title": "Split by size or by load",
+   "file": "pkg/kv/kvserver/split_queue.go",
+   "on": [
+    "split",
+    "r1",
+    "r2"
+   ],
+   "flow": [
+    [
+     "r1",
+     "split"
+    ],
+    [
+     "split",
+     "r2"
+    ]
+   ],
+   "zoom": 1,
+   "code": "func (sq *splitQueue) processAttempt(ctx context.Context, r *Replica, confReader ...) (bool, error) {\n    // load-based: the splitter samples request keys and finds one that\n    // splits traffic roughly in half (QPS or CPU above the threshold)\n    if splitByLoadKey := r.loadBasedSplitter.MaybeSplitKey(ctx, now); splitByLoadKey != nil {\n        _, err := r.adminSplitWithDescriptor(ctx, roachpb.AdminSplitRequest{SplitKey: splitByLoadKey}, ...)\n    }\n}",
+   "hl": [
+    4,
+    5
+   ],
+   "cap": "A range splits when it gets **too big** or **too busy**; the load splitter picks a key that halves the traffic.",
+   "why": "**Splits are cheap.** A split is a metadata change in one Raft command: no data moves. Moving data comes later, with rebalancing.",
+   "check": {
+    "q": "What does a split copy?",
+    "options": [
+     "Half the range's data to a new node",
+     "Nothing; it changes range boundaries in metadata",
+     "The whole range"
+    ],
+    "answer": 1,
+    "why": "Both halves stay on the same replicas until the allocator moves one."
+   }
+  },
+  {
+   "title": "Route each request to its range",
+   "file": "pkg/kv/kvclient/kvcoord/dist_sender.go",
+   "on": [
+    "sql",
+    "ds",
+    "meta"
+   ],
+   "flow": [
+    [
+     "sql",
+     "ds"
+    ],
+    [
+     "ds",
+     "meta"
+    ]
+   ],
+   "zoom": 1,
+   "code": "func (ds *DistSender) divideAndSendBatchToRanges(ctx context.Context, ba *kvpb.BatchRequest, rs roachpb.RSpan, ...) {\n    // walk the ranges that overlap the request span\n    ri := MakeRangeIterator(ds)\n    for ri.Seek(ctx, rs.Key, scanDir); ri.Valid(); ri.Seek(ctx, seekKey, scanDir) {\n        // range cache miss → look up the meta ranges (key → descriptor)\n        resp := ds.sendPartialBatch(ctx, ba, rs, ri.Token(), ...)   // to the leaseholder\n    }\n}",
+   "hl": [
+    4,
+    5,
+    6
+   ],
+   "cap": "**DistSender** splits a request by range and sends each part to that range's **leaseholder**, using a cached range map.",
+   "why": "**Stale caches heal themselves.** If a range moved or split, the old node answers \"not here\", and DistSender refreshes its cache from the meta ranges.",
+   "check": {
+    "q": "A client's range cache is stale after a split. What happens?",
+    "options": [
+     "Wrong data",
+     "It gets a range-key-mismatch error, refreshes, and retries",
+     "The query fails"
+    ],
+    "answer": 1,
+    "why": "Routing errors are retried transparently."
+   }
+  },
+  {
+   "title": "Rebalance replicas",
+   "file": "pkg/kv/kvserver/replicate_queue.go",
+   "on": [
+    "rep",
+    "r1",
+    "r2"
+   ],
+   "flow": [
+    [
+     "r2",
+     "rep"
+    ],
+    [
+     "rep",
+     "r1"
+    ]
+   ],
+   "zoom": 0,
+   "code": "func (rq *replicateQueue) processOneChange(ctx context.Context, repl *Replica, ...) (bool, error) {\n    // the allocator compares stores: range count, disk use, QPS/CPU, locality\n    change, err := rq.planner.PlanOneChange(ctx, repl, desc, conf, ...)\n    // add a replica on a better store first, then remove one: never under-replicated\n    return rq.applyChange(ctx, change, repl, ...)\n}",
+   "hl": [
+    3,
+    4
+   ],
+   "cap": "The **replicate queue** asks the allocator for a better store, **adds** a replica there, then **removes** one elsewhere.",
+   "why": "**Add before remove.** The range keeps 3 copies throughout. Lease transfers move read/write load without moving data at all.",
+   "check": {
+    "q": "Why add the new replica before removing the old one?",
+    "options": [
+     "It is faster",
+     "So the range never drops below its replication factor",
+     "Raft requires even sizes"
+    ],
+    "answer": 1,
+    "why": "Removing first would leave 2 copies, and one more failure would lose quorum."
+   }
+  },
+  {
+   "title": "Ship a snapshot",
+   "file": "pkg/kv/kvserver/raft_snapshot_queue.go",
+   "on": [
+    "rep",
+    "snap"
+   ],
+   "flow": [
+    [
+     "rep",
+     "snap"
+    ]
+   ],
+   "zoom": 1,
+   "code": "// a brand-new replica is far behind the log, so instead of replaying\n// entries it receives a snapshot of the range's data (streamed SSTs)\nfunc (rq *raftSnapshotQueue) processRaftSnapshot(ctx context.Context, repl *Replica, id roachpb.ReplicaID) (bool, error) {\n    err := repl.sendSnapshotUsingDelegate(ctx, repDesc, kvserverpb.SnapshotRequest_RECOVERY, ...)\n}\n// rate limited (kv.snapshot_rebalance.max_rate) so rebalancing does not starve traffic",
+   "hl": [
+    1,
+    4,
+    6
+   ],
+   "cap": "The new replica gets a **snapshot** of the range, streamed as SST files, then follows the Raft log.",
+   "why": "**Moving data costs bandwidth.** Snapshots are rate-limited so rebalancing after adding nodes does not slow live queries.",
+   "check": {
+    "q": "Why rate-limit snapshots?",
+    "options": [
+     "To save disk",
+     "So data movement does not compete with foreground traffic",
+     "Raft requires it"
+    ],
+    "answer": 1,
+    "why": "Rebalancing is background work; queries come first."
+   }
+  }
+ ],
+ "result": {
+  "cap": "Sorted key space → ranges split by size or load → DistSender routes to leaseholders → allocator adds-then-removes replicas → snapshots move data.",
+  "takeaways": [
+   "**Range sharding** keeps scans local but makes sequential keys a hot spot.",
+   "**Splits are metadata; moves are snapshots.**",
+   "**Load-based splitting** handles hot customers, not just big tables.",
+   "**Add before remove** keeps replication safe during moves."
+  ],
+  "production": [
+   "Avoid monotonically increasing primary keys; use UUIDs or hash-sharded indexes.",
+   "Watch range count and rebalancing rate after adding nodes.",
+   "Pin data with zone configs when locality matters."
+  ],
+  "avoid": [
+   "`hash(key) mod N` sharding: adding one node moves almost everything."
+  ]
+ },
+ "instrument": {
+  "intro": "Add nodes: what share of keys must move with `hash mod N` vs ranges (or consistent hashing)?",
+  "formula": "mod-N moved   = 1 − N / lcm(N, N + k)\nranges moved  = k / (N + k)",
+  "legend": "A key stays put under mod-N only if hash mod N equals hash mod (N + k).",
+  "inputs": [
+   {
+    "id": "N",
+    "label": "Nodes now",
+    "unit": "nodes",
+    "min": 2,
+    "max": 64,
+    "step": 1,
+    "value": 10
+   },
+   {
+    "id": "k",
+    "label": "Nodes added",
+    "unit": "nodes",
+    "min": 1,
+    "max": 16,
+    "step": 1,
+    "value": 1
+   }
+  ],
+  "values": {
+   "g": "((a, b) => { while (b) [a, b] = [b, a % b]; return a; })(N, N + k)",
+   "mod": "100 * (1 - N / (N * (N + k) / g))",
+   "rng": "100 * k / (N + k)",
+   "tot": "N + k"
+  },
+  "bars": [
+   {
+    "label": "hash mod N",
+    "expr": "mod",
+    "unit": "% moved"
+   },
+   {
+    "label": "Ranges / consistent hash",
+    "expr": "rng",
+    "unit": "% moved"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "true",
+    "text": "Going to {tot} nodes: mod-N moves **{mod}%** of keys, ranges move **{rng}%**, just what the new nodes take."
+   }
+  ],
+  "note": "Doubling (N → 2N) is mod-N's best case at 50%; adding one node is its worst."
+ }
+}

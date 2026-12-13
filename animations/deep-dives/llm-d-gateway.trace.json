@@ -1,0 +1,429 @@
+{
+ "title": "Inside the llm-d inference gateway: the endpoint picker",
+ "minutes": 10,
+ "hook": "How does a Kubernetes gateway choose which vLLM pod should serve a prompt, using cache and queue signals?",
+ "source": {
+  "label": "Red Hat · llm-d inference scheduling",
+  "date": "Jun 2026",
+  "link": "https://developers.redhat.com/articles/2026/06/04/intelligent-inference-scheduling-llm-d-red-hat-ai"
+ },
+ "extra": [
+  {
+   "label": "Gateway API Inference Extension",
+   "date": "v1.0, 2025",
+   "link": "https://github.com/kubernetes-sigs/gateway-api-inference-extension"
+  }
+ ],
+ "repo": "kubernetes-sigs/gateway-api-inference-extension",
+ "ref": "v1.0.0",
+ "note": "Code excerpts are simplified from the Gateway API Inference Extension v1.0.0, which llm-d's endpoint picker builds on; constants are quoted from that code. The Red Hat article blocks automated reading, so its claims come from a search summary.",
+ "nodes": {
+  "client": {
+   "x": 20,
+   "y": 30,
+   "label": "Client",
+   "sub": "OpenAI API",
+   "z": 0
+  },
+  "gw": {
+   "x": 20,
+   "y": 200,
+   "label": "Gateway",
+   "sub": "Envoy / Istio",
+   "z": 0
+  },
+  "epp": {
+   "x": 250,
+   "y": 200,
+   "label": "Endpoint picker",
+   "sub": "EPP · ext-proc",
+   "z": 0
+  },
+  "prefix": {
+   "x": 250,
+   "y": 360,
+   "label": "Prefix scorer",
+   "sub": "64-char blocks",
+   "z": 1
+  },
+  "queue": {
+   "x": 20,
+   "y": 360,
+   "label": "Queue scorer",
+   "sub": "waiting requests",
+   "z": 1
+  },
+  "podA": {
+   "x": 470,
+   "y": 30,
+   "label": "vLLM pod A",
+   "sub": "prefix cached",
+   "z": 0
+  },
+  "podB": {
+   "x": 470,
+   "y": 200,
+   "label": "vLLM pod B",
+   "sub": "short queue",
+   "z": 0
+  },
+  "pick": {
+   "x": 470,
+   "y": 360,
+   "label": "Picker",
+   "sub": "max score",
+   "z": 2
+  }
+ },
+ "edges": [
+  [
+   "client",
+   "gw"
+  ],
+  [
+   "gw",
+   "epp"
+  ],
+  [
+   "epp",
+   "prefix"
+  ],
+  [
+   "epp",
+   "queue"
+  ],
+  [
+   "epp",
+   "pick"
+  ],
+  [
+   "gw",
+   "podA"
+  ],
+  [
+   "gw",
+   "podB"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "The gateway asks the picker",
+   "file": "pkg/epp/handlers/server.go",
+   "on": [
+    "client",
+    "gw",
+    "epp"
+   ],
+   "flow": [
+    [
+     "client",
+     "gw"
+    ],
+    [
+     "gw",
+     "epp"
+    ]
+   ],
+   "zoom": 0,
+   "code": "func (s *StreamingServer) Process(srv extProcPb.ExternalProcessor_ProcessServer) error {\n    for {\n        req, err := srv.Recv()          // Envoy streams headers and body here\n        switch v := req.Request.(type) {\n        case *extProcPb.ProcessingRequest_RequestBody:\n            reqCtx, err = s.director.HandleRequest(ctx, reqCtx)   // pick a pod\n            // reply tells Envoy which endpoint to forward to\n        }\n    }\n}",
+   "hl": [
+    3,
+    6
+   ],
+   "cap": "Envoy calls the **endpoint picker** over **ext-proc** before forwarding each request.",
+   "why": "**Standard gateway, smart routing.** Any gateway that speaks ext-proc (Envoy Gateway, Istio) can delegate the routing choice to the EPP.",
+   "check": {
+    "q": "What does the gateway hand the EPP?",
+    "options": [
+     "Only the model name",
+     "The request headers and body, including the prompt",
+     "Nothing; the EPP polls pods"
+    ],
+    "answer": 1,
+    "why": "The EPP needs the prompt to compute prefix hashes."
+   }
+  },
+  {
+   "title": "Run the scheduling profile",
+   "file": "pkg/epp/requestcontrol/director.go",
+   "on": [
+    "epp"
+   ],
+   "flow": [
+    [
+     "gw",
+     "epp"
+    ]
+   ],
+   "zoom": 1,
+   "code": "func (d *Director) HandleRequest(ctx context.Context, reqCtx *handlers.RequestContext) (*handlers.RequestContext, error) {\n    llmReq := &schedulingtypes.LLMRequest{ TargetModel: model, Prompt: prompt, Headers: reqCtx.Request.Headers }\n    candidates := d.datastore.PodGetAll()          // pods serving this pool, with live metrics\n    result, err := d.scheduler.Schedule(ctx, llmReq, candidates)\n    reqCtx.TargetEndpoint = result.PrimaryProfile().TargetPod.GetPod().Address\n    return reqCtx, nil\n}",
+   "hl": [
+    3,
+    4
+   ],
+   "cap": "Scheduling is a pipeline of **filters → scorers → picker**, all pluggable.",
+   "why": "**Live metrics.** The datastore scrapes each vLLM pod's queue length and KV-cache usage, so scorers see current load.",
+   "check": {
+    "q": "Where do queue lengths come from?",
+    "options": [
+     "The client",
+     "Metrics scraped from each model server pod",
+     "Kubernetes events"
+    ],
+    "answer": 1,
+    "why": "The EPP keeps a datastore of pods with their latest metrics."
+   }
+  },
+  {
+   "title": "Score by prefix cache",
+   "file": "pkg/epp/scheduling/framework/plugins/multi/prefix/plugin.go",
+   "on": [
+    "prefix",
+    "epp"
+   ],
+   "flow": [
+    [
+     "epp",
+     "prefix"
+    ]
+   ],
+   "zoom": 1,
+   "code": "const (\n    DefaultHashBlockSize = 64      // ~16 tokens × 4 characters per token\n    DefaultMaxPrefixBlocks = 256\n    DefaultLRUCapacityPerServer = 31250   // ≈ blocks a Llama 3 8B H100 pod can cache\n)\nfunc (p *Plugin) Score(ctx, cycleState, request, pods) map[types.Pod]float64 {\n    hashes := hashPrompt(ctx, request, p.config.HashBlockSize, p.config.MaxPrefixBlocksToMatch)\n    servers := p.matchLongestPrefix(ctx, hashes)       // pod → matched blocks\n    for _, pod := range pods { scores[pod] = float64(servers[pod]) / float64(len(hashes)) }\n    return scores\n}",
+   "hl": [
+    2,
+    7,
+    8,
+    9
+   ],
+   "cap": "The prompt is hashed in **64-character blocks**; a pod scores the share of blocks it was recently sent.",
+   "why": "**An estimate, not a lookup.** By default the EPP guesses each pod's cache from its own routing history (an LRU of 31,250 blocks per pod). llm-d also offers a precise mode that reads vLLM's real KV events.",
+   "check": {
+    "q": "How does the default prefix scorer know what a pod has cached?",
+    "options": [
+     "It reads GPU memory",
+     "It remembers which prompt blocks it routed to each pod",
+     "It asks the pod on every request"
+    ],
+    "answer": 1,
+    "why": "The indexer approximates each pod's cache from past routing decisions."
+   }
+  },
+  {
+   "title": "Score by queue length",
+   "file": "pkg/epp/scheduling/framework/plugins/scorer/queue.go",
+   "on": [
+    "queue",
+    "epp"
+   ],
+   "flow": [
+    [
+     "epp",
+     "queue"
+    ]
+   ],
+   "zoom": 1,
+   "code": "podScoreFunc := func(pod types.Pod) float64 {\n    if maxQueueSize == minQueueSize {\n        return 1.0                       // all equal: neutral\n    }\n    // shortest queue → 1.0, longest → 0.0\n    return float64(maxQueueSize-pod.GetMetrics().WaitingQueueSize) /\n           float64(maxQueueSize-minQueueSize)\n}",
+   "hl": [
+    6,
+    7
+   ],
+   "cap": "The **queue scorer** gives 1.0 to the shortest waiting queue and 0.0 to the longest.",
+   "why": "**Breaking affinity.** A cache-warm pod with a long queue can lose: a cache miss is cheaper than waiting behind many requests.",
+   "check": {
+    "q": "Pods have queues of 2, 6 and 10. What does the pod with 6 score?",
+    "options": [
+     "0.6",
+     "0.5",
+     "0.4"
+    ],
+    "answer": 1,
+    "why": "(10 − 6) / (10 − 2) = 0.5."
+   }
+  },
+  {
+   "title": "Weigh and pick",
+   "file": "pkg/epp/scheduling/framework/plugins/picker/max_score_picker.go",
+   "on": [
+    "pick",
+    "podA",
+    "podB"
+   ],
+   "flow": [
+    [
+     "epp",
+     "pick"
+    ],
+    [
+     "gw",
+     "podA"
+    ]
+   ],
+   "zoom": 2,
+   "code": "// weighted_scorer.go: total = Σ weight_i × score_i for every pod\nfor _, scorer := range p.scorers {\n    for pod, s := range scorer.Score(ctx, cycleState, request, pods) {\n        weighted[pod] += s * float64(scorer.Weight())\n    }\n}\n// max_score_picker.go: highest total wins (ties broken at random)\nreturn &types.ProfileRunResult{TargetPod: highest(weighted)}",
+   "hl": [
+    4,
+    8
+   ],
+   "cap": "Scores are **weighted and summed**; the highest-scoring pod gets the request.",
+   "why": "**Weights are policy.** The default llm-d profile weights prefix-cache scoring heavily, then lets queue length pull traffic off hot pods.",
+   "check": {
+    "q": "Prefix weight 3, queue weight 1. Pod A: prefix 0.8, queue 0.0. Pod B: prefix 0.1, queue 1.0. Who wins?",
+    "options": [
+     "A (2.4 vs 1.3)",
+     "B",
+     "A tie"
+    ],
+    "answer": 0,
+    "why": "A = 3 × 0.8 + 0 = 2.4; B = 3 × 0.1 + 1 = 1.3."
+   }
+  },
+  {
+   "title": "What it buys",
+   "file": "pkg/epp/scheduling/scheduler.go",
+   "on": [
+    "client",
+    "gw",
+    "podA"
+   ],
+   "flow": [
+    [
+     "client",
+     "gw"
+    ],
+    [
+     "gw",
+     "podA"
+    ]
+   ],
+   "zoom": 0,
+   "code": "// Red Hat, upstream llm-d benchmarks on shared-prefix workloads:\n//   time-to-first-token cut by more than 99%\n//   throughput more than doubled, same hardware\n// EPP pod: main container on gRPC :9002 + tokenizer sidecar tracking KV state",
+   "hl": [
+    2,
+    3
+   ],
+   "cap": "Red Hat reports over **99%** lower TTFT and **over 2×** throughput on shared-prefix workloads.",
+   "why": "**Plain Kubernetes.** The model servers are ordinary vLLM pods; only the routing decision moved into the EPP.",
+   "check": {
+    "q": "Which workloads gain most from prefix-aware routing?",
+    "options": [
+     "Unique one-off prompts",
+     "Requests sharing long prefixes (system prompts, documents, agents)",
+     "Very short prompts"
+    ],
+    "answer": 1,
+    "why": "Without shared prefixes there is no cache to route toward."
+   }
+  }
+ ],
+ "result": {
+  "cap": "The gateway delegates routing: hash the prompt, score cache and queue, pick the best pod.",
+  "takeaways": [
+   "**Round-robin wastes prefix caches**; routing by prefix keeps each prompt family on warm pods.",
+   "**Default prefix scoring is an estimate** from routing history; precise mode reads real KV events.",
+   "**Queue scoring breaks affinity** when a warm pod is overloaded.",
+   "**Everything is pluggable**: filters, scorers and pickers are configuration."
+  ],
+  "production": [
+   "Start with prefix + queue scorers and tune weights against TTFT p95 on real traffic.",
+   "Size `LRUCapacityPerServer` from your pods' real KV capacity, as the source comment does for Llama 3 8B on H100.",
+   "Keep shared prompt parts at the **start** of requests so 64-character blocks line up."
+  ]
+ },
+ "instrument": {
+  "intro": "Two pods. A was sent this prompt's prefix before; B has the shorter queue. Score = prefix weight × prefix score + queue weight × queue score.",
+  "formula": "prefix score = cached chars / prompt chars (64-char blocks)\nqueue score  = (max queue − queue) / (max queue − min queue)",
+  "legend": "Mirrors the v1.0.0 prefix and queue scorers with two pods; weights are yours to choose.",
+  "inputs": [
+   {
+    "id": "P",
+    "label": "Prompt length",
+    "unit": "chars",
+    "min": 64,
+    "max": 64000,
+    "step": 64,
+    "value": 12800
+   },
+   {
+    "id": "C",
+    "label": "Prefix seen by A",
+    "unit": "chars",
+    "min": 0,
+    "max": 64000,
+    "step": 64,
+    "value": 9600
+   },
+   {
+    "id": "QA",
+    "label": "A: waiting",
+    "unit": "req",
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "value": 12
+   },
+   {
+    "id": "QB",
+    "label": "B: waiting",
+    "unit": "req",
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "value": 2
+   },
+   {
+    "id": "WP",
+    "label": "Prefix weight",
+    "unit": "",
+    "min": 0,
+    "max": 5,
+    "step": 0.5,
+    "value": 3
+   },
+   {
+    "id": "WQ",
+    "label": "Queue weight",
+    "unit": "",
+    "min": 0,
+    "max": 5,
+    "step": 0.5,
+    "value": 1
+   }
+  ],
+  "values": {
+   "blocks": "Math.min(256, Math.ceil(P / 64))",
+   "hit": "Math.min(blocks, Math.floor(Math.min(C, P) / 64))",
+   "pa": "hit / blocks",
+   "qa": "QA == QB ? 1 : (Math.max(QA, QB) - QA) / Math.abs(QA - QB)",
+   "qb": "QA == QB ? 1 : (Math.max(QA, QB) - QB) / Math.abs(QA - QB)",
+   "sa": "WP * pa + WQ * qa",
+   "sb": "WQ * qb"
+  },
+  "bars": [
+   {
+    "label": "Pod A score",
+    "expr": "sa",
+    "unit": ""
+   },
+   {
+    "label": "Pod B score",
+    "expr": "sb",
+    "unit": ""
+   }
+  ],
+  "verdict": [
+   {
+    "when": "sa > sb",
+    "text": "Route to **A**: **{hit}** of {blocks} prefix blocks are warm there."
+   },
+   {
+    "when": "sa == sb",
+    "text": "A tie; the picker breaks it at random."
+   },
+   {
+    "when": "true",
+    "text": "Route to **B**: its shorter queue beats A's cache."
+   }
+  ],
+  "note": "Only the first 256 blocks (16,384 characters) are matched by default."
+ }
+}

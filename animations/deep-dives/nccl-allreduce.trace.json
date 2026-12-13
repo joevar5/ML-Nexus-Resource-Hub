@@ -1,0 +1,411 @@
+{
+ "title": "Inside NCCL: how one all-reduce picks a ring or a tree",
+ "minutes": 11,
+ "hook": "Every training step ends with an all-reduce. How does NCCL decide how to move the bytes, and why does message size change the answer?",
+ "source": {
+  "label": "Demystifying NCCL (HOTI 2025)",
+  "date": "Jul 2025",
+  "link": "https://arxiv.org/abs/2507.04786"
+ },
+ "extra": [
+  {
+   "label": "NCCL docs · environment variables",
+   "date": "2025",
+   "link": "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html"
+  }
+ ],
+ "repo": "NVIDIA/nccl",
+ "ref": "v2.27.3-1",
+ "note": "Code excerpts are simplified from NCCL v2.27.3. The calculator is the textbook α–β cost model, not NCCL's own tuning tables.",
+ "nodes": {
+  "call": {
+   "x": 20,
+   "y": 30,
+   "label": "ncclAllReduce",
+   "sub": "your call",
+   "z": 0
+  },
+  "enq": {
+   "x": 20,
+   "y": 200,
+   "label": "Enqueue",
+   "sub": "group · plan",
+   "z": 0
+  },
+  "tune": {
+   "x": 250,
+   "y": 200,
+   "label": "Tuning model",
+   "sub": "algo × proto",
+   "z": 0
+  },
+  "ring": {
+   "x": 470,
+   "y": 110,
+   "label": "Ring",
+   "sub": "big messages",
+   "z": 0
+  },
+  "tree": {
+   "x": 470,
+   "y": 290,
+   "label": "Tree",
+   "sub": "small messages",
+   "z": 0
+  },
+  "proto": {
+   "x": 250,
+   "y": 30,
+   "label": "Protocol",
+   "sub": "Simple · LL · LL128",
+   "z": 1
+  },
+  "chan": {
+   "x": 250,
+   "y": 380,
+   "label": "Channels",
+   "sub": "one CUDA block each",
+   "z": 1
+  },
+  "nvl": {
+   "x": 470,
+   "y": 420,
+   "label": "NVLink / IB",
+   "sub": "transport",
+   "z": 2
+  }
+ },
+ "edges": [
+  [
+   "call",
+   "enq"
+  ],
+  [
+   "enq",
+   "tune"
+  ],
+  [
+   "tune",
+   "ring"
+  ],
+  [
+   "tune",
+   "tree"
+  ],
+  [
+   "tune",
+   "proto"
+  ],
+  [
+   "tune",
+   "chan"
+  ],
+  [
+   "ring",
+   "nvl"
+  ],
+  [
+   "tree",
+   "nvl"
+  ],
+  [
+   "chan",
+   "nvl"
+  ]
+ ],
+ "stops": [
+  {
+   "title": "Enqueue the call",
+   "file": "src/enqueue.cc",
+   "on": [
+    "call",
+    "enq"
+   ],
+   "flow": [
+    [
+     "call",
+     "enq"
+    ]
+   ],
+   "zoom": 0,
+   "code": "ncclResult_t ncclEnqueueCheck(struct ncclInfo* info) {\n  // checks args, then queues the op; inside ncclGroupStart/End\n  // many ops are planned and launched together\n  NCCLCHECK(ArgsCheck(info));\n  NCCLCHECK(taskAppend(info->comm, info));\n  return ncclGroupEndInternal();   // plan → pick algo/proto → launch kernel\n}",
+   "hl": [
+    5,
+    6
+   ],
+   "cap": "`ncclAllReduce` does not run anything yet: it **queues a task** that the group end turns into a kernel launch.",
+   "why": "**Asynchronous by design.** The call returns at once; the work runs on your CUDA stream, so it can overlap compute like any kernel.",
+   "check": {
+    "q": "When does `ncclAllReduce` return to your code?",
+    "options": [
+     "When all ranks have the result",
+     "After queuing work on the CUDA stream",
+     "After the network sends the first byte"
+    ],
+    "answer": 1,
+    "why": "Like a kernel launch, it is stream-ordered and asynchronous."
+   }
+  },
+  {
+   "title": "Pick an algorithm and protocol",
+   "file": "src/graph/tuning.cc",
+   "on": [
+    "tune",
+    "ring",
+    "tree",
+    "proto"
+   ],
+   "flow": [
+    [
+     "enq",
+     "tune"
+    ],
+    [
+     "tune",
+     "proto"
+    ]
+   ],
+   "zoom": 0,
+   "code": "ncclResult_t ncclTopoGetAlgoTime(struct ncclComm* comm, int coll, int algorithm,\n                                 int protocol, size_t nBytes, int numPipeOps, float* time) {\n  float bw  = comm->bandwidths[coll][algorithm][protocol];\n  float lat = comm->latencies[coll][algorithm][protocol];   // baseLat + hwLat × steps\n  // estimated time = latency + bytes / bandwidth; the smallest wins\n  *time = lat * numPipeOps + nBytes / (1000 * bw);\n}",
+   "hl": [
+    3,
+    4,
+    6
+   ],
+   "cap": "For each (algorithm, protocol) pair NCCL estimates **latency + bytes / bandwidth** and picks the fastest.",
+   "why": "**Size decides.** Latency dominates small messages, bandwidth dominates large ones. So the winner flips as the message grows.",
+   "check": {
+    "q": "For a 4 KB all-reduce across 64 nodes, what dominates the time?",
+    "options": [
+     "Bandwidth",
+     "Per-step latency",
+     "GPU compute"
+    ],
+    "answer": 1,
+    "why": "A few KB take nanoseconds on the wire; dozens of hops take microseconds."
+   }
+  },
+  {
+   "title": "Ring: reduce-scatter then all-gather",
+   "file": "src/device/all_reduce.h",
+   "on": [
+    "ring"
+   ],
+   "flow": [
+    [
+     "tune",
+     "ring"
+    ]
+   ],
+   "zoom": 1,
+   "code": "template<typename T, typename RedOp, typename Proto>\n__device__ void runRing(int tid, int nthreads, struct ncclDevWorkColl* work) {\n  // step 0..N-2: send a chunk, receive + reduce the next (reduce-scatter)\n  prims.send(offset, nelem);\n  for (int j = 2; j < nranks; ++j) prims.recvReduceSend(offset, nelem);\n  prims.directRecvReduceCopySend(offset, offset, nelem);  // chunk is now final\n  // step N..2N-2: pass final chunks around (all-gather)\n  for (int j = 1; j < nranks - 1; ++j) prims.directRecvCopySend(offset, nelem);\n  prims.directRecv(offset, nelem);\n}",
+   "hl": [
+    5,
+    6,
+    8
+   ],
+   "cap": "**Ring** sends each chunk around the ring twice: once reducing, once sharing the result, **2(N−1) steps**.",
+   "why": "**Bandwidth-optimal.** Each GPU sends about 2× the buffer regardless of N, so rings are best for large gradients. But steps grow with N, so latency grows too.",
+   "check": {
+    "q": "How many steps does a ring all-reduce take with 8 GPUs?",
+    "options": [
+     "3",
+     "8",
+     "14"
+    ],
+    "answer": 2,
+    "why": "2 × (8 − 1) = 14 steps."
+   }
+  },
+  {
+   "title": "Tree: reduce up, broadcast down",
+   "file": "src/device/all_reduce.h",
+   "on": [
+    "tree"
+   ],
+   "flow": [
+    [
+     "tune",
+     "tree"
+    ]
+   ],
+   "zoom": 1,
+   "code": "template<typename T, typename RedOp, typename Proto>\n__device__ void runTreeUpDown(int tid, int nthreads, struct ncclDevWorkColl* work) {\n  // up: leaves send, middle ranks receive + reduce + send, root gets the sum\n  if (tree->up == -1) prims.directRecvReduceCopySend(offset, offset, nelem);\n  else                prims.recvReduceSend(offset, nelem);\n  // down: root broadcasts the result back to the leaves\n  prims.directRecvCopySend(offset, nelem);\n}\n// two trees (\"double binary tree\") so every rank is a leaf in one of them",
+   "hl": [
+    4,
+    5,
+    7,
+    9
+   ],
+   "cap": "**Tree** reduces toward a root and broadcasts back: about **2·log₂ N** steps.",
+   "why": "**Latency-optimal at scale.** With 1,000 GPUs a ring takes ~2,000 steps; a tree ~20. NCCL uses two trees so each rank's links are used evenly.",
+   "check": {
+    "q": "Why use two binary trees instead of one?",
+    "options": [
+     "For fault tolerance",
+     "So every rank's links carry half the data, balancing bandwidth",
+     "Because of NVLink limits"
+    ],
+    "answer": 1,
+    "why": "In one tree, leaves send nothing upward; two complementary trees balance the load."
+   }
+  },
+  {
+   "title": "Protocols: Simple, LL, LL128",
+   "file": "src/device/prims_ll128.h",
+   "on": [
+    "proto"
+   ],
+   "flow": [
+    [
+     "tune",
+     "proto"
+    ]
+   ],
+   "zoom": 1,
+   "code": "// LL:    8-byte stores = 4 B data + 4 B flag. Receiver polls the flag:\n//        no memory fence needed → lowest latency, 50% bandwidth efficiency\n// LL128: 128-byte lines = 120 B data + 8 B flag → ~95% efficiency,\n//        needs hardware that keeps 128-byte stores in order (NVLink)\n// Simple: big chunks + memory fences → full bandwidth, highest latency\nuint64_t v = load128(ptr); if (flag(v) != expected) continue;   // spin",
+   "hl": [
+    1,
+    3,
+    5
+   ],
+   "cap": "The **protocol** decides how data and \"ready\" flags travel: **LL** for tiny messages, **LL128** for medium, **Simple** for big.",
+   "why": "**Flags vs fences.** Putting a flag inside the data lets the receiver start without waiting for a fence. The paper finds LL/LL128 win below about 64 KiB across nodes, Simple above.",
+   "check": {
+    "q": "What does the LL protocol give up for lower latency?",
+    "options": [
+     "Correctness",
+     "Half the bandwidth (4 of every 8 bytes are flags)",
+     "Support for more than 8 GPUs"
+    ],
+    "answer": 1,
+    "why": "Every 8-byte store carries 4 bytes of flag."
+   }
+  },
+  {
+   "title": "Channels split the buffer",
+   "file": "src/graph/connect.cc",
+   "on": [
+    "chan",
+    "nvl"
+   ],
+   "flow": [
+    [
+     "tune",
+     "chan"
+    ],
+    [
+     "chan",
+     "nvl"
+    ]
+   ],
+   "zoom": 2,
+   "code": "// each channel = one CUDA block with its own ring/tree over the links\nfor (int c = 0; c < comm->nChannels; c++) {\n  NCCLCHECK(setupChannel(comm, c, rank, nranks, rings + c * nranks));\n}\n// a large buffer is cut into nChannels pieces that run in parallel;\n// more channels → more links and SMs used, but fewer SMs for your kernels",
+   "hl": [
+    2,
+    5,
+    6
+   ],
+   "cap": "Work is split across **channels**: parallel CUDA blocks, each with its own ring or tree.",
+   "why": "**NCCL uses SMs.** Each channel occupies a block on the GPU. That is why training overlap can slow compute a little, and why DeepEP's low-latency mode uses none.",
+   "check": {
+    "q": "What does raising the channel count cost?",
+    "options": [
+     "Nothing",
+     "More SMs taken from compute kernels",
+     "Correctness"
+    ],
+    "answer": 1,
+    "why": "Every channel is a running CUDA block."
+   }
+  }
+ ],
+ "result": {
+  "cap": "Queue the op → cost model picks (algorithm, protocol) by size → ring or tree kernel → split over channels → NVLink / InfiniBand.",
+  "takeaways": [
+   "**Ring for bandwidth, tree for latency.** Message size and GPU count decide which wins.",
+   "**Protocols trade bandwidth for latency**: LL 50%, LL128 ~95%, Simple ~100%.",
+   "**All-reduce = reduce-scatter + all-gather**; FSDP uses the two halves separately.",
+   "**Channels use SMs**, so communication is not free for compute."
+  ],
+  "production": [
+   "`NCCL_DEBUG=INFO` prints the chosen algorithms and channels.",
+   "Bucket small gradients together (DDP and FSDP do) so calls are in the bandwidth regime.",
+   "Only force `NCCL_ALGO` / `NCCL_PROTO` after measuring with nccl-tests."
+  ],
+  "avoid": [
+   "Many tiny all-reduces: each pays full latency."
+  ]
+ },
+ "instrument": {
+  "intro": "Textbook α–β model of one all-reduce: ring vs tree, as message size and GPU count change.",
+  "formula": "ring = 2(N−1)·α + 2(N−1)/N · S/B\ntree ≈ 2·log₂N·α + 2 · S/B",
+  "legend": "α = per-step latency, B = link bandwidth, S = message size. A simplification; NCCL's tuner uses measured tables.",
+  "inputs": [
+   {
+    "id": "S",
+    "label": "Message size",
+    "unit": "KB",
+    "min": 1,
+    "max": 1048576,
+    "step": 1,
+    "value": 64
+   },
+   {
+    "id": "N",
+    "label": "GPUs",
+    "unit": "GPUs",
+    "min": 2,
+    "max": 4096,
+    "step": 2,
+    "value": 256
+   },
+   {
+    "id": "a",
+    "label": "Per-step latency α",
+    "unit": "µs",
+    "min": 1,
+    "max": 20,
+    "step": 1,
+    "value": 5
+   },
+   {
+    "id": "B",
+    "label": "Link bandwidth",
+    "unit": "GB/s",
+    "min": 10,
+    "max": 900,
+    "step": 10,
+    "value": 50
+   }
+  ],
+  "values": {
+   "bw": "S / 1024 / B * 1000",
+   "ring": "2 * (N - 1) * a + 2 * (N - 1) / N * bw",
+   "tree": "2 * Math.log2(N) * a + 2 * bw"
+  },
+  "bars": [
+   {
+    "label": "Ring",
+    "expr": "ring",
+    "unit": "µs"
+   },
+   {
+    "label": "Tree",
+    "expr": "tree",
+    "unit": "µs"
+   }
+  ],
+  "verdict": [
+   {
+    "when": "tree < ring",
+    "text": "Tree wins: **{tree} µs** vs {ring} µs. Latency dominates at this size and scale."
+   },
+   {
+    "when": "true",
+    "text": "Ring wins: **{ring} µs** vs {tree} µs. Bandwidth dominates; grow N or shrink S to flip it."
+   }
+  ],
+  "note": "50 GB/s ≈ one 400 Gb/s InfiniBand NIC per GPU."
+ }
+}

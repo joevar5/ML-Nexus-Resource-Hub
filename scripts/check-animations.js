@@ -304,6 +304,39 @@ function checkCoreMath(file, m) {
     }
 }
 
+// Deep Dives code trace (js/deep-dives.js): nodes fit the stage, stops point at real nodes/edges, checkpoints answerable
+function checkTrace(file, d) {
+    for (const k of ['title', 'hook', 'minutes']) if (!d[k]) say(file, `missing "${k}"`);
+    for (const src of [d.source, ...(d.extra || [])]) if (!src?.label || !src?.date || !/^https:\/\//.test(src?.link || '')) say(file, 'source/extra need label, date and an https link');
+    const H = d.height || 500, nodes = d.nodes || {};
+    for (const [id, n] of Object.entries(nodes)) if (!n.label || !(n.x >= 0 && n.x + 140 <= 640 && n.y >= 0 && n.y + 56 <= H)) say(file, `node "${id}" needs a label and must fit 640×${H}`);
+    const edges = new Set();
+    for (const [a, b] of d.edges || []) { if (!nodes[a] || !nodes[b]) say(file, `edge ${a}→${b} names a missing node`); edges.add(a + '>' + b); edges.add(b + '>' + a); }
+    if (!(d.stops?.length >= 4)) say(file, 'needs at least 4 stops');
+    (d.stops || []).forEach((s, i) => {
+        const at = `stop ${i + 1}`;
+        for (const k of ['title', 'file', 'code', 'cap', 'why']) if (!s[k]) say(file, `${at}: missing "${k}"`);
+        if (s.repo && !s.ref) say(file, `${at}: a stop with its own repo needs a pinned ref`);
+        for (const id of s.on || []) if (!nodes[id]) say(file, `${at}: lights up missing node "${id}"`);
+        if (!(s.on || []).length) say(file, `${at}: "on" must light up at least one node`);
+        for (const [a, b] of s.flow || []) if (!edges.has(a + '>' + b)) say(file, `${at}: flow ${a}→${b} is not an edge`);
+        const lines = String(s.code || '').split('\n').length;
+        for (const h of s.hl || []) if (!(h >= 1 && h <= lines)) say(file, `${at}: highlight line ${h} is outside the code`);
+        const c = s.check;
+        if (!c?.q || !(c.options?.length >= 2) || !c.why || !(c.answer >= 0 && c.answer < c.options.length)) say(file, `${at}: check needs q, options, a valid answer and why`);
+    });
+    if (!d.result?.takeaways?.length || !d.result?.production?.length || !d.result?.cap) say(file, 'result needs cap, takeaways and production');
+    if (d.instrument) checkCoreMath(file, d.instrument);
+}
+{
+    const { LAYERS, logic } = require('../js/deep-dives.js');
+    for (const t of LAYERS.flatMap(l => l.topics)) {
+        if (t.id && !fs.existsSync(path.join(ANIM, 'deep-dives', t.id + '.trace.json'))) problems.push(`js/deep-dives.js: topic "${t.id}" has no animations/deep-dives/${t.id}.trace.json`);
+        if (t.core && !fs.existsSync(path.join(ANIM, t.core + '.core.json'))) problems.push(`js/deep-dives.js: topic core "${t.core}" does not exist`);
+    }
+    if (logic.done({ 0: 1, _n: 2 }) || !logic.done({ 0: 1, 1: 0, _n: 2 }) || logic.visible({ a: { z: 0 }, b: { z: 2 } }, 1).join() !== 'a') problems.push('deep-dives.js: logic is wrong');
+}
+
 // System Design calendar (js/sd-days.js): days.json lists 28 days; each written day is a *.day.json with 5 questions.
 function checkDays(file, d) {
     if (d.days?.length !== 28 || d.weeks?.length !== 4) say(file, 'needs 28 days and 4 weeks');
@@ -347,9 +380,10 @@ for (const file of walk(ANIM).filter(f => f.endsWith('.json'))) {
     else if (file.endsWith('.deck.json')) checkDeck(file, d);
     else if (file.endsWith('.interview.json')) checkInterview(file, d);
     else if (file.endsWith('.core.json')) checkCore(file, d);
+    else if (file.endsWith('.trace.json')) checkTrace(file, d);
     else if (file.endsWith('.day.json')) checkDay(file, d);
     else if (file.endsWith('system-design/days.json')) checkDays(file, d);
-    else say(file, 'name it *.scenes.json, *.game.json, *.sim.json, *.arena.json, *.deck.json, *.interview.json, *.core.json or *.day.json');
+    else say(file, 'name it *.scenes.json, *.game.json, *.sim.json, *.arena.json, *.deck.json, *.interview.json, *.core.json, *.trace.json or *.day.json');
 }
 
 // 2. every lesson header points at a file that exists
