@@ -1830,7 +1830,7 @@ html.dark .tree-file { color: #a3a3a3 !important; }
 
 /* ---- Revamp part 3: page layouts from the reference ---- */
 /* Full-width pages outside lessons: sidebar only shows in the reader, like the reference */
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
   body:has(#reader-view[style*="none"]) #sidebar { display: none; }
   body:has(#reader-view[style*="none"]) main { margin-left: 0 !important; }
 }
@@ -3188,4 +3188,31 @@ html.dark .cp-formula { background: #141414; border: 1px solid #262626; }
 /* iOS Safari zooms the page when a form field under 16px gets focus; keep fields at 16px on touch screens */
 @media (pointer: coarse) {
     input:not([type=range]):not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; }
+}
+
+/* Phone/tablet drawer: inside a path, collapse the 9 path buttons into one row so the lesson list is what you see */
+#paths-toggle { display: none; }
+@media (max-width: 1023px) {
+    #sidebar:has(#sidebar-tree-container[style*="block"]) #paths-toggle { display: flex; align-items: center; gap: 10px; width: 100%; flex-shrink: 0; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--line, rgba(127,127,127,.3)); border-radius: 12px; text-align: left; color: inherit; background: transparent; }
+    #paths-toggle .pt-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+    #paths-toggle small { font: 600 10px 'JetBrains Mono', monospace; letter-spacing: .06em; text-transform: uppercase; opacity: .6; }
+    #paths-toggle b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #paths-toggle .pt-chev { transition: transform .2s; }
+    #sidebar.paths-open #paths-toggle .pt-chev { transform: rotate(180deg); }
+    #sidebar:has(#sidebar-tree-container[style*="block"]):not(.paths-open) :is(#sidebar-paths-head, #sidebar-categories) { display: none; }
+    /* tree scrolls with the drawer instead of in a squeezed inner box */
+    #sidebar-tree-container { flex: none; overflow: visible; }
+}
+
+/* Home on phones: no full-screen hero gap, one-line live pill, stacked equal-width CTAs, wider track cards */
+@media (max-width: 640px) {
+    #hero-main { min-height: 0; padding-top: 36px; padding-bottom: 48px; }
+    .hero-live { max-width: 100%; margin-bottom: 1.5rem; font-size: 13px; }
+    .hero-live .live-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #hero-main .hero-cta-row { flex-direction: column; align-items: stretch; width: 100%; max-width: 320px; gap: 10px; }
+    #hero-main .hero-cta-row > button { width: 100%; justify-content: center; }
+    .path-step { padding-left: 52px; padding-bottom: 44px; }
+    .path-num { width: 36px; height: 36px; font-size: 13px; }
+    .path-list::before { left: 17.5px; }
+    .path-card { padding: 18px 16px; gap: 14px; }
 }

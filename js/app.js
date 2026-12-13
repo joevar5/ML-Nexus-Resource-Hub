@@ -1261,11 +1261,20 @@ function setupEventListeners() {
     const sidebar = document.getElementById('sidebar');
     const overlay = document.getElementById('sidebar-overlay');
 
+    const pathsToggle = document.getElementById('paths-toggle');
+    const setPathsOpen = open => { sidebar.classList.toggle('paths-open', open); pathsToggle.setAttribute('aria-expanded', open); };
     menuToggle.addEventListener('click', (e) => {
-        sidebar.classList.toggle('-translate-x-full');
+        const opening = sidebar.classList.toggle('-translate-x-full') === false;
         overlay.classList.toggle('hidden');
+        if (opening) {
+            // show the current path's name on the collapsed row, then jump the list to the lesson being read
+            setPathsOpen(false);
+            document.getElementById('paths-toggle-name').textContent = sidebar.querySelector('.cat-btn.bg-primary-container .font-label')?.textContent || 'Choose a path';
+            requestAnimationFrame(() => sidebar.querySelector('.tree-file.active')?.scrollIntoView({ block: 'center' }));
+        }
         e.stopPropagation();
     });
+    pathsToggle.addEventListener('click', e => { e.stopPropagation(); setPathsOpen(!sidebar.classList.contains('paths-open')); });
 
     // Close mobile menu on clicking overlay
     overlay.addEventListener('click', () => {

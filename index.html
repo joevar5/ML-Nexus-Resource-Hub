@@ -130,7 +130,7 @@
 
     <!-- Custom CSS variables & Premium Styles -->
     <!-- Bump ?v= whenever styles.css / lesson-ui.js / app.js change, so browsers drop their cached copy -->
-    <link rel="stylesheet" href="css/styles.css?v=20261213-mobile">
+    <link rel="stylesheet" href="css/styles.css?v=20261213-mobile3">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
     <link rel="stylesheet" href="css/arena.css?v=20261213-mobile">
     <link rel="stylesheet" href="css/deck.css?v=20261208-8">
@@ -176,7 +176,7 @@
         <div class="flex items-center gap-2 md:gap-md min-w-0">
             <!-- Mobile Menu Toggle Button -->
             <button id="menu-toggle-btn" aria-label="Open menu"
-                class="md:hidden p-2 -m-2 text-on-surface-variant hover:text-primary transition-colors material-symbols-outlined">menu</button>
+                class="lg:hidden p-2 -m-2 text-on-surface-variant hover:text-primary transition-colors material-symbols-outlined">menu</button>
             <span onclick="goHome()"
                 class="logo-home flex items-center gap-2 font-display text-xl md:text-2xl font-bold whitespace-nowrap text-primary tracking-tight cursor-pointer">
                 <span class="logo-mark" aria-hidden="true"><svg viewBox="28 64 200 152"><g fill="currentColor" stroke="#0a0a0a" stroke-linejoin="round"><rect x="34" y="92" width="188" height="34" rx="6" stroke="none"/><path d="M110 128h24l-22 82H86z" stroke-width="8"/><path d="M122 128h24l24 82h-26z" stroke-width="8"/><rect x="100" y="78" width="56" height="62" rx="10" stroke-width="9"/></g><rect x="112" y="104" width="32" height="8" rx="2" fill="#0a0a0a"/></svg></span>
@@ -212,13 +212,19 @@
     </header>
 
     <!-- Mobile Navigation Overlay -->
-    <div id="sidebar-overlay" class="fixed inset-0 bg-black/40 z-30 hidden md:hidden"></div>
+    <div id="sidebar-overlay" class="fixed inset-0 bg-black/40 z-30 hidden lg:hidden"></div>
 
     <!-- SideNavBar -->
     <aside id="sidebar"
-        class="fixed left-0 top-16 w-[280px] flex flex-col px-md pt-lg z-40 bg-surface border-r border-outline-variant overflow-y-auto transition-transform duration-300 -translate-x-full md:translate-x-0"
+        class="fixed left-0 top-16 w-[280px] flex flex-col px-md pt-lg z-40 bg-surface border-r border-outline-variant overflow-y-auto transition-transform duration-300 -translate-x-full lg:translate-x-0"
         style="height: calc(100dvh - 4rem); padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));">
-        <div class="mb-lg flex-shrink-0">
+        <!-- Phones, inside a path: the 9 path buttons collapse into this one row so the lesson list stays on screen -->
+        <button id="paths-toggle" type="button" aria-expanded="false" aria-controls="sidebar-categories">
+            <span class="material-symbols-outlined text-xl flex-shrink-0">swap_horiz</span>
+            <span class="pt-text"><small>Learning path</small><b id="paths-toggle-name"></b></span>
+            <span class="material-symbols-outlined pt-chev">expand_more</span>
+        </button>
+        <div class="mb-lg flex-shrink-0" id="sidebar-paths-head">
             <h3 class="font-display text-lg font-bold text-on-background">Learning Paths</h3>
             <p class="font-label text-xs text-on-surface-variant uppercase tracking-wider mt-1">Expert Curated Guides
             </p>
@@ -339,7 +345,7 @@
     </div>
 
     <!-- Main Content Canvas -->
-    <main class="flex-1 ml-0 md:ml-[280px]">
+    <main class="flex-1 ml-0 lg:ml-[280px]">
 
         <!-- Section jump bar for card views (built by setJumpBar in app.js; hidden elsewhere) -->
         <nav id="jump-bar" class="jump-bar" aria-label="Jump to section" hidden></nav>
@@ -379,7 +385,7 @@
                 <div class="hero-inner">
                     <button type="button" class="hero-live" onclick="navigateToCategory('AI Infrastructure Engineer')">
                         <span class="live-tag"><span class="dot"></span>LIVE</span>
-                        Phase 3: LLM Inference &amp; GPU Performance
+                        <span class="live-txt">Phase 3: LLM Inference &amp; GPU Performance</span>
                         <span class="material-symbols-outlined">arrow_forward</span>
                     </button>
 
@@ -540,9 +546,9 @@
             <!-- Learning path: numbered steps on a line (reference "learn" page style) -->
             <section class="px-gutter py-xl" id="inside">
                 <div class="path-wrap">
-                    <p class="eyebrow">The path · five tracks</p>
+                    <p class="eyebrow">The path · six tracks</p>
                     <h2 class="section-title">Your path to AI Infrastructure</h2>
-                    <p class="section-sub">Five focused tracks, from infrastructure foundations to real-world engineering practice.</p>
+                    <p class="section-sub">Six focused tracks, from infrastructure foundations to real-world engineering practice.</p>
                     <ol class="path-list">
                     <li class="path-step is-featured">
                         <span class="path-num">1</span>
@@ -1032,7 +1038,7 @@
     <script src="js/core-panel.js?v=20261213-storage" defer></script>
     <script src="js/deep-dives.js?v=20261213-16" defer></script>
     <script src="js/sd-days.js?v=20261213-2" defer></script>
-    <script src="js/app.js?v=20261213-p3gate" defer></script>
+    <script src="js/app.js?v=20261213-mobile2" defer></script>
 
     <!-- Magnifying Glass Lens -->
     <div id="mag-lens" class="mag-lens"></div>
