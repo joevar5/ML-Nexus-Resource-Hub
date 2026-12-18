@@ -376,6 +376,11 @@ function checkDay(file, d) {
     if (S.streak(['2026-12-14'], '2026-12-17').now !== 0 || S.streak(['2026-12-17'], '2026-12-17').now !== 1 || S.streak(['2026-12-31', '2027-01-01'], '2027-01-01').now !== 2) problems.push('sd-days.js: streak() edge cases are wrong');
     const wq = [{ answer: 0 }, { answer: 1 }, { answer: 2 }];
     if (S.warmPick(wq, { 0: 0, 1: 3, 2: 2 }, 5) !== 1 || S.warmPick(wq, { 0: 0 }, 4) !== 1) problems.push('sd-days.js: warmPick() is wrong');
+    // Shown answer slots must be spread out, or guessing one letter scores well
+    const slots = [0, 0, 0, 0];
+    for (const f of walk(path.join(ANIM, 'system-design')).filter(f => f.endsWith('.day.json'))) for (const q of JSON.parse(fs.readFileSync(f, 'utf8')).quiz || []) slots[S.order(q).indexOf(q.answer)]++;
+    const total = slots.reduce((a, b) => a + b, 0);
+    if (slots.some(n => n > total * .4)) problems.push(`sd-days.js: shown answer letters are lopsided (A-D: ${slots.join(', ')})`);
 }
 
 // 1. every animation file parses and is internally consistent

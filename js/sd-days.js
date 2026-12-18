@@ -21,6 +21,15 @@
             return { now: n, best };
         },
         // Warm-up question from an earlier day: a question you got wrong first, else one picked by the seed (stable for a day).
+        // Display order of a question's choices: a fixed shuffle seeded by the question text, so the right answer
+        // isn't always in the same slot (the files put most answers second) and stays put between visits.
+        order: q => {
+            const o = q.choices.map((_, i) => i);
+            let h = [...q.q].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+            const rnd = () => { h = (h + 0x6D2B79F5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; // mulberry32
+            for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
+            return o;
+        },
         warmPick: (quiz, a = {}, seed = 0) => {
             const wrong = quiz.map((q, i) => i).filter(i => a[i] != null && a[i] !== quiz[i].answer);
             const pool = wrong.length ? wrong : quiz.map((_, i) => i);
@@ -40,6 +49,8 @@
     const seedOf = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
     // Any answer, build or warm-up counts as activity for the streak (prog._log = sorted unique dates).
     const logActivity = prog => { const d = today(), L = prog._log = prog._log || []; if (!L.includes(d)) L.push(d); };
+    const whyHead = (ok, text) => `<b>${text}</b>`;
+    const keysHint = '<p class="sdd-keys">Press <kbd>A</kbd>–<kbd>D</kbd> to answer, <kbd>Enter</kbd> for next</p>';
     const niceDate = d => d ? new Date(d + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
 
     // Line diagrams for the day cards (viewBox 86×50). .f = filled accent dot, .b = background-filled.
@@ -131,7 +142,7 @@
         return `<section class="sk" aria-label="Your 28 days as a city">
             <div class="sk-weeks">${ix.weeks.map((w, k) => `<button type="button" data-sk-week="${k}">W${k + 1} · ${esc(w.name)}</button>`).join('')}</div>
             <div class="sk-scroll"><svg class="sk-map" viewBox="0 0 ${W} 306" role="group" aria-label="Skyline: one building per day">
-                <circle class="sk-moon" cx="${W - 60}" cy="44" r="16"/>
+                <circle class="sk-moon" cx="${Math.round(W * .36)}" cy="46" r="16"/>
                 <path class="sk-ground" d="M0 ${G}H${W}"/>
                 ${parts.map(bld).join('')}${districts}
             </svg></div>
@@ -147,7 +158,7 @@
         const streak = logic.streak(prog._log || [], today());
         const bossCard = (w, wk) => {
             const best = (prog._boss || {})[w], won = best >= BOSS_WIN;
-            return `<a class="sdd-boss${won ? ' won' : ''}" href="#system-design/boss-${w}">${ico(won ? 'workspace_premium' : 'swords')}
+            return `<a class="sdd-boss${won ? ' won' : ''}" href="#system-design/boss-${w}">
                 <span><b>Week ${w} boss · ${esc(wk.name)}</b><small>7 questions, one from each day. Get ${BOSS_WIN} right to light the district.</small></span>
                 <em>${best == null ? 'Fight' : won ? `Beaten · ${best} / 7` : `Best ${best} / 7 · Retry`} ${ico('arrow_forward')}</em></a>`;
         };
@@ -183,7 +194,7 @@
             </header>
             ${skyline(ix, p, next)}
             <div class="sdd-bar">
-                <span class="sdd-streak${streak.now ? ' on' : ''}">${ico('local_fire_department')}<b>${streak.now}</b> day streak<small>${streak.best > streak.now ? ` · best ${streak.best}` : ''}</small></span>
+                <span class="sdd-streak${streak.now ? ' on' : ''}"><b>${streak.now}</b> day streak<small>${streak.best > streak.now ? ` · best ${streak.best}` : ''}</small></span>
                 <span class="sdd-lbl">${totals.done} / ${days.length} built</span>
                 ${next ? `<a class="sdd-btn acc sdd-go" href="#system-design/${next}">${totals.stars || totals.done ? 'Continue' : 'Start'} · Day ${next} ${ico('arrow_forward')}</a>` : `<span class="sdd-lbl">Every day is built</span>`}</div>
             ${ix.weeks.map((w, wi) => {
@@ -277,7 +288,7 @@
                 const pick = e.target.closest('[data-pick]');
                 if (pick) answer(+pick.dataset.pick);
                 const act = e.target.closest('[data-sdd]')?.dataset.sdd; // not data-act: the Design it game inside uses that
-                if (act === 'next') { st.q = null; play(); top(); }
+                if (act === 'next') { st.q = null; st.just = null; play(); top(); }
                 if (act === 'review') { st.q = 'review'; play(); }
             });
         }
@@ -326,13 +337,13 @@
             const w = st.warm;
             if (!w) return '';
             const L = 'ABCD', q = w.q;
-            return `<div class="sdd-warm${w.picked != null ? ' answered' : ''}"><div class="sdd-warmhead">${ico('replay')}<b>Warm-up</b><span>From Day ${pad(w.n)} · ${esc(w.title)}</span></div>
+            return `<div class="sdd-warm${w.picked != null ? ' answered just' : ''}"><div class="sdd-warmhead"><b>Warm-up</b><span>From Day ${pad(w.n)} · ${esc(w.title)}</span></div>
                 <h3>${fmt(q.q)}</h3>
-                <div class="sdd-opts">${q.choices.map((ch, j) => {
+                <div class="sdd-opts">${logic.order(q).map((j, pos) => { const ch = q.choices[j];
                     const cls = w.picked == null ? '' : j === q.answer ? ' right' : j === w.picked ? ' wrong' : ' dim';
-                    return `<button type="button" class="sdd-opt${cls}" ${w.picked == null ? `data-warm="${j}"` : 'disabled'}><kbd>${L[j]}</kbd><span>${fmt(ch)}</span></button>`;
+                    return `<button type="button" class="sdd-opt${cls}" ${w.picked == null ? `data-warm="${j}"` : 'disabled'}><kbd>${L[pos]}</kbd><span>${fmt(ch)}</span></button>`;
                 }).join('')}</div>
-                ${w.picked == null ? '<p class="sdd-crumb">30 seconds, no stars at stake. It keeps earlier days fresh.</p>' : `<div class="sdd-why ${w.picked === q.answer ? 'ok' : 'bad'}"><b>${w.picked === q.answer ? 'Still got it.' : `It's ${L[q.answer]}.`}</b>${fmt(q.why)}</div>`}</div>`;
+                ${w.picked == null ? '<p class="sdd-crumb">30 seconds, no stars at stake. It keeps earlier days fresh.</p>' : `<div class="sdd-why ${w.picked === q.answer ? 'ok' : 'bad'}">${whyHead(w.picked === q.answer, w.picked === q.answer ? 'Still got it' : `It's ${L[logic.order(q).indexOf(q.answer)]}`)}<p>${fmt(q.why)}</p></div>`}</div>`;
         }
 
         function brief() {
@@ -365,12 +376,12 @@
             const L = 'ABCD';
             const qhtml = (q, k, open) => {
                 const picked = a[k];
-                return `<div class="sdd-q"><span class="sdd-kind">${esc(q.kind)}</span><h3>${fmt(q.q)}</h3>${q.ctx ? `<p class="sdd-ctx">${fmt(q.ctx)}</p>` : ''}
-                    <div class="sdd-opts">${q.choices.map((ch, j) => {
+                return `<div class="sdd-q${open && st.just === k ? ' just' : ''}"><span class="sdd-kind">${esc(q.kind)}</span><h3>${fmt(q.q)}</h3>${q.ctx ? `<p class="sdd-ctx">${fmt(q.ctx)}</p>` : ''}
+                    <div class="sdd-opts">${logic.order(q).map((j, pos) => { const ch = q.choices[j];
                         const cls = picked == null ? '' : j === q.answer ? ' right' : j === picked ? ' wrong' : ' dim';
-                        return `<button type="button" class="sdd-opt${cls}" ${picked == null && open ? `data-pick="${j}"` : 'disabled'}><kbd>${L[j]}</kbd><span>${fmt(ch)}</span></button>`;
+                        return `<button type="button" class="sdd-opt${cls}" ${picked == null && open ? `data-pick="${j}"` : 'disabled'}><kbd>${L[pos]}</kbd><span>${fmt(ch)}</span></button>`;
                     }).join('')}</div>
-                    ${picked == null ? '' : `<div class="sdd-why ${picked === q.answer ? 'ok' : 'bad'}"><b>${picked === q.answer ? 'Right, +1 star.' : `Not quite. The answer is ${L[q.answer]}.`}</b>${fmt(q.why)}</div>`}</div>`;
+                    ${picked == null ? (open ? keysHint : '') : `<div class="sdd-why ${picked === q.answer ? 'ok' : 'bad'}">${whyHead(picked === q.answer, picked === q.answer ? 'Right, +1 star' : `Not quite. It's ${L[logic.order(q).indexOf(q.answer)]}`)}<p>${fmt(q.why)}</p></div>`}</div>`;
             };
             if (i == null) {
                 const stars = logic.stars(Q, a);
@@ -389,7 +400,9 @@
                     ${st.q === 'review' ? Q.map((q, k) => qhtml(q, k, false)).join('') : ''}`);
                 return;
             }
-            main(`<div class="sdd-qhead">${dots}<span class="sdd-crumb">Question ${i + 1} of ${Q.length} · first try counts</span></div>
+            let combo = 0; // right answers in a row, counting back from the latest one
+            for (let k = Object.keys(a).length - 1; k >= 0 && a[k] === Q[k].answer; k--) combo++;
+            main(`<div class="sdd-qhead">${dots}<span class="sdd-crumb">${combo >= 2 ? `<span class="sdd-combo">${combo} right in a row</span>` : ''}Question ${i + 1} of ${Q.length} · first try counts</span></div>
                 ${qhtml(Q[i], i, true)}
                 ${a[i] != null ? `<div class="sdd-qfoot"><span class="sdd-crumb">Answers lock once picked.</span><button type="button" class="sdd-btn" data-sdd="next">${Object.keys(a).length < Q.length ? 'Next question' : 'See your stars'} ${ico('arrow_forward')}</button></div>` : ''}`);
             st.cur = i;
@@ -404,6 +417,7 @@
             pr.quizDone = logic.answered(Q, pr.a);
             persist();
             st.q = i; // stay on this question to read the explanation
+            st.just = i; // animate this answer once
             play(); side();
             view.querySelector('.sdd-partslot').innerHTML = parts();
         }
@@ -446,38 +460,53 @@
         const st = { i: 0, a: [] }, L = 'ABCD';
         view.innerHTML = `<div class="sdd sdd-day sdd-bosspage">
             <div class="sdd-crumb"><a href="#system-design">System Design</a> / Week ${w} · ${esc(wk.name)} / Boss</div>
-            <header class="sdd-dayhead"><div class="sdd-big">${ico('swords')}</div>
+            <header class="sdd-dayhead"><div class="sdd-big">W${w}</div>
                 <div><span class="sdd-eyebrow">Week ${w} boss</span><h2 class="sdd-h1">${esc(wk.name)}</h2>
                 <div class="sdd-meta"><span>${qs.length} questions</span><span>one from each day</span><span>${BOSS_WIN} right lights the district</span></div></div></header>
             <div class="sdd-main sdd-bossmain"></div></div>`;
         const box = view.querySelector('.sdd-bossmain');
+        const LIVES = qs.length - BOSS_WIN; // misses you can afford
         const draw = () => {
-            const dots = `<div class="sdd-qdots">${qs.map((x, k) => `<i class="${st.a[k] == null ? (k === st.i ? 'cur' : '') : st.a[k] === x.q.answer ? 'ok' : 'bad'}"></i>`).join('')}</div>`;
-            if (st.i >= qs.length) {
-                const score = qs.filter((x, k) => st.a[k] === x.q.answer).length, won = score >= BOSS_WIN;
+            const hits = qs.filter((x, k) => st.a[k] === x.q.answer).length, misses = qs.filter((x, k) => st.a[k] != null && st.a[k] !== x.q.answer).length;
+            const hud = `<div class="sdd-hud">
+                <div class="sdd-meter"><span>Hits</span><div class="sdd-track"><i style="width:${Math.min(hits, BOSS_WIN) / BOSS_WIN * 100}%"></i></div><b>${hits} / ${BOSS_WIN}</b></div>
+                <div class="sdd-meter miss"><span>Misses</span><div class="sdd-track"><i style="width:${Math.min(misses, LIVES + 1) / (LIVES + 1) * 100}%"></i></div><b>${misses} / ${LIVES + 1}</b></div></div>`;
+            const over = hits >= BOSS_WIN || misses > LIVES;
+            if (st.end || st.i >= qs.length) {
+                const score = hits, won = score >= BOSS_WIN;
                 const P = load(); P._boss = P._boss || {}; const best = Math.max(P._boss[w] || 0, score); P._boss[w] = best; logActivity(P); save(P);
-                box.innerHTML = `<div class="sdd-qhead">${dots}</div><div class="sdd-done"><div class="sdd-bigstar">${score}<small> / ${qs.length}</small></div>
-                    <div><h3>${won ? `Boss beaten. ${esc(wk.name)} is lit.` : 'Not this time.'}</h3>
-                    <p class="sdd-p">${won ? 'The district shows a star on your skyline.' : `You need ${BOSS_WIN}. Each try draws different questions, so re-read the days you missed.`} Best: ${best} / ${qs.length}.</p>
-                    <div class="sdd-ctarow"><a class="sdd-btn acc" href="#system-design">${ico('location_city')} Back to the city</a><button type="button" class="sdd-btn ghost" data-boss="again">Fight again</button></div></div></div>
-                    ${qs.map((x, k) => st.a[k] !== x.q.answer ? `<p class="sdd-crumb">Missed: <a href="#system-design/${x.n}">Day ${pad(x.n)} · ${esc(x.title)}</a></p>` : '').join('')}`;
+                const played = qs.map((x, k) => ({ ...x, k, picked: st.a[k] })).filter(x => x.picked != null);
+                box.innerHTML = `<div class="sdd-result ${won ? 'won' : 'lost'}">
+                    <div class="sdd-rhead"><div class="sdd-rscore"><b>${score}</b><span>/ ${BOSS_WIN} hits</span></div>
+                        <div><h3>${won ? `Beaten. ${esc(wk.name)} is lit on your skyline.` : `Not yet. You needed ${BOSS_WIN} hits before ${LIVES + 1} misses.`}</h3>
+                        <p class="sdd-p">${won ? `${misses ? `${misses} miss${misses > 1 ? 'es' : ''} on the way.` : 'No misses.'} Your best is ${best} hits.` : `Each fight draws new questions. Review the misses below first. Your best is ${best} hits.`}</p></div></div>
+                    <ol class="sdd-rounds">${played.map(x => `<li class="${x.picked === x.q.answer ? 'hit' : 'miss'}">
+                        <span class="sdd-rn">${pad(x.k + 1)}</span>
+                        <span class="sdd-rq"><b>${fmt(x.q.q)}</b><small>Day ${pad(x.n)} · ${esc(x.title)}${x.picked === x.q.answer ? '' : ` · answer: ${fmt(x.q.choices[x.q.answer])}`}</small></span>
+                        <span class="sdd-rv">${x.picked === x.q.answer ? 'Hit' : `<a href="#system-design/${x.n}">Review day ${pad(x.n)}</a>`}</span></li>`).join('')}</ol>
+                    <div class="sdd-ctarow"><button type="button" class="sdd-btn${won ? ' ghost' : ' acc'}" data-boss="again">Fight again</button><a class="sdd-btn${won ? ' acc' : ' ghost'}" href="#system-design">Back to System Design</a></div></div>`;
                 return;
             }
             const x = qs[st.i], picked = st.a[st.i];
-            box.innerHTML = `<div class="sdd-qhead">${dots}<span class="sdd-crumb">Question ${st.i + 1} of ${qs.length} · from Day ${pad(x.n)} · ${esc(x.title)}</span></div>
-                <div class="sdd-q"><span class="sdd-kind">${esc(x.q.kind)}</span><h3>${fmt(x.q.q)}</h3>${x.q.ctx ? `<p class="sdd-ctx">${fmt(x.q.ctx)}</p>` : ''}
-                <div class="sdd-opts">${x.q.choices.map((ch, j) => {
+            box.innerHTML = `${hud}<div class="sdd-qhead"><span class="sdd-crumb">Round ${st.i + 1} · from Day ${pad(x.n)} · ${esc(x.title)}</span></div>
+                <div class="sdd-q${picked != null ? ' just' : ''}"><span class="sdd-kind">${esc(x.q.kind)}</span><h3>${fmt(x.q.q)}</h3>${x.q.ctx ? `<p class="sdd-ctx">${fmt(x.q.ctx)}</p>` : ''}
+                <div class="sdd-opts">${logic.order(x.q).map((j, pos) => { const ch = x.q.choices[j];
                     const cls = picked == null ? '' : j === x.q.answer ? ' right' : j === picked ? ' wrong' : ' dim';
-                    return `<button type="button" class="sdd-opt${cls}" ${picked == null ? `data-boss-pick="${j}"` : 'disabled'}><kbd>${L[j]}</kbd><span>${fmt(ch)}</span></button>`;
+                    return `<button type="button" class="sdd-opt${cls}" ${picked == null ? `data-boss-pick="${j}"` : 'disabled'}><kbd>${L[pos]}</kbd><span>${fmt(ch)}</span></button>`;
                 }).join('')}</div>
-                ${picked == null ? '' : `<div class="sdd-why ${picked === x.q.answer ? 'ok' : 'bad'}"><b>${picked === x.q.answer ? 'Hit.' : `Miss. It's ${L[x.q.answer]}.`}</b>${fmt(x.q.why)}</div>`}</div>
-                ${picked == null ? '' : `<div class="sdd-qfoot"><span></span><button type="button" class="sdd-btn" data-boss="next">${st.i < qs.length - 1 ? 'Next' : 'See the result'} ${ico('arrow_forward')}</button></div>`}`;
+                ${picked == null ? keysHint : `<div class="sdd-why ${picked === x.q.answer ? 'ok' : 'bad'}">${whyHead(picked === x.q.answer, picked === x.q.answer ? 'Hit!' : `Miss. It's ${L[logic.order(x.q).indexOf(x.q.answer)]}`)}<p>${fmt(x.q.why)}</p></div>`}</div>
+                ${picked == null ? '' : `<div class="sdd-qfoot"><span></span><button type="button" class="sdd-btn${over ? ' acc' : ''}" data-boss="next">${over ? (hits >= BOSS_WIN ? 'Finish the boss' : 'See the result') : 'Next round'} ${ico('arrow_forward')}</button></div>`}`;
         };
         box.addEventListener('click', e => {
             const pk = e.target.closest('[data-boss-pick]');
             if (pk && st.a[st.i] == null) { st.a[st.i] = +pk.dataset.bossPick; draw(); return; }
             const act = e.target.closest('[data-boss]')?.dataset.boss;
-            if (act === 'next') { st.i++; draw(); window.scrollTo({ top: 0 }); }
+            if (act === 'next') {
+                const hits = qs.filter((x, k) => st.a[k] === x.q.answer).length, misses = qs.filter((x, k) => st.a[k] != null && st.a[k] !== x.q.answer).length;
+                if (hits >= BOSS_WIN || misses > LIVES) st.end = true; // the fight ends as soon as it's decided
+                else st.i++;
+                draw(); window.scrollTo({ top: 0 });
+            }
             if (act === 'again') bossPage(view, ix, w);
         });
         draw();
@@ -492,6 +521,15 @@
         else if (n >= 1 && n <= ix.days.length) await dayPage(view, ix, n);
         else calendar(view, ix);
     }
+
+    // Keyboard: A–D or 1–4 picks an answer, Enter goes on, in the day quiz, the warm-up and the boss
+    document.addEventListener('keydown', e => {
+        const view = document.getElementById('system-design-view');
+        if (!view || view.style.display === 'none' || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+        const k = e.key.toLowerCase(), pos = 'abcd'.indexOf(k) >= 0 ? 'abcd'.indexOf(k) : '1234'.indexOf(k);
+        if (pos >= 0) { const o = view.querySelectorAll('.sdd-opts .sdd-opt:not([disabled])')[pos]; if (o) { o.click(); e.preventDefault(); } }
+        else if (k === 'enter' && !e.target.closest?.('button, a')) { const nx = view.querySelector('[data-sdd="next"], [data-boss="next"]'); if (nx) { nx.click(); e.preventDefault(); } }
+    });
 
     window.SDDays = { show };
 })();
