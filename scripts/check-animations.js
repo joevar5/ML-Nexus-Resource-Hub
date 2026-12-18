@@ -371,6 +371,11 @@ function checkDay(file, d) {
     const S = require('../js/sd-days.js'), quiz = [{ answer: 1 }, { answer: 0 }];
     if (S.stars(quiz, { 0: 1, 1: 2 }) !== 1 || S.answered(quiz, { 0: 1 }) || !S.answered(quiz, { 0: 1, 1: 0 })) problems.push('sd-days.js: stars()/answered() are wrong');
     if (S.done({}, { quizDone: true }) || !S.done({ quizOnly: true }, { quizDone: true }) || !S.done({}, { quizDone: true, built: true })) problems.push('sd-days.js: done() is wrong');
+    const k = S.streak(['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-15', '2026-12-16'], '2026-12-17');
+    if (k.now !== 2 || k.best !== 3) problems.push(`sd-days.js: streak() is wrong (${JSON.stringify(k)})`);
+    if (S.streak(['2026-12-14'], '2026-12-17').now !== 0 || S.streak(['2026-12-17'], '2026-12-17').now !== 1 || S.streak(['2026-12-31', '2027-01-01'], '2027-01-01').now !== 2) problems.push('sd-days.js: streak() edge cases are wrong');
+    const wq = [{ answer: 0 }, { answer: 1 }, { answer: 2 }];
+    if (S.warmPick(wq, { 0: 0, 1: 3, 2: 2 }, 5) !== 1 || S.warmPick(wq, { 0: 0 }, 4) !== 1) problems.push('sd-days.js: warmPick() is wrong');
 }
 
 // 1. every animation file parses and is internally consistent

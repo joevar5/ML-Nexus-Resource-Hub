@@ -843,7 +843,6 @@ const dissectionSections = [
         ]
     }
 ];
-const DISSECTIONS_FLAP_WORDS = ['GPU clusters', 'KV cache', 'Batching', 'Feature store', 'Postmortems'];
 
 // One ct-section per group; ids let initCardFx find the .ct-reveal intros.
 function cardSectionHtml(i, title, blurb, count, inner) {
@@ -870,7 +869,7 @@ function renderDissectionsView() {
     document.getElementById('dissections-count-total').textContent = posts.length;
     document.getElementById('dissections-count-teams').textContent = new Set(posts.map(p => p.team)).size;
     document.getElementById('dissections-count-sections').textContent = dissectionSections.length;
-    initCardFx(view, 'dissections-flap', DISSECTIONS_FLAP_WORDS);
+    initCardFx(view);
 }
 
 // ── Research Papers (#papers) ──
@@ -949,7 +948,6 @@ const paperDomains = [
         ]
     }
 ];
-const PAPERS_FLAP_WORDS = ['ZeRO', 'FlashAttention', 'PagedAttention', 'Speculative decoding', 'FP8 training', 'Mixture of Experts'];
 const PAPERS_READ_KEY = 'papers_read';
 // Reading paths: arXiv ids in reading order. They also fill "Read before / Read next" in each paper's panel.
 const PAPER_PATHS = [
@@ -982,6 +980,34 @@ function paperLineage(coreId) {
     return { before: before.filter(Boolean), after: after.filter(Boolean) };
 }
 
+// Reading paths as 60-second stories (js/paper-stories.js): one bubble per path, six slides per paper.
+// "Foundations" is a story only (not in PAPER_PATHS) so it adds no "Read before / next" links to the panels.
+const PAPER_STORY_EXTRA = ['Foundations', ['1706.03762', '1605.08695', '1612.03079', '1712.05889', '1912.01703', '2407.21783']];
+const PAPER_STORY_LOOK = [['bolt', '#2563eb'], ['memory', '#db2777'], ['call_split', '#7c3aed'], ['database', '#0891b2'], ['swap_horiz', '#ea580c'],
+    ['speed', '#4f46e5'], ['compress', '#be123c'], ['tune', '#a16207'], ['trending_up', '#9333ea'], ['foundation', '#475569']];
+const paperStoryPaths = () => [...PAPER_PATHS, PAPER_STORY_EXTRA].map(([name, ids], i) => ({
+    name, icon: PAPER_STORY_LOOK[i % PAPER_STORY_LOOK.length][0], color: PAPER_STORY_LOOK[i % PAPER_STORY_LOOK.length][1],
+    papers: ids.map(paperRef).filter(p => p?.core)
+}));
+// Shared links: #papers/<path-slug> opens that path's story, #papers/<paper-slug> (e.g. flash-attention) opens that paper in its path
+function openPaperStoryLink(slug) {
+    if (!slug || /^\d+$/.test(slug) || !window.PaperStories) return;
+    const paths = paperStoryPaths(), pi = paths.findIndex(p => PaperStories.slug(p.name) === slug);
+    if (pi >= 0) return PaperStories.open(paths, pi, 0);
+    for (const [i, p] of paths.entries()) {
+        const k = p.papers.findIndex(x => x.core.split('/').pop() === slug);
+        if (k >= 0) return PaperStories.open(paths, i, k);
+    }
+}
+function paperStoriesHtml() {
+    return `<section class="psr projects-fade-item" aria-label="Reading paths as stories">
+        <header class="psr-head"><h3><span class="material-symbols-outlined">auto_stories</span>Reading paths · 60 seconds a paper</h3>
+            <p>Tap a path: the problem, the trick, a quick guess and the numbers, one paper at a time.</p></header>
+        <div class="psr-row">${paperStoryPaths().map((p, i) => `<button type="button" class="psr-b" data-story="${i}" style="--c:${p.color};--i:${i};--p:0">
+            <span class="psr-ring"><span class="psr-face"><span class="material-symbols-outlined">${p.icon}</span></span><span class="psr-n">${p.papers.length}</span></span>
+            <span class="psr-name">${escapeHtml(p.name)}</span><small></small></button>`).join('')}</div></section>`;
+}
+
 function renderPapersView() {
     if (window.CorePanel) CorePanel.lineage = paperLineage;
     const view = document.getElementById('papers-view');
@@ -992,10 +1018,13 @@ function renderPapersView() {
         document.getElementById('papers-count-read').textContent = read.size;
         view.querySelector('.pp-bar span').style.width = `${(read.size / total) * 100}%`;
         view.querySelector('.pp-progress small').textContent = `${read.size} / ${total} read · saved in this browser`;
-        view.querySelectorAll('.pp-path').forEach(p => { // a step is done if its row is ticked or its panel quiz is finished
-            const steps = [...p.querySelectorAll('.pp-step')];
-            steps.forEach(st => st.classList.toggle('is-read', read.has(st.dataset.ppId)));
-            p.querySelector('.pp-count').textContent = `${steps.filter(st => st.matches('.is-read, .is-done')).length} / ${steps.length} done`;
+        const seen = window.PaperStories?.seen() || new Set(), paths = paperStoryPaths();
+        view.querySelectorAll('.psr-b').forEach((b, i) => { // ring fills green as the path's stories are finished
+            const ps = paths[i].papers, n = ps.filter(p => seen.has(p.id)).length;
+            b.style.setProperty('--p', Math.round(n / ps.length * 100));
+            b.classList.toggle('is-done', n === ps.length);
+            b.querySelector('small').textContent = n === ps.length ? 'Done' : n ? `${n} / ${ps.length} seen` : `~${ps.length} min`;
+            b.setAttribute('aria-label', `${paths[i].name}: ${ps.length} papers, ${n} seen`);
         });
     };
     if (view.dataset.rendered) return update();
@@ -1017,15 +1046,7 @@ function renderPapersView() {
                 ${core ? `<button type="button" class="ct-cta ct-learn" data-core="${core}" aria-label="Learn the core of “${escapeHtml(title)}”">Learn the core</button>` : ''}
             </span>
         </li>`;
-    const chip = id => { const p = paperRef(id); return p && (p.core
-        ? `<button type="button" class="cp-chip" data-core="${p.core}"><span class="material-symbols-outlined">school</span>${escapeHtml(p.title)}</button>`
-        : `<button type="button" class="cp-chip" data-pp-jump="${id}">${escapeHtml(p.title)}</button>`); };
-    const top = `<div class="pp-top projects-fade-item">
-            <section class="pp-paths" aria-label="Reading paths"><h3><span class="material-symbols-outlined">account_tree</span>Reading paths</h3>
-                ${PAPER_PATHS.map(([name, ids]) => `<div class="pp-path"><b>${escapeHtml(name)}</b><small class="pp-count"></small>
-                    <ol class="pp-steps">${ids.filter(paperRef).map((id, i) => `<li class="pp-step" data-pp-id="${id}"${paperRef(id).core ? ` data-card-core="${paperRef(id).core}"` : ''}><span class="pp-dot" aria-hidden="true">${i + 1}</span>${chip(id)}</li>`).join('')}</ol></div>`).join('')}
-            </section>
-        </div>`;
+    const top = paperStoriesHtml();
     document.getElementById('papers-sections').innerHTML =
         top + `<div class="pp-progress projects-fade-item"><div class="pp-bar"><span></span></div><small></small></div>`
         + paperDomains.map((d, i) => cardSectionHtml(i, d.title, d.blurb, d.papers.length, `<ol class="pp-list">${d.papers.map(row).join('')}</ol>`)).join('');
@@ -1037,7 +1058,14 @@ function renderPapersView() {
         try { localStorage.setItem(PAPERS_READ_KEY, JSON.stringify([...read])); } catch (err) { /* storage blocked: progress just won't persist */ }
         update();
     });
-    view.addEventListener('click', e => { // a path chip without a panel jumps to its row
+    view.querySelector('.psr-row').addEventListener('click', e => { // open a path's story at its first unseen paper
+        const b = e.target.closest('[data-story]');
+        if (!b || !window.PaperStories) return;
+        const paths = paperStoryPaths(), path = paths[b.dataset.story], seen = PaperStories.seen();
+        PaperStories.open(paths, +b.dataset.story, Math.max(0, path.papers.findIndex(p => !seen.has(p.id))));
+    });
+    document.addEventListener('story-seen', update);
+    document.addEventListener('click', e => { // [data-pp-jump] (story "Read the paper") scrolls to that paper's row and highlights it
         const id = e.target.closest('[data-pp-jump]')?.dataset.ppJump, li = id && document.getElementById('pp-' + id);
         if (!li) return;
         li.scrollIntoView({ behavior: scrollMotion(), block: 'center' });
@@ -1047,7 +1075,7 @@ function renderPapersView() {
     document.getElementById('papers-count-total').textContent = total;
     document.getElementById('papers-count-domains').textContent = paperDomains.length;
     update();
-    initCardFx(view, 'papers-flap', PAPERS_FLAP_WORDS);
+    initCardFx(view);
 }
 
 // ── Section card views: #ml-design (#system-design is the day calendar in js/sd-days.js, #deep-dives is js/deep-dives.js) ──
@@ -1105,7 +1133,7 @@ function renderSectionView(key) {
     view.querySelector('[data-stat="cards"]').textContent = all.length;
     view.querySelector('[data-stat="cores"]').textContent = all.filter(p => p.core).length;
     view.querySelector('[data-stat="sections"]').textContent = secs.length;
-    initCardFx(view, key + '-flap', all.map(p => p.tags?.at(-1)).filter((t, i, a) => t && a.indexOf(t) === i).slice(0, 6));
+    initCardFx(view);
 }
 
 const scrollMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
@@ -1188,7 +1216,7 @@ async function showCardView(viewId, catName, render, section) {
 const CARD_VIEWS = {
     coding: { cat: 'Coding', render: () => renderCodingView() },
     dissections: { cat: 'Engineering Blog Dissections', render: () => renderDissectionsView() },
-    papers: { cat: 'Research Papers', render: () => renderPapersView() },
+    papers: { cat: 'Research Papers', render: section => { renderPapersView(); openPaperStoryLink(section); } },
     ...Object.fromEntries(Object.entries(SECTION_VIEWS).map(([k, v]) => [k, { cat: v.cat, render: () => renderSectionView(k) }])),
     // #system-design = 28-day calendar, #system-design/7 = day 7, #system-design/w2 = week 2 of the calendar
     'system-design': { cat: 'System Design', render: section => window.SDDays?.show(document.getElementById('system-design-view'), section) },
@@ -1720,15 +1748,10 @@ async function loadStructure() {
 
 // Short, readable URL hashes: "#infra/p1/mod-001-python-fundamentals/01-python-environment"
 // instead of the URL-encoded file path. Derived from the path, so nothing to maintain.
-const SLUG_ROOTS = { 'AI Infrastructure Engineer': 'infra', 'GenAI Atlas': 'atlas', 'ML and GenAI System Design': 'sd', 'Engineering Blog Dissections': 'blogs' };
 const pathBySlug = new Map(), slugByPath = new Map();
 // Hash for a file path: its short slug, or the encoded path if it has none.
 function toHash(path) { return slugByPath.get(path) || encodeURIComponent(path); }
-const slugFor = path => path.replace(/\.md$/i, '').split('/')
-    .filter(s => !/^(lessons|lecture-notes)$/i.test(s))
-    .map((s, i) => (i === 0 && SLUG_ROOTS[s]) || (/^Phase (\d+)\b/i.test(s) ? 'p' + s.match(/\d+/)[0]
-        : s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')))
-    .join('/');
+// slugFor lives in js/slug.js (shared with scripts/build-index.js).
 
 // Flatten file nodes
 function flattenTree(nodes) {
@@ -2046,7 +2069,7 @@ function handleRouting() {
 
     const [cardPath, cardSection] = decodedPath.split('/');
     const cv = CARD_VIEWS[cardPath];
-    if (cv && (!cardSection || /^w?\d+$/.test(cardSection) || (cardPath === 'deep-dives' && /^[a-z0-9-]+$/.test(cardSection)))) {
+    if (cv && (!cardSection || /^w?\d+$/.test(cardSection) || (/^(deep-dives|papers)$/.test(cardPath) && /^[a-z0-9-]+$/.test(cardSection)) || (cardPath === 'system-design' && /^boss-[1-4]$/.test(cardSection)))) {
         showCardView(cardPath + '-view', cv.cat, cv.render, cardSection);
         return;
     }
@@ -3826,3 +3849,20 @@ function showToast(message, type = 'info', duration = 3500) {
         }, 300);
     }, duration);
 }
+
+// AI Skills popover (header): switch agent tab; copy an install command, tick the icon for 2s.
+document.addEventListener('click', e => {
+    const tab = e.target.closest('.skp-tabs [data-tab]');
+    if (tab) {
+        tab.closest('.skills-pop').dataset.tab = tab.dataset.tab;
+        tab.parentElement.querySelectorAll('[role="tab"]').forEach(t => t.setAttribute('aria-selected', t === tab));
+        return;
+    }
+    const btn = e.target.closest('.skp-copy');
+    if (!btn) return;
+    const icon = btn.querySelector('.material-symbols-outlined');
+    navigator.clipboard?.writeText(btn.previousElementSibling.textContent).then(() => {
+        btn.classList.add('copied'); icon.textContent = 'check';
+        setTimeout(() => { btn.classList.remove('copied'); icon.textContent = 'content_copy'; }, 2000);
+    }, () => showToast('Copy blocked by the browser', 'error'));
+});

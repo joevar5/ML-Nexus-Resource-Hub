@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const IGNORED_DIRS = ['.git', '.github', '.impeccable', 'animations', 'node_modules', 'scripts', 'venv', '.venv', '.pytest_cache', '__pycache__', '.playwright-cli'];
+const IGNORED_DIRS = ['.git', '.github', '.impeccable', '.claude-plugin', 'animations', 'node_modules', 'plugin', 'scripts', 'venv', '.venv', '.pytest_cache', '__pycache__', '.playwright-cli'];
 
 // Marker file name used to mark a folder as a "draft" (in-progress / not ready to publish).
 // Any directory that contains a file with this name will be skipped entirely by the indexer,
@@ -163,5 +163,47 @@ try {
     console.log(`Generated llms.txt (${llms.split('\n- [').length - 1} lessons).`);
 } catch (err) {
     console.error('Error writing llms.txt:', err);
+    process.exit(1);
+}
+
+// Skill catalog: one compact file per track, bundled with the InfraDojo agent skill (plugin/).
+// Each lesson carries its page on the website (#slug, same rule as the site's js/slug.js),
+// so the skill sends learners to the site without hardcoding any URL.
+const SITE = 'https://infradojo.joel-varghese.top/';
+const { slugFor } = require('../js/slug.js');
+const CATALOG_DIR = path.join(rootDir, 'plugin/infradojo/skills/infradojo/catalog');
+const slugCount = new Map();
+(function countSlugs(nodes) {
+    for (const n of nodes) {
+        if (n.type === 'file') slugCount.set(slugFor(n.path), (slugCount.get(slugFor(n.path)) || 0) + 1);
+        else countSlugs(n.children);
+    }
+})(structure);
+// Two paths with one slug get no short link on the site (app.js flattenTree), so not here either.
+const sitePage = p => slugCount.get(slugFor(p)) === 1 ? slugFor(p) : encodeURIComponent(p);
+function catalogLines(nodes, dir, out) {
+    const files = nodes.filter(n => n.type === 'file' && n.path.endsWith('.md'));
+    if (files.length) {
+        out.push(`\n## ${dir}`);
+        files.forEach(f => out.push(`- ${path.basename(f.path)} | ${f.name} | ${sitePage(f.path)}`));
+    }
+    nodes.filter(n => n.type === 'directory' && !n.name.startsWith('.'))
+        .forEach(n => catalogLines(n.children, `${dir}/${n.name}`, out));
+    return out;
+}
+try {
+    fs.rmSync(CATALOG_DIR, { recursive: true, force: true });
+    fs.mkdirSync(CATALOG_DIR, { recursive: true });
+    const tracks = structure.filter(n => n.type === 'directory' && !n.name.startsWith('.'));
+    for (const track of tracks) {
+        const slug = track.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        const body = catalogLines(track.children, track.name, []).join('\n');
+        if (!body) continue; // folders with no lessons (e.g. js/)
+        fs.writeFileSync(path.join(CATALOG_DIR, `${slug}.md`),
+            `# ${track.name}\n\nSite: ${SITE}\nEach heading is a folder; each line is \`file | title | page\`.\n- Lesson file = heading + "/" + file. Read it from the local repo, or fetch Site + that path with each segment URL-encoded.\n- Lesson page on the website = Site + "#" + page.\n${body}\n`, 'utf8');
+    }
+    console.log(`Generated skill catalog for ${tracks.length} tracks.`);
+} catch (err) {
+    console.error('Error writing skill catalog:', err);
     process.exit(1);
 }
