@@ -12,7 +12,7 @@ Think of this as a premium, hands‑on path to building true production confiden
 
 ## Learn inside your AI agent
 
-InfraDojo ships as an **agent skill**: a tutor that teaches you from these lessons step by step, quizzes you, builds study plans, and walks you through the labs on your own machine.
+InfraDojo ships as an **agent skill**: a tutor that always uses the latest lessons from [the website](https://infradojo.joel-varghese.top/). It teaches you from these lessons step by step, quizzes you, builds study plans, and walks you through the labs on your own machine.
 
 **Claude Code:** one command:
 
@@ -22,7 +22,17 @@ InfraDojo ships as an **agent skill**: a tutor that teaches you from these lesso
 
 On older versions, run `/plugin marketplace add joevar5/ML-Nexus-Resource-Hub`, then `/plugin install infradojo@infradojo`.
 
-**Claude.ai:** [download the skill](https://github.com/joevar5/ML-Nexus-Resource-Hub/raw/main/plugin/dist/infradojo-skill.zip) and upload it in *Settings → Capabilities → Skills*.
+**Codex:** run this, then restart Codex:
+
+```
+curl -sL https://infradojo.joel-varghese.top/plugin/dist/infradojo-skill.zip -o /tmp/infradojo.zip && unzip -oq /tmp/infradojo.zip -d ~/.codex/skills
+```
+
+**IBM Bob:** same, into Bob's skills folder, then check *Settings → Skills*:
+
+```
+curl -sL https://infradojo.joel-varghese.top/plugin/dist/infradojo-skill.zip -o /tmp/infradojo.zip && unzip -oq /tmp/infradojo.zip -d ~/.bob/skills
+```
 
 **Other agents:** copy [`plugin/infradojo/skills/infradojo`](./plugin/infradojo/skills/infradojo) into any agent that reads `SKILL.md` files.
 

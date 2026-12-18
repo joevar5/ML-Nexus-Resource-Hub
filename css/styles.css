@@ -1789,27 +1789,38 @@ html.dark .nav-link { color: #a3a3a3; }
 .skills-btn:hover, .skills-menu:focus-within .skills-btn { border-color: var(--color-on-surface); }
 /* the two agent marks take turns: Claude, then Codex */
 .skb-marks { position: relative; width: 18px; height: 18px; perspective: 120px; }
-.skb-mark { position: absolute; inset: 0; display: grid; place-items: center; backface-visibility: hidden; animation: skb-swap 6s cubic-bezier(.22,1,.36,1) infinite; }
+.skb-mark { position: absolute; inset: 0; display: grid; place-items: center; backface-visibility: hidden; animation: skb-swap 9s cubic-bezier(.22,1,.36,1) infinite; }
 .skb-claude { width: 17px; height: 17px; margin: auto; color: #d97757; }
-.skb-codex { font: 700 10px/1 'JetBrains Mono', monospace; letter-spacing: -.04em; border-radius: 4px; background: var(--color-on-surface); color: var(--color-surface-container-lowest); animation-delay: -3s; }
-@keyframes skb-swap { 0%, 42% { transform: none; opacity: 1; filter: none; } 50%, 92% { transform: rotateX(90deg); opacity: 0; filter: blur(3px); } 92.01% { transform: rotateX(-90deg); } 100% { transform: none; opacity: 1; filter: none; } }
+.skb-codex { animation-delay: -6s; }
+.codex-glyph { display: grid; place-items: center; width: 18px; height: 18px; font: 700 10px/1 'JetBrains Mono', monospace; letter-spacing: -.04em; border-radius: 4px; background: var(--color-on-surface); color: var(--color-surface-container-lowest); }
+/* Codex app icon (assets/icons/agents/codex.png) when present; the >_ glyph shows if it fails to load (onerror removes the img) */
+.agent-codex { width: 18px; height: 18px; object-fit: contain; }
+.skb-codex .agent-codex { width: 20px; height: 20px; }
+.skp-flip .agent-codex { width: 22px; height: 22px; }
+.agent-codex + .codex-glyph, .agent-codex + .skp-codex { display: none; }
+.skb-bob { inset: -3px; width: 24px; height: 24px; object-fit: contain; animation-delay: -3s; }
+@keyframes skb-swap { 0%, 28% { transform: none; opacity: 1; filter: none; } 33.3%, 95% { transform: rotateX(90deg); opacity: 0; filter: blur(3px); } 95.01% { transform: rotateX(-90deg); } 100% { transform: none; opacity: 1; filter: none; } }
 .skills-new { font: 600 11px/1 'JetBrains Mono', monospace; letter-spacing: .04em; text-transform: uppercase; padding: 3px 6px; border-radius: 4px; background: var(--lime-soft); color: var(--lime-ink); border: 1px solid var(--lime-line); }
 
-.skills-pop { left: auto; right: 0; width: 432px; padding: 16px; }
+.skills-pop { left: auto; right: 0; width: 448px; padding: 16px; }
 .skp-kicker { margin: 0 0 4px; font: 600 11px 'JetBrains Mono', monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--acc-deep); }
 html.dark .skp-kicker { color: var(--color-accent); }
 .skp-title { display: block; font: 700 18px/26px 'Inter', sans-serif; letter-spacing: -.015em; color: var(--color-on-surface); }
 /* the agent name flips through Claude Code → Codex → Claude.ai, on an amber marker like the hero's "for free." */
-.skp-flip { display: inline-grid; vertical-align: bottom; padding: 0 6px; margin-left: 2px; perspective: 300px; background: linear-gradient(transparent 58%, rgba(var(--acc-rgb),.38) 0, rgba(var(--acc-rgb),.38) 92%, transparent 0); }
-.skp-flip > span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; opacity: 0; transform-origin: 50% 50% -12px; backface-visibility: hidden; animation: skp-flip 7.5s cubic-bezier(.22,1,.36,1) infinite; }
+.skp-flip { display: inline-grid; justify-items: start; vertical-align: bottom; margin-left: 2px; perspective: 300px; }
+.skp-flip > span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; white-space: nowrap; background: linear-gradient(transparent 58%, rgba(var(--acc-rgb),.38) 0, rgba(var(--acc-rgb),.38) 92%, transparent 0); opacity: 0; transform-origin: 50% 50% -12px; backface-visibility: hidden; animation: skp-flip 7.5s cubic-bezier(.22,1,.36,1) infinite; }
 .skp-flip > span:nth-child(2) { animation-delay: 2.5s; } .skp-flip > span:nth-child(3) { animation-delay: 5s; }
 .skp-flip .skp-claude { width: 16px; height: 16px; }
+.skp-bob { width: 18px; height: 18px; object-fit: contain; }
+.skp-flip .skp-bob { width: 24px; height: 24px; }
 .skp-flip .skp-codex { font-size: 11px; padding: 3px 4px; }
-@keyframes skp-flip { 0% { opacity: 0; transform: rotateX(-90deg); filter: blur(4px); } 6%, 30% { opacity: 1; transform: none; filter: none; } 36%, 100% { opacity: 0; transform: rotateX(90deg); filter: blur(4px); } }
+@keyframes skp-flip { 0% { opacity: 0; transform: rotateX(-90deg); filter: blur(4px); } 5%, 33.3% { opacity: 1; transform: none; filter: none; } 38.3%, 100% { opacity: 0; transform: rotateX(90deg); filter: blur(4px); } }
 .skp-sub { margin: 2px 0 14px; font: 13px/19px 'Inter', sans-serif; color: var(--muted); }
 .skp-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--color-surface-container-low); }
-.skp-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; border: 0; border-radius: 6px; background: none; font: 500 13px 'Inter', sans-serif; color: var(--muted); cursor: pointer; transition: background .15s, color .15s; }
+.skp-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: none; font: 500 13px 'Inter', sans-serif; color: var(--muted); cursor: pointer; transition: background .15s, color .15s; }
 .skp-tabs button:hover { color: var(--color-on-surface); }
+.skp-tabs button:focus { outline: none; }
+.skp-tabs button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 .skp-tabs [aria-selected="true"] { background: var(--color-surface-container-lowest); color: var(--color-on-surface); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); }
 .skp-claude { width: 14px; height: 14px; color: #d97757; }
 .skp-codex { font: 700 10px/1 'JetBrains Mono', monospace; padding: 2px 3px; border-radius: 3px; background: var(--color-on-surface); color: var(--color-surface-container-lowest); }
@@ -1820,7 +1831,7 @@ html.dark .skp-kicker { color: var(--color-accent); }
 .skp-bar i:nth-child(2) { background: #febc2e; } .skp-bar i:nth-child(3) { background: #28c840; }
 .skp-where { display: none; margin-left: auto; font: 11px 'JetBrains Mono', monospace; color: #a3a3a3; }
 .skp-panel { display: none; padding: 12px 6px 4px 14px; animation: skp-in .2s ease-out; }
-.skills-pop[data-tab="code"] [data-for="code"], .skills-pop[data-tab="ai"] [data-for="ai"], .skills-pop[data-tab="codex"] [data-for="codex"] { display: block; }
+.skills-pop[data-tab="code"] [data-for="code"], .skills-pop[data-tab="codex"] [data-for="codex"], .skills-pop[data-tab="bob"] [data-for="bob"] { display: block; }
 @keyframes skp-in { from { opacity: 0; transform: translateY(3px); } }
 .skp-cmd { display: flex; align-items: flex-start; gap: 6px; }
 .skp-cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 12px/19px 'JetBrains Mono', monospace; color: #f5f5f5; }
@@ -1842,17 +1853,17 @@ html.dark .skp-kicker { color: var(--color-accent); }
 .skp-cycle span { position: absolute; inset: 0; line-height: 18px; color: #f5f5f5; opacity: 0; animation: skp-cycle 9s infinite; }
 .skp-cycle span:nth-child(2) { animation-delay: 3s; } .skp-cycle span:nth-child(3) { animation-delay: 6s; }
 .skp-cycle span::after { content: ''; display: inline-block; width: 7px; height: 14px; margin-left: 2px; vertical-align: -2px; background: var(--color-accent); animation: skp-caret 1s steps(1) infinite; }
-@keyframes skp-cycle { 0% { opacity: 0; transform: translateY(4px); } 4%, 30% { opacity: 1; transform: none; } 34%, 100% { opacity: 0; transform: translateY(-4px); } }
+@keyframes skp-cycle { 0% { opacity: 0; transform: translateY(5px); } 2.5%, 31% { opacity: 1; transform: none; } 33.3%, 100% { opacity: 0; transform: translateY(-5px); } }
 @keyframes skp-caret { 50% { opacity: 0; } }
 .skp-more { display: inline-flex; align-items: center; gap: 2px; margin-top: 12px; font: 12px 'Inter', sans-serif; color: var(--muted); }
 .skp-more:hover { color: var(--color-on-surface); }
 .skp-more .material-symbols-outlined { font-size: 14px; }
 @media (prefers-reduced-motion: reduce) {
     .skb-mark, .skp-panel, .skp-cycle span::after { animation: none; }
-    .skb-codex { display: none; }
+    .skb-codex, .skb-bob { display: none; }
     .skp-cycle span, .skp-flip > span { animation: none; } .skp-cycle span:first-child, .skp-flip > span:first-child { opacity: 1; }
 }
-@media (max-width: 640px) { .skills-menu { position: static; } .skills-pop { position: fixed; top: 60px; left: 12px; right: 12px; width: auto; } }
+@media (max-width: 640px) { .skills-menu { position: static; } .skills-pop { position: fixed; top: 60px; left: 12px; right: 12px; width: auto; } .skp-tabs button { gap: 4px; padding: 0 4px; font-size: 12px; } }
 
 /* Sidebar: learning paths as bordered cards, phases as mono labels, modules as domain cards */
 #sidebar { background: var(--color-surface-container-lowest); border-right-color: var(--line); }
