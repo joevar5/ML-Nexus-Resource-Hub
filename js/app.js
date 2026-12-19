@@ -1272,7 +1272,7 @@ const CARD_VIEWS = {
     dissections: { cat: 'Engineering Blog Dissections', render: section => { renderDissectionsView(); openDissectionStoryLink(section); } },
     papers: { cat: 'Research Papers', render: section => { renderPapersView(); openPaperStoryLink(section); } },
     ...Object.fromEntries(Object.entries(SECTION_VIEWS).map(([k, v]) => [k, { cat: v.cat, render: () => renderSectionView(k) }])),
-    // #system-design = 40-day calendar, #system-design/19-url-shortener (or /19) = day 19, #system-design/w2 = week 2 of the calendar
+    // #system-design = 49-day calendar, #system-design/22-url-shortener (or /22) = day 22, #system-design/w2 = week 2 of the calendar
     'system-design': { cat: 'System Design', render: section => window.SDDays?.show(document.getElementById('system-design-view'), section) },
     // #deep-dives = stack map, #deep-dives/3 = layer 4, #deep-dives/<topic id> = that code trace
     'deep-dives': { cat: 'Deep Dives', render: section => window.DeepDives?.show(document.getElementById('deep-dives-view'), section) }
@@ -1619,7 +1619,7 @@ function learnMenuParts(cat) {
     if (cat.customView === 'projects') return mlProjects.map(p => ({ label: p.title, hash: toHash(p.link) }));
     if (cat.customView === 'dissections') return dissectionSections.map((d, i) => ({ label: d.title, sub: `${d.posts.length} write-ups`, hash: `dissections/${i}` }));
     if (cat.customView === 'papers') return paperDomains.map((d, i) => ({ label: d.title, sub: `${d.papers.length} papers`, hash: `papers/${i}` }));
-    if (cat.customView === 'system-design') return ['Basics: scale and traffic', 'Basics: data and async', 'Classics', 'Media, geo and data', 'Hard mode'].map((w, i) => ({ label: `Week ${i + 1} · ${w}`, sub: `Days ${i * 8 + 1}–${i * 8 + 8}`, hash: `system-design/w${i + 1}` }));
+    if (cat.customView === 'system-design') return ['Basics: foundations and traffic', 'Basics: speed and data', 'Basics: distributed building blocks', 'Classics', 'Media and collaboration', 'Geo and pipelines', 'Hard mode'].map((w, i) => ({ label: `Week ${i + 1} · ${w}`, sub: `Days ${i * 7 + 1}–${i * 7 + 7}`, hash: `system-design/w${i + 1}` }));
     if (cat.customView === 'deep-dives') return (window.DeepDives?.layers || []).map((l, i) => ({ label: l.title, sub: `${l.topics.length} deep dives`, hash: `deep-dives/${i}` }));
     const view = cat.customView || cat.cardView, secs = SECTION_VIEWS[view]?.sections;
     if (secs) return secs.map((d, i) => ({ label: d.title, sub: (n => `${n} lesson${n === 1 ? "" : "s"}`)(sectionItems(d).length), hash: `${view}/${i}` }));

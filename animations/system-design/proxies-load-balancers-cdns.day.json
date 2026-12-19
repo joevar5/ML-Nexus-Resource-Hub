@@ -241,6 +241,44 @@
     ]
    },
    {
+    "title": "Stateless and stateful servers",
+    "body": [
+     "A server is **stateless** if it keeps nothing between requests that another server would need. Any copy can answer any request, so you can add, remove or restart copies freely. A server is **stateful** if a client's data or connection lives on it: sessions in memory, an open WebSocket, a game room, a cache shard, a database."
+    ],
+    "table": [
+     [
+      "State",
+      "Where it should live",
+      "Trade-off"
+     ],
+     [
+      "User session",
+      "A shared store (Redis), or a signed token on the client",
+      "Store: one lookup per request. Token: no lookup, slower to revoke"
+     ],
+     [
+      "Uploaded files",
+      "Object storage",
+      "Never on a web server's disk"
+     ],
+     [
+      "Long-lived connections",
+      "Dedicated connection servers",
+      "Pinned to one server; clients reconnect on deploy"
+     ],
+     [
+      "Business data",
+      "Databases and caches",
+      "Scale with replicas and shards, not by cloning"
+     ]
+    ],
+    "after": "The rule: keep the web and API tier stateless, and push state into a few systems built to hold it. Those scale differently: replicas and shards for data ([[replication-consistency]], [[sharding]]), [[consistent-hashing]] for cache nodes and connection servers, and routing by user only where a connection must stay put ([[real-time-connections]]).",
+    "check": [
+     "Autoscaling removes a server and 2% of users are logged out. What is stateful that shouldn't be?",
+     "Sessions live in that server's memory. Move them to a shared store or a signed token so the web tier is stateless."
+    ]
+   },
+   {
     "title": "CDN: serve static files near the user",
     "body": [
      "A **content delivery network** caches images, CSS and JavaScript on edge servers in many cities. The first request in a region fetches from your origin; later ones are served nearby. A user in Mumbai gets the file from Mumbai, not Virginia, and your servers skip most of the bandwidth.",

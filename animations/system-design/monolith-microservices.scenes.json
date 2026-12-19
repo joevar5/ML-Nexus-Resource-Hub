@@ -1,0 +1,305 @@
+{
+ "title": "Splitting a monolith, one piece at a time",
+ "note": "Example: 40 engineers in 5 teams; search needs 10× the servers of checkout.",
+ "parts": [
+  {
+   "id": "client",
+   "label": "Clients",
+   "sub": "web + mobile",
+   "icon": "devices",
+   "x": 110,
+   "y": 240,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "mono",
+   "label": "Monolith",
+   "sub": "catalogue · cart · pay",
+   "icon": "deployed_code",
+   "x": 430,
+   "y": 240,
+   "color": "violet"
+  },
+  {
+   "id": "db",
+   "label": "Shared DB",
+   "sub": "one schema",
+   "icon": "database",
+   "x": 430,
+   "y": 410,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "gw",
+   "label": "API gateway",
+   "sub": "routes by path",
+   "icon": "call_split",
+   "x": 430,
+   "y": 80,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "search",
+   "label": "Search service",
+   "sub": "own index",
+   "icon": "search",
+   "x": 760,
+   "y": 100,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "sdb",
+   "label": "Search index",
+   "sub": "fed by events",
+   "icon": "manage_search",
+   "x": 760,
+   "y": 300,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "client",
+   "mono"
+  ],
+  [
+   "mono",
+   "db"
+  ],
+  [
+   "client",
+   "gw"
+  ],
+  [
+   "gw",
+   "mono"
+  ],
+  [
+   "gw",
+   "search"
+  ],
+  [
+   "search",
+   "sdb"
+  ],
+  [
+   "mono",
+   "sdb"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "deploy",
+   "label": "Deploys"
+  },
+  {
+   "id": "calls",
+   "label": "Calls between parts"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Monolith",
+   "icon": "deployed_code",
+   "title": "One app, one deploy, one database",
+   "active": [
+    "client",
+    "mono",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "client",
+     "to": "mono",
+     "label": "every request",
+     "delay": 0
+    },
+    {
+     "from": "mono",
+     "to": "db",
+     "label": "one transaction",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Simple: function calls in memory and one transaction for everything.",
+   "explain": [
+    "Fine for the first million users."
+   ],
+   "counters": {
+    "deploy": "1 shared · ~1 h",
+    "calls": "in memory"
+   }
+  },
+  {
+   "name": "Pain",
+   "icon": "block",
+   "title": "Teams block each other",
+   "active": [
+    "client",
+    "mono"
+   ],
+   "flows": [
+    {
+     "from": "client",
+     "to": "mono",
+     "label": "search traffic ×10",
+     "delay": 0,
+     "kind": "obs"
+    }
+   ],
+   "warn": [
+    "mono"
+   ],
+   "tags": [
+    {
+     "on": "mono",
+     "text": "5 teams, 1 pipeline",
+     "kind": "err"
+    }
+   ],
+   "caption": "One team's bug blocks every release, and all of it scales together.",
+   "explain": [
+    "These are the signals that a split might pay off."
+   ],
+   "counters": {
+    "deploy": "1 shared · blocked",
+    "calls": "in memory"
+   }
+  },
+  {
+   "name": "Gateway",
+   "icon": "alt_route",
+   "title": "Put a router in front (strangler fig)",
+   "show": [
+    "gw"
+   ],
+   "active": [
+    "client",
+    "gw",
+    "mono"
+   ],
+   "flows": [
+    {
+     "from": "client",
+     "to": "gw",
+     "label": "all requests",
+     "delay": 0
+    },
+    {
+     "from": "gw",
+     "to": "mono",
+     "label": "everything, for now",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Clients talk to the gateway; it can send /search anywhere later.",
+   "explain": [
+    "Nothing has moved yet, so nothing breaks."
+   ],
+   "counters": {
+    "deploy": "1 shared",
+    "calls": "in memory"
+   }
+  },
+  {
+   "name": "Split",
+   "icon": "call_split",
+   "title": "Move search to its own service",
+   "show": [
+    "gw",
+    "search",
+    "sdb"
+   ],
+   "active": [
+    "client",
+    "gw",
+    "mono",
+    "search",
+    "sdb"
+   ],
+   "flows": [
+    {
+     "from": "client",
+     "to": "gw",
+     "label": "GET /search",
+     "delay": 0
+    },
+    {
+     "from": "gw",
+     "to": "search",
+     "label": "/search",
+     "delay": 0.6,
+     "kind": "ok"
+    },
+    {
+     "from": "mono",
+     "to": "sdb",
+     "label": "ProductChanged events",
+     "delay": 1.2,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Search owns its index, fed by events from the monolith, and scales on its own.",
+   "explain": [
+    "Its team now deploys alone."
+   ],
+   "counters": {
+    "deploy": "2 independent",
+    "calls": "network + events"
+   }
+  },
+  {
+   "name": "Cost",
+   "icon": "payments",
+   "title": "The price: network calls and split data",
+   "show": [
+    "gw",
+    "search",
+    "sdb"
+   ],
+   "active": [
+    "gw",
+    "search",
+    "mono"
+   ],
+   "flows": [
+    {
+     "from": "gw",
+     "to": "search",
+     "label": "timeout?",
+     "delay": 0,
+     "kind": "err"
+    },
+    {
+     "from": "gw",
+     "to": "mono",
+     "label": "fallback",
+     "delay": 0.7,
+     "kind": "obs"
+    }
+   ],
+   "tags": [
+    {
+     "on": "search",
+     "text": "needs timeouts + tracing"
+    }
+   ],
+   "caption": "Calls can fail or be slow, data lags between services, and debugging needs tracing.",
+   "explain": [
+    "Split only where it hurts."
+   ],
+   "counters": {
+    "deploy": "2 independent",
+    "calls": "can fail"
+   }
+  }
+ ]
+}

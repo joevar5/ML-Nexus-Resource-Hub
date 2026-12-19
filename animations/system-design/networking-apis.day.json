@@ -1,0 +1,362 @@
+{
+ "minutes": 35,
+ "brief": {
+  "scenario": "A user in London opens your app, whose servers are in Virginia. Before a single line of your code runs, the phone has looked up an address, opened a connection, negotiated encryption and sent a request, and each step costs round trips across the Atlantic. Then the API itself decides how easy the app is to build against. Today you learn how a request travels, and how to shape the API on top.",
+  "scope": [
+   [
+    "Who calls the API?",
+    "The web app, the mobile app, partners, and later our own internal services."
+   ],
+   [
+    "Where are users?",
+    "Mostly Europe and India; servers are in one US region today."
+   ],
+   [
+    "What do lists look like?",
+    "Order history can run to **thousands** of items per user, with new orders arriving all the time."
+   ],
+   [
+    "Will the API change?",
+    "Yes. Old mobile app versions stay installed for months."
+   ]
+  ],
+  "requirements": [
+   "Know what each round trip costs and how to save them",
+   "Pick TCP or UDP, and the right HTTP version",
+   "Design clear REST endpoints with the right methods and status codes",
+   "Page through long lists without skipping or repeating items",
+   "Change the API without breaking old clients"
+  ],
+  "given": [
+   [
+    "London ↔ Virginia",
+    "~75 ms round trip"
+   ],
+   [
+    "TCP + TLS 1.3 setup",
+    "2 round trips"
+   ],
+   [
+    "HTTP/3 (QUIC) setup",
+    "1 round trip"
+   ],
+   [
+    "Light in fibre",
+    "~200,000 km/s"
+   ],
+   [
+    "Old app versions",
+    "months in the wild"
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/networking-apis.scenes.json",
+  "sections": [
+   {
+    "title": "What happens when you type a URL",
+    "steps": [
+     "**DNS**: the phone asks a resolver for `shop.com`'s IP address. Answers are cached for their **TTL**, so most lookups are instant.",
+     "**TCP handshake**: SYN, SYN-ACK, ACK opens a reliable connection: one round trip.",
+     "**TLS handshake**: client and server agree keys and the server proves who it is: one more round trip with TLS 1.3.",
+     "**HTTP request**: `GET /api/orders` with headers; the server answers with a status code, headers and a body.",
+     "**Reuse**: the connection stays open (keep-alive) for the next requests, so the setup cost is paid once."
+    ],
+    "check": [
+     "Why does the first request to a new server feel slower than the next ones?",
+     "It pays for DNS, the TCP handshake and the TLS handshake. Later requests reuse the cached DNS answer and the open connection."
+    ]
+   },
+   {
+    "title": "Distance is latency",
+    "body": [
+     "Light in fibre covers about 200,000 km a second. London to Virginia is roughly 6,000 km, so one round trip takes at least 60 ms, and about 75 ms in practice. A fresh HTTPS request needs DNS, TCP, TLS and the request itself: three or four round trips, around 300 ms, before your server has done anything.",
+     "That's why you reuse connections, put a CDN or edge server near users ([[proxies-load-balancers-cdns]]), and run copies of the service in more regions once users are global."
+    ],
+    "check": [
+     "Your API answers in 20 ms in the data centre, but users in Mumbai see 400 ms. Where did the time go?",
+     "Mostly in round trips across the world: DNS, TCP and TLS setup plus the request. Reused connections, an edge near users or a closer region cut it; faster code can't."
+    ]
+   },
+   {
+    "title": "TCP or UDP",
+    "table": [
+     [
+      "",
+      "TCP",
+      "UDP"
+     ],
+     [
+      "Delivery",
+      "Reliable, in order; lost packets are resent",
+      "Best effort; packets can be lost or reordered"
+     ],
+     [
+      "Setup",
+      "A handshake first",
+      "None; just send"
+     ],
+     [
+      "Cost",
+      "Head-of-line blocking: one lost packet holds up the rest",
+      "Lowest latency, no waiting"
+     ],
+     [
+      "Used for",
+      "HTTP/1.1 and 2, databases, most APIs",
+      "Video calls, games, DNS, and QUIC (HTTP/3)"
+     ]
+    ],
+    "after": "Default to TCP. Pick UDP when a late packet is worse than a lost one, like a frame of a video call, and handle loss in the application."
+   },
+   {
+    "title": "HTTP/1.1, 2 and 3",
+    "table": [
+     [
+      "Version",
+      "Runs on",
+      "Key idea",
+      "Catch"
+     ],
+     [
+      "HTTP/1.1",
+      "TCP",
+      "One request at a time per connection",
+      "Browsers open ~6 connections per site to work in parallel"
+     ],
+     [
+      "HTTP/2",
+      "TCP",
+      "Many requests share one connection (multiplexing); compressed headers",
+      "One lost TCP packet stalls every stream"
+     ],
+     [
+      "HTTP/3",
+      "QUIC over UDP",
+      "Streams don't block each other; connection setup and TLS in one round trip; survives switching from Wi-Fi to mobile",
+      "Some networks still block or slow UDP"
+     ]
+    ],
+    "after": "In practice: enable HTTP/2 or 3 at the load balancer or CDN and the application code barely changes."
+   },
+   {
+    "title": "DNS in a little more depth",
+    "body": [
+     "DNS is a hierarchy of servers that turns names into addresses. Your resolver asks the root, then `.com`, then the domain's own name servers, and caches every answer for its TTL.",
+     "A short TTL (60 seconds) lets you move traffic fast in a failover but means more lookups; a long one (a day) is cheap but slow to change. Managed DNS such as Route 53 or Cloudflare can also answer by health, weight, latency or the user's location (GeoDNS)."
+    ],
+    "table": [
+     [
+      "Record",
+      "Means"
+     ],
+     [
+      "A / AAAA",
+      "Name → IPv4 / IPv6 address"
+     ],
+     [
+      "CNAME",
+      "Name → another name"
+     ],
+     [
+      "MX",
+      "Where to deliver email for the domain"
+     ],
+     [
+      "NS",
+      "Which servers are authoritative for the domain"
+     ],
+     [
+      "TXT",
+      "Free text, used for domain verification and email security"
+     ]
+    ]
+   },
+   {
+    "title": "REST: resources, methods and status codes",
+    "body": [
+     "REST maps **resources** to URLs and uses HTTP **methods** on them: `GET /orders/77`, `POST /orders`, `PATCH /orders/77`, `DELETE /orders/77`. Use nouns, not verbs: `POST /orders`, not `/createOrder`."
+    ],
+    "table": [
+     [
+      "Method",
+      "Does",
+      "Safe to retry?"
+     ],
+     [
+      "GET",
+      "Read",
+      "Yes"
+     ],
+     [
+      "PUT",
+      "Replace the whole resource",
+      "Yes: same result every time"
+     ],
+     [
+      "DELETE",
+      "Remove",
+      "Yes"
+     ],
+     [
+      "POST",
+      "Create, or run an action",
+      "No, unless it carries an idempotency key ([[retries-idempotency]])"
+     ],
+     [
+      "PATCH",
+      "Change some fields",
+      "Depends on the change"
+     ]
+    ],
+    "after": "Status codes tell the client what to do next: `200` OK, `201` created, `202` accepted for later, `400` your request is wrong, `401` who are you, `403` you may not, `404` not found, `409` conflict, `429` slow down, `500` our fault, `503` try again later. Retry on 429, 503 and timeouts; never on 400s."
+   },
+   {
+    "title": "REST, gRPC or GraphQL",
+    "table": [
+     [
+      "",
+      "REST",
+      "gRPC",
+      "GraphQL"
+     ],
+     [
+      "Format",
+      "JSON over HTTP",
+      "Protocol Buffers (binary) over HTTP/2",
+      "JSON; one endpoint, client writes the query"
+     ],
+     [
+      "Strong at",
+      "Public APIs, caching, every tool understands it",
+      "Fast internal calls, strict schemas, streaming",
+      "Screens that need data from many resources in one trip"
+     ],
+     [
+      "Weak at",
+      "Many calls to build one screen; over-fetching",
+      "Browsers need a proxy; harder to debug by hand",
+      "Caching, rate limiting and expensive queries"
+     ],
+     [
+      "Typical use",
+      "External API",
+      "Service to service",
+      "Mobile and web front ends"
+     ]
+    ],
+    "after": "A common split: REST (or GraphQL) at the edge for clients, gRPC between internal services."
+   },
+   {
+    "title": "Pagination",
+    "table": [
+     [
+      "Style",
+      "Request",
+      "Good",
+      "Bad"
+     ],
+     [
+      "Offset",
+      "`?limit=50&offset=100`",
+      "Simple; jump to page 7",
+      "Slow deep in the list; items shift when new ones arrive, so pages skip or repeat"
+     ],
+     [
+      "Cursor (keyset)",
+      "`?limit=50&after=ord_812`",
+      "Fast at any depth; stable while data changes",
+      "No jumping to page 7"
+     ]
+    ],
+    "after": "Use cursors for feeds, timelines and anything that changes while people scroll. The cursor is usually the last item's sort key (`created_at`, id), encoded so clients treat it as opaque.",
+    "check": [
+     "New orders keep arriving while a user scrolls their history 50 at a time with offsets. What goes wrong?",
+     "Each new order pushes everything down one place, so the next page repeats items. A cursor (\"after order 812\") doesn't move."
+    ]
+   },
+   {
+    "title": "Changing an API without breaking clients",
+    "steps": [
+     "**Additive changes are safe**: new fields and new endpoints. Clients must ignore fields they don't know.",
+     "**Breaking changes get a new version**: `/v2/orders` in the path, or a version header. Keep `/v1` running while old app versions are still installed.",
+     "Never rename or remove a field in place, or change what a field means.",
+     "Deprecate in public: announce a date, return a `Deprecation` header, and watch traffic to the old version fall before you switch it off."
+    ]
+   },
+   {
+    "title": "Webhooks: calling the client back",
+    "body": [
+     "Some events happen later (a payment settles, a job finishes). Instead of the client polling, it registers a URL and your server POSTs to it. Sign each delivery (an HMAC of the body with a shared secret) so the receiver can trust it, retry with backoff when the receiver is down, and include an event id so receivers can drop duplicates. [[payment-system]] relies on these."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "A user is 6,000 km from your servers. Light in fibre travels about 200,000 km a second. What's the minimum round-trip time?",
+   "ctx": "",
+   "choices": [
+    "About 6 ms",
+    "About 30 ms",
+    "About 60 ms",
+    "About 600 ms"
+   ],
+   "answer": 2,
+   "why": "There and back is 12,000 km: `12,000 ÷ 200,000 = 0.06 s`, 60 ms, before any processing. A new HTTPS connection needs several such round trips."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "A video-calling app sends 30 frames a second. A frame that arrives late is useless. TCP or UDP?",
+   "ctx": "",
+   "choices": [
+    "TCP, because it never loses data",
+    "UDP, because waiting to resend a lost frame is worse than skipping it",
+    "TCP with a bigger window",
+    "Either; it makes no difference"
+   ],
+   "answer": 1,
+   "why": "TCP holds later data until a lost packet is resent, which stalls the call. Over UDP the app drops the late frame and carries on."
+  },
+  {
+   "kind": "What breaks",
+   "q": "An activity feed uses `?offset=` paging. Users report seeing the same posts twice while scrolling. Why, and what's the fix?",
+   "ctx": "",
+   "choices": [
+    "The cache is stale; lower the TTL",
+    "New posts shift every item down, so pages overlap; use a cursor such as `after=post_812`",
+    "The database is too slow; add an index",
+    "The page size is too small"
+   ],
+   "answer": 1,
+   "why": "Offsets count from the top, and the top keeps changing. A cursor names the last item seen, so the next page starts right after it whatever arrives meanwhile."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Twenty internal services call each other thousands of times a second and want strict, typed contracts. What fits best between them?",
+   "ctx": "",
+   "choices": [
+    "GraphQL",
+    "gRPC",
+    "SOAP over email",
+    "Plain REST with no schema"
+   ],
+   "answer": 1,
+   "why": "gRPC uses compact Protocol Buffers over HTTP/2 with generated, typed clients, which suits fast internal traffic. GraphQL shines for client screens, not service meshes."
+  },
+  {
+   "kind": "What breaks",
+   "q": "You rename the `total` field to `amount` in `GET /orders`. Which clients break?",
+   "ctx": "",
+   "choices": [
+    "None; JSON is flexible",
+    "Every installed app version that still reads `total`",
+    "Only new clients",
+    "Only clients using HTTP/3"
+   ],
+   "answer": 1,
+   "why": "Old app versions stay installed for months and still read `total`. Add `amount` alongside it, or ship the change in `/v2` and keep `/v1` until old versions fade."
+  }
+ ]
+}

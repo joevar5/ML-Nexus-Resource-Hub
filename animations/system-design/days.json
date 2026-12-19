@@ -1,24 +1,32 @@
 {
  "weeks": [
   {
-   "name": "Basics: scale and traffic",
-   "blurb": "How one server grows, and the parts that sit in front of it."
+   "name": "Basics: foundations and traffic",
+   "blurb": "How one server grows, how requests travel, and the parts that sit in front."
   },
   {
-   "name": "Basics: data and async",
-   "blurb": "Storing, copying, splitting and moving data, and keeping it correct."
+   "name": "Basics: speed and data",
+   "blurb": "Caches, limits, databases, copies and splits."
+  },
+  {
+   "name": "Basics: distributed building blocks",
+   "blurb": "Async work, correctness, coordination, and when to split into services."
   },
   {
    "name": "Classics",
    "blurb": "The interview staples, one system a day."
   },
   {
-   "name": "Media, geo and data",
-   "blurb": "Search, video, files, location and data pipelines at scale."
+   "name": "Media and collaboration",
+   "blurb": "Video, files, shared documents, storage, mail and pipelines."
+  },
+  {
+   "name": "Geo and pipelines",
+   "blurb": "Location, matching, streams and scheduled work at scale."
   },
   {
    "name": "Hard mode",
-   "blurb": "Money, storage and exchanges, where correctness is everything."
+   "blurb": "Booking, money, exchanges and model serving, where correctness and latency are everything."
   }
  ],
  "days": [
@@ -44,7 +52,7 @@
    "title": "Back-of-the-envelope",
    "icon": "math",
    "quizOnly": true,
-   "blurb": "Powers of two, latency numbers and nines of availability, fast enough to use in an interview.",
+   "blurb": "Powers of two, latency numbers, nines of availability and how redundancy and SLOs get you there, fast enough to use in an interview.",
    "file": "back-of-the-envelope.day.json"
   },
   {
@@ -57,12 +65,22 @@
    "file": "interview-framework.day.json"
   },
   {
+   "id": "networking-apis",
+   "tag": "Network",
+   "title": "Networking and APIs",
+   "icon": "net",
+   "quizOnly": true,
+   "blurb": "How requests travel (TCP, UDP, HTTP, DNS) and how to shape the API on top: REST, gRPC, GraphQL, pagination and versioning.",
+   "uses": [],
+   "file": "networking-apis.day.json"
+  },
+  {
    "id": "proxies-load-balancers-cdns",
    "tag": "Traffic",
    "title": "Proxies, load balancers and CDNs",
    "icon": "edge",
    "quizOnly": true,
-   "blurb": "What sits in front of your servers: reverse proxy, load balancer, API gateway and CDN, and when you need each.",
+   "blurb": "What sits in front of your servers (reverse proxy, load balancer, API gateway, CDN), when you need each, and why the servers behind them should be stateless.",
    "file": "proxies-load-balancers-cdns.day.json"
   },
   {
@@ -103,7 +121,7 @@
   },
   {
    "id": "redis",
-   "tag": "Cache",
+   "tag": "In-memory",
    "title": "Redis",
    "icon": "redis",
    "quizOnly": true,
@@ -114,12 +132,32 @@
    "file": "redis.day.json"
   },
   {
+   "id": "rate-limiter",
+   "tag": "Limits",
+   "title": "Rate limiter",
+   "icon": "bucket",
+   "blurb": "Five algorithms, where the limiter lives, and keeping counters right across many servers.",
+   "uses": [
+    "proxies-load-balancers-cdns",
+    "redis"
+   ],
+   "real": [
+    {
+     "core": "system-design/databricks-rate-limiting",
+     "title": "High-performance rate limiting",
+     "team": "Databricks",
+     "link": "https://www.databricks.com/blog/high-performance-ratelimiting-databricks"
+    }
+   ],
+   "file": "rate-limiter.day.json"
+  },
+  {
    "id": "databases-indexes",
    "tag": "Data",
    "title": "Databases and indexes",
    "icon": "db",
    "quizOnly": true,
-   "blurb": "SQL and the NoSQL families, how indexes make reads fast, and which store fits which job.",
+   "blurb": "SQL and the NoSQL families, modeling data (normalize, denormalize, keys built around queries), how indexes make reads fast, and which store fits which job.",
    "file": "databases-indexes.day.json"
   },
   {
@@ -164,7 +202,7 @@
    "title": "Queues and streams",
    "icon": "pipe",
    "quizOnly": true,
-   "blurb": "Message queues and logs, pub/sub, consumer groups, back-pressure, and batch versus stream processing.",
+   "blurb": "Message queues and logs, pub/sub, consumer groups, back-pressure, long-running jobs with job ids and workflow engines, and batch versus stream processing.",
    "uses": [
     "sharding"
    ],
@@ -242,6 +280,23 @@
    "file": "unique-id-generator.day.json"
   },
   {
+   "id": "monolith-microservices",
+   "tag": "Architecture",
+   "title": "Monolith vs microservices",
+   "icon": "mono",
+   "quizOnly": true,
+   "blurb": "Start with a modular monolith, split when teams and scaling demand it, and know what the network, the data and debugging cost you.",
+   "uses": [
+    "networking-apis",
+    "proxies-load-balancers-cdns",
+    "queues-streams",
+    "retries-idempotency",
+    "concurrency-transactions",
+    "coordination"
+   ],
+   "file": "monolith-microservices.day.json"
+  },
+  {
    "id": "url-shortener",
    "tag": "Web",
    "title": "URL shortener",
@@ -263,26 +318,6 @@
      "link": "https://builder.aws.com/content/3KD1UsBUeiXwm00yoGNWXo1Ptoq/designing-a-url-shortener-in-aws-part-the-architecture"
     }
    ]
-  },
-  {
-   "id": "rate-limiter",
-   "tag": "Limits",
-   "title": "Rate limiter",
-   "icon": "bucket",
-   "blurb": "Five algorithms, where the limiter lives, and keeping counters right across many servers.",
-   "uses": [
-    "proxies-load-balancers-cdns",
-    "redis"
-   ],
-   "real": [
-    {
-     "core": "system-design/databricks-rate-limiting",
-     "title": "High-performance rate limiting",
-     "team": "Databricks",
-     "link": "https://www.databricks.com/blog/high-performance-ratelimiting-databricks"
-    }
-   ],
-   "file": "rate-limiter.day.json"
   },
   {
    "id": "web-crawler",
@@ -378,6 +413,20 @@
    "file": "search-autocomplete.day.json"
   },
   {
+   "id": "photo-sharing",
+   "tag": "Media",
+   "title": "Photo sharing",
+   "icon": "photo",
+   "blurb": "Instagram-style: upload straight to object storage, make thumbnails at upload, serve from a CDN, and build the feed from cached ids.",
+   "uses": [
+    "auth-security",
+    "caching",
+    "sharding",
+    "queues-streams",
+    "unique-id-generator"
+   ]
+  },
+  {
    "id": "video-streaming",
    "tag": "Video",
    "title": "Video streaming",
@@ -406,6 +455,77 @@
     "retries-idempotency"
    ],
    "file": "file-sync-storage.day.json"
+  },
+  {
+   "id": "collaborative-editing",
+   "tag": "Realtime",
+   "title": "Collaborative editing",
+   "icon": "doc",
+   "blurb": "Google Docs-style: many people type into one document; a server orders operations (OT) or the edits merge on their own (CRDTs).",
+   "uses": [
+    "real-time-connections",
+    "replication-consistency",
+    "coordination"
+   ]
+  },
+  {
+   "id": "object-storage",
+   "tag": "Storage",
+   "title": "Object storage",
+   "icon": "obj",
+   "blurb": "Data nodes, placement, erasure coding, versioning and multipart upload.",
+   "uses": [
+    "replication-consistency",
+    "databases-indexes",
+    "sharding",
+    "auth-security"
+   ],
+   "file": "object-storage.day.json"
+  },
+  {
+   "id": "email-service",
+   "tag": "Mail",
+   "title": "Email service",
+   "icon": "mail",
+   "blurb": "Sending, receiving, metadata at scale, search and deliverability.",
+   "uses": [
+    "databases-indexes",
+    "queues-streams",
+    "auth-security",
+    "real-time-connections",
+    "caching",
+    "replication-consistency"
+   ],
+   "file": "email-service.day.json"
+  },
+  {
+   "id": "message-queue",
+   "tag": "Queue",
+   "title": "Message queue",
+   "icon": "queue",
+   "blurb": "Partitions, consumer groups, in-sync replicas and delivery guarantees.",
+   "uses": [
+    "queues-streams",
+    "replication-consistency",
+    "retries-idempotency",
+    "coordination",
+    "caching"
+   ],
+   "file": "message-queue.day.json"
+  },
+  {
+   "id": "monitoring-alerting",
+   "tag": "Metrics",
+   "title": "Monitoring & alerting",
+   "icon": "chart",
+   "blurb": "Pull vs push collection, a time-series store, downsampling and alerts.",
+   "uses": [
+    "queues-streams",
+    "databases-indexes",
+    "caching",
+    "retries-idempotency"
+   ],
+   "file": "monitoring-alerting.day.json"
   },
   {
    "id": "proximity-service",
@@ -453,33 +573,18 @@
    "file": "maps-navigation.day.json"
   },
   {
-   "id": "message-queue",
-   "tag": "Queue",
-   "title": "Message queue",
-   "icon": "queue",
-   "blurb": "Partitions, consumer groups, in-sync replicas and delivery guarantees.",
+   "id": "ride-sharing",
+   "tag": "Geo",
+   "title": "Ride sharing",
+   "icon": "ride",
+   "blurb": "Uber-style: drivers stream locations into an in-memory geo index, and a matcher pairs riders with nearby drivers without double-booking.",
    "uses": [
-    "queues-streams",
-    "replication-consistency",
-    "retries-idempotency",
-    "coordination",
-    "caching"
-   ],
-   "file": "message-queue.day.json"
-  },
-  {
-   "id": "monitoring-alerting",
-   "tag": "Metrics",
-   "title": "Monitoring & alerting",
-   "icon": "chart",
-   "blurb": "Pull vs push collection, a time-series store, downsampling and alerts.",
-   "uses": [
-    "queues-streams",
-    "databases-indexes",
-    "caching",
-    "retries-idempotency"
-   ],
-   "file": "monitoring-alerting.day.json"
+    "real-time-connections",
+    "redis",
+    "sharding",
+    "concurrency-transactions",
+    "queues-streams"
+   ]
   },
   {
    "id": "ad-click-aggregation",
@@ -495,6 +600,45 @@
    "file": "ad-click-aggregation.day.json"
   },
   {
+   "id": "top-k-trending",
+   "tag": "Stream",
+   "title": "Top K and trending",
+   "icon": "topk",
+   "blurb": "Count billions of events in a stream with bounded memory: count-min sketch, heavy hitters and windows, then reconcile with a batch job.",
+   "uses": [
+    "queues-streams",
+    "redis",
+    "sharding"
+   ]
+  },
+  {
+   "id": "job-scheduler",
+   "tag": "Async",
+   "title": "Job scheduler",
+   "icon": "cron",
+   "blurb": "Run millions of scheduled jobs: workers claim jobs atomically, leases expire, retries back off, and no job runs twice by accident.",
+   "uses": [
+    "queues-streams",
+    "retries-idempotency",
+    "concurrency-transactions",
+    "coordination"
+   ]
+  },
+  {
+   "id": "ticket-booking",
+   "tag": "Booking",
+   "title": "Ticket booking",
+   "icon": "ticket",
+   "blurb": "Ticketmaster-style: a virtual waiting room, seat holds that expire, and one buyer per seat during a 100× on-sale spike.",
+   "uses": [
+    "concurrency-transactions",
+    "redis",
+    "queues-streams",
+    "rate-limiter",
+    "caching"
+   ]
+  },
+  {
    "id": "hotel-reservation",
    "tag": "Booking",
    "title": "Hotel reservation",
@@ -507,36 +651,6 @@
     "sharding"
    ],
    "file": "hotel-reservation.day.json"
-  },
-  {
-   "id": "email-service",
-   "tag": "Mail",
-   "title": "Email service",
-   "icon": "mail",
-   "blurb": "Sending, receiving, metadata at scale, search and deliverability.",
-   "uses": [
-    "databases-indexes",
-    "queues-streams",
-    "auth-security",
-    "real-time-connections",
-    "caching",
-    "replication-consistency"
-   ],
-   "file": "email-service.day.json"
-  },
-  {
-   "id": "object-storage",
-   "tag": "Storage",
-   "title": "Object storage",
-   "icon": "obj",
-   "blurb": "Data nodes, placement, erasure coding, versioning and multipart upload.",
-   "uses": [
-    "replication-consistency",
-    "databases-indexes",
-    "sharding",
-    "auth-security"
-   ],
-   "file": "object-storage.day.json"
   },
   {
    "id": "game-leaderboard",
@@ -602,6 +716,19 @@
     "real-time-connections"
    ],
    "file": "stock-exchange.day.json"
+  },
+  {
+   "id": "llm-serving",
+   "tag": "AI",
+   "title": "LLM serving",
+   "icon": "llm",
+   "blurb": "Serve a chat model: GPUs batch requests continuously, the KV cache and prefix reuse save work, and tokens stream back to users.",
+   "uses": [
+    "real-time-connections",
+    "queues-streams",
+    "caching",
+    "rate-limiter"
+   ]
   }
  ]
 }

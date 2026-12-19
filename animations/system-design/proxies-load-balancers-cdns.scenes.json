@@ -60,6 +60,17 @@
    "y": 390,
    "color": "sky",
    "hidden": true
+  },
+  {
+   "id": "sess",
+   "label": "Session store",
+   "sub": "Redis",
+   "icon": "memory",
+   "x": 400,
+   "y": 410,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
   }
  ],
  "links": [
@@ -82,6 +93,14 @@
   [
    "lb",
    "w3"
+  ],
+  [
+   "w1",
+   "sess"
+  ],
+  [
+   "w3",
+   "sess"
   ]
  ],
  "counters": [
@@ -332,6 +351,69 @@
    "caption": "A layer 7 balancer reads the path, checks the token, then picks the service.",
    "explain": [
     "That's the API gateway's job: route, authenticate, rate-limit."
+   ],
+   "counters": {
+    "origin": "1,800 / s",
+    "edge": "70%"
+   }
+  },
+  {
+   "name": "Stateless",
+   "icon": "cloud_sync",
+   "title": "Stateless servers: any copy can answer",
+   "show": [
+    "cdn",
+    "lb",
+    "w2",
+    "w3",
+    "sess"
+   ],
+   "active": [
+    "lb",
+    "w1",
+    "w3",
+    "sess"
+   ],
+   "flows": [
+    {
+     "from": "lb",
+     "to": "w1",
+     "label": "Maya",
+     "delay": 0
+    },
+    {
+     "from": "w1",
+     "to": "sess",
+     "label": "load session",
+     "delay": 0.6,
+     "kind": "ok"
+    },
+    {
+     "from": "lb",
+     "to": "w3",
+     "label": "Maya again",
+     "delay": 1.3
+    },
+    {
+     "from": "w3",
+     "to": "sess",
+     "label": "same session",
+     "delay": 1.9,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "w2"
+   ],
+   "tags": [
+    {
+     "on": "w2",
+     "text": "scaled in"
+    }
+   ],
+   "caption": "Sessions live in a shared store, so removing server 2 logs nobody out.",
+   "explain": [
+    "State goes to systems built to hold it."
    ],
    "counters": {
     "origin": "1,800 / s",

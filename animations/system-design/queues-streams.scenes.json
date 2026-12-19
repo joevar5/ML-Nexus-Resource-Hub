@@ -255,6 +255,52 @@
    }
   },
   {
+   "name": "Job",
+   "icon": "pending_actions",
+   "title": "Long work: answer with a job id",
+   "show": [
+    "topic"
+   ],
+   "active": [
+    "checkout",
+    "topic",
+    "stats"
+   ],
+   "flows": [
+    {
+     "from": "checkout",
+     "to": "topic",
+     "label": "export job 7f3c",
+     "delay": 0
+    },
+    {
+     "from": "topic",
+     "to": "stats",
+     "label": "worker runs ~4 min",
+     "delay": 0.8,
+     "kind": "obs"
+    }
+   ],
+   "tags": [
+    {
+     "on": "checkout",
+     "text": "202 · job 7f3c"
+    },
+    {
+     "on": "stats",
+     "text": "status: running"
+    }
+   ],
+   "caption": "The API replies in milliseconds; a worker does the slow part and updates the job status.",
+   "explain": [
+    "Clients poll the job or get a webhook when it is done."
+   ],
+   "counters": {
+    "wait": "1 write",
+    "lag": "1 job"
+   }
+  },
+  {
    "name": "Poison",
    "icon": "block",
    "title": "A message that always fails goes aside",

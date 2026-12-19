@@ -150,6 +150,21 @@
     ]
    },
    {
+    "title": "Long-running jobs",
+    "steps": [
+     "The API checks the request, writes a job row (`status = queued`), puts a message on a queue and answers `202 Accepted` with a job id, in milliseconds.",
+     "A worker takes the job, sets `status = running`, sends heartbeats while it works (a transcode, an export, a report) and writes the result to storage.",
+     "The client polls `GET /jobs/7f3c`, or gets a push or a webhook, when `status = done`.",
+     "If a worker dies mid-job its heartbeats stop, and the job goes back on the queue after a timeout, so the work must be safe to repeat ([[retries-idempotency]]).",
+     "A job that keeps failing ends in the dead-letter queue and shows `failed` with a reason."
+    ],
+    "after": "When a process has many steps that must survive crashes over minutes or days (charge, reserve, ship, email), a **workflow engine** such as Temporal or AWS Step Functions records each step's result and resumes from the last finished step, with retries and timeouts per step. Don't queue work that finishes in under a second: answering directly is simpler and gives natural back-pressure. [[job-scheduler]] builds a full scheduler on this.",
+    "check": [
+     "A report export takes 4 minutes. Why not keep the HTTP request open until it's done?",
+     "Proxies and clients time out, a deploy kills the request, and the user sees no progress. Return a job id at once and let a worker do it."
+    ]
+   },
+   {
     "title": "Back-pressure and lag",
     "body": [
      "A queue absorbs a spike, but only for a while. Watch **consumer lag**: how many messages are waiting, or how far behind the newest offset the consumers are. Growing lag means consumers are slower than producers."
@@ -202,16 +217,16 @@
  "quiz": [
   {
    "kind": "Trade-off",
-   "q": "Checkout must email a receipt, but the email provider sometimes takes 10 seconds or fails. What should checkout do?",
+   "q": "Users export a year of orders as a CSV, which takes about 4 minutes. How should the API handle it?",
    "ctx": "",
    "choices": [
-    "Call the provider and retry until it succeeds",
-    "Put a \"send receipt\" message on a queue and return; a worker sends it",
-    "Skip the email when the provider is slow",
-    "Send the email from the user's browser"
+    "Keep the request open until the file is ready",
+    "Return 202 with a job id at once; a worker builds the file and the client polls or is notified",
+    "Make the export smaller so it fits in 30 seconds",
+    "Run it on the database server"
    ],
    "answer": 1,
-   "why": "The queue takes the slow, fragile call out of the request path. Checkout stays fast, and a worker retries the email if the provider fails."
+   "why": "Long work moves to a worker behind a queue: the API answers in milliseconds, the job survives deploys and retries, and the client tracks it by id."
   },
   {
    "kind": "Trade-off",

@@ -115,6 +115,45 @@
     "after": "Most real systems use several: SQL for orders, a search engine for the catalogue, a columnar store for analytics, a cache in front. The trick is that one of them is the **source of truth** and the others are copies fed from it."
    },
    {
+    "title": "Data modeling",
+    "body": [
+     "**Normalize** first: each fact lives in one place (users, orders and products in their own tables, linked by ids). Updates touch one row and data stays consistent; reads need joins.",
+     "**Denormalize** a hot read path when joins get expensive: copy the author's name into each comment so the comment list reads one table. Writes now update several copies, so do it where reads far outnumber writes and the copied data rarely changes."
+    ],
+    "table": [
+     [
+      "",
+      "Normalized",
+      "Denormalized"
+     ],
+     [
+      "Reads",
+      "Join several tables",
+      "Read one table"
+     ],
+     [
+      "Writes",
+      "Change one place",
+      "Change every copy"
+     ],
+     [
+      "Risk",
+      "Slow joins at scale",
+      "Copies drift apart"
+     ],
+     [
+      "Use for",
+      "The default; write-heavy or correctness-critical data",
+      "Read-heavy hot paths"
+     ]
+    ],
+    "after": "NoSQL turns this around: you design keys around your queries. In DynamoDB or Cassandra, \"posts for user X, newest first\" means partition key `user_id` and sort key `created_at`, a single fast lookup. A query you didn't plan for, like \"posts with hashtag Y\", becomes a full scan or needs its own table. List the access patterns before you choose keys.",
+    "check": [
+     "Comments show the author's name, and names rarely change. Normalize or denormalize?",
+     "Denormalize: copy the name into each comment so the hot read is one table, and update the copies in the background on the rare rename."
+    ]
+   },
+   {
     "title": "Why indexes matter",
     "body": [
      "Without an index, `SELECT * FROM orders WHERE user_id = 42` reads every row: a **full table scan**. On 100 million rows that takes minutes.",
@@ -317,17 +356,17 @@
    "why": "An inverted index maps each word (after stemming) to the documents containing it, so lookups are fast and \"headphone\" matches \"headphones\". `LIKE '%…%'` scans every row, and a B-tree can't help with words in the middle of text."
   },
   {
-   "kind": "Estimate",
-   "q": "You add three more indexes to a write-heavy table. What happens to each insert?",
+   "kind": "Trade-off",
+   "q": "A DynamoDB table stores posts with partition key `user_id` and sort key `created_at`. Product now wants \"all posts with hashtag #launch\". What happens?",
    "ctx": "",
    "choices": [
-    "Nothing; indexes only affect reads",
-    "It updates the table plus every index, so writes get slower",
-    "It becomes faster, since inserts are sorted",
-    "Inserts lock the indexes until the next vacuum"
+    "It's a fast lookup like the others",
+    "It needs a full scan, or a new index or table keyed by hashtag",
+    "DynamoDB rejects the query",
+    "It works if you add a sort key"
    ],
    "answer": 1,
-   "why": "Every index is its own structure that must be updated on each write. Indexes speed up reads at the cost of slower writes and more disk."
+   "why": "Key-value and wide-column stores are fast only for the access patterns their keys were designed for. A new pattern needs its own index (a global secondary index) or a second table."
   }
  ]
 }

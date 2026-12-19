@@ -178,6 +178,55 @@
     ]
    },
    {
+    "title": "Availability patterns",
+    "body": [
+     "Nines are the target; these patterns are how you reach it."
+    ],
+    "table": [
+     [
+      "Pattern",
+      "How it works",
+      "Trade-off"
+     ],
+     [
+      "Active-passive",
+      "A standby copy takes over when the active one stops sending heartbeats. A **hot** standby is already running; a **cold** one must boot first",
+      "Simple, but the standby sits idle and failover takes seconds to minutes"
+     ],
+     [
+      "Active-active",
+      "Every copy serves traffic all the time",
+      "No idle machines, but copies must share sessions and handle conflicting writes"
+     ],
+     [
+      "In series",
+      "A request needs A **and** B: `99.9% × 99.9% = 99.8%`",
+      "Every dependency on the path lowers availability"
+     ],
+     [
+      "In parallel",
+      "Either copy can answer: `1 − 0.001 × 0.001 = 99.9999%`",
+      "Redundancy raises availability, if the copies fail independently"
+     ]
+    ],
+    "check": [
+     "A page calls three services one after another, each 99.9% available. Roughly how available is the page?",
+     "About 99.7%: `0.999³ ≈ 0.997`. Each service in series lowers it, which is why critical paths stay short and redundant."
+    ]
+   },
+   {
+    "title": "SLOs, percentiles and throughput",
+    "body": [
+     "An **SLI** is what you measure (success rate, 99th-percentile latency). An **SLO** is your target for it: \"99.9% of requests under 300 ms over 30 days\". An **SLA** is the contract with customers, with money back if it's missed, so it's set looser than the SLO.",
+     "Averages hide pain. **p50** is the typical request; **p99** is the slowest 1 in 100. A page that makes 50 backend calls hits at least one p99 call on most loads, so tail latency is what users feel.",
+     "**Latency** is how long one request takes; **throughput** is how many finish per second. Batching and queueing raise throughput but usually add latency, so state which one a design optimises."
+    ],
+    "check": [
+     "The average latency is 40 ms but users complain the app is slow. What should you look at?",
+     "The tail: p95 and p99. A small share of very slow requests hides inside a good average, and pages that fan out to many calls hit them often."
+    ]
+   },
+   {
     "title": "A worked estimate",
     "body": [
      "Example: a photo app with **50 million** daily users, of whom 10% post 2 photos a day at 500 KB each, kept for 5 years."
@@ -256,16 +305,16 @@
   },
   {
    "kind": "Estimate",
-   "q": "Average traffic is 4,000 QPS and consumer traffic peaks at about 3× the average. What should you size for?",
+   "q": "Checkout calls the cart, payment and inventory services one after another. Each is 99.9% available. What availability can checkout promise at best?",
    "ctx": "",
    "choices": [
-    "4,000 QPS",
-    "6,000 QPS",
-    "12,000 QPS",
-    "40,000 QPS"
+    "99.99%",
+    "99.9%",
+    "About 99.7%",
+    "About 97%"
    ],
    "answer": 2,
-   "why": "Size for peak with some headroom: `4,000 × 3 = 12,000`. Sizing for the average means falling over every evening."
+   "why": "Services in series multiply: `0.999 × 0.999 × 0.999 ≈ 0.997`, about 99.7%. Redundant copies in parallel, not more services in a row, push availability up."
   }
  ]
 }

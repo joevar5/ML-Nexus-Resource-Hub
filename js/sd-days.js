@@ -1,10 +1,10 @@
 // System Design calendar (#system-design) and day pages (#system-design/19-url-shortener).
-// Data: animations/system-design/days.json (40 days, 5 weeks of 8) + one <id>.day.json per written day, which links a
+// Data: animations/system-design/days.json (49 days, 7 weeks of 7) + one <id>.day.json per written day, which links a
 // Watch it scenes file (Learn) and a Design it game (Build). Progress: localStorage['sd-days'], keyed by day id.
 // Day text can link another day with [[id]]; it renders as "Day NN · Title", so renumbering never breaks it.
 // Note: the Tailwind CDN rescans the page on DOM changes, so this re-renders only on clicks, never per frame.
 (function () {
-    const QUESTIONS = 5, WEEK = 8, BOSS_WIN = 6; // weekly boss: 8 questions (one per day), 6 right beats it
+    const QUESTIONS = 5, WEEK = 7, BOSS_WIN = 5; // weekly boss: 7 questions (one per day), 5 right beats it
     // Pure helpers, checked by scripts/check-animations.js.
     const logic = {
         // Stars for a day = first-try answers that were right (answers lock once picked).
@@ -36,16 +36,18 @@
             const pool = wrong.length ? wrong : quiz.map((_, i) => i);
             return pool[seed % pool.length];
         },
-        // Progress used to be keyed by day number (28-day calendar). Move those entries to day ids once;
-        // old weekly bosses 2–4 are now weeks 3–5 (week 1 keeps its score).
+        // Saved progress from older layouts. 28 days (keys are day numbers) → day ids; weekly boss scores follow
+        // their week into today's 7-week layout. Layouts: 28 days in 4 weeks, then 40 in 5, now 49 in 7 (_v: 49).
         migrate: (prog, oldIds) => {
-            if (!Object.keys(prog).some(k => /^\d+$/.test(k))) return prog;
-            const out = {};
+            if (prog._v === 49) return prog;
+            const from28 = Object.keys(prog).some(k => /^\d+$/.test(k)), out = {};
             for (const [k, v] of Object.entries(prog)) {
                 if (!/^\d+$/.test(k)) out[k] = v;
                 else if (oldIds[k - 1] && !prog[oldIds[k - 1]]) out[oldIds[k - 1]] = v;
             }
-            if (prog._boss) out._boss = Object.fromEntries(Object.entries(prog._boss).map(([w, v]) => [w > 1 ? +w + 1 : w, v]));
+            const map = from28 ? { 1: 1, 2: 4, 3: 6, 4: 7 } : { 1: 1, 2: 2, 3: 4, 4: 5, 5: 7 };
+            if (prog._boss) out._boss = Object.fromEntries(Object.entries(prog._boss).filter(([w]) => map[w]).map(([w, v]) => [map[w], v]));
+            out._v = 49;
             return out;
         },
     };
@@ -92,6 +94,15 @@
         retry: '<rect x="4" y="16" width="16" height="18" rx="2"/><rect x="66" y="16" width="16" height="18" rx="2"/><path d="M20 21h6M32 21h6M46 21h20M60 17l6 4-6 4M66 30H20M26 26l-6 4 6 4M27 8l4 4M31 8l-4 4M33 8l4 4M37 8l-4 4"/><circle class="f" cx="56" cy="10" r="2.5"/>',
         tx: '<rect x="4" y="8" width="26" height="34" rx="2"/><path d="M4 16h26M10 24h14M10 32h10"/><rect x="56" y="8" width="26" height="34" rx="2"/><path d="M56 16h26M62 24h14M62 32h10"/><rect x="36" y="24" width="14" height="12" rx="2"/><path d="M39 24v-4a4 4 0 0 1 8 0v4M30 30h6M50 30h6"/>',
         beat: '<circle cx="43" cy="10" r="6"/><circle cx="18" cy="40" r="6"/><circle cx="68" cy="40" r="6"/><path d="M39 15L22 35M47 15l17 20M24 40h38" stroke-dasharray="3 3"/><path d="M4 26h6l3-6 4 12 3-6h6"/><circle class="f" cx="43" cy="10" r="2.5"/>',
+        net: '<rect x="4" y="18" width="14" height="14" rx="2"/><path d="M18 25h50M60 19l8 6-8 6"/><rect x="68" y="18" width="14" height="14" rx="2"/><path d="M26 15h8M38 15h8M50 15h8M26 35h4M34 35h4M42 35h4M50 35h4" stroke-dasharray="2 2"/><circle class="f" cx="43" cy="25" r="2.5"/>',
+        mono: '<rect x="4" y="8" width="30" height="34" rx="3"/><path d="M4 19h30M4 30h30M38 25h10M44 21l4 4-4 4"/><rect x="52" y="6" width="14" height="10" rx="2"/><rect x="70" y="6" width="12" height="10" rx="2"/><rect x="52" y="20" width="12" height="10" rx="2"/><rect x="68" y="20" width="14" height="10" rx="2"/><rect x="58" y="34" width="18" height="10" rx="2"/>',
+        photo: '<rect x="6" y="8" width="34" height="30" rx="3"/><circle cx="17" cy="18" r="3"/><path d="M6 32l10-9 8 7 6-5 10 8M44 23h8"/><rect x="56" y="6" width="12" height="10" rx="1"/><rect x="56" y="20" width="18" height="14" rx="1"/><rect x="56" y="38" width="24" height="8" rx="1"/>',
+        doc: '<rect x="20" y="4" width="40" height="42" rx="3"/><path d="M27 14h26M27 21h20M27 28h24M27 35h14"/><path class="b" d="M47 19v6M51 33v6"/><circle class="f" cx="47" cy="18" r="2"/><circle cx="51" cy="32" r="2"/><path d="M8 16h8M8 28h8M64 22h10M64 34h10"/>',
+        ride: '<rect x="10" y="4" width="66" height="42" rx="2" stroke-dasharray="2 3"/><path d="M18 36c10-2 14-18 26-18s14 10 24 6"/><circle class="f" cx="18" cy="36" r="3"/><path class="b" d="M68 24c-4-5-6-8-6-11a6 6 0 0 1 12 0c0 3-2 6-6 11z"/><rect x="38" y="30" width="12" height="7" rx="2"/><circle cx="41" cy="38" r="1.5"/><circle cx="47" cy="38" r="1.5"/>',
+        topk: '<path d="M4 42h78"/><rect x="10" y="10" width="10" height="32"/><rect x="24" y="18" width="10" height="24"/><rect x="38" y="24" width="10" height="18"/><rect x="52" y="32" width="10" height="10" stroke-dasharray="2 2"/><rect x="66" y="36" width="10" height="6" stroke-dasharray="2 2"/><path d="M8 6h28"/><circle class="f" cx="15" cy="6" r="2"/>',
+        cron: '<circle cx="22" cy="25" r="16"/><path d="M22 15v10l7 5"/><path d="M42 25h8"/><rect x="52" y="8" width="28" height="9" rx="2"/><rect x="52" y="21" width="28" height="9" rx="2"/><rect x="52" y="34" width="28" height="9" rx="2"/><circle class="f" cx="57" cy="25" r="2"/>',
+        ticket: '<path d="M8 12h50v8a5 5 0 0 0 0 10v8H8v-8a5 5 0 0 0 0-10z"/><path d="M40 12v26" stroke-dasharray="2 2"/><path d="M14 20h18M14 27h12"/><rect x="62" y="10" width="7" height="7" rx="1"/><rect x="72" y="10" width="7" height="7" rx="1"/><rect class="f soft" x="62" y="20" width="7" height="7" rx="1"/><rect x="72" y="20" width="7" height="7" rx="1"/><rect x="62" y="30" width="7" height="7" rx="1"/><rect x="72" y="30" width="7" height="7" rx="1"/>',
+        llm: '<rect x="6" y="12" width="28" height="26" rx="3"/><path d="M12 6v6M20 6v6M28 6v6M12 38v6M20 38v6M28 38v6M12 20h16M12 26h16M12 32h10"/><path d="M38 25h6"/><rect x="48" y="10" width="32" height="30" rx="3"/><path d="M54 18h18M54 25h12M54 32h6" stroke-dasharray="3 2"/><circle class="f" cx="64" cy="32" r="2"/>',
         kv: '<rect x="6" y="10" width="30" height="30" rx="2"/><path d="M6 20h30M6 30h30M18 10v30M40 25h10"/><ellipse cx="66" cy="12" rx="10" ry="4"/><path d="M56 12v8c0 2 4 4 10 4s10-2 10-4v-8"/><ellipse cx="66" cy="34" rx="10" ry="4"/><path d="M56 34v8c0 2 4 4 10 4s10-2 10-4v-8"/>',
         ids: '<rect x="4" y="18" width="78" height="14" rx="2"/><path d="M14 18v14M44 18v14M54 18v14M64 18v14"/><path d="M18 25h22M68 25h10" stroke-dasharray="2 2"/><path d="M24 40h8M48 40h4M68 40h6"/>',
         url: '<rect x="4" y="18" width="26" height="14" rx="2"/><path d="M9 25h16M30 25h8"/><circle cx="45" cy="25" r="7"/><path d="M42 25h6M52 25h8"/><rect x="60" y="18" width="20" height="14" rx="2"/>',
@@ -141,13 +152,13 @@
 
     // ---------- skyline: the days as a city, one district per week ----------
     // A day's building rises when the day is done, its windows light amber for the gold star, and today's site blinks.
-    const DISTRICT = ['#64748b', '#475569', '#0e7490', '#7c3aed', '#be185d'];
+    const DISTRICT = ['#64748b', '#475569', '#334155', '#0e7490', '#0f766e', '#7c3aed', '#be185d'];
     function skyline(ix, p, next) {
         const days = ix.days, G = 262, GAP = 6, DGAP = 30;
         let x = 16;
         const parts = days.map((d, i) => {
             if (i && i % WEEK === 0) x += DGAP;
-            const w = [30, 38, 34, 42][i % 4], h = Math.round(40 + i * 4.4 + [0, 14, 6, 20][(i * 3) % 4]);
+            const w = [30, 38, 34, 42][i % 4], h = Math.round(40 + i * 3.6 + [0, 14, 6, 20][(i * 3) % 4]);
             const b = { d, i, x, w, h, y: G - h };
             x += w + GAP;
             return b;
@@ -195,6 +206,8 @@
         const streak = logic.streak(prog._log || [], today());
         const bossCard = (w, wk) => {
             const best = (prog._boss || {})[w], won = best >= BOSS_WIN;
+            const written = days.slice((w - 1) * WEEK, w * WEEK).filter(d => d.file).length;
+            if (written < BOSS_WIN) return `<div class="sdd-boss is-soon"><span><b>Week ${w} boss · ${esc(wk.name)}</b><small>Opens once this week's days are written.</small></span><em>Soon</em></div>`;
             return `<a class="sdd-boss${won ? ' won' : ''}" href="#system-design/boss-${w}">
                 <span><b>Week ${w} boss · ${esc(wk.name)}</b><small>${WEEK} questions, one from each day. Get ${BOSS_WIN} right to light the district.</small></span>
                 <em>${best == null ? 'Fight' : won ? `Beaten · ${best} / ${WEEK}` : `Best ${best} / ${WEEK} · Retry`} ${ico('arrow_forward')}</em></a>`;

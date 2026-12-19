@@ -1,0 +1,267 @@
+{
+ "title": "From a URL to an API call",
+ "note": "Example: a user in London calls an API hosted in Virginia, ~75 ms per round trip.",
+ "parts": [
+  {
+   "id": "phone",
+   "label": "Phone",
+   "sub": "London",
+   "icon": "smartphone",
+   "x": 110,
+   "y": 240,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "dns",
+   "label": "DNS resolver",
+   "sub": "caches answers",
+   "icon": "travel_explore",
+   "x": 400,
+   "y": 80,
+   "color": "teal",
+   "kind": "tool"
+  },
+  {
+   "id": "api",
+   "label": "API server",
+   "sub": "Virginia",
+   "icon": "dns",
+   "x": 720,
+   "y": 240,
+   "color": "sky"
+  },
+  {
+   "id": "db",
+   "label": "Orders",
+   "sub": "database",
+   "icon": "database",
+   "x": 720,
+   "y": 410,
+   "color": "peach",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "phone",
+   "dns"
+  ],
+  [
+   "phone",
+   "api"
+  ],
+  [
+   "api",
+   "db"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "rtt",
+   "label": "Round trips"
+  },
+  {
+   "id": "time",
+   "label": "Time so far"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "DNS",
+   "icon": "travel_explore",
+   "title": "Look up the address",
+   "active": [
+    "phone",
+    "dns"
+   ],
+   "flows": [
+    {
+     "from": "phone",
+     "to": "dns",
+     "label": "shop.com?",
+     "delay": 0
+    },
+    {
+     "from": "dns",
+     "to": "phone",
+     "label": "52.4.10.7 · TTL 300",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The resolver returns the IP and caches it for its TTL.",
+   "explain": [
+    "Most later lookups are instant."
+   ],
+   "counters": {
+    "rtt": "1",
+    "time": "~20 ms"
+   }
+  },
+  {
+   "name": "Connect",
+   "icon": "handshake",
+   "title": "TCP, then TLS",
+   "active": [
+    "phone",
+    "api"
+   ],
+   "flows": [
+    {
+     "from": "phone",
+     "to": "api",
+     "label": "SYN",
+     "delay": 0
+    },
+    {
+     "from": "api",
+     "to": "phone",
+     "label": "SYN-ACK",
+     "delay": 0.6
+    },
+    {
+     "from": "phone",
+     "to": "api",
+     "label": "TLS hello",
+     "delay": 1.2
+    },
+    {
+     "from": "api",
+     "to": "phone",
+     "label": "certificate + keys",
+     "delay": 1.8,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Two round trips across the Atlantic before any request is sent.",
+   "explain": [
+    "HTTP/3 (QUIC) does both in one."
+   ],
+   "counters": {
+    "rtt": "3",
+    "time": "~170 ms"
+   }
+  },
+  {
+   "name": "Request",
+   "icon": "api",
+   "title": "GET /api/orders?limit=50",
+   "show": [
+    "db"
+   ],
+   "active": [
+    "phone",
+    "api",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "phone",
+     "to": "api",
+     "label": "GET /orders?limit=50",
+     "delay": 0
+    },
+    {
+     "from": "api",
+     "to": "db",
+     "label": "query",
+     "delay": 0.6
+    },
+    {
+     "from": "api",
+     "to": "phone",
+     "label": "200 · 50 orders + cursor",
+     "delay": 1.3,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The answer carries a cursor for the next page.",
+   "explain": [
+    "Status codes tell the client what to do next."
+   ],
+   "counters": {
+    "rtt": "4",
+    "time": "~250 ms"
+   }
+  },
+  {
+   "name": "Reuse",
+   "icon": "cached",
+   "title": "Keep-alive: the next call is one round trip",
+   "show": [
+    "db"
+   ],
+   "active": [
+    "phone",
+    "api"
+   ],
+   "flows": [
+    {
+     "from": "phone",
+     "to": "api",
+     "label": "GET /orders?after=ord_812",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "api",
+     "to": "phone",
+     "label": "200 · next 50",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The open connection is reused, so setup isn't paid again.",
+   "explain": [
+    "Distance still costs ~75 ms per round trip."
+   ],
+   "counters": {
+    "rtt": "5",
+    "time": "~330 ms"
+   }
+  },
+  {
+   "name": "Version",
+   "icon": "difference",
+   "title": "Change the API without breaking old apps",
+   "show": [
+    "db"
+   ],
+   "active": [
+    "phone",
+    "api"
+   ],
+   "flows": [
+    {
+     "from": "phone",
+     "to": "api",
+     "label": "GET /v1/orders (old app)",
+     "delay": 0
+    },
+    {
+     "from": "phone",
+     "to": "api",
+     "label": "GET /v2/orders (new app)",
+     "delay": 0.8,
+     "kind": "ok"
+    }
+   ],
+   "tags": [
+    {
+     "on": "api",
+     "text": "/v1 and /v2 live"
+    }
+   ],
+   "caption": "Additive changes are safe; breaking ones get a new version.",
+   "explain": [
+    "Keep /v1 until old installs fade."
+   ],
+   "counters": {
+    "rtt": "—",
+    "time": "—"
+   }
+  }
+ ]
+}

@@ -1,0 +1,273 @@
+{
+ "minutes": 25,
+ "brief": {
+  "scenario": "The shop started as one codebase deployed as one app, and it served the first million users well. Now **40 engineers** work in it, a deploy takes an hour and blocks everyone, and the search feature needs ten times the servers checkout does. Someone proposes splitting everything into 30 microservices. Today you learn when splitting pays off, what it costs, and how to do it a piece at a time.",
+  "scope": [
+   [
+    "How many teams?",
+    "Five teams of about eight: catalogue, search, cart, payments, accounts."
+   ],
+   [
+    "What hurts most?",
+    "Deploys: one team's bug blocks everyone's release."
+   ],
+   [
+    "What scales unevenly?",
+    "Search needs **10×** the servers of checkout."
+   ],
+   [
+    "What must stay correct?",
+    "Payments and stock. Today a single database transaction covers both."
+   ]
+  ],
+  "requirements": [
+   "Decide whether to split, and what first",
+   "Let teams deploy independently",
+   "Scale the hungry parts on their own",
+   "Keep payments and stock consistent across services",
+   "Be able to trace and debug a request across services"
+  ],
+  "given": [
+   [
+    "Engineers",
+    "40 in 5 teams"
+   ],
+   [
+    "Deploy time",
+    "~1 hour, shared"
+   ],
+   [
+    "Search vs checkout servers",
+    "10 : 1"
+   ],
+   [
+    "Network call",
+    "~1 ms vs ~0 in-process"
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/monolith-microservices.scenes.json",
+  "sections": [
+   {
+    "title": "Two ways to package an app",
+    "table": [
+     [
+      "",
+      "Monolith",
+      "Microservices"
+     ],
+     [
+      "Deploys as",
+      "One unit",
+      "Many small services, each deployed on its own"
+     ],
+     [
+      "Calls between parts",
+      "Function calls, in memory",
+      "Network calls (HTTP, gRPC, queues)"
+     ],
+     [
+      "Data",
+      "Usually one database, one transaction",
+      "Each service owns its own data"
+     ],
+     [
+      "Good at",
+      "Simple to build, test, debug and run",
+      "Independent teams, deploys and scaling"
+     ],
+     [
+      "Hard part",
+      "Grows tangled; one deploy for everyone",
+      "Network failures, distributed data, operations"
+     ]
+    ],
+    "after": "Neither is better in general. They suit different team sizes and stages."
+   },
+   {
+    "title": "Start with a modular monolith",
+    "body": [
+     "A **modular monolith** is one deployable app with strict internal boundaries: separate modules for catalogue, cart and payments, each with its own tables and a small public interface, and no reaching into another module's data.",
+     "It keeps the monolith's simplicity while drawing the lines you would later cut along. Martin Fowler's advice (\"Monolith First\") is to start here: you rarely know the right service boundaries on day one, and moving a boundary inside one codebase is cheap, while moving it between services is not."
+    ],
+    "check": [
+     "Why is a modular monolith easier to split later than a tangled one?",
+     "Its modules already have their own data and small interfaces, so a module can become a service without untangling calls and shared tables."
+    ]
+   },
+   {
+    "title": "When splitting pays off",
+    "steps": [
+     "**Teams block each other**: many teams in one codebase and one deploy pipeline. Services let each team ship on its own schedule (Conway's law: systems end up shaped like the teams that build them).",
+     "**Parts scale very differently**: search needs 10× the servers of checkout, or one part needs GPUs.",
+     "**Different reliability needs**: a crash in recommendations must never take down payments.",
+     "**Different technology fits**: a part needs another language, runtime or datastore."
+    ],
+    "after": "If none of these hurt yet, a split adds cost and no benefit."
+   },
+   {
+    "title": "What splitting costs",
+    "table": [
+     [
+      "Cost",
+      "Why",
+      "What you need"
+     ],
+     [
+      "Network calls",
+      "Every call can be slow, fail or time out",
+      "Timeouts, retries with backoff, circuit breakers ([[retries-idempotency]])"
+     ],
+     [
+      "Distributed data",
+      "No transaction spans two services' databases",
+      "Sagas or an outbox ([[concurrency-transactions]])"
+     ],
+     [
+      "Consistency",
+      "Copies of data between services lag",
+      "Events and eventual consistency"
+     ],
+     [
+      "Debugging",
+      "One request crosses ten services",
+      "Distributed tracing, correlated logs"
+     ],
+     [
+      "Operations",
+      "Dozens of deployables to build, run and secure",
+      "CI/CD, service discovery ([[coordination]]), a platform team"
+     ]
+    ],
+    "after": "The reversal happens too: in 2023 Amazon Prime Video moved one monitoring service from microservices back to a monolith and cut its infrastructure cost by more than 90%, because the parts passed huge amounts of data to each other.",
+    "check": [
+     "Why can't checkout just use a database transaction across orders and payments after the split?",
+     "They now own separate databases, so no single transaction covers both. Use a saga with compensating steps, or an outbox to publish events reliably."
+    ]
+   },
+   {
+    "title": "One database per service",
+    "body": [
+     "Each service owns its data, and others reach it only through its API or its events, never by querying its tables. A shared database looks convenient but couples every team to one schema: one migration can break five services.",
+     "Services that need another's data keep a local copy fed by events (`ProductPriceChanged`), and accept that it's a moment behind."
+    ]
+   },
+   {
+    "title": "How services talk",
+    "table": [
+     [
+      "Style",
+      "How",
+      "Good for",
+      "Risk"
+     ],
+     [
+      "Synchronous",
+      "HTTP or gRPC request and reply",
+      "Reads that need an answer now",
+      "Chains of calls: one slow service slows everyone"
+     ],
+     [
+      "Asynchronous",
+      "Events or messages on a queue or log ([[queues-streams]])",
+      "Side effects: email, search indexing, analytics",
+      "Harder to follow the flow; eventual consistency"
+     ]
+    ],
+    "after": "Keep synchronous chains short. If A calls B calls C calls D, availability multiplies down ([[back-of-the-envelope]]) and latency adds up."
+   },
+   {
+    "title": "Running many services",
+    "steps": [
+     "An **API gateway** gives clients one entry point and routes to services ([[proxies-load-balancers-cdns]]).",
+     "**Service discovery** finds healthy instances by name ([[coordination]]).",
+     "A **service mesh** (Istio, Linkerd) adds mutual TLS, retries and metrics between services without changing their code.",
+     "**Distributed tracing** (OpenTelemetry) gives each request a trace id and records the time spent in every service, so you can see where a slow request went.",
+     "**Correlated logs** carry the same request id in every service's logs."
+    ]
+   },
+   {
+    "title": "Splitting one piece at a time",
+    "steps": [
+     "Pick the module with the clearest boundary and the strongest reason to leave, here search: it scales differently and its team is blocked.",
+     "Put a routing layer in front, so `/search` can go to either the monolith or the new service (the **strangler fig** pattern).",
+     "Build the service with its own data, fed by events from the monolith.",
+     "Move traffic over gradually, watching errors and latency, then delete the old code.",
+     "Repeat only where it hurts. Many companies end with a few services around a smaller core, not hundreds."
+    ],
+    "check": [
+     "Why route traffic gradually instead of switching all of search at once?",
+     "A gradual move limits the damage if the new service misbehaves and lets you compare it with the old path before deleting anything."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Trade-off",
+   "q": "A three-person startup is building its first product and expects big growth. How should it package the backend?",
+   "ctx": "",
+   "choices": [
+    "30 microservices from day one",
+    "A modular monolith with clear internal boundaries",
+    "One service per database table",
+    "A separate service per developer"
+   ],
+   "answer": 1,
+   "why": "Boundaries are hard to guess early, and microservices cost a lot to run. A modular monolith is simple now and can be split along its modules later."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Which is the strongest reason to pull search out of the monolith?",
+   "ctx": "",
+   "choices": [
+    "Microservices are more modern",
+    "Search needs 10× the servers and its team is blocked by shared deploys",
+    "The codebase has more than 10,000 lines",
+    "Every other company does it"
+   ],
+   "answer": 1,
+   "why": "Uneven scaling and teams blocking each other are the real benefits a split buys. Fashion and code size alone aren't."
+  },
+  {
+   "kind": "What breaks",
+   "q": "After the split, checkout must take payment and reserve stock, which now live in two services with their own databases. What replaces the old single transaction?",
+   "ctx": "",
+   "choices": [
+    "A shared database for both",
+    "A saga: local steps with compensating actions, or an outbox publishing events",
+    "Two-phase commit across the internet",
+    "Nothing is needed"
+   ],
+   "answer": 1,
+   "why": "No transaction spans two services' databases, so a saga (reserve, charge, and undo on failure) or the outbox pattern keeps them consistent."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A request now passes through eight services and is slow sometimes. What helps most to find where the time goes?",
+   "ctx": "",
+   "choices": [
+    "More logging in the gateway only",
+    "Distributed tracing with a trace id across every service",
+    "Bigger servers",
+    "Merging all logs into one file"
+   ],
+   "answer": 1,
+   "why": "A trace records each hop's timing under one trace id, which shows exactly which service is slow. Logs in one place don't tie the hops together."
+  },
+  {
+   "kind": "Estimate",
+   "q": "Checkout calls four services in a chain, each 99.9% available. Roughly how available is checkout?",
+   "ctx": "",
+   "choices": [
+    "99.99%",
+    "99.9%",
+    "About 99.6%",
+    "About 96%"
+   ],
+   "answer": 2,
+   "why": "`0.999⁴ ≈ 0.996`, about 99.6%. Long synchronous chains lower availability, which is a hidden cost of splitting too finely."
+  }
+ ]
+}

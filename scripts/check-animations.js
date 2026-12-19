@@ -349,11 +349,11 @@ function checkTrace(file, d) {
     if (logic.done({ 0: 1, _n: 2 }) || !logic.done({ 0: 1, 1: 0, _n: 2 }) || logic.visible({ a: { z: 0 }, b: { z: 2 } }, 1).join() !== 'a') problems.push('deep-dives.js: logic is wrong');
 }
 
-// System Design calendar (js/sd-days.js): days.json lists 40 days in 5 weeks; each written day is a *.day.json with 5 questions.
+// System Design calendar (js/sd-days.js): days.json lists 49 days in 7 weeks; each written day is a *.day.json with 5 questions.
 // Day text links other days as [[id]], and a day's "uses" lists the Basics days it builds on.
 const BASICS_WORDS = { redis: /\bredis\b/g, caching: /\bcach(e|es|ed|ing)\b/g, sharding: /\bshard/g, 'replication-consistency': /\breplica/g, 'queues-streams': /\b(kafka|queue|consumer group)/g, 'real-time-connections': /websocket|long poll|server-sent/g, 'auth-security': /\b(jwt|oauth|tls|signed url|pre-signed)\b/g, 'retries-idempotency': /idempoten|exactly.once|at.least.once|dedup/g, 'concurrency-transactions': /\b(lock|locks|locking|saga|two-phase|2pc|isolation)\b/g, 'consistent-hashing': /consistent hash|hash ring/g };
 function checkDays(file, d) {
-    if (d.days?.length !== 40 || d.weeks?.length !== 5) say(file, 'needs 40 days and 5 weeks');
+    if (d.days?.length !== 49 || d.weeks?.length !== 7) say(file, 'needs 49 days and 7 weeks');
     const ids = new Set((d.days || []).map(x => x.id));
     if (ids.size !== (d.days || []).length) say(file, 'day ids must be unique');
     (d.days || []).forEach((day, i) => {
@@ -361,7 +361,7 @@ function checkDays(file, d) {
         if (day.file && day.file !== day.id + '.day.json') say(file, `day ${i + 1}: file should be ${day.id}.day.json`);
         for (const u of day.uses || []) if (!ids.has(u) || d.days.findIndex(x => x.id === u) >= i) say(file, `day ${i + 1}: uses "${u}", which isn't an earlier day`);
         // a system day that leans on a Basics topic (3+ mentions) should list it in "uses", so the Builds on row links it
-        if (i >= 16 && day.file && fs.existsSync(path.join(path.dirname(file), day.file))) {
+        if (i >= 21 && day.file && fs.existsSync(path.join(path.dirname(file), day.file))) {
             const text = fs.readFileSync(path.join(path.dirname(file), day.file), 'utf8').toLowerCase();
             for (const [id, re] of Object.entries(BASICS_WORDS)) if ((text.match(re) || []).length >= 3 && !(day.uses || []).includes(id)) say(file, `day ${i + 1} (${day.id}) mentions ${id} 3+ times but doesn't list it in "uses"`);
         }
@@ -398,7 +398,8 @@ function checkDay(file, d) {
     if (S.streak(['2026-12-14'], '2026-12-17').now !== 0 || S.streak(['2026-12-17'], '2026-12-17').now !== 1 || S.streak(['2026-12-31', '2027-01-01'], '2027-01-01').now !== 2) problems.push('sd-days.js: streak() edge cases are wrong');
     const wq = [{ answer: 0 }, { answer: 1 }, { answer: 2 }];
     { const m = S.migrate({ 1: { stars: 3 }, 4: { built: true }, _log: ['x'], _boss: { 1: 5, 2: 6 } }, ['zero', 'a', 'b', 'hash']);
-      if (m.zero?.stars !== 3 || !m.hash?.built || m[1] || m._log?.[0] !== 'x' || m._boss[3] !== 6 || m._boss[1] !== 5 || S.migrate({ zero: {} }, []).zero == null) problems.push('sd-days.js: migrate() is wrong'); }
+      const m40 = S.migrate({ zero: {}, _boss: { 2: 4, 3: 5, 5: 6 } }, []), m49 = S.migrate({ _v: 49, _boss: { 3: 1 } }, []);
+      if (m.zero?.stars !== 3 || !m.hash?.built || m[1] || m._log?.[0] !== 'x' || m._boss[4] !== 6 || m._boss[1] !== 5 || m40.zero == null || m40._boss[2] !== 4 || m40._boss[4] !== 5 || m40._boss[7] !== 6 || m49._boss[3] !== 1) problems.push('sd-days.js: migrate() is wrong'); }
     if (S.warmPick(wq, { 0: 0, 1: 3, 2: 2 }, 5) !== 1 || S.warmPick(wq, { 0: 0 }, 4) !== 1) problems.push('sd-days.js: warmPick() is wrong');
     // Shown answer slots must be spread out, or guessing one letter scores well
     const slots = [0, 0, 0, 0];
