@@ -396,11 +396,9 @@ function checkDay(file, d) {
     const k = S.streak(['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-15', '2026-12-16'], '2026-12-17');
     if (k.now !== 2 || k.best !== 3) problems.push(`sd-days.js: streak() is wrong (${JSON.stringify(k)})`);
     if (S.streak(['2026-12-14'], '2026-12-17').now !== 0 || S.streak(['2026-12-17'], '2026-12-17').now !== 1 || S.streak(['2026-12-31', '2027-01-01'], '2027-01-01').now !== 2) problems.push('sd-days.js: streak() edge cases are wrong');
-    const wq = [{ answer: 0 }, { answer: 1 }, { answer: 2 }];
     { const m = S.migrate({ 1: { stars: 3 }, 4: { built: true }, _log: ['x'], _boss: { 1: 5, 2: 6 } }, ['zero', 'a', 'b', 'hash']);
       const m40 = S.migrate({ zero: {}, _boss: { 2: 4, 3: 5, 5: 6 } }, []), m49 = S.migrate({ _v: 49, _boss: { 3: 1 } }, []);
       if (m.zero?.stars !== 3 || !m.hash?.built || m[1] || m._log?.[0] !== 'x' || m._boss[4] !== 6 || m._boss[1] !== 5 || m40.zero == null || m40._boss[2] !== 4 || m40._boss[4] !== 5 || m40._boss[7] !== 6 || m49._boss[3] !== 1) problems.push('sd-days.js: migrate() is wrong'); }
-    if (S.warmPick(wq, { 0: 0, 1: 3, 2: 2 }, 5) !== 1 || S.warmPick(wq, { 0: 0 }, 4) !== 1) problems.push('sd-days.js: warmPick() is wrong');
     // Shown answer slots must be spread out, or guessing one letter scores well
     const slots = [0, 0, 0, 0];
     for (const f of walk(path.join(ANIM, 'system-design')).filter(f => f.endsWith('.day.json'))) for (const q of JSON.parse(fs.readFileSync(f, 'utf8')).quiz || []) slots[S.order(q).indexOf(q.answer)]++;

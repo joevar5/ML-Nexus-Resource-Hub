@@ -21,7 +21,6 @@
             for (const d of [...set].sort()) { run = prev && back(d, 1) === prev ? run + 1 : 1; best = Math.max(best, run); prev = d; }
             return { now: n, best };
         },
-        // Warm-up question from an earlier day: a question you got wrong first, else one picked by the seed (stable for a day).
         // Display order of a question's choices: a fixed shuffle seeded by the question text, so the right answer
         // isn't always in the same slot (the files put most answers second) and stays put between visits.
         order: q => {
@@ -30,11 +29,6 @@
             const rnd = () => { h = (h + 0x6D2B79F5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; // mulberry32
             for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
             return o;
-        },
-        warmPick: (quiz, a = {}, seed = 0) => {
-            const wrong = quiz.map((q, i) => i).filter(i => a[i] != null && a[i] !== quiz[i].answer);
-            const pool = wrong.length ? wrong : quiz.map((_, i) => i);
-            return pool[seed % pool.length];
         },
         // Saved progress from older layouts. 28 days (keys are day numbers) → day ids; weekly boss scores follow
         // their week into today's 7-week layout. Layouts: 28 days in 4 weeks, then 40 in 5, now 49 in 7 (_v: 49).
@@ -69,8 +63,7 @@
     const load = () => { try { return renamed(logic.migrate(JSON.parse(localStorage.getItem(KEY)) || {}, OLD_IDS)); } catch (e) { return {}; } };
     const save = v => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { /* private mode: progress isn't kept */ } };
     const today = () => { const t = new Date(); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; };
-    const seedOf = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-    // Any answer, build or warm-up counts as activity for the streak (prog._log = sorted unique dates).
+    // Any answer or build counts as activity for the streak (prog._log = sorted unique dates).
     const logActivity = prog => { const d = today(), L = prog._log = prog._log || []; if (!L.includes(d)) L.push(d); };
     const whyHead = (ok, text) => `<b>${text}</b>`;
     const keysHint = '<p class="sdd-keys">Press <kbd>A</kbd>–<kbd>D</kbd> to answer, <kbd>Enter</kbd> for next</p>';
@@ -328,10 +321,6 @@
             view.querySelector('.sdd-day').addEventListener('click', e => {
                 const t = e.target.closest('[data-tab]');
                 if (t) { go(t.dataset.tab); return; }
-                const wp = e.target.closest('[data-warm]');
-                if (wp && st.warm) { st.warm.picked = +wp.dataset.warm; pr.warmOn = today(); persist(); brief(); return; }
-                // Skip folds the warm-up away; it comes back on this page tomorrow
-                if (e.target.closest('[data-sdd="warm-skip"]')) { st.warm = null; pr.warmOn = today(); persist(); brief(); return; }
                 if (e.target.closest('[data-sdd="explain"]')) {
                     const v = view.querySelector('.sdd-explain textarea')?.value.trim();
                     if (v) { pr.explain = v.slice(0, 400); persist(); play(); }
@@ -372,36 +361,8 @@
 
         const main = html => { view.querySelector('.sdd-main').innerHTML = html; };
 
-        // Warm-up: one question from an earlier day you've played, once per day page per date (spaced repetition)
-        async function warmUp() {
-            if (st.warm !== undefined) return;
-            st.warm = null;
-            const t = today(), seed = seedOf(t + n);
-            const earlier = ix.days.map((x, k) => [x, k + 1]).filter(([x, k]) => k < n && x.file && prog[x.id]?.quizDone);
-            if (!earlier.length || pr.warmOn === t) return;
-            earlier.sort((A, B) => (prog[A[0].id].stars || 0) - (prog[B[0].id].stars || 0)); // weakest days first
-            const [wd, wn] = earlier[seed % Math.min(3, earlier.length)];
-            let wc;
-            try { wc = await getDay(wd); } catch (e) { return; }
-            const qi = logic.warmPick(wc.quiz, prog[wd.id].a, seed);
-            st.warm = { n: wn, title: wd.title, q: wc.quiz[qi], picked: null };
-            if (st.tab === 'brief') brief();
-        }
-        function warmHtml() {
-            const w = st.warm;
-            if (!w) return '';
-            const L = 'ABCD', q = w.q;
-            return `<div class="sdd-warm${w.picked != null ? ' answered just' : ''}"><div class="sdd-warmhead"><b>Warm-up</b><span>From Day ${pad(w.n)} · ${esc(w.title)}</span>${w.picked == null ? '<button type="button" class="sdd-link sdd-warmskip" data-sdd="warm-skip">Skip</button>' : ''}</div>
-                <h3>${fmt(q.q)}</h3>
-                <div class="sdd-opts">${logic.order(q).map((j, pos) => { const ch = q.choices[j];
-                    const cls = w.picked == null ? '' : j === q.answer ? ' right' : j === w.picked ? ' wrong' : ' dim';
-                    return `<button type="button" class="sdd-opt${cls}" ${w.picked == null ? `data-warm="${j}"` : 'disabled'}><kbd>${L[pos]}</kbd><span>${fmt(ch)}</span></button>`;
-                }).join('')}</div>
-                ${w.picked == null ? '<p class="sdd-crumb">30 seconds, no stars at stake. It keeps earlier days fresh.</p>' : `<div class="sdd-why ${w.picked === q.answer ? 'ok' : 'bad'}">${whyHead(w.picked === q.answer, w.picked === q.answer ? 'Still got it' : `It's ${L[logic.order(q).indexOf(q.answer)]}`)}<p>${fmt(q.why)}</p></div>`}</div>`;
-        }
-
         function brief() {
-            main(`${warmHtml()}<p class="sdd-scn">${fmt(c.brief.scenario)}</p>
+            main(`<p class="sdd-scn">${fmt(c.brief.scenario)}</p>
                 <h3 class="sdd-h3">Pin down the scope</h3>
                 <div class="sdd-qa">${c.brief.scope.map(([q, a]) => `<div><b>${ico('help')} ${esc(q)}</b><p>${fmt(a)}</p></div>`).join('')}</div>
                 <div class="sdd-ctarow"><button type="button" class="sdd-btn" data-tab="learn">Learn the design ${ico('arrow_forward')}</button>
@@ -503,7 +464,6 @@
 
         shell();
         go(st.tab);
-        if (c) warmUp();
     }
 
     // ---------- weekly boss: one question from each day of the week ----------
@@ -583,7 +543,7 @@
         else calendar(view, ix);
     }
 
-    // Keyboard: A–D or 1–4 picks an answer, Enter goes on, in the day quiz, the warm-up and the boss
+    // Keyboard: A–D or 1–4 picks an answer, Enter goes on, in the day quiz and the boss
     document.addEventListener('keydown', e => {
         const view = document.getElementById('system-design-view');
         if (!view || view.style.display === 'none' || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
