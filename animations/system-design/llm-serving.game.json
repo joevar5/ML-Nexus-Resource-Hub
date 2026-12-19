@@ -1,0 +1,327 @@
+{
+ "title": "Build it: serving a 70B model at 2,000 requests a second",
+ "intro": "Each request runs alone on a GPU model server and the whole reply is returned at the end. Each stage brings more users or a GPU bill. Pick the fix.",
+ "outro": "SSE streaming, continuous batching, a paged KV cache, a prefix-aware router, and token-based limits with priorities in front.",
+ "start": [
+  "users",
+  "api",
+  "gpu"
+ ],
+ "metrics": [
+  {
+   "id": "ttft",
+   "label": "First token p50"
+  },
+  {
+   "id": "tput",
+   "label": "Tokens / s / server"
+  },
+  {
+   "id": "chats",
+   "label": "Chats / server"
+  },
+  {
+   "id": "cost",
+   "label": "$ / 1M tokens"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "users",
+   "label": "Chat apps",
+   "icon": "chat",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "api",
+   "label": "API gateway",
+   "icon": "api",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "stream",
+   "label": "SSE streaming",
+   "icon": "stream",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "cb",
+   "label": "Continuous batching",
+   "icon": "stacks",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "limits",
+   "label": "Token limits + priorities",
+   "icon": "speed",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "gpu",
+   "label": "GPU servers",
+   "icon": "memory",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "paged",
+   "label": "Paged KV cache",
+   "icon": "view_module",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "router",
+   "label": "Prefix-aware router",
+   "icon": "alt_route",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "users",
+   "api"
+  ],
+  [
+   "api",
+   "stream"
+  ],
+  [
+   "stream",
+   "cb"
+  ],
+  [
+   "limits",
+   "api"
+  ],
+  [
+   "api",
+   "gpu"
+  ],
+  [
+   "gpu",
+   "paged"
+  ],
+  [
+   "paged",
+   "router"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "A blank screen for 12 seconds",
+   "fails": "stream",
+   "alert": {
+    "name": "Users: “is it frozen?” Bounce rate 18%"
+   },
+   "metrics": {
+    "ttft": "12 s",
+    "tput": "35",
+    "chats": "1",
+    "cost": "$40"
+   },
+   "bad": [
+    "ttft"
+   ],
+   "after": {
+    "ttft": "0.6 s"
+   },
+   "question": "The API waits for all 400 tokens, then returns the reply. What do you change first?",
+   "choices": [
+    {
+     "label": "Stream tokens over SSE as each one is generated",
+     "sub": "Show progress",
+     "why": "The first words appear after prefill, well under a second, and the rest flow at reading speed.",
+     "correct": true
+    },
+    {
+     "label": "A loading spinner",
+     "sub": "Hide the wait",
+     "why": "The wait is the same 12 seconds."
+    },
+    {
+     "label": "Shorter max_tokens for everyone",
+     "sub": "Smaller replies",
+     "why": "Faster, but answers get cut off."
+    }
+   ],
+   "adds": [
+    "stream"
+   ]
+  },
+  {
+   "title": "GPUs mostly idle",
+   "fails": "cb",
+   "alert": {
+    "name": "GPU arithmetic utilisation: 6%; bill: $1.9M a month"
+   },
+   "metrics": {
+    "ttft": "0.6 s",
+    "tput": "35",
+    "chats": "1",
+    "cost": "$40"
+   },
+   "bad": [
+    "tput",
+    "cost"
+   ],
+   "after": {
+    "tput": "3,000",
+    "cost": "$4"
+   },
+   "question": "Each decode step reads all 140 GB of weights to make one token for one user. How do you use the GPU properly?",
+   "choices": [
+    {
+     "label": "Continuous batching: many chats per step; they join and leave every step",
+     "sub": "Share each weight read",
+     "why": "One pass over the weights now makes a token for every chat in the batch, and slots refill as chats finish.",
+     "correct": true
+    },
+    {
+     "label": "Static batches of 32",
+     "sub": "Batch, then wait",
+     "why": "Better than one, but slots sit idle until the longest reply ends."
+    },
+    {
+     "label": "Buy faster GPUs",
+     "sub": "More hardware",
+     "why": "A single-user decode is still bandwidth-bound; the bill grows."
+    }
+   ],
+   "adds": [
+    "cb"
+   ]
+  },
+  {
+   "title": "Out of memory at 40 chats",
+   "fails": "paged",
+   "alert": {
+    "name": "OOM: KV cache reservation failed"
+   },
+   "metrics": {
+    "ttft": "0.8 s",
+    "tput": "3,000",
+    "chats": "40",
+    "cost": "$4"
+   },
+   "bad": [
+    "chats"
+   ],
+   "after": {
+    "chats": "380",
+    "tput": "4,200"
+   },
+   "question": "Each chat reserves KV memory for the full 32K-token limit, though most use 4K. What fixes it?",
+   "choices": [
+    {
+     "label": "A paged KV cache: small blocks allocated as tokens are generated",
+     "sub": "Allocate on demand",
+     "why": "Waste drops below 4%, so many more chats fit and each batch is bigger.",
+     "correct": true
+    },
+    {
+     "label": "Lower the context limit to 4K",
+     "sub": "Smaller reservations",
+     "why": "Long chats and documents stop working."
+    },
+    {
+     "label": "Add more GPUs per model server",
+     "sub": "More memory",
+     "why": "Most of the new memory is wasted the same way."
+    }
+   ],
+   "adds": [
+    "paged"
+   ]
+  },
+  {
+   "title": "Every follow-up starts from scratch",
+   "fails": "router",
+   "alert": {
+    "name": "Prefill is 58% of GPU time; first token p50 1.4 s"
+   },
+   "metrics": {
+    "ttft": "1.4 s",
+    "tput": "4,200",
+    "chats": "380",
+    "cost": "$3.10"
+   },
+   "bad": [
+    "ttft"
+   ],
+   "after": {
+    "ttft": "0.3 s",
+    "cost": "$2.20"
+   },
+   "question": "Each message resends the chat history and is routed round-robin, so it's prefilled again on a random model server. What now?",
+   "choices": [
+    {
+     "label": "Cache KV for prefixes and route each conversation back to the model server that has it (unless overloaded)",
+     "sub": "Prefix-aware routing",
+     "why": "Most of the prompt is already in that model server's KV cache, so prefill shrinks to the new message.",
+     "correct": true
+    },
+    {
+     "label": "Cache whole replies by prompt",
+     "sub": "Response cache",
+     "why": "Chats almost never repeat exactly."
+    },
+    {
+     "label": "Send the history less often",
+     "sub": "Trim context",
+     "why": "The model then forgets the conversation."
+    }
+   ],
+   "adds": [
+    "router"
+   ]
+  },
+  {
+   "title": "One customer fills every GPU",
+   "fails": "limits",
+   "alert": {
+    "name": "Batch job from key k-88: 70% of tokens; others time out"
+   },
+   "metrics": {
+    "ttft": "9 s",
+    "tput": "4,200",
+    "chats": "380",
+    "cost": "$2.20"
+   },
+   "bad": [
+    "ttft"
+   ],
+   "after": {
+    "ttft": "0.3 s"
+   },
+   "question": "A customer's overnight job sends 30K-token prompts as fast as it can. Interactive users time out. Fix?",
+   "choices": [
+    {
+     "label": "Per-key tokens-per-minute limits, priority lanes for interactive traffic, and a fast 429 when queues are long",
+     "sub": "Fair admission",
+     "why": "Bulk work is capped and waits behind interactive chats; nobody times out silently.",
+     "correct": true
+    },
+    {
+     "label": "Autoscale instantly",
+     "sub": "More model servers",
+     "why": "Loading 140 GB of weights takes minutes, and the job grows into any capacity."
+    },
+    {
+     "label": "Limit requests per minute",
+     "sub": "Count requests",
+     "why": "A 30K-token request costs ~100× a short one; requests are the wrong unit."
+    }
+   ],
+   "adds": [
+    "limits"
+   ]
+  }
+ ]
+}

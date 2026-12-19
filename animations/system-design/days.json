@@ -901,12 +901,15 @@
    "tag": "AI",
    "title": "LLM serving",
    "icon": "llm",
-   "blurb": "Serve a chat model: GPUs batch requests continuously, the KV cache and prefix reuse save work, and tokens stream back to users.",
+   "blurb": "Serve a 70B chat model: stream tokens, batch continuously, page the KV cache, and route chats to their cached prefix.",
    "uses": [
+    "proxies-load-balancers-cdns",
     "real-time-connections",
-    "queues-streams",
     "caching",
-    "rate-limiter"
+    "rate-limiter",
+    "consistent-hashing",
+    "queues-streams",
+    "retries-idempotency"
    ],
    "real": [
     {
@@ -921,7 +924,8 @@
      "team": "vLLM (UC Berkeley)",
      "link": "https://blog.vllm.ai/2023/06/20/vllm.html"
     }
-   ]
+   ],
+   "file": "llm-serving.day.json"
   }
  ]
 }

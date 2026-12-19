@@ -1,0 +1,317 @@
+{
+ "minutes": 35,
+ "brief": {
+  "scenario": "A chat assistant runs a **70-billion-parameter** open model on its own GPUs. At peak it gets **2,000 chat requests a second**; a typical prompt (system prompt plus chat history) is **4,000 tokens** and a reply is **400 tokens**. Users expect the first words in **under a second** and then a steady stream, and GPUs cost a fortune. Today you design the serving system.",
+  "scope": [
+   [
+    "Which model?",
+    "One 70B model (Llama-style, 16-bit weights). Fine-tuning is out of scope."
+   ],
+   [
+    "Latency targets?",
+    "First token in **< 1 s**; then **≤ 50 ms** per token (faster than people read)."
+   ],
+   [
+    "Streaming?",
+    "Yes: tokens appear as they're generated."
+   ],
+   [
+    "Context length?",
+    "Up to **32K** tokens, usually ~4K."
+   ],
+   [
+    "Customers?",
+    "Many API keys with per-key limits in tokens per minute."
+   ]
+  ],
+  "requirements": [
+   "Stream replies token by token with a fast first token",
+   "Keep GPUs busy: maximize tokens per second per GPU",
+   "Fit as many conversations as possible in GPU memory",
+   "Reuse work for repeated prompts and chat history",
+   "Fair limits per customer; shed load instead of falling over"
+  ],
+  "given": [
+   [
+    "Requests / s (peak)",
+    "2,000"
+   ],
+   [
+    "Prompt / reply",
+    "4,000 / 400 tokens"
+   ],
+   [
+    "Tokens generated / s",
+    "~800 K",
+    0
+   ],
+   [
+    "Model weights (16-bit)",
+    "140 GB"
+   ],
+   [
+    "KV cache per token",
+    "~0.33 MB"
+   ],
+   [
+    "KV for one 4K chat",
+    "~1.3 GB",
+    2
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "APIs and limits",
+    "table": [
+     [
+      "API",
+      "Notes"
+     ],
+     [
+      "POST /v1/chat/completions {messages, max_tokens, stream: true}",
+      "Returns a stream of tokens over SSE ([[real-time-connections]])"
+     ],
+     [
+      "usage in the last event",
+      "Prompt and completion token counts, for billing"
+     ],
+     [
+      "429 + Retry-After",
+      "When a key is over its tokens-per-minute limit or the fleet is full ([[rate-limiter]])"
+     ]
+    ],
+    "after": "Limits are counted in **tokens**, not requests: a 30K-token prompt costs far more GPU time than “hi”."
+   },
+   {
+    "title": "Two phases: prefill and decode",
+    "table": [
+     [
+      "Phase",
+      "What happens",
+      "Bound by",
+      "Sets"
+     ],
+     [
+      "Prefill",
+      "The whole prompt goes through the model at once; its keys and values are saved in the **KV cache**",
+      "GPU compute",
+      "Time to first token (TTFT)"
+     ],
+     [
+      "Decode",
+      "One new token per step per conversation; each step reads all the weights and that conversation's KV cache",
+      "Memory bandwidth",
+      "Time per output token (TPOT)"
+     ]
+    ],
+    "after": "Decode is the surprise: generating one token for one user reads all 140 GB of weights, so the GPU's arithmetic sits mostly idle. Doing **many conversations in the same step** costs almost the same memory traffic. That's why batching is everything.",
+    "check": [
+     "Why is decoding one user at a time so wasteful?",
+     "Every step streams all the weights from GPU memory to produce a single token. Batching 100 conversations reads the weights once for 100 tokens."
+    ]
+   },
+   {
+    "title": "Estimates",
+    "steps": [
+     "**Output:** 2,000 requests/s × 400 tokens = **800K tokens a second** to generate. (Prefill handles 2,000 × 4,000 = 8M prompt tokens a second, but in big parallel chunks.)",
+     "**Weights:** 70B parameters × 2 bytes = **140 GB**: more than one 80 GB GPU. A model server splits the model across 4–8 GPUs (**tensor parallelism**).",
+     "**KV cache:** 2 (K and V) × 80 layers × 8 KV heads × 128 dims × 2 bytes ≈ **0.33 MB per token**. A 4K-token chat holds **~1.3 GB**.",
+     "**Per model server:** 8 GPUs × 80 GB = 640 GB, minus 140 GB of weights ≈ 500 GB for KV, or ~380 chats of 4K tokens at once.",
+     "**Fleet:** if a model server generates ~4,000 tokens a second, 800K ÷ 4,000 = **~200 model servers (1,600 GPUs)**. Every 2× in efficiency halves that bill."
+    ],
+    "check": [
+     "Context grows from 4K to 32K tokens per chat. What happens to how many chats fit per model server?",
+     "KV per chat grows 8× (to ~10 GB), so only ~50 fit instead of ~380. Long context is mostly a memory problem."
+    ]
+   },
+   {
+    "title": "Continuous batching",
+    "body": [
+     "**Static batching** collects, say, 32 requests and runs them together until **all** of them finish. Replies have very different lengths, so most slots sit idle while the longest reply finishes, and new requests wait outside."
+    ],
+    "steps": [
+     "**Schedule every step, not every batch:** after each decode step, finished conversations leave and waiting ones join (iteration-level scheduling, from the Orca paper).",
+     "The GPU always runs as many conversations as memory allows.",
+     "Anyscale measured **8×** more throughput from continuous batching alone, and **23×** with vLLM's memory management on top (see Real world)."
+    ],
+    "check": [
+     "A static batch holds 31 replies of 50 tokens and one of 2,000. What happens to the GPU?",
+     "After 50 steps, 31 of 32 slots are empty for the next 1,950 steps. Continuous batching refills them immediately."
+    ]
+   },
+   {
+    "title": "Managing KV-cache memory",
+    "steps": [
+     "Reserving memory for the maximum length (32K tokens) for every chat wastes most of it; early systems wasted **60–80%** this way.",
+     "**PagedAttention** (vLLM) stores the KV cache in small fixed-size blocks, mapped by a block table like virtual memory pages. Blocks are added as tokens are generated, so waste is **under 4%**.",
+     "Several samples from one prompt can **share** blocks, with copy-on-write.",
+     "When blocks run out, the scheduler stops admitting new requests, and if needed **preempts** a running chat (frees its blocks, then recomputes or swaps them back later)."
+    ],
+    "check": [
+     "Why does saving KV memory raise throughput, not only capacity?",
+     "More chats fit in memory, so each decode step serves a bigger batch for the same weight reads."
+    ]
+   },
+   {
+    "title": "Prefix caching and routing",
+    "body": [
+     "Most prompts repeat: the same system prompt, and in a chat the whole history is resent with every message. Prefill for those tokens has already been done once."
+    ],
+    "steps": [
+     "Keep KV blocks for recent prefixes, keyed by a hash of the token prefix, and reuse them instead of recomputing ([[caching]]).",
+     "This only helps if the request lands on the model server that has the blocks. A **prefix-aware router** sends a conversation's next message back to the same model server (hash of the conversation or prefix, like [[consistent-hashing]]), unless it's overloaded.",
+     "Otherwise route by **load**: queue length and free KV blocks, not round-robin ([[proxies-load-balancers-cdns]]).",
+     "A cache hit on 3,600 of 4,000 prompt tokens skips 90% of prefill, cutting time to first token and GPU work."
+    ],
+    "check": [
+     "A follow-up message is routed round-robin to a different model server. What is lost?",
+     "That model server has no KV for the chat history, so it prefills all 4,000 tokens again: slower first token and wasted GPU time."
+    ]
+   },
+   {
+    "title": "Prefill and decode get in each other's way",
+    "steps": [
+     "A 30K-token prompt arrives. Its prefill takes the GPU for a long step, and every conversation decoding on that model server stalls: everyone's stream stutters.",
+     "**Chunked prefill:** split long prompts into chunks and mix them into normal decode steps, so no single step is huge.",
+     "**Disaggregation:** at large scale, run separate prefill and decode pools; the prefill pool sends the finished KV cache to a decode model server.",
+     "Either way, watch **TTFT** and **TPOT** separately; tuning for one can hurt the other."
+    ],
+    "check": [
+     "Why might a provider run prefill and decode on different GPU pools?",
+     "They stress different resources (compute vs memory bandwidth) and interfere when mixed. Separate pools can each be sized and tuned for their own job."
+    ]
+   },
+   {
+    "title": "Streaming, cancellation and retries",
+    "steps": [
+     "Tokens go out over SSE as they're produced; the client renders them as they arrive.",
+     "If the user closes the tab or presses Stop, **cancel the generation** at the next step and free its KV blocks. Generating for nobody is pure waste.",
+     "Don't blindly retry a half-streamed reply: sampling means a retry gives a different answer. Retry only before the first token, or resume by sending what was already shown as the prompt ([[retries-idempotency]])."
+    ]
+   },
+   {
+    "title": "Queues, priorities and load shedding",
+    "steps": [
+     "Requests wait in a queue in front of each pool; the scheduler admits them as KV blocks free up.",
+     "**Per-key token limits** stop one customer's batch job from filling every GPU; paid or interactive traffic gets a higher-priority lane than bulk jobs.",
+     "When queues grow past the latency target, return **429** quickly instead of letting every request time out.",
+     "Shorter `max_tokens` and smaller models for easy requests (model routing) stretch the same GPUs further."
+    ]
+   },
+   {
+    "title": "Scaling the fleet",
+    "steps": [
+     "A new model server must load 140 GB of weights onto its GPUs: **minutes**, not seconds. Keep warm spare capacity and scale on queue depth and KV usage, ahead of the daily peak.",
+     "Spread model servers over zones and regions; GPU capacity, not code, is usually the limit.",
+     "Measure cost as **dollars per million tokens**; batching, paged KV and prefix caching are the biggest levers."
+    ]
+   },
+   {
+    "title": "Pieces and numbers",
+    "table": [
+     [
+      "Piece",
+      "Job",
+      "Built on"
+     ],
+     [
+      "API gateway",
+      "Auth, tokens-per-minute limits, SSE streaming",
+      "[[rate-limiter]], [[real-time-connections]]"
+     ],
+     [
+      "Router",
+      "Prefix-aware, load-aware choice of model server",
+      "[[consistent-hashing]], [[proxies-load-balancers-cdns]]"
+     ],
+     [
+      "Scheduler",
+      "Queue, priorities, continuous batching, preemption",
+      "Real world: Anyscale"
+     ],
+     [
+      "KV cache",
+      "Paged blocks, <4% waste, prefix reuse; ~1.3 GB per 4K chat",
+      "[[caching]], Real world: vLLM"
+     ],
+     [
+      "GPU servers",
+      "~200 × 8 GPUs, 140 GB weights each, ~4K tokens/s each",
+      ""
+     ]
+    ]
+   }
+  ],
+  "scenes": "system-design/llm-serving.scenes.json"
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "At peak, 2,000 requests a second each generate a 400-token reply. Roughly how many output tokens a second must the fleet generate?",
+   "ctx": "",
+   "choices": [
+    "About 8,000",
+    "About 80,000",
+    "About 800,000",
+    "About 8 million"
+   ],
+   "answer": 2,
+   "why": "`2,000 × 400 = 800,000` tokens a second. At ~4,000 tokens/s per 8-GPU model server that's ~200 model servers, so efficiency is money."
+  },
+  {
+   "kind": "What breaks",
+   "q": "With static batching, a batch of 32 waits until its longest reply (2,000 tokens) finishes, though most replies end after 50. What fixes the idle GPU?",
+   "ctx": "",
+   "choices": [
+    "Bigger batches",
+    "Continuous batching: after every step, finished chats leave and waiting ones join",
+    "Shorter prompts",
+    "One request per GPU"
+   ],
+   "answer": 1,
+   "why": "Iteration-level scheduling refills empty slots immediately. Anyscale measured 8× more throughput from this alone."
+  },
+  {
+   "kind": "Estimate",
+   "q": "The KV cache needs about 0.33 MB per token. How much GPU memory does one 4,000-token conversation hold?",
+   "ctx": "",
+   "choices": [
+    "About 13 MB",
+    "About 130 MB",
+    "About 13 GB",
+    "About 1.3 GB"
+   ],
+   "answer": 3,
+   "why": "`4,000 × 0.33 MB ≈ 1.3 GB`. With ~500 GB free per model server, that's ~380 chats; at 32K context only ~50."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why send a conversation's next message back to the model server that served the previous one?",
+   "ctx": "",
+   "choices": [
+    "Its KV cache already holds the chat history, so prefill of those tokens is skipped",
+    "For security",
+    "Model servers run different models",
+    "Round-robin is not allowed with SSE"
+   ],
+   "answer": 0,
+   "why": "Prefix caching turns 4,000 tokens of prefill into a few hundred. Route by prefix, but fall back to another model server if that one is overloaded."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A 30,000-token prompt arrives and every user streaming from that model server sees their reply freeze for a second. What helps?",
+   "ctx": "",
+   "choices": [
+    "Reject long prompts",
+    "Restart the model server",
+    "Chunked prefill, or a separate prefill pool, so long prompts don't stall decode steps",
+    "Increase max_tokens"
+   ],
+   "answer": 2,
+   "why": "Prefill of a huge prompt is one long, compute-heavy step. Chunking it into decode steps, or disaggregating prefill, keeps everyone's streams smooth."
+  }
+ ],
+ "build": "system-design/llm-serving.game.json"
+}

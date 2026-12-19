@@ -1,0 +1,330 @@
+{
+ "title": "One chat message through the serving stack",
+ "note": "A 70B model on 8-GPU servers; 4,000-token prompt.",
+ "parts": [
+  {
+   "id": "user",
+   "label": "User",
+   "sub": "sends a message",
+   "icon": "person",
+   "x": 110,
+   "y": 285,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "gw",
+   "label": "API gateway",
+   "sub": "auth, token limits",
+   "icon": "api",
+   "x": 330,
+   "y": 285,
+   "color": "sky"
+  },
+  {
+   "id": "router",
+   "label": "Router",
+   "sub": "prefix + load aware",
+   "icon": "alt_route",
+   "x": 580,
+   "y": 300,
+   "color": "violet"
+  },
+  {
+   "id": "kv",
+   "label": "KV blocks",
+   "sub": "paged, shared prefixes",
+   "icon": "view_module",
+   "x": 620,
+   "y": 140,
+   "color": "teal"
+  },
+  {
+   "id": "r1",
+   "label": "Server A",
+   "sub": "8 GPUs · this chat's KV",
+   "icon": "memory",
+   "x": 860,
+   "y": 170,
+   "color": "lime"
+  },
+  {
+   "id": "r2",
+   "label": "Server B",
+   "sub": "KV 92% full",
+   "icon": "memory",
+   "x": 860,
+   "y": 420,
+   "color": "lime"
+  }
+ ],
+ "links": [
+  [
+   "user",
+   "gw"
+  ],
+  [
+   "gw",
+   "router"
+  ],
+  [
+   "router",
+   "r1"
+  ],
+  [
+   "router",
+   "r2"
+  ],
+  [
+   "r1",
+   "kv"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "ttft",
+   "label": "First token"
+  },
+  {
+   "id": "tpot",
+   "label": "Per token"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Request",
+   "icon": "send",
+   "title": "A message arrives with the whole chat",
+   "active": [
+    "user",
+    "gw"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "gw",
+     "label": "POST /chat · stream · 4,000 tokens",
+     "delay": 0
+    }
+   ],
+   "tags": [
+    {
+     "on": "gw",
+     "text": "key under its token limit",
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "router",
+    "kv",
+    "r1",
+    "r2"
+   ],
+   "caption": "Limits count tokens, not requests.",
+   "explain": [
+    "Over the limit: a fast 429, not a slow timeout."
+   ],
+   "counters": {
+    "ttft": "—",
+    "tpot": "—"
+   }
+  },
+  {
+   "name": "Route",
+   "icon": "alt_route",
+   "title": "Send it where the history already lives",
+   "active": [
+    "gw",
+    "router",
+    "r1",
+    "r2"
+   ],
+   "flows": [
+    {
+     "from": "gw",
+     "to": "router",
+     "label": "conversation c-17",
+     "delay": 0
+    },
+    {
+     "from": "router",
+     "to": "r1",
+     "label": "prefix cached on A",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "warn": [
+    "r2"
+   ],
+   "dim": [
+    "user",
+    "kv"
+   ],
+   "caption": "Prefix-aware, and load-aware: B's KV memory is nearly full.",
+   "explain": [
+    "Round-robin would lose the cached history."
+   ],
+   "counters": {
+    "ttft": "—",
+    "tpot": "—"
+   }
+  },
+  {
+   "name": "Prefill",
+   "icon": "bolt",
+   "title": "Prefill only the new tokens",
+   "active": [
+    "r1",
+    "kv"
+   ],
+   "flows": [
+    {
+     "from": "r1",
+     "to": "kv",
+     "label": "reuse 3,600 cached tokens",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "tags": [
+    {
+     "on": "r1",
+     "text": "prefill 400 new tokens"
+    }
+   ],
+   "dim": [
+    "user",
+    "gw",
+    "router",
+    "r2"
+   ],
+   "caption": "90% of the prompt is skipped thanks to the prefix cache.",
+   "explain": [
+    "Prefill is compute-bound and sets time to first token."
+   ],
+   "counters": {
+    "ttft": "0.3 s",
+    "tpot": "—"
+   }
+  },
+  {
+   "name": "Batch",
+   "icon": "stacks",
+   "title": "Decode in a continuous batch",
+   "active": [
+    "r1",
+    "kv"
+   ],
+   "callouts": [
+    {
+     "on": "r1",
+     "title": "Decode step 812",
+     "code": "running    96 chats\njoined      3\nfinished    2   (blocks freed)\nKV used    71%",
+     "width": 250,
+     "dx": -790,
+     "dy": 74
+    }
+   ],
+   "dim": [
+    "user",
+    "gw",
+    "router",
+    "r2"
+   ],
+   "caption": "Chats join and leave at every step; the GPU never idles.",
+   "explain": [
+    "One read of the weights makes a token for all 96."
+   ],
+   "counters": {
+    "ttft": "0.3 s",
+    "tpot": "30 ms"
+   }
+  },
+  {
+   "name": "Stream",
+   "icon": "stream",
+   "title": "Tokens stream back as they're made",
+   "active": [
+    "r1",
+    "router",
+    "gw",
+    "user"
+   ],
+   "flows": [
+    {
+     "from": "r1",
+     "to": "router",
+     "label": "token",
+     "delay": 0
+    },
+    {
+     "from": "router",
+     "to": "gw",
+     "label": "token",
+     "delay": 0.4
+    },
+    {
+     "from": "gw",
+     "to": "user",
+     "label": "SSE: “Sure, here's…”",
+     "delay": 0.8,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "kv",
+    "r2"
+   ],
+   "caption": "30 ms per token is faster than anyone reads.",
+   "explain": [
+    "Usage counts arrive in the last event."
+   ],
+   "counters": {
+    "ttft": "0.3 s",
+    "tpot": "30 ms"
+   }
+  },
+  {
+   "name": "Cancel",
+   "icon": "block",
+   "title": "The user presses Stop",
+   "active": [
+    "user",
+    "gw",
+    "r1",
+    "kv"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "gw",
+     "label": "stream closed",
+     "delay": 0,
+     "kind": "err"
+    },
+    {
+     "from": "gw",
+     "to": "r1",
+     "label": "cancel c-17",
+     "delay": 0.5
+    }
+   ],
+   "dim": [
+    "router",
+    "r2"
+   ],
+   "caption": "Never generate for nobody: its KV blocks are freed at the next step.",
+   "explain": [
+    "A waiting request takes the slot right away."
+   ],
+   "counters": {
+    "ttft": "0.3 s",
+    "tpot": "—"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}
