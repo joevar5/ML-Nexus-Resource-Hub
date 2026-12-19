@@ -1,5 +1,5 @@
 // "Your call" (#dissections): replay the decisions behind an engineering write-up. For each decision you see the
-// situation, pick one of three options a real team could choose, write one line on why, then see what the team did
+// situation, pick one of three options a real team could choose, then see what the team did
 // and what each other option would have cost. Content: `decisions` in animations/<core>.core.json (checked by
 // scripts/check-animations.js). Reuses the story viewer shell from css/paper-stories.css (.ps*).
 // Results: localStorage `dissections_calls` = { <id>: [matched, total] }.
@@ -38,27 +38,14 @@
             if (e.target === el || e.target.closest('.ps-x, [data-close]')) return close();
             if (e.target.closest('[data-core]')) return close(false); // core-panel.js opens the full lesson
             const opt = e.target.closest('.dr-opt');
-            if (opt && !st.locked) return choose(+opt.dataset.i);
-            if (e.target.closest('[data-lock]')) return lock();
+            if (opt && !st.locked) { st.choice = +opt.dataset.i; return lock(); }
             if (e.target.closest('[data-next]')) { st.step++; st.locked = false; st.choice = null; return render(); }
         });
-        el.addEventListener('input', e => { if (e.target.matches('.dr-why')) ready(); });
         document.addEventListener('keydown', e => { if (!el.hidden && e.key === 'Escape') close(); });
     }
 
-    const ready = () => {
-        const btn = el.querySelector('[data-lock]');
-        if (btn) btn.disabled = st.choice == null || el.querySelector('.dr-why').value.trim().length < 8;
-    };
-    function choose(i) {
-        st.choice = i;
-        el.querySelectorAll('.dr-opt').forEach((b, k) => b.setAttribute('aria-pressed', k === i));
-        ready();
-        el.querySelector('.dr-why').focus();
-    }
-
     function lock() {
-        const dec = st.d.decisions[st.step - 1], reason = el.querySelector('.dr-why').value.trim();
+        const dec = st.d.decisions[st.step - 1];
         st.locked = true;
         if (st.choice === dec.pick) st.matched++;
         el.querySelectorAll('.dr-opt').forEach((b, k) => {
@@ -74,7 +61,6 @@
             <p class="ps-label">${ico('fact_check')}Why they did it</p>
             <p class="dr-did">${md(dec.did)}</p>
             ${dec.proof ? `<p class="dr-proof"><b>${esc(dec.proof[0])}</b><span>${md(dec.proof[1])}</span></p>` : ''}
-            <p class="dr-you"><span>You said</span>${esc(reason)}</p>
             <div class="ps-actions"><button type="button" class="ps-btn" data-next>${last ? 'See how you did' : 'Next decision'} ${ico('arrow_forward')}</button></div></div>`;
         if (last) save(st.id, st.matched, st.d.decisions.length);
         el.querySelector('[data-next]').focus();
@@ -86,7 +72,7 @@
             <h2 class="ps-title dr-title">${esc(p.title)}</h2>
             <p class="ps-hook">${md(d.hook)}</p>
             ${d.problem?.numbers?.length ? `<div class="dr-stats">${d.problem.numbers.map(x => `<div><b>${esc(x[0])}</b><span>${md(x[1])}</span></div>`).join('')}</div>` : ''}
-            <p class="ps-sub">${n} decisions, in the order the team faced them. Pick what you would do and say why in one line, then see what they did.</p>
+            <p class="ps-sub">${n} decisions, in the order the team faced them. Tap what you would do, then see what they did.</p>
             <div class="ps-actions"><button type="button" class="ps-btn" data-next>Start ${ico('arrow_forward')}</button></div>`;
         if (step > n) {
             const take = d.takeaways?.[0], apply = d.production?.apply?.[0];
@@ -103,11 +89,7 @@
         return `<p class="ps-label">${ico('alt_route')}Decision ${step} of ${n} · ${esc(dec.label)}</p>
             <p class="dr-sit">${md(dec.situation)}</p>
             <div class="dr-opts">${dec.options.map((o, i) => `<button type="button" class="dr-opt" data-i="${i}" aria-pressed="false"><span class="dr-text"><b>${'ABC'[i]}</b><span>${md(o.text)}</span></span></button>`).join('')}</div>
-            <div class="dr-form">
-                <label class="dr-label" for="dr-why">Why? One line</label>
-                <textarea id="dr-why" class="dr-why" rows="2" maxlength="240" placeholder="The constraint that decides it for me is…"></textarea>
-                <div class="ps-actions"><button type="button" class="ps-btn" data-lock disabled>Lock in my call</button></div>
-            </div>`;
+            <div class="dr-form"></div>`;
     }
 
     async function render() {

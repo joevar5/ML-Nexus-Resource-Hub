@@ -465,7 +465,7 @@ const sideProjects = [
         icon: 'data_object',
         status: 'Live',
         tags: ['tools'],
-        link: 'https://json-trace.netlify.app/',
+        link: 'https://json-trace.joel-varghese.top/',
         external: true
     }
 ];
@@ -862,17 +862,21 @@ const DISSECTION_CALLS = ['spotify-wrapped-2025', 'character-ai-inference', 'ope
 const dissectionCallPosts = () => DISSECTION_CALLS.map(id => dissectionSections.flatMap(d => d.posts).find(p => p.core === `dissections/${id}`)).filter(Boolean);
 function decisionRailHtml() {
     return `<section class="psr projects-fade-item" aria-label="Your call: replay the decisions">
-        <header class="psr-head"><h3><span class="material-symbols-outlined">alt_route</span>Your call · replay the decisions</h3>
-            <p>Stand where the team stood: pick what you'd do and say why, then see what they did.</p></header>
-        <div class="drr-row">${dissectionCallPosts().map((p, i) => `<button type="button" class="drr-b" data-call="${i}">
-            <small>${escapeHtml(p.team)}</small><strong>${escapeHtml(p.title)}</strong><span></span></button>`).join('')}</div></section>`;
+        <header class="psr-head"><h3><span class="material-symbols-outlined">alt_route</span>Play the write-up</h3>
+            <p><b>Your call:</b> pick what you'd do, then see what they did. <b>Break it:</b> push the load until a part fails, then apply their fix.</p></header>
+        <div class="drr-row">${dissectionCallPosts().map((p, i) => `<div class="drr-b">
+            <small>${escapeHtml(p.team)}</small><strong>${escapeHtml(p.title)}</strong>
+            <div class="drr-go"><button type="button" data-call="${i}"><span class="material-symbols-outlined">alt_route</span>Your call</button>
+                <button type="button" data-break="${i}"><span class="material-symbols-outlined">speed</span>Break it</button></div>
+            <span></span></div>`).join('')}</div></section>`;
 }
 function updateDecisionRail(view) {
-    const r = window.DecisionReplay?.results() || {};
+    const r = window.DecisionReplay?.results() || {}, broke = window.BreakIt?.done() || new Set();
     view.querySelectorAll('.drr-b').forEach((b, i) => {
-        const res = r[dissectionCallPosts()[i].core.split('/').pop()];
-        b.classList.toggle('is-done', !!res);
-        b.querySelector('span').textContent = res ? `Matched ${res[0]} of ${res[1]}` : 'Not played yet';
+        const id = dissectionCallPosts()[i].core.split('/').pop(), res = r[id];
+        b.querySelector('[data-call]').classList.toggle('is-done', !!res);
+        b.querySelector('[data-break]').classList.toggle('is-done', broke.has(id));
+        b.querySelector(':scope > span').textContent = [res ? `Matched ${res[0]} of ${res[1]}` : '', broke.has(id) ? 'Held the full load' : ''].filter(Boolean).join(' · ') || 'Not played yet';
     });
 }
 
@@ -889,11 +893,13 @@ function renderDissectionsView() {
     document.getElementById('dissections-count-teams').textContent = new Set(posts.map(p => p.team)).size;
     document.getElementById('dissections-count-sections').textContent = dissectionSections.length;
     view.querySelector('.drr-row').addEventListener('click', e => {
-        const b = e.target.closest('[data-call]');
+        const b = e.target.closest('[data-call]'), k = e.target.closest('[data-break]');
         if (b && window.DecisionReplay) DecisionReplay.open(dissectionCallPosts()[b.dataset.call]);
+        if (k && window.BreakIt) BreakIt.open(dissectionCallPosts()[k.dataset.break]);
     });
     updateDecisionRail(view);
     document.addEventListener('call-done', () => updateDecisionRail(view));
+    document.addEventListener('break-done', () => updateDecisionRail(view));
     initCardFx(view);
 }
 

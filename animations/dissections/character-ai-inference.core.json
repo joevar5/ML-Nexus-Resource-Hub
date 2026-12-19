@@ -193,5 +193,85 @@
         "cheaper to serve than in late 2022, all changes together"
       ]
     }
-  ]
+  ],
+  "breakit": {
+    "load": {
+      "label": "Chat queries a second",
+      "stops": [
+        "100",
+        "1,000",
+        "5,000",
+        "10,000",
+        "20,000+"
+      ]
+    },
+    "nodes": [
+      {
+        "id": "chat",
+        "label": "Chat requests",
+        "sub": "~180 messages of history"
+      },
+      {
+        "id": "router",
+        "label": "Router",
+        "sub": "any server, any turn"
+      },
+      {
+        "id": "history",
+        "label": "History",
+        "sub": "recomputed every turn"
+      },
+      {
+        "id": "kv",
+        "label": "KV cache",
+        "sub": "standard attention"
+      },
+      {
+        "id": "model",
+        "label": "Model",
+        "sub": "bf16"
+      }
+    ],
+    "breaks": [
+      {
+        "at": 1,
+        "node": "kv",
+        "symptom": "**GPU memory fills up.** Each long chat's KV cache is huge, so only a few requests fit in a batch, and batch size sets the cost.",
+        "fix": "Design the model for serving",
+        "after": "Tiny KV cache",
+        "afterSub": "MQA, 1 in 6 layers global, shared KV",
+        "did": "Multi-query attention in every layer, local attention in most layers (only 1 in 6 global), and neighboring layers share one KV cache.",
+        "proof": [
+          "20×+",
+          "smaller KV cache, no quality regression"
+        ]
+      },
+      {
+        "at": 2,
+        "node": "history",
+        "symptom": "**Every turn pays for the whole chat again.** Recomputing ~180 messages of history per message is prohibitively expensive.",
+        "fix": "Cache history and route to it",
+        "after": "Prefix cache",
+        "afterSub": "host memory, sticky sessions",
+        "did": "Each chat's cache lives in host memory in a prefix tree (indexed by a rolling hash), and sticky sessions send a conversation back to the server that holds it.",
+        "proof": [
+          "95%",
+          "cache hit rate"
+        ]
+      },
+      {
+        "at": 4,
+        "node": "model",
+        "symptom": "**Still too many GPUs per query.** At 20,000+ a second, bf16 weights and math keep the fleet large.",
+        "fix": "Train and serve in int8",
+        "after": "Int8 model",
+        "afterSub": "trained in int8, custom kernels",
+        "did": "Weights, activations and KV cache run in int8 with custom kernels, and the model is trained in int8 so there's no gap between training and serving.",
+        "proof": [
+          "33×",
+          "cheaper than late 2022, all changes together"
+        ]
+      }
+    ]
+  }
 }

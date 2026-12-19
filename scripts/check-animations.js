@@ -276,6 +276,18 @@ function checkCore(file, d) {
         else if ((x.options || []).some((o, k) => k !== x.pick && !o.why)) say(file, `decision ${i + 1}: every option the team didn't pick needs a why`);
         if (x.proof && (x.proof.length !== 2 || !x.proof[0] || !x.proof[1])) say(file, `decision ${i + 1}: proof must be [number, label]`);
     });
+    if (d.breakit) { // "Break it" load slider (js/break-it.js)
+        const { load, nodes = [], breaks = [] } = d.breakit, ids = new Set(nodes.map(n => n.id)), max = (load?.stops?.length || 0) - 1;
+        if (!load?.label || max < 1) say(file, 'breakit.load needs a label and at least 2 stops');
+        if (nodes.some(n => !n.id || !n.label || !n.sub) || ids.size !== nodes.length) say(file, 'breakit.nodes need unique id, label and sub');
+        if (!breaks.length) say(file, 'breakit.breaks must be a non-empty list');
+        breaks.forEach((b, i) => {
+            if (!ids.has(b.node)) say(file, `breakit break ${i + 1}: node "${b.node}" is not in nodes`);
+            if (!(b.at >= 1 && b.at <= max) || (i && b.at < breaks[i - 1].at)) say(file, `breakit break ${i + 1}: at must be 1..${max} and in order`);
+            for (const k of ['symptom', 'fix', 'after', 'afterSub', 'did']) if (!b[k]) say(file, `breakit break ${i + 1}: missing "${k}"`);
+        });
+        if (new Set(breaks.map(b => b.node)).size !== breaks.length) say(file, 'breakit: each node can break only once');
+    }
     const today = d.production?.today;
     if (today && (!today.where || !today.rows?.length || today.rows.some(r => !r.what || !r.paper || !r.now))) say(file, 'production.today needs "where" and rows of { what, paper, now }');
     if (d.math) checkCoreMath(file, d.math);
