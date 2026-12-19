@@ -1,0 +1,332 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "The shop's data is growing in different shapes: orders and payments, product catalogues with different fields per category, a \"customers who bought this also bought\" graph, click events by the billion, and product search. One database won't fit them all. Today you learn the families of databases, how indexes make reads fast, and how to pick.",
+  "scope": [
+   [
+    "What must never be wrong?",
+    "Orders and payments: transactions across several tables."
+   ],
+   [
+    "What is huge?",
+    "Click events: **2 billion** a day, written once, read in aggregate."
+   ],
+   [
+    "What is searched by text?",
+    "Product names and descriptions, with typos."
+   ],
+   [
+    "Where do images go?",
+    "Not in a database table: there are **50 million** of them."
+   ]
+  ],
+  "requirements": [
+   "Pick the right kind of store for each data shape",
+   "Make common queries fast with the right indexes",
+   "Understand what indexes cost writes",
+   "Know why some engines favour writes and others reads",
+   "Keep big files out of the database"
+  ],
+  "given": [
+   [
+    "Orders",
+    "~1M / day, relational"
+   ],
+   [
+    "Click events",
+    "2B / day"
+   ],
+   [
+    "Product images",
+    "50M files"
+   ],
+   [
+    "Full scan of 100M rows",
+    "minutes"
+   ],
+   [
+    "Indexed lookup",
+    "a few ms"
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "SQL first",
+    "body": [
+     "A **relational database** (PostgreSQL, MySQL) stores tables with a fixed schema, joins them in queries, and wraps changes in **ACID** transactions: all-or-nothing, consistent, isolated from each other, and durable once committed. Decades of tooling, and one machine goes a long way: millions of rows a day is ordinary.",
+     "Default to SQL. Reach for something else when the data's shape or scale clearly doesn't fit: you only read by key at huge scale, the schema changes per record, you need graph traversals, or you write far more than one machine can take."
+    ]
+   },
+   {
+    "title": "The NoSQL families",
+    "table": [
+     [
+      "Family",
+      "Model",
+      "Good at",
+      "Examples"
+     ],
+     [
+      "Key-value",
+      "Key → opaque value",
+      "Lookups by key at huge scale, very low latency",
+      "DynamoDB, Redis, [[key-value-store]]"
+     ],
+     [
+      "Document",
+      "Key → JSON document",
+      "Records whose fields differ, read whole",
+      "MongoDB, Couchbase"
+     ],
+     [
+      "Wide-column",
+      "Row key → many columns, sorted",
+      "Huge write volumes, time-ordered rows",
+      "Cassandra, HBase, Bigtable"
+     ],
+     [
+      "Graph",
+      "Nodes and edges",
+      "Multi-hop relationships",
+      "Neo4j, Neptune"
+     ],
+     [
+      "Time-series",
+      "Metric + timestamp → value",
+      "Append-heavy metrics, downsampling",
+      "Prometheus, InfluxDB, TimescaleDB"
+     ],
+     [
+      "Search",
+      "Inverted index over text",
+      "Full-text search, relevance, fuzzy matching",
+      "Elasticsearch, OpenSearch"
+     ],
+     [
+      "Columnar (analytics)",
+      "Columns stored together",
+      "Scanning billions of rows for a few columns",
+      "ClickHouse, BigQuery, Snowflake"
+     ]
+    ],
+    "after": "Most real systems use several: SQL for orders, a search engine for the catalogue, a columnar store for analytics, a cache in front. The trick is that one of them is the **source of truth** and the others are copies fed from it."
+   },
+   {
+    "title": "Why indexes matter",
+    "body": [
+     "Without an index, `SELECT * FROM orders WHERE user_id = 42` reads every row: a **full table scan**. On 100 million rows that takes minutes.",
+     "An **index** is a separate, sorted structure that maps column values to rows, like the index at the back of a book. Most databases use a **B-tree**: a wide, shallow tree of sorted pages, so finding one value takes three or four page reads even among billions of rows. Because it's sorted, it also answers ranges (`created_at > '2026-12-01'`) and `ORDER BY` without sorting."
+    ],
+    "check": [
+     "A query filters by `email` and takes 40 seconds on a big table. What's the first thing to check?",
+     "Whether `email` has an index. Without one the database scans every row; `EXPLAIN` will show a sequential scan."
+    ]
+   },
+   {
+    "title": "Index habits",
+    "steps": [
+     "**Composite indexes** follow the leftmost-prefix rule: an index on `(user_id, created_at)` serves `WHERE user_id = 42` and `WHERE user_id = 42 AND created_at > …`, but not `WHERE created_at > …` alone.",
+     "A **covering index** contains every column a query needs, so the database never touches the table.",
+     "Every index costs writes: each insert or update changes every index on the table, and uses disk. Index what you query, not everything.",
+     "Low-selectivity columns (a `status` with three values) rarely help on their own.",
+     "Run `EXPLAIN` on slow queries. Guessing at indexes wastes time."
+    ],
+    "check": [
+     "You have an index on `(country, city)`. Will it speed up `WHERE city = 'Pune'`?",
+     "Not much. The index is sorted by country first, so rows for one city are scattered across it. Add an index that starts with `city`."
+    ]
+   },
+   {
+    "title": "B-trees and LSM trees",
+    "body": [
+     "Every engine first appends each change to a **write-ahead log** (WAL), so a crash can be replayed. They differ in where the data goes next."
+    ],
+    "table": [
+     [
+      "",
+      "B-tree",
+      "LSM tree"
+     ],
+     [
+      "Writes",
+      "Update the page in place",
+      "Add to an in-memory table; flush sorted files (SSTables) to disk; merge them later (compaction)"
+     ],
+     [
+      "Reads",
+      "One path down the tree",
+      "Check memory, then several files; Bloom filters skip files without the key"
+     ],
+     [
+      "Strong at",
+      "Reads and range queries",
+      "Very high write rates"
+     ],
+     [
+      "Cost",
+      "Random writes to disk",
+      "Background compaction; reads can touch several files"
+     ],
+     [
+      "Used by",
+      "PostgreSQL, MySQL InnoDB, SQLite",
+      "Cassandra, RocksDB, LevelDB, HBase"
+     ]
+    ],
+    "after": "That's why the write-heavy designs later on (metrics, ad clicks, chat history) pick LSM-based stores, and the read-heavy, transactional ones pick B-tree databases."
+   },
+   {
+    "title": "Inverted indexes for search",
+    "body": [
+     "`WHERE description LIKE '%wireless%'` can't use a B-tree and scans everything. A search engine builds an **inverted index**: for each word, the list of documents that contain it. `wireless → [17, 204, 9981]`. A query for \"wireless headphones\" intersects two lists.",
+     "Before indexing, text is split into words, lower-cased and reduced to stems (\"running\" → \"run\"), which is how searches match different forms of a word. Results are ranked by relevance (BM25 and similar). Search indexes are copies, rebuilt from the source of truth, and usually a few seconds behind."
+    ],
+    "after": "You'll meet this again in [[search-autocomplete]] and [[email-service]]."
+   },
+   {
+    "title": "Rows or columns",
+    "table": [
+     [
+      "",
+      "Row store (OLTP)",
+      "Column store (OLAP)"
+     ],
+     [
+      "Keeps together",
+      "All fields of one row",
+      "All values of one column"
+     ],
+     [
+      "Fast at",
+      "Read or write one order",
+      "Average price over 2 billion clicks"
+     ],
+     [
+      "Typical query",
+      "`WHERE id = 77`",
+      "`SELECT day, SUM(revenue) … GROUP BY day`"
+     ],
+     [
+      "Examples",
+      "PostgreSQL, MySQL",
+      "ClickHouse, BigQuery, Snowflake, Parquet files"
+     ]
+    ],
+    "after": "Analytics on the main database slows down checkout. Copy events to a column store and run reports there."
+   },
+   {
+    "title": "Files don't go in tables",
+    "body": [
+     "Images, videos and PDFs go in **object storage** (Amazon S3 and similar): cheap, practically unlimited, built for big files. The database keeps the metadata: the object's key, size, owner and permissions. Clients often upload and download directly with signed URLs ([[auth-security]]), and a CDN serves the popular ones ([[edge]]).",
+     "[[object-storage]] later shows how such a store is built inside."
+    ]
+   },
+   {
+    "title": "Choosing, in one table",
+    "table": [
+     [
+      "Need",
+      "Start with"
+     ],
+     [
+      "Transactions across tables, joins, a clear schema",
+      "PostgreSQL or MySQL"
+     ],
+     [
+      "Lookups by key at huge scale, few query shapes",
+      "Key-value (DynamoDB, Cassandra)"
+     ],
+     [
+      "Records with differing fields, read whole",
+      "Document store"
+     ],
+     [
+      "Billions of writes a day, read by time range",
+      "Wide-column or time-series"
+     ],
+     [
+      "Text search",
+      "Elasticsearch / OpenSearch, fed from the source of truth"
+     ],
+     [
+      "Reports over huge history",
+      "Column store"
+     ],
+     [
+      "Files",
+      "Object storage plus metadata in a database"
+     ]
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Trade-off",
+   "q": "Orders, payments and refunds must update several tables together, all or nothing. Which store fits?",
+   "ctx": "",
+   "choices": [
+    "A document store, one document per order",
+    "A relational database with transactions",
+    "A wide-column store",
+    "A search engine"
+   ],
+   "answer": 1,
+   "why": "ACID transactions across tables are what relational databases are built for. The others can do some of this, but SQL is the default when correctness across tables matters."
+  },
+  {
+   "kind": "What breaks",
+   "q": "An index exists on `(user_id, created_at)`. Which query can't use it well?",
+   "ctx": "",
+   "choices": [
+    "`WHERE user_id = 42`",
+    "`WHERE user_id = 42 AND created_at > '2026-12-01'`",
+    "`WHERE user_id = 42 ORDER BY created_at DESC`",
+    "`WHERE created_at > '2026-12-01'`"
+   ],
+   "answer": 3,
+   "why": "A composite index is sorted by its first column. Without `user_id` in the filter, matching rows are spread throughout it. That's the leftmost-prefix rule."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "A metrics system writes 500,000 points a second and reads them by time range. Which storage engine design fits best?",
+   "ctx": "",
+   "choices": [
+    "B-tree with many secondary indexes",
+    "LSM tree",
+    "An in-memory hash table only",
+    "A graph database"
+   ],
+   "answer": 1,
+   "why": "An LSM tree turns random writes into sequential appends and background merges, which handles very high write rates. B-trees update pages in place, which is costlier at this write volume."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Users search products by words in the description, with plural and singular forms matching. What should answer these queries?",
+   "ctx": "",
+   "choices": [
+    "`LIKE '%word%'` on the products table",
+    "A B-tree index on the description column",
+    "A search engine with an inverted index, fed from the products table",
+    "A sorted set in Redis"
+   ],
+   "answer": 2,
+   "why": "An inverted index maps each word (after stemming) to the documents containing it, so lookups are fast and \"headphone\" matches \"headphones\". `LIKE '%…%'` scans every row, and a B-tree can't help with words in the middle of text."
+  },
+  {
+   "kind": "Estimate",
+   "q": "You add three more indexes to a write-heavy table. What happens to each insert?",
+   "ctx": "",
+   "choices": [
+    "Nothing; indexes only affect reads",
+    "It updates the table plus every index, so writes get slower",
+    "It becomes faster, since inserts are sorted",
+    "Inserts lock the indexes until the next vacuum"
+   ],
+   "answer": 1,
+   "why": "Every index is its own structure that must be updated on each write. Indexes speed up reads at the cost of slower writes and more disk."
+  }
+ ]
+}

@@ -1,0 +1,253 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "A customer taps Pay. The payment service calls the card processor, the network hiccups, and no response comes back. Was the card charged? The caller can't know. Retry and you may charge twice; don't retry and you may never charge. Every distributed system faces this, and today you learn the standard answer: timeouts, careful retries, and operations that are safe to repeat.",
+  "scope": [
+   [
+    "How often do calls fail?",
+    "Rarely, about **0.1%**, but at **5,000** payments a minute that's five a minute."
+   ],
+   [
+    "What's the worst outcome?",
+    "Charging a customer twice. Losing a payment is bad too."
+   ],
+   [
+    "Who retries?",
+    "The mobile app, the API gateway, the payment service and the queue consumer: potentially all of them."
+   ],
+   [
+    "How long can a payment take?",
+    "The user waits at most about **10 seconds**."
+   ]
+  ],
+  "requirements": [
+   "Never hang forever on a slow call",
+   "Retry transient failures without overloading the callee",
+   "Never apply the same payment twice",
+   "Publish an event exactly when the database write commits",
+   "Explain what \"exactly once\" can and can't promise"
+  ],
+  "given": [
+   [
+    "Failure rate",
+    "~0.1%"
+   ],
+   [
+    "Payments",
+    "5,000 / min"
+   ],
+   [
+    "User's patience",
+    "~10 s"
+   ],
+   [
+    "Stripe idempotency keys kept",
+    "24 h"
+   ],
+   [
+    "Retry layers",
+    "app, gateway, service, worker"
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "The caller can't tell what happened",
+    "body": [
+     "A call can fail in three ways that look the same from the caller's side: the request never arrived, it arrived and was processed but the response was lost, or it's still running and just slow. Silence doesn't mean nothing happened.",
+     "So any retry may repeat work that already succeeded. The rest of today is about making that safe."
+    ],
+    "check": [
+     "The card processor timed out. Was the card charged?",
+     "Unknown. The request may never have arrived, may have succeeded with the reply lost, or may still be running. Design so that retrying is safe whichever is true."
+    ]
+   },
+   {
+    "title": "Timeouts on every call",
+    "steps": [
+     "Every network call gets a timeout. Without one, a hung dependency ties up threads until the caller falls over too.",
+     "Set it from the callee's real latency, for example a little above its 99th percentile, not a round guess.",
+     "Use a **deadline** for the whole request: if the user waits at most 10 seconds, each hop gets what's left, and nobody keeps working on an answer no one will read.",
+     "A timeout is a failure you have to handle: retry, fall back, or report an error."
+    ]
+   },
+   {
+    "title": "Retry the right way",
+    "steps": [
+     "Retry only **transient** errors: timeouts, connection resets, `503`, `429`. Never `400` or `403`, which will fail the same way again.",
+     "Wait between attempts, growing each time: **exponential backoff** (100 ms, 200 ms, 400 ms…), with a cap.",
+     "Add **jitter**: a random part of the wait, so a thousand clients that failed together don't retry together.",
+     "Limit attempts, and retry at **one layer**. If the app, gateway and service each try 3 times, one failing call becomes `3 × 3 × 3 = 27` calls.",
+     "A **circuit breaker** stops calling a dependency that keeps failing, fails fast for a while, then lets a test request through."
+    ],
+    "after": "The Real world tab has AWS's own write-up on timeouts, retries and backoff with jitter.",
+    "check": [
+     "Four layers each retry up to 3 times. How many calls can one user request turn into?",
+     "`3⁴ = 81` calls to the bottom service. Retry at one layer, or use a shared retry budget."
+    ]
+   },
+   {
+    "title": "Idempotency",
+    "body": [
+     "An operation is **idempotent** if doing it twice has the same effect as doing it once. Some are by nature: \"set the address to X\", `DELETE order 77`, `PUT` of a whole resource. Others aren't: \"charge $20\", \"add 1 to the counter\", most `POST`s.",
+     "Retries are only safe on idempotent operations. So make the others idempotent."
+    ],
+    "table": [
+     [
+      "Operation",
+      "Idempotent?",
+      "Make it safe"
+     ],
+     [
+      "`SET balance = 80`",
+      "Yes",
+      "Already safe (but beware lost updates, see [[concurrency]])"
+     ],
+     [
+      "`balance = balance - 20`",
+      "No",
+      "Record the transfer id; skip if seen"
+     ],
+     [
+      "Charge a card",
+      "No",
+      "Idempotency key"
+     ],
+     [
+      "Send an email",
+      "No",
+      "Record the message id as sent"
+     ],
+     [
+      "Insert an order",
+      "No",
+      "Unique constraint on a client-made order id"
+     ]
+    ]
+   },
+   {
+    "title": "Idempotency keys",
+    "steps": [
+     "The client generates a unique key for each **operation**, not each attempt: one UUID when the user taps Pay.",
+     "It sends the key with every retry: `Idempotency-Key: 7f3c…`.",
+     "The server, in the **same transaction** as the work, stores the key with the result. A unique constraint on the key stops two attempts racing.",
+     "A repeat with a known key gets the stored result, with no new charge.",
+     "A repeat with the same key but different parameters is an error, since it's a client bug.",
+     "Keys expire after a while: Stripe keeps them for at least 24 hours, so retries must happen within that window."
+    ],
+    "check": [
+     "Why must the key be stored in the same transaction as the payment record?",
+     "If they're separate, a crash between them leaves a payment with no key (so a retry charges again) or a key with no payment (so a retry wrongly reports success)."
+    ]
+   },
+   {
+    "title": "At most, at least, exactly once",
+    "table": [
+     [
+      "Guarantee",
+      "How",
+      "Risk"
+     ],
+     [
+      "At most once",
+      "Acknowledge, then process",
+      "A crash loses the message"
+     ],
+     [
+      "At least once",
+      "Process, then acknowledge",
+      "A crash means it's processed again"
+     ],
+     [
+      "Exactly once (effectively)",
+      "At least once + idempotent processing or dedup",
+      "Needs a dedup store or idempotent writes"
+     ]
+    ],
+    "after": "True exactly-once delivery over a network isn't possible; what systems offer is exactly-once **effect**. Kafka's exactly-once mode (idempotent producers plus transactions) covers reads and writes inside Kafka. The moment you call a card processor or send an email, you need your own idempotency again."
+   },
+   {
+    "title": "Deduplication",
+    "body": [
+     "When you can't make the work itself idempotent, remember what you've already done. Give every message an id, and before processing, check and record it: `SET seen:<id> 1 NX EX 86400` in Redis, or an insert into a table with a unique key. The window must be longer than any redelivery or retry can arrive."
+    ]
+   },
+   {
+    "title": "The dual-write problem and the outbox",
+    "body": [
+     "The order service saves the order to its database and publishes `OrderPlaced` to Kafka. If it crashes between the two, either the order exists with no event (the warehouse never ships) or the event exists with no order. Two systems, no shared transaction.",
+     "The **transactional outbox** fixes it: in the same database transaction as the order, insert a row into an `outbox` table. A relay process reads the outbox and publishes each row, marking it sent. Either both rows commit or neither does. The relay may publish twice after a crash, so consumers still dedupe. **Change data capture** (Debezium reading the database log) is the same idea without polling."
+    ],
+    "after": "[[payment-system]] and [[digital-wallet]] lean on all of this."
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "What breaks",
+   "q": "The app, the gateway and the payment service each retry failed calls 3 times. The card processor slows down. What happens?",
+   "ctx": "",
+   "choices": [
+    "Each layer's retries cancel out",
+    "One user request can become up to 27 calls, piling more load on the struggling processor",
+    "Requests succeed faster",
+    "Only the gateway's retries count"
+   ],
+   "answer": 1,
+   "why": "Retries multiply across layers: `3 × 3 × 3 = 27`. Retry at one layer with backoff and jitter, and use a circuit breaker so a slow dependency isn't buried."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Which of these is naturally safe to retry?",
+   "ctx": "",
+   "choices": [
+    "`POST /charges` for $20",
+    "`UPDATE accounts SET balance = balance - 20`",
+    "`PUT /users/42/address` with the full new address",
+    "Sending a push notification"
+   ],
+   "answer": 2,
+   "why": "Setting a resource to a given state gives the same result however many times you do it. Charging, decrementing and sending all repeat their effect."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "When should the client create a new idempotency key?",
+   "ctx": "",
+   "choices": [
+    "For every HTTP attempt",
+    "Once per user operation, reused for all its retries",
+    "Once per day",
+    "Once per server"
+   ],
+   "answer": 1,
+   "why": "The key names the operation, so every retry of that operation must carry the same key. A fresh key per attempt would make each retry look like a new payment."
+  },
+  {
+   "kind": "What breaks",
+   "q": "The order service writes the order, then publishes an event to Kafka. It crashes in between. What's the result, and the fix?",
+   "ctx": "",
+   "choices": [
+    "Nothing; Kafka retries",
+    "The order exists but no event is sent; write an outbox row in the same transaction and publish from it",
+    "The database rolls back the order",
+    "The event is sent twice"
+   ],
+   "answer": 1,
+   "why": "That's the dual-write problem. The outbox makes the order and the event commit together; a relay publishes the event afterwards."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Many clients failed at the same moment. They all retry after exactly 1 s, then 2 s, then 4 s. What's missing?",
+   "ctx": "",
+   "choices": [
+    "A longer timeout",
+    "Jitter, a random part of each wait, so retries spread out",
+    "More retries",
+    "A bigger queue"
+   ],
+   "answer": 1,
+   "why": "Without jitter, clients that failed together retry together, in synchronized waves. Random delays spread the load."
+  }
+ ]
+}

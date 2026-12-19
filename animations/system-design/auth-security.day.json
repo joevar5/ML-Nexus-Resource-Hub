@@ -1,0 +1,286 @@
+{
+ "minutes": 25,
+ "brief": {
+  "scenario": "Your app now runs on many stateless servers behind a load balancer, and a mobile app is coming. Users log in with a password or with Google. The security review asks four questions: how does each server know who is calling, how fast can you log someone out, how are passwords stored, and is every hop encrypted? Today you answer all four.",
+  "scope": [
+   [
+    "Who are the clients?",
+    "A web app in the browser, a mobile app, and later a few partner services calling the API."
+   ],
+   [
+    "How do users sign in?",
+    "Email and password, or \"Sign in with Google\"."
+   ],
+   [
+    "How fast must logout work?",
+    "A stolen session must be killable within minutes, not days."
+   ],
+   [
+    "What happens if the database leaks?",
+    "Plan for it: passwords must not be readable even then."
+   ]
+  ],
+  "requirements": [
+   "Any server can check who is calling, without sticky sessions",
+   "Logout and revocation that take effect quickly",
+   "Third-party sign-in without seeing the user's Google password",
+   "Passwords stored so a leaked database doesn't reveal them",
+   "Encryption on every network hop and for data at rest"
+  ],
+  "given": [
+   [
+    "Servers",
+    "Stateless, behind a load balancer"
+   ],
+   [
+    "Clients",
+    "web, mobile, partners"
+   ],
+   [
+    "Access token life",
+    "5–15 min"
+   ],
+   [
+    "Password hash",
+    "Argon2id (OWASP)"
+   ],
+   [
+    "Transport",
+    "TLS 1.3"
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "Authentication and authorization",
+    "body": [
+     "Two different questions that are easy to mix up. **Authentication** (authn) asks *who are you?* and is answered by a password, a passkey or a Google sign-in. **Authorization** (authz) asks *what may you do?*: can user 1042 cancel order 77?",
+     "Authenticate once at login, then hand the client something it can show on every later request: a **session id** or a **token**. Authorization is checked on every request, close to the data, by the service that owns it."
+    ],
+    "check": [
+     "A logged-in user changes the order id in the URL and sees someone else's order. Which check is missing?",
+     "Authorization. The user is authenticated, but the orders service never checked that the order belongs to them."
+    ]
+   },
+   {
+    "title": "Session store vs JWT",
+    "body": [
+     "Login runs on the stateless tier, and there are two ways to remember who a user is. A **session** cookie holds only a random id (`sessionid=5ho1ou08…`); the user's data sits server side in the shared store, and every request looks it up. A **JWT** (JSON Web Token) carries the data itself (`user 1042 · Maya · member`) plus a signature; any server checks the signature and needs no lookup.",
+     "The catch is logout. Deleting a session row ends it at once. A JWT stays valid until it expires, even after the user logs out, because no server remembers it. So keep JWTs short-lived (5–15 min) with a refresh token, or keep a small deny-list of revoked token ids, which is a lookup again."
+    ],
+    "table": [
+     [
+      "",
+      "Session store",
+      "JWT"
+     ],
+     [
+      "Where the data lives",
+      "Server side (Redis, DB)",
+      "In the token, on the client"
+     ],
+     [
+      "Per-request cost",
+      "One store lookup",
+      "Verify a signature"
+     ],
+     [
+      "Logout / revoke",
+      "Delete the row, instant",
+      "Wait for expiry, or a deny-list"
+     ],
+     [
+      "Good fit",
+      "One app, instant revoke matters",
+      "Many services, APIs, mobile"
+     ]
+    ],
+    "check": [
+     "Maya logs out, but an attacker copied her JWT a minute ago. Does the server reject it?",
+     "No. The signature is still valid until it expires. Short expiry or a deny-list of revoked tokens closes that gap."
+    ]
+   },
+   {
+    "title": "Access tokens and refresh tokens",
+    "steps": [
+     "At login the server issues a short-lived **access token** (say 10 minutes) and a long-lived **refresh token** (say 30 days).",
+     "Every API call carries the access token. Servers verify its signature and expiry; no database needed.",
+     "When it expires, the client sends the refresh token to the auth service, which checks it against its store and issues a new access token.",
+     "Logout or a stolen phone: delete the refresh token. The attacker keeps access for at most one access-token lifetime.",
+     "**Rotate** refresh tokens: each use returns a new one and kills the old. If an old one is used again, someone copied it, so revoke the whole family."
+    ],
+    "after": "This splits the cost: the fast path (every request) is a signature check, and only the rare refresh touches the store."
+   },
+   {
+    "title": "Where the browser keeps it",
+    "table": [
+     [
+      "Store",
+      "Risk",
+      "Use for"
+     ],
+     [
+      "`HttpOnly; Secure; SameSite` cookie",
+      "Sent automatically, so guard against cross-site requests (SameSite, CSRF tokens)",
+      "Browser sessions and refresh tokens"
+     ],
+     [
+      "`localStorage`",
+      "Any injected script can read it (XSS)",
+      "Avoid for tokens"
+     ],
+     [
+      "App memory",
+      "Lost on reload",
+      "Short-lived access tokens in a single-page app"
+     ],
+     [
+      "OS keychain",
+      "Safe on the device",
+      "Mobile apps"
+     ]
+    ],
+    "after": "`HttpOnly` hides the cookie from JavaScript, `Secure` sends it only over HTTPS, and `SameSite=Lax` or `Strict` stops most cross-site request forgery."
+   },
+   {
+    "title": "Sign in with Google: OAuth 2.0 and OpenID Connect",
+    "body": [
+     "**OAuth 2.0** lets a user grant your app limited access at another service without giving you their password. **OpenID Connect** (OIDC) adds a signed **ID token** that says who the user is, which is what \"Sign in with Google\" uses."
+    ],
+    "steps": [
+     "Your app redirects the user to Google with the scopes it wants and a one-time **PKCE** code challenge.",
+     "The user signs in at Google, never on your site, and approves.",
+     "Google redirects back with a short-lived **authorization code**.",
+     "Your server swaps the code (plus the PKCE verifier) for tokens, over a back channel.",
+     "You verify the ID token's signature, issuer, audience and expiry, then create your own session."
+    ],
+    "after": "PKCE stops an attacker who intercepts the code from using it, because only your app knows the verifier. Use it for every client, mobile and single-page apps especially.",
+    "check": [
+     "Why does Google return a code instead of the tokens directly in the redirect URL?",
+     "URLs leak through browser history, logs and referrer headers. A short-lived code that only your server can swap (with its secret or PKCE verifier) keeps the tokens off the front channel."
+    ]
+   },
+   {
+    "title": "Storing passwords",
+    "body": [
+     "Never store passwords, and never store a plain fast hash like SHA-256 either: attackers can try billions of guesses a second against a leaked table. Use a deliberately **slow, salted** password hash."
+    ],
+    "table": [
+     [
+      "Choice",
+      "Verdict"
+     ],
+     [
+      "Plain text or encrypted",
+      "Never. Whoever has the key has every password"
+     ],
+     [
+      "SHA-256, MD5",
+      "Too fast to guess against"
+     ],
+     [
+      "Argon2id",
+      "OWASP's first choice: at least 19 MiB of memory, 2 iterations"
+     ],
+     [
+      "bcrypt",
+      "Fine for existing systems: work factor 10 or more, inputs capped at 72 bytes"
+     ],
+     [
+      "PBKDF2",
+      "When FIPS compliance requires it: 600,000+ iterations"
+     ]
+    ],
+    "after": "A **salt** is a random value stored with each hash, so two users with the same password get different hashes and precomputed tables are useless. Add rate limits on login and support passkeys so fewer users depend on passwords at all.",
+    "check": [
+     "Two users both pick `summer2026`. With salted hashes, do their rows match?",
+     "No. Each has its own random salt, so the hashes differ, and an attacker must crack each one separately."
+    ]
+   },
+   {
+    "title": "Encryption in transit and at rest",
+    "steps": [
+     "**In transit**: TLS on every hop users touch. TLS 1.3 sets up a connection in one round trip and drops old, weak ciphers. Send `Strict-Transport-Security` so browsers refuse plain HTTP.",
+     "**Inside the network**: either trust the private network after TLS terminates at the edge, or use **mutual TLS** (mTLS) so services prove who they are to each other. A service mesh can do this for you.",
+     "**At rest**: encrypt disks and backups. A **key management service** (KMS) holds the master keys; data keys are encrypted with them (envelope encryption), so keys can be rotated without rewriting all data.",
+     "**Secrets** (database passwords, API keys) live in a secrets manager, never in the code repository."
+    ]
+   },
+   {
+    "title": "Signed URLs",
+    "body": [
+     "Big files shouldn't pass through your servers. A **signed URL** (S3 calls it a pre-signed URL) lets a client upload or download one object directly from storage for a few minutes. Your server checks the user, then signs a URL that names the object, the action and an expiry. Storage checks the signature; no one else can reuse it after it expires."
+    ],
+    "after": "You'll see this in [[video-streaming]], [[file-sync-storage]] and [[object-storage]], wherever clients move large files."
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Trade-off",
+   "q": "Twenty microservices must check every request's user quickly, without calling a central service each time. What should the client send?",
+   "ctx": "",
+   "choices": [
+    "A session id that each service looks up in the main database",
+    "A short-lived signed token (JWT) that each service verifies locally",
+    "The user's password on every request",
+    "Nothing; the load balancer remembers the user"
+   ],
+   "answer": 1,
+   "why": "A signed token can be checked by any service with the public key, with no lookup. Keep it short-lived and pair it with a refresh token, because it can't be revoked instantly."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A phone with a logged-in app is stolen. Access tokens last 10 minutes and refresh tokens 30 days. You revoke the refresh token at once. How long can the thief still call the API?",
+   "ctx": "",
+   "choices": [
+    "30 days",
+    "Until the user changes their password",
+    "Up to 10 minutes",
+    "Not at all, from the moment of revocation"
+   ],
+   "answer": 2,
+   "why": "The current access token stays valid until it expires, at most 10 minutes. After that the app needs the refresh token, which no longer works. That's why access tokens are kept short."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A breach leaks the users table. Passwords were stored as unsalted SHA-256 hashes. What's the main problem?",
+   "ctx": "",
+   "choices": [
+    "Nothing, since hashes can't be reversed",
+    "Attackers can guess billions of passwords a second, and identical passwords share a hash",
+    "Only passwords longer than 72 bytes are exposed",
+    "The attacker also needs the TLS certificate"
+   ],
+   "answer": 1,
+   "why": "SHA-256 is built to be fast, which helps attackers guess. No salt means one guess tests every user at once and precomputed tables work. Use Argon2id or bcrypt with a per-user salt."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Your single-page app stores its JWT in `localStorage`. A security reviewer flags it. Why?",
+   "ctx": "",
+   "choices": [
+    "`localStorage` is wiped on every page load",
+    "Any script injected into the page (XSS) can read it and send it away",
+    "Browsers send `localStorage` with every request",
+    "`localStorage` is limited to 4 KB"
+   ],
+   "answer": 1,
+   "why": "Anything in `localStorage` is readable by JavaScript, so one XSS bug leaks the token. An `HttpOnly; Secure; SameSite` cookie, which scripts can't read, is the usual safer place."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Users upload 2 GB videos. Sending them through your API servers saturates their network. What's the standard fix?",
+   "ctx": "",
+   "choices": [
+    "Bigger API servers",
+    "Compress videos in the browser before upload",
+    "Hand the client a short-lived signed URL to upload straight to object storage",
+    "Have users email the files"
+   ],
+   "answer": 2,
+   "why": "The server checks the user and signs a URL for that one object and action, valid for minutes. The bytes go straight to storage, and the API servers only handle the small metadata calls."
+  }
+ ]
+}

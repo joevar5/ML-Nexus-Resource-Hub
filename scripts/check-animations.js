@@ -351,6 +351,7 @@ function checkTrace(file, d) {
 
 // System Design calendar (js/sd-days.js): days.json lists 40 days in 5 weeks; each written day is a *.day.json with 5 questions.
 // Day text links other days as [[id]], and a day's "uses" lists the Basics days it builds on.
+const BASICS_WORDS = { redis: /\bredis\b/g, caching: /\bcach(e|es|ed|ing)\b/g, sharding: /\bshard/g, replication: /\breplica/g, 'queues-streams': /\b(kafka|queue|consumer group)/g, 'real-time': /websocket|long poll|server-sent/g, 'auth-security': /\b(jwt|oauth|tls|signed url|pre-signed)\b/g, 'delivery-guarantees': /idempoten|exactly.once|at.least.once|dedup/g, concurrency: /\b(lock|locks|locking|saga|two-phase|2pc|isolation)\b/g, 'consistent-hashing': /consistent hash|hash ring/g };
 function checkDays(file, d) {
     if (d.days?.length !== 40 || d.weeks?.length !== 5) say(file, 'needs 40 days and 5 weeks');
     const ids = new Set((d.days || []).map(x => x.id));
@@ -359,6 +360,11 @@ function checkDays(file, d) {
         if (!/^[a-z0-9-]+$/.test(day.id || '')) say(file, `day ${i + 1}: needs an id of a-z, 0-9 and -`);
         if (day.file && day.file !== day.id + '.day.json') say(file, `day ${i + 1}: file should be ${day.id}.day.json`);
         for (const u of day.uses || []) if (!ids.has(u) || d.days.findIndex(x => x.id === u) >= i) say(file, `day ${i + 1}: uses "${u}", which isn't an earlier day`);
+        // a system day that leans on a Basics topic (3+ mentions) should list it in "uses", so the Builds on row links it
+        if (i >= 16 && day.file && fs.existsSync(path.join(path.dirname(file), day.file))) {
+            const text = fs.readFileSync(path.join(path.dirname(file), day.file), 'utf8').toLowerCase();
+            for (const [id, re] of Object.entries(BASICS_WORDS)) if ((text.match(re) || []).length >= 3 && !(day.uses || []).includes(id)) say(file, `day ${i + 1} (${day.id}) mentions ${id} 3+ times but doesn't list it in "uses"`);
+        }
         if (day.file && fs.existsSync(path.join(path.dirname(file), day.file))) for (const [, r] of fs.readFileSync(path.join(path.dirname(file), day.file), 'utf8').matchAll(/\[\[([^\]]+)\]\]/g)) if (!ids.has(r)) say(day.file, `links [[${r}]], which is not a day id`);
     });
     const icons = fs.readFileSync(path.join(ROOT, 'js/sd-days.js'), 'utf8');

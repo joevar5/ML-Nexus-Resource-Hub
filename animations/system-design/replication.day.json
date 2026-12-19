@@ -1,0 +1,299 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "The shop's single database is a risk: if it dies, the site dies, and its CPU is mostly spent on reads. You add copies. Copies bring new questions: which copy takes writes, how far behind the others can be, what a user sees right after saving, and what happens when the network splits the copies apart. Today is replication and the consistency trade-offs it forces.",
+  "scope": [
+   [
+    "Read to write ratio?",
+    "About **10 : 1**."
+   ],
+   [
+    "How long can the database be down?",
+    "Under a minute of write downtime when the primary fails."
+   ],
+   [
+    "Can a user see stale data?",
+    "Other users' changes: a second or two is fine. Their own changes: never, right after saving."
+   ],
+   [
+    "One region or several?",
+    "One today; a second region next year."
+   ]
+  ],
+  "requirements": [
+   "Survive the loss of the primary database",
+   "Spread reads over several copies",
+   "Users always see their own writes",
+   "Know what a failover can lose",
+   "Explain the trade-off when the network splits"
+  ],
+  "given": [
+   [
+    "Reads : writes",
+    "10 : 1"
+   ],
+   [
+    "Replicas",
+    "1 primary + 3"
+   ],
+   [
+    "Typical replica lag",
+    "< 1 s, spikes to 30 s"
+   ],
+   [
+    "Quorum example",
+    "N = 3, W = 2, R = 2"
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "Why keep copies",
+    "steps": [
+     "**Availability**: if one machine dies, another has the data.",
+     "**Read scale**: most apps read far more than they write, so spread reads over copies.",
+     "**Latency**: a copy in another region serves nearby users faster.",
+     "**Recovery**: a copy taken at the right moment is a backup (but a replica faithfully copies a mistaken `DELETE`, so keep real backups too)."
+    ]
+   },
+   {
+    "title": "Leader and followers",
+    "body": [
+     "The common setup: one **primary** (leader) takes all writes and streams its change log to **replicas** (followers), which apply the changes in the same order. Reads can go to any copy. PostgreSQL, MySQL, MongoDB and Redis all work this way."
+    ],
+    "table": [
+     [
+      "Replication",
+      "The primary confirms a write…",
+      "Trade-off"
+     ],
+     [
+      "Synchronous",
+      "…after a replica has it too",
+      "No loss on failover, but a slow replica slows every write"
+     ],
+     [
+      "Asynchronous",
+      "…as soon as it has it itself",
+      "Fast; a failover can lose the last writes"
+     ],
+     [
+      "Semi-synchronous",
+      "…after at least one replica has it",
+      "The usual middle ground"
+     ]
+    ],
+    "check": [
+     "The primary crashes one second after confirming an order. Replication is asynchronous and the replica hadn't received it. What happens on failover?",
+     "The promoted replica never saw the order, so it's lost even though the user saw \"confirmed\". Semi-synchronous replication would have prevented it."
+    ]
+   },
+   {
+    "title": "Replica lag and what users notice",
+    "body": [
+     "Asynchronous replicas are usually a fraction of a second behind, but under load the lag can reach seconds or minutes. Three symptoms show up, each with a standard fix."
+    ],
+    "table": [
+     [
+      "Symptom",
+      "Example",
+      "Fix"
+     ],
+     [
+      "Can't read your own write",
+      "Maya edits her bio, refreshes, and sees the old one",
+      "**Read-your-writes**: read her own data from the primary for a short time after she writes, or wait until a replica has caught up to her write"
+     ],
+     [
+      "Time goes backwards",
+      "A comment appears, then vanishes on the next refresh",
+      "**Monotonic reads**: keep each user on the same replica"
+     ],
+     [
+      "Answers before questions",
+      "A reply is visible before the message it answers",
+      "**Consistent prefix**: keep related writes in one ordered stream (one shard or partition)"
+     ]
+    ],
+    "check": [
+     "A user saves a setting and the next page shows the old value. Name the guarantee that's missing and one fix.",
+     "Read-your-writes. Route that user's reads to the primary for a few seconds after a write, or read from a replica only once it has applied their write."
+    ]
+   },
+   {
+    "title": "Failover",
+    "steps": [
+     "**Detect**: the primary misses heartbeats for, say, 10 seconds.",
+     "**Choose**: promote the replica with the most recent data.",
+     "**Reconfigure**: clients and other replicas switch to the new primary.",
+     "**Fence the old one**: if the old primary was only slow, not dead, it must not keep accepting writes. Two primaries at once is **split brain**, and it corrupts data."
+    ],
+    "after": "Timeouts are a trade: too short and a busy primary is wrongly replaced; too long and writes are down longer. [[coordination]] covers how clusters agree on who is leader."
+   },
+   {
+    "title": "Several leaders, or none",
+    "table": [
+     [
+      "Design",
+      "How",
+      "Good for",
+      "Catch"
+     ],
+     [
+      "Single leader",
+      "One primary takes writes",
+      "Most systems",
+      "Writes limited to one machine and one region"
+     ],
+     [
+      "Multi-leader",
+      "A leader per region; they sync with each other",
+      "Multi-region writes, offline apps",
+      "Two regions can change the same row: conflicts to resolve"
+     ],
+     [
+      "Leaderless (Dynamo-style)",
+      "Clients write to several replicas and read from several",
+      "High availability, no failover step",
+      "Reads may disagree, so the system must reconcile"
+     ]
+    ],
+    "after": "Conflict handling is the hard part of multi-leader: **last write wins** is simple but silently drops one change; **CRDTs** (data types that merge, like counters and sets) and app-level merges keep both."
+   },
+   {
+    "title": "Quorums",
+    "body": [
+     "In a leaderless store each key lives on **N** replicas. A write succeeds once **W** of them confirm; a read asks **R** of them and takes the newest answer. If `W + R > N`, every read set overlaps every write set in at least one replica, so a read sees the latest confirmed write.",
+     "With N = 3, W = 2, R = 2: one replica can be down and both reads and writes still work. W = 1 makes writes fast but reads may miss them; R = 1 makes reads fast but they may be stale."
+    ],
+    "after": "Lagging replicas are repaired by **read repair** (fix stale copies seen during a read) and background **anti-entropy** with Merkle trees. [[key-value-store]] builds a full store on these ideas.",
+    "check": [
+     "N = 5. You want writes to survive two replicas being down and reads to always see the latest write. Pick W and R.",
+     "W = 3 (so two can be down), and R = 3, since `3 + 3 > 5` guarantees overlap."
+    ]
+   },
+   {
+    "title": "CAP, and what it really says",
+    "body": [
+     "When the network **partitions** (some replicas can't reach others), each side must choose: refuse requests it can't confirm (**consistency**), or answer anyway with possibly stale data (**availability**). That's CAP. It's a choice you make only during a partition, and partitions do happen.",
+     "Most of the time there's no partition, and the trade-off is **latency against consistency**: waiting for more replicas is safer but slower. That extension is called **PACELC**."
+    ],
+    "table": [
+     [
+      "Choose",
+      "During a partition",
+      "Examples"
+     ],
+     [
+      "Consistency (CP)",
+      "Some requests fail or wait",
+      "Bank balances, inventory, leader election (etcd, ZooKeeper)"
+     ],
+     [
+      "Availability (AP)",
+      "Every request answers; copies converge later",
+      "Shopping carts, likes, presence, DNS"
+     ]
+    ]
+   },
+   {
+    "title": "Consistency models, strongest to weakest",
+    "table": [
+     [
+      "Model",
+      "Promise"
+     ],
+     [
+      "Linearizable (strong)",
+      "Every read sees the latest write, as if there were one copy"
+     ],
+     [
+      "Causal",
+      "If B depends on A (a reply to a message), everyone sees A before B"
+     ],
+     [
+      "Read-your-writes",
+      "You always see your own writes"
+     ],
+     [
+      "Monotonic reads",
+      "You never see older data after newer data"
+     ],
+     [
+      "Eventual",
+      "If writes stop, all copies end up the same, sometime"
+     ]
+    ],
+    "after": "Pick per feature, not per system. A like count can be eventual; an account balance can't."
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "What breaks",
+   "q": "A user posts a comment, the page reloads from a replica, and the comment is missing. A second later it appears. What's happening, and what's the usual fix?",
+   "ctx": "",
+   "choices": [
+    "The write failed and was retried; add more retries",
+    "Replica lag; read this user's data from the primary for a short time after they write",
+    "The cache is too big; shrink it",
+    "A network partition; switch to multi-leader"
+   ],
+   "answer": 1,
+   "why": "The replica hadn't applied the write yet. Read-your-writes consistency is the guarantee the user expects, and routing their reads to the primary briefly is the simplest way to give it."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Payments must never lose a confirmed write if the primary dies, but writes can afford a few extra milliseconds. Which replication mode?",
+   "ctx": "",
+   "choices": [
+    "Asynchronous to all replicas",
+    "Semi-synchronous: confirm once at least one replica has the write",
+    "No replication; nightly backups",
+    "Multi-leader across two regions"
+   ],
+   "answer": 1,
+   "why": "Waiting for one replica means a confirmed write exists on two machines, so a failover to that replica loses nothing, without waiting for every replica."
+  },
+  {
+   "kind": "Estimate",
+   "q": "A leaderless store has N = 3. Which settings guarantee a read sees the latest confirmed write?",
+   "ctx": "",
+   "choices": [
+    "W = 1, R = 1",
+    "W = 1, R = 2",
+    "W = 2, R = 2",
+    "W = 3, R = 0"
+   ],
+   "answer": 2,
+   "why": "Reads see the latest write when `W + R > N`. `2 + 2 = 4 > 3`, so the read and write sets always share a replica. `1 + 1` and `1 + 2` don't exceed 3."
+  },
+  {
+   "kind": "What breaks",
+   "q": "During failover the old primary was only slow, came back, and both nodes accepted writes for a minute. What is this called?",
+   "ctx": "",
+   "choices": [
+    "Replica lag",
+    "Split brain",
+    "Read repair",
+    "A hot key"
+   ],
+   "answer": 1,
+   "why": "Two nodes both acting as primary is split brain. Their writes conflict and can corrupt data. Failover must fence the old primary so it can't accept writes."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "During a network partition, which feature should keep answering even if data is slightly stale?",
+   "ctx": "",
+   "choices": [
+    "Moving money between accounts",
+    "Assigning the last seat on a flight",
+    "Showing how many people liked a post",
+    "Electing the cluster's leader"
+   ],
+   "answer": 2,
+   "why": "A like count that's briefly off harms no one, so availability wins. Money, the last seat and leader election need consistency, even if some requests must wait or fail."
+  }
+ ]
+}

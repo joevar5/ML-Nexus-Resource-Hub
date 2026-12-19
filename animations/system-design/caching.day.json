@@ -1,0 +1,347 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "Your product page reads the database **40 times** per view, peak traffic is **20,000 views a second**, and the database is at 90% CPU. Most of those reads return the same data every time: prices change a few times a day, descriptions almost never. Today you learn where to keep copies, how to keep them fresh enough, and the ways caches fail.",
+  "scope": [
+   [
+    "How stale can data be?",
+    "Descriptions: an hour is fine. Prices: under a minute. Stock count at checkout: never stale."
+   ],
+   [
+    "How much is hot?",
+    "About **5%** of products get **80%** of views."
+   ],
+   [
+    "What if the cache dies?",
+    "The site must stay up, even if slower. The database must not be crushed."
+   ],
+   [
+    "Who writes?",
+    "An admin tool updates products; the shop only reads."
+   ]
+  ],
+  "requirements": [
+   "Serve most reads from memory, not the database",
+   "Bound how stale each kind of data can be",
+   "Survive a cache restart without overloading the database",
+   "Avoid stampedes when a hot key expires",
+   "Know which layer to check when users see old data"
+  ],
+  "given": [
+   [
+    "Views / s",
+    "20,000"
+   ],
+   [
+    "DB reads / view",
+    "40"
+   ],
+   [
+    "Hot set",
+    "5% of products, 80% of views"
+   ],
+   [
+    "Memory read",
+    "~1 ms over the network"
+   ],
+   [
+    "Disk-backed DB read",
+    "~5–10 ms"
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "Why caches work",
+    "body": [
+     "Most systems read the same small set of data again and again. Keep a copy of that hot set in memory and most reads skip the database. If 95% of reads hit the cache, the database sees one read in twenty, which turns 800,000 reads a second into 40,000.",
+     "The price is that a cache is a copy, and copies go stale. Every caching decision is a trade between speed and how old an answer you're willing to give."
+    ],
+    "check": [
+     "Your cache hit rate drops from 99% to 98%. Why might the database's load double?",
+     "Misses go from 1% to 2% of reads, and every miss goes to the database. Load on the database depends on the miss rate, not the hit rate."
+    ]
+   },
+   {
+    "title": "Eight caches between the user and the disk",
+    "body": [
+     "A single read can pass up to eight caches on its way down, and it stops at the first one that has a fresh copy (a **hit**). Every layer saves time, and every layer can hand back an old answer.",
+     "Say a user fixes a typo in a post. The database has the new text, but some friends still see the typo. The write worked; a cache above the database is still holding the old copy. Walk the layers from the top to find it. The bottom two are run by the database and the kernel, and writes pass through them, so stale data almost always comes from the top six."
+    ],
+    "table": [
+     [
+      "Layer",
+      "Lives in",
+      "Check it",
+      "Fix it"
+     ],
+     [
+      "1. Browser",
+      "The user's device",
+      "Private window, or `Cache-Control` in dev tools",
+      "Lower `max-age`; `no-cache` on pages that change"
+     ],
+     [
+      "2. CDN",
+      "Edge servers near users",
+      "The CDN's cache-status header",
+      "Purge the URL; mark per-user pages `private`"
+     ],
+     [
+      "3. Reverse proxy",
+      "Nginx in front of the app",
+      "The route's proxy cache settings",
+      "Shorter TTL, or don't cache that route"
+     ],
+     [
+      "4. App memory",
+      "Each server's RAM (`lru_cache`)",
+      "Refresh a few times: old, new, old means different servers",
+      "Clear on every server, or move to a shared cache"
+     ],
+     [
+      "5. Shared cache",
+      "Redis / Memcached",
+      "Read the key",
+      "Delete the key on write; always set a TTL"
+     ],
+     [
+      "6. ORM session",
+      "The ORM's identity map",
+      "Only stale inside one request or session?",
+      "`refresh()` the object or open a new session"
+     ],
+     [
+      "7. DB buffer pool",
+      "Database memory",
+      "Managed by the database",
+      "Nothing to clear"
+     ],
+     [
+      "8. OS page cache",
+      "Kernel memory",
+      "Managed by the kernel",
+      "Nothing to clear"
+     ]
+    ],
+    "after": "Layer 4 is the trap once you scale out. Three servers mean three separate in-memory caches, so clearing one leaves the other two stale. That is why shared data belongs in the shared cache (layer 5), not per server.",
+    "check": [
+     "A friend refreshes the post three times and sees the fix, the typo, then the fix again. Which layer is the likely culprit?",
+     "In-process app memory (layer 4): the load balancer sends each refresh to a different server, and only some servers dropped their copy. Clear it everywhere or move it to the shared cache."
+    ]
+   },
+   {
+    "title": "Reading through a cache",
+    "table": [
+     [
+      "Pattern",
+      "How",
+      "Good for"
+     ],
+     [
+      "Cache-aside (lazy loading)",
+      "App reads the cache; on a miss it reads the DB and fills the cache",
+      "The default. Only requested data is cached; a cache outage just means slower reads"
+     ],
+     [
+      "Read-through",
+      "The cache itself loads from the DB on a miss",
+      "Same idea, but the loading code lives in a cache library or service"
+     ],
+     [
+      "Refresh-ahead",
+      "Reload hot keys shortly before they expire",
+      "Hot keys that must never miss"
+     ]
+    ],
+    "after": "Cache-aside is what most of the later days use: `value = cache.get(k)`, and if it's empty, `value = db.read(k)` then `cache.set(k, value, ttl)`."
+   },
+   {
+    "title": "Writing through a cache",
+    "table": [
+     [
+      "Pattern",
+      "How",
+      "Risk"
+     ],
+     [
+      "Invalidate on write",
+      "Update the DB, then **delete** the cache key; the next read refills it",
+      "The usual choice. A brief window can still serve the old value"
+     ],
+     [
+      "Write-through",
+      "Write the cache and the DB together",
+      "Every write pays both; caches data nobody reads"
+     ],
+     [
+      "Write-behind (write-back)",
+      "Write the cache now, the DB later in batches",
+      "Fast writes, but a cache crash loses them"
+     ],
+     [
+      "Write-around",
+      "Write only the DB; cache fills on read",
+      "First read after a write is a miss"
+     ]
+    ],
+    "after": "Why delete rather than update the key? Two writers updating the cache in a different order than they updated the database can leave the cache wrong for good. A delete can only cause one extra miss.",
+    "check": [
+     "After an update, why delete the cache key instead of writing the new value into it?",
+     "If two updates race, they can reach the cache in a different order than they reached the database, leaving an old value cached indefinitely. Deleting means the next read loads whatever the database has now."
+    ]
+   },
+   {
+    "title": "Expiry and eviction",
+    "body": [
+     "Two different ways a key leaves the cache. **Expiry** (a TTL) removes it after a set time, which bounds how stale it can get. **Eviction** removes keys when memory is full, chosen by a policy."
+    ],
+    "table": [
+     [
+      "Eviction policy",
+      "Throws out",
+      "Fits"
+     ],
+     [
+      "LRU",
+      "Least recently used",
+      "Most workloads; the usual default"
+     ],
+     [
+      "LFU",
+      "Least frequently used",
+      "A steady hot set with occasional one-off scans"
+     ],
+     [
+      "FIFO",
+      "Oldest inserted",
+      "Simple, rarely the best"
+     ],
+     [
+      "TTL-first",
+      "Keys closest to expiry",
+      "When TTLs reflect how valuable keys are"
+     ]
+    ],
+    "after": "Always set a TTL, even a long one. It's the safety net that fixes any invalidation bug eventually. Add a little random jitter to TTLs so keys written together don't all expire together."
+   },
+   {
+    "title": "How caches fail",
+    "table": [
+     [
+      "Failure",
+      "What happens",
+      "Fix"
+     ],
+     [
+      "Stampede (thundering herd)",
+      "A hot key expires and 5,000 requests miss at once, all hitting the DB",
+      "Let one request refill it (a lock or request coalescing); serve the stale value meanwhile; refresh early"
+     ],
+     [
+      "Penetration",
+      "Requests for keys that don't exist always miss (often an attack)",
+      "Cache \"not found\" for a short time; a Bloom filter of valid keys"
+     ],
+     [
+      "Avalanche",
+      "Many keys expire at once, or the cache restarts empty",
+      "Jitter on TTLs; warm the cache; keep replicas"
+     ],
+     [
+      "Hot key",
+      "One key gets so much traffic it overloads its cache node",
+      "Copy it to several keys or nodes; a small per-server cache in front"
+     ],
+     [
+      "Stale data",
+      "A copy outlives the change",
+      "Delete on write, short TTLs, versioned keys"
+     ]
+    ],
+    "check": [
+     "A celebrity's profile key expires and the database spikes to 100% for a few seconds. Which failure is it, and one fix?",
+     "A stampede. Let only one request rebuild the key while others get the old value or wait, or refresh hot keys before they expire."
+    ]
+   },
+   {
+    "title": "What not to cache",
+    "steps": [
+     "Data that must be exact at the moment of use: the stock count at checkout, an account balance before a transfer. Read the source of truth.",
+     "Data that is written more than it is read: the cache only adds work.",
+     "Per-user pages in a shared cache (CDN, proxy) unless they're marked `private`. Otherwise one user sees another's page.",
+     "Anything you can't bound the staleness of. If you can't say how old it may be, you can't reason about it."
+    ],
+    "after": "Next, [[redis]] looks at the shared cache most later days use, and its data structures."
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "Each product view does 40 reads, and there are 20,000 views a second. With a 95% cache hit rate, how many reads a second reach the database?",
+   "ctx": "",
+   "choices": [
+    "About 4,000",
+    "About 40,000",
+    "About 400,000",
+    "About 760,000"
+   ],
+   "answer": 1,
+   "why": "Total reads are `20,000 × 40 = 800,000` a second. 5% miss, so `800,000 × 0.05 = 40,000` reach the database."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "An admin changes a price. The code updates the database, then what should it do with the cached product?",
+   "ctx": "",
+   "choices": [
+    "Leave it; the TTL will fix it",
+    "Delete the key so the next read loads the new price",
+    "Write the new price into the cache before the database",
+    "Flush the whole cache"
+   ],
+   "answer": 1,
+   "why": "Deleting the key after the database write is the standard cache-aside invalidation. Writing the cache first risks caching a price the database never accepted, and flushing everything causes a stampede."
+  },
+  {
+   "kind": "What breaks",
+   "q": "The homepage's cached \"top deals\" key expires every 60 seconds, and each time the database briefly spikes. What's happening?",
+   "ctx": "",
+   "choices": [
+    "Cache penetration",
+    "A cache stampede on a hot key",
+    "Eviction because memory is full",
+    "Replication lag"
+   ],
+   "answer": 1,
+   "why": "Thousands of requests miss the same key at the same moment and all rebuild it. Let one request refill it while the rest get the old value, or refresh it before it expires."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Users report seeing someone else's account page. The page is cached by the CDN. What was missed?",
+   "ctx": "",
+   "choices": [
+    "The page wasn't compressed",
+    "The page needed `Cache-Control: private` (or no CDN caching)",
+    "The CDN TTL was too short",
+    "The browser cache was full"
+   ],
+   "answer": 1,
+   "why": "A shared cache stored one user's page and served it to everyone. Per-user responses must be marked `private` so only the user's own browser may keep them."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Which should you read from the database rather than the cache?",
+   "ctx": "",
+   "choices": [
+    "Product descriptions",
+    "The list of categories",
+    "The remaining stock at the moment of checkout",
+    "A user's profile photo URL"
+   ],
+   "answer": 2,
+   "why": "Stock at checkout must be exact, or you sell items you don't have. Descriptions, categories and photo URLs change rarely and are safe to serve slightly stale."
+  }
+ ]
+}

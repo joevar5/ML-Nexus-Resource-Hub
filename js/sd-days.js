@@ -305,7 +305,7 @@
                 <header class="sdd-dayhead"><div class="sdd-big">${pad(n)}</div>
                     <div><span class="sdd-eyebrow">${esc(d.tag)}</span><h2 class="sdd-h1">${esc(d.title)}</h2>
                     <div class="sdd-meta">${c ? `<span>~${c.minutes} min</span><span>${c.quiz.length} questions</span>${d.quizOnly ? '' : '<span>1 build</span>'}` : '<span>Coming soon</span>'}${d.real ? `<span>Real world: ${esc(d.real.map(r => r.team).join(', '))}</span>` : ''}</div>
-                    ${d.uses?.length ? `<div class="sdd-uses"><span>Builds on</span>${d.uses.map(u => num(u) ? `<a href="${dayHref(num(u))}">${pad(num(u))} · ${esc(ix.days[num(u) - 1].title)}</a>` : '').join('')}</div>` : ''}</div>
+                    ${d.uses?.length ? `<div class="sdd-uses"><span>Builds on</span>${[...d.uses].sort((x, y) => num(x) - num(y)).map(u => num(u) ? `<a href="${dayHref(num(u))}">${pad(num(u))} · ${esc(ix.days[num(u) - 1].title)}</a>` : '').join('')}</div>` : ''}</div>
                     <div class="sdd-partslot">${parts()}</div></header>
                 <div class="sdd-tabs" role="tablist">${tabs.map(([id, label], i) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === st.tab}">${label}<em>${pad(i + 1)}</em></button>`).join('')}</div>
                 <div class="sdd-body"><div class="sdd-main"></div><aside class="sdd-side"></aside></div>${nav}</div>`;

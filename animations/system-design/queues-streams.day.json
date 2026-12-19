@@ -1,0 +1,268 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "When a customer places an order, the shop has to charge the card, email a receipt, update stock, notify the warehouse, refresh recommendations and record analytics. Doing all of it inside the checkout request makes checkout slow, and if the email service is down, checkout fails. Today you learn to hand work to a queue or a log, and to pick between them.",
+  "scope": [
+   [
+    "What must finish before the user sees \"confirmed\"?",
+    "Charging the card and reserving stock. Everything else can happen a few seconds later."
+   ],
+   [
+    "How spiky is traffic?",
+    "Flash sales send **50×** normal orders for ten minutes."
+   ],
+   [
+    "Who else wants order events?",
+    "Email, warehouse, analytics and recommendations, and more teams later."
+   ],
+   [
+    "Does order matter?",
+    "Yes for one order's events (created → paid → shipped). Not across different orders."
+   ]
+  ],
+  "requirements": [
+   "Keep slow and fragile work out of the request path",
+   "Absorb traffic spikes without dropping work",
+   "Let many consumers react to the same event",
+   "Keep each order's events in order",
+   "Retry failed work and set aside messages that keep failing"
+  ],
+  "given": [
+   [
+    "Normal orders",
+    "200 / s"
+   ],
+   [
+    "Flash sale",
+    "10,000 / s for 10 min"
+   ],
+   [
+    "Consumers per event",
+    "4, growing"
+   ],
+   [
+    "SQS visibility timeout",
+    "30 s default"
+   ],
+   [
+    "Kafka retention",
+    "7 days default"
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "Why put work in a queue",
+    "steps": [
+     "**Decouple**: checkout writes one message and returns. It doesn't wait for the email service, or even know it exists.",
+     "**Absorb spikes**: 10,000 orders a second go into the queue; workers drain it at the rate they can handle.",
+     "**Retry**: if a worker crashes, the message is still there and another worker picks it up.",
+     "**Fan out**: several services can react to one event without the producer calling each of them."
+    ],
+    "after": "The trade: the work is now **asynchronous**. The user sees \"confirmed\" before the email is sent, and you need monitoring to notice when work piles up."
+   },
+   {
+    "title": "Queue or log",
+    "body": [
+     "Two different designs hide behind the word \"queue\"."
+    ],
+    "table": [
+     [
+      "",
+      "Message queue",
+      "Log (stream)"
+     ],
+     [
+      "Examples",
+      "RabbitMQ, Amazon SQS",
+      "Kafka, Kinesis, Redis Streams, Pulsar"
+     ],
+     [
+      "A message is…",
+      "Given to one consumer, deleted once acknowledged",
+      "Appended and kept for days; consumers read it by position (offset)"
+     ],
+     [
+      "Many consumers",
+      "Each needs its own queue",
+      "Any number of independent consumer groups read the same log"
+     ],
+     [
+      "Replay",
+      "No; gone once processed",
+      "Yes; rewind the offset and re-read"
+     ],
+     [
+      "Ordering",
+      "Roughly in order; strict ordering costs throughput",
+      "Strict within a partition"
+     ],
+     [
+      "Good for",
+      "Task queues: send this email, resize this image",
+      "Event streams many teams consume, analytics, rebuilding state"
+     ]
+    ],
+    "after": "A rule of thumb: if the message is a **command** for one worker (\"do this\"), a queue fits. If it's an **event** others may want (\"this happened\"), a log fits."
+   },
+   {
+    "title": "Pub/sub and fan-out",
+    "body": [
+     "In **publish/subscribe**, a producer publishes to a **topic** and every subscriber gets a copy. With a log, each consumer group keeps its own offset in the same topic. With queues, a topic (such as Amazon SNS) copies each message into one queue per subscriber.",
+     "Adding the fifth consumer of order events then needs no change to checkout: the new team subscribes."
+    ],
+    "check": [
+     "Analytics wants to process last week's orders again with a fixed bug. Which design makes that easy?",
+     "A log with seven days' retention: reset the analytics group's offset to a week ago and re-read. A queue deleted those messages long ago."
+    ]
+   },
+   {
+    "title": "Partitions, keys and ordering",
+    "steps": [
+     "A log topic is split into **partitions**. Each is an ordered sequence; the topic as a whole is not.",
+     "The producer picks the partition by a **key**: `hash(order_id) % partitions`. All events for one order land in one partition, in order.",
+     "In a **consumer group**, each partition is read by exactly one consumer, so order is kept within it.",
+     "So parallelism is capped by partitions: 12 partitions allow up to 12 busy consumers in a group. Choose enough partitions up front.",
+     "A **hot key** (one huge customer) makes one partition hot, just like a hot shard ([[sharding]])."
+    ],
+    "check": [
+     "A topic has 6 partitions and you start 10 consumers in one group. How many do work?",
+     "Six. Each partition goes to one consumer in the group, so four sit idle until you add partitions."
+    ]
+   },
+   {
+    "title": "Acknowledgements and the visibility timeout",
+    "body": [
+     "A consumer must tell the system it finished. In SQS, receiving a message hides it for the **visibility timeout** (30 seconds by default, up to 12 hours). If the consumer deletes it in time, it's done. If the consumer crashes or is too slow, the message reappears and another consumer gets it. In Kafka, the consumer commits its offset after processing.",
+     "Either way, a crash between \"did the work\" and \"acknowledged\" means the work is done **twice**. That's **at-least-once** delivery, the normal case, and why consumers must be idempotent: see [[delivery-guarantees]]."
+    ],
+    "check": [
+     "Image resizing takes 50 seconds, and the visibility timeout is 30 seconds. What goes wrong?",
+     "Each message reappears before the first worker finishes, so a second worker resizes it too. Raise the timeout above the processing time, or extend it while working."
+    ]
+   },
+   {
+    "title": "Messages that keep failing",
+    "body": [
+     "A **poison message** (bad data, a bug) fails every time. Retrying it forever blocks the work behind it and burns resources. After a few attempts (SQS calls it `maxReceiveCount`), move it to a **dead-letter queue** (DLQ). Alert on the DLQ, fix the bug, then replay its messages."
+    ]
+   },
+   {
+    "title": "Back-pressure and lag",
+    "body": [
+     "A queue absorbs a spike, but only for a while. Watch **consumer lag**: how many messages are waiting, or how far behind the newest offset the consumers are. Growing lag means consumers are slower than producers."
+    ],
+    "steps": [
+     "Add consumers (up to the partition count) or make each one faster, for example by batching writes.",
+     "Set limits: a queue that grows forever eventually runs out of disk or retention, and old messages are lost.",
+     "Shed or delay low-priority work (recommendations) before high-priority work (payments).",
+     "When consumers can't keep up, slow the producers: rate-limit or reject new work (**back-pressure**) instead of failing later."
+    ]
+   },
+   {
+    "title": "Batch or stream processing",
+    "table": [
+     [
+      "",
+      "Batch",
+      "Stream"
+     ],
+     [
+      "Runs",
+      "Over a finished chunk, every hour or night",
+      "Continuously, event by event"
+     ],
+     [
+      "Latency",
+      "Minutes to hours",
+      "Seconds"
+     ],
+     [
+      "Tools",
+      "Spark, SQL on a warehouse",
+      "Flink, Kafka Streams, Spark Structured Streaming"
+     ],
+     [
+      "Hard part",
+      "Freshness",
+      "Windows, late-arriving events, state"
+     ],
+     [
+      "Good for",
+      "Billing reports, model training, reconciliation",
+      "Fraud checks, live dashboards, alerts"
+     ]
+    ],
+    "after": "Many systems run both: a stream for fresh numbers and a batch job that recomputes the exact ones later. [[ad-click-aggregation]] and [[monitoring-alerting]] go deep on this, and [[message-queue]] builds a Kafka-style log from scratch."
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Trade-off",
+   "q": "Checkout must email a receipt, but the email provider sometimes takes 10 seconds or fails. What should checkout do?",
+   "ctx": "",
+   "choices": [
+    "Call the provider and retry until it succeeds",
+    "Put a \"send receipt\" message on a queue and return; a worker sends it",
+    "Skip the email when the provider is slow",
+    "Send the email from the user's browser"
+   ],
+   "answer": 1,
+   "why": "The queue takes the slow, fragile call out of the request path. Checkout stays fast, and a worker retries the email if the provider fails."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Email, warehouse, analytics and recommendations all need every order event, and analytics sometimes re-reads a week of history. Which fits?",
+   "ctx": "",
+   "choices": [
+    "One SQS queue shared by all four",
+    "A log such as Kafka, with one consumer group per service",
+    "Four direct HTTP calls from checkout",
+    "A Redis list"
+   ],
+   "answer": 1,
+   "why": "A log keeps events for days, each consumer group tracks its own position, and anyone can rewind. A single shared queue would give each message to only one of the four."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A topic has 4 partitions keyed by `order_id`. Lag is growing, so you add consumers to the group, from 4 to 8. Does throughput double?",
+   "ctx": "",
+   "choices": [
+    "Yes, twice the consumers",
+    "No; only 4 consumers get partitions, the other 4 sit idle",
+    "Yes, but order is lost",
+    "No; Kafka allows one consumer per topic"
+   ],
+   "answer": 1,
+   "why": "Each partition is read by one consumer in the group, so parallelism stops at the partition count. Add partitions (and plan for keys moving) to go further."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A message with corrupt data crashes the worker every time, and the queue behind it stops moving. What's the standard fix?",
+   "ctx": "",
+   "choices": [
+    "Increase the visibility timeout",
+    "After a few failed attempts, move it to a dead-letter queue and alert",
+    "Delete the queue and start over",
+    "Add more workers"
+   ],
+   "answer": 1,
+   "why": "A dead-letter queue sets aside messages that keep failing so the rest flow. You inspect and replay them once the bug is fixed."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Workers sometimes crash after charging a card but before acknowledging the message. What will happen to that message?",
+   "ctx": "",
+   "choices": [
+    "It is lost",
+    "It will be delivered again, and the card charged twice unless the worker is idempotent",
+    "The queue rolls back the charge",
+    "It moves to the dead-letter queue at once"
+   ],
+   "answer": 1,
+   "why": "Unacknowledged messages are redelivered: that's at-least-once delivery. The worker needs an idempotency key or dedup check so a repeat doesn't charge again."
+  }
+ ]
+}

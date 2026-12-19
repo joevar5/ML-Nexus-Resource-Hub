@@ -87,7 +87,7 @@
       "choices": [
         { "label": "Make codes 8 characters long", "sub": "More room for codes", "why": "There's no shortage of codes. The problem is one client using an unfair share of the service, and longer codes don't stop that." },
         { "label": "A CAPTCHA on every create", "sub": "Prove you're human", "why": "The legitimate clients are services, not people, so a CAPTCHA breaks every honest integration." },
-        { "label": "A rate limiter per API key and IP", "sub": "e.g. 1,000 creates a minute, then 429", "correct": true, "why": "Each key gets a fair budget, a runaway script gets `429 Too Many Requests` with a Retry-After header, and everyone else is untouched. Day 8 is all about building this." }
+        { "label": "A rate limiter per API key and IP", "sub": "e.g. 1,000 creates a minute, then 429", "correct": true, "why": "Each key gets a fair budget, a runaway script gets `429 Too Many Requests` with a Retry-After header, and everyone else is untouched. The Rate limiter day is all about building this." }
       ],
       "adds": ["limiter"]
     },
@@ -101,7 +101,7 @@
       "question": "The links table is heading for 73 billion rows (~8.8 TB) and one database can't hold it. A redirect only knows the code. How do you split the table?",
       "choices": [
         { "label": "Shard by creation month", "sub": "One shard per month", "why": "All new links and most clicks land on the newest shard, so one machine stays hot while the rest sit idle." },
-        { "label": "Shard by hash of the code", "sub": "The code picks the shard", "correct": true, "why": "Every redirect knows the code, so it goes to exactly one shard, and hashing spreads both links and traffic evenly. Use consistent hashing (Day 4) so adding shards moves only a few keys." },
+        { "label": "Shard by hash of the code", "sub": "The code picks the shard", "correct": true, "why": "Every redirect knows the code, so it goes to exactly one shard, and hashing spreads both links and traffic evenly. Use consistent hashing (see Consistent hashing) so adding shards moves only a few keys." },
         { "label": "Shard by account", "sub": "Each customer's links together", "why": "A redirect doesn't know which account owns a code, so it would have to ask every shard. Big customers also make uneven shards." }
       ],
       "adds": ["shards"]

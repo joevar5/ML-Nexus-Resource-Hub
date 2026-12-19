@@ -196,56 +196,8 @@
    {
     "title": "The words behind the locks",
     "body": [
-     "Two guests tap Book on the last room at the same moment. Each request reads `rooms_left = 1`, both see a room, both write `0`, and the hotel is overbooked. That is a **race condition**: the result depends on which request gets there first, so it fails only now and then and is hard to reproduce. The read-check-write is a **critical section**: only one request should run it at a time."
+     "Two guests tap Book on the last room at the same moment, both read `rooms_left = 1`, and both succeed: a **race condition** on a read-check-write **critical section**. Multi-night stays add **deadlocks**: guest A locks 3 May then wants 4 May while guest B holds 4 May and wants 3 May. Lock a stay's dates from earliest to latest so no circular wait can form, and keep a retry for the database's rare deadlock abort. [[concurrency]] defines atomic, mutex, semaphore, optimistic and pessimistic locks, and isolation levels."
     ],
-    "table": [
-     [
-      "Word",
-      "Meaning",
-      "In this design"
-     ],
-     [
-      "Atomic",
-      "Happens completely or not at all",
-      "`UPDATE … SET total_reserved = total_reserved + 1 WHERE …` in one statement"
-     ],
-     [
-      "Mutex",
-      "A lock that lets one in at a time",
-      "`SELECT … FOR UPDATE` on the inventory row"
-     ],
-     [
-      "Semaphore",
-      "A lock that lets N in at a time",
-      "Cap calls to a slow payment provider at 10 open requests"
-     ],
-     [
-      "Optimistic lock",
-      "Assume no clash, check a version on save",
-      "The `version` column above"
-     ],
-     [
-      "Pessimistic lock",
-      "Lock first, then change",
-      "`FOR UPDATE` before the update"
-     ],
-     [
-      "Deadlock",
-      "Two holders each wait for the other's lock",
-      "Guest A locks 3 May then wants 4 May; guest B holds 4 May and wants 3 May"
-     ],
-     [
-      "Concurrency vs parallelism",
-      "Many tasks in progress vs many running at the same instant",
-      "API servers mostly wait on the DB (concurrency); a price-report job is pure maths (parallelism)"
-     ],
-     [
-      "Event loop / thread pool",
-      "One thread juggling waiting tasks / a fixed set of reused workers",
-      "Async API handlers / workers draining the booking queue"
-     ]
-    ],
-    "after": "A deadlock needs four things at once: exclusive locks, holding while waiting, no one taking locks away, and a circular wait. Break any one and it can't happen. The practical fix is a fixed lock order: always lock a stay's dates from earliest to latest. Databases such as PostgreSQL also detect deadlocks and abort one transaction, so the code must retry.",
     "check": [
      "Two multi-night bookings deadlock now and then. What is the simplest code change?",
      "Lock the dates in the same order every time (earliest first), so no circular wait can form. Keep a retry for the rare abort."

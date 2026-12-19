@@ -1,0 +1,319 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "Two shoppers tap Buy on the last pair of trainers at the same moment. Both requests read \"1 left\", both succeed, and you've sold a pair you don't have. Later, a transfer between two services' databases half-completes and money vanishes. Today you learn how databases keep concurrent writes correct, and what to do when one transaction can't cover everything.",
+  "scope": [
+   [
+    "How often do buyers collide?",
+    "Rarely in normal hours, constantly in a flash sale on one item."
+   ],
+   [
+    "Is one database enough?",
+    "For one shop's stock, yes. Payments and stock live in different services."
+   ],
+   [
+    "What must never happen?",
+    "Selling stock you don't have, or money disappearing between accounts."
+   ],
+   [
+    "What can we tolerate?",
+    "A buyer being told \"sold out, sorry\" and retrying."
+   ]
+  ],
+  "requirements": [
+   "No overselling when requests race",
+   "Pick the right isolation level and lock type",
+   "Avoid and recover from deadlocks",
+   "Keep changes across services consistent",
+   "Keep a full history where money is involved"
+  ],
+  "given": [
+   [
+    "Normal contention",
+    "Low"
+   ],
+   [
+    "Flash sale",
+    "5,000 buyers, 100 items"
+   ],
+   [
+    "PostgreSQL default",
+    "Read Committed"
+   ],
+   [
+    "MySQL InnoDB default",
+    "Repeatable Read"
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "Race conditions",
+    "body": [
+     "Each buyer's request reads `stock = 1`, sees one left, and writes `stock = 0`. Both succeed. That's a **race condition**: the result depends on which request gets there first, so it fails only now and then and is hard to reproduce. The read-check-write is a **critical section**: only one request should run it at a time.",
+     "The simplest fix is often to not read at all: `UPDATE products SET stock = stock - 1 WHERE id = 7 AND stock > 0`. The database runs it atomically; zero rows updated means sold out."
+    ],
+    "check": [
+     "Why is `UPDATE … SET stock = stock - 1 WHERE stock > 0` safe when read-then-write isn't?",
+     "The check and the change happen in one atomic statement, so no other request can slip in between them."
+    ]
+   },
+   {
+    "title": "Transactions and isolation",
+    "body": [
+     "A **transaction** groups statements so they all apply or none do. **Isolation** decides how much concurrent transactions can see of each other. Stronger isolation prevents more anomalies but costs throughput, so databases default to something in the middle."
+    ],
+    "table": [
+     [
+      "Level",
+      "Prevents",
+      "Still allows",
+      "Default in"
+     ],
+     [
+      "Read Committed",
+      "Dirty reads (seeing uncommitted data)",
+      "A row changing between two reads; lost updates",
+      "PostgreSQL, Oracle, SQL Server"
+     ],
+     [
+      "Repeatable Read / Snapshot",
+      "Rows changing mid-transaction",
+      "Write skew",
+      "MySQL InnoDB"
+     ],
+     [
+      "Serializable",
+      "Everything: as if transactions ran one at a time",
+      "Nothing, but some transactions abort and must retry",
+      "Opt-in"
+     ]
+    ],
+    "after": "**Write skew**: two doctors are on call; each checks \"is someone else on call?\", sees yes, and goes off call. Each change was fine alone; together they broke the rule. Only serializable isolation, or an explicit lock, catches it."
+   },
+   {
+    "title": "The words behind the locks",
+    "table": [
+     [
+      "Word",
+      "Meaning",
+      "Example"
+     ],
+     [
+      "Atomic",
+      "Happens completely or not at all",
+      "`UPDATE … SET stock = stock - 1 WHERE stock > 0` in one statement"
+     ],
+     [
+      "Mutex",
+      "A lock that lets one in at a time",
+      "`SELECT … FOR UPDATE` on the product row"
+     ],
+     [
+      "Semaphore",
+      "A lock that lets N in at a time",
+      "Cap calls to a slow payment provider at 10 open requests"
+     ],
+     [
+      "Optimistic lock",
+      "Assume no clash, check a version on save",
+      "A `version` column"
+     ],
+     [
+      "Pessimistic lock",
+      "Lock first, then change",
+      "`FOR UPDATE` before the update"
+     ],
+     [
+      "Deadlock",
+      "Two holders each wait for the other's lock",
+      "A locks row 1 then wants row 2; B holds row 2 and wants row 1"
+     ],
+     [
+      "Concurrency vs parallelism",
+      "Many tasks in progress vs many running at the same instant",
+      "API servers mostly wait on the DB (concurrency); a report job is pure maths (parallelism)"
+     ],
+     [
+      "Event loop / thread pool",
+      "One thread juggling waiting tasks / a fixed set of reused workers",
+      "Async API handlers / workers draining a queue"
+     ]
+    ]
+   },
+   {
+    "title": "Pessimistic, optimistic or constraint",
+    "steps": [
+     "**Pessimistic**: `SELECT … FOR UPDATE` locks the rows until the transaction ends. Safe, but slow transactions block others, and locking several rows can deadlock.",
+     "**Optimistic**: read the row with its `version`, then `UPDATE … SET stock = stock - 1, version = version + 1 WHERE id = 7 AND version = :v`. Zero rows updated means someone else won: re-read and retry.",
+     "**Constraint**: `CHECK (stock >= 0)`. The database rejects the write that would go negative. Simple, and it guards every code path."
+    ],
+    "after": "Low contention (bookings spread over thousands of hotels) favours optimistic locking or a constraint. High contention on a few rows (a flash sale) makes optimistic retries fail over and over; use pessimistic locks, atomic updates, or put buyers in a queue. [[hotel-reservation]] applies this.",
+    "check": [
+     "Under which traffic pattern does optimistic locking work badly?",
+     "High contention on the same rows, such as a flash sale for one item: most writers conflict and keep retrying."
+    ]
+   },
+   {
+    "title": "Deadlocks",
+    "body": [
+     "A deadlock needs four things at once: exclusive locks, holding while waiting, no one taking locks away, and a circular wait. Break any one and it can't happen.",
+     "The practical fix is a fixed lock order: always lock rows in the same order, such as by id, or a stay's dates from earliest to latest. Databases such as PostgreSQL also detect deadlocks and abort one transaction, so the code must retry."
+    ],
+    "check": [
+     "Two transfers deadlock now and then: A→B locks A then B, B→A locks B then A. What's the simplest fix?",
+     "Always lock the lower account id first, whatever the transfer's direction, so no circular wait can form. Keep a retry for the rare abort."
+    ]
+   },
+   {
+    "title": "When one transaction isn't enough",
+    "body": [
+     "Stock lives in the inventory service's database and payments in the payment service's. No single database transaction covers both. Three ways to keep them consistent:"
+    ],
+    "table": [
+     [
+      "Approach",
+      "How",
+      "Good",
+      "Bad"
+     ],
+     [
+      "Two-phase commit (2PC)",
+      "A coordinator asks every participant to **prepare**, then tells all to **commit** (or abort)",
+      "Atomic across databases",
+      "Blocking: if the coordinator dies mid-way, participants hold locks and wait"
+     ],
+     [
+      "Saga",
+      "A chain of local transactions, each with a **compensating** action (refund, release stock) if a later step fails",
+      "No global locks; each service stays independent",
+      "Intermediate states are visible; compensations must be written and tested"
+     ],
+     [
+      "Event sourcing",
+      "Store every change as an event; current state is the replay of events",
+      "Full history and audit; rebuild any past state",
+      "More complex reads; needs snapshots for speed"
+     ]
+    ],
+    "after": "Sagas come in two styles: **orchestration** (one coordinator tells each service what to do next) and **choreography** (each service reacts to the previous one's event). [[digital-wallet]] compares 2PC, TC/C, sagas and event sourcing on a real problem, and [[stock-exchange]] runs on event sourcing.",
+    "check": [
+     "A saga reserves stock, then the payment fails. What happens next?",
+     "The saga runs the compensating step for each completed step, here releasing the reserved stock, so the system returns to a consistent state."
+    ]
+   },
+   {
+    "title": "Event sourcing in one picture",
+    "body": [
+     "Instead of storing `balance = 80`, store what happened: `Deposited 100`, `Withdrew 20`. The balance is computed by replaying events, so it can never disagree with the history, and you can answer \"what was the balance on 3 May?\" exactly.",
+     "Replaying millions of events is slow, so keep periodic **snapshots** (\"balance was 80 at event 1,204\") and replay only what came after. Events are immutable: to fix a mistake, append a correcting event."
+    ]
+   },
+   {
+    "title": "Choosing",
+    "table": [
+     [
+      "Situation",
+      "Use"
+     ],
+     [
+      "One row, simple counter",
+      "An atomic `UPDATE … WHERE` or a constraint"
+     ],
+     [
+      "Rare conflicts",
+      "Optimistic locking with a version"
+     ],
+     [
+      "Many writers on the same rows",
+      "Pessimistic lock, or serialize through a queue"
+     ],
+     [
+      "A rule across several rows",
+      "Serializable isolation or an explicit lock"
+     ],
+     [
+      "Several services",
+      "A saga with compensations; 2PC only inside one trusted system"
+     ],
+     [
+      "Money or audit needs",
+      "Event sourcing, or at least an append-only ledger"
+     ],
+     [
+      "A lock across machines",
+      "A lease with fencing tokens ([[coordination]])"
+     ]
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "What breaks",
+   "q": "The code reads `stock`, checks it's above zero, then writes `stock - 1`. Two buyers race for the last item. What can happen?",
+   "ctx": "",
+   "choices": [
+    "One gets an error from the database",
+    "Both succeed and stock goes to 0 with two items sold (or to -1)",
+    "The second waits automatically until the first finishes",
+    "Nothing; Read Committed prevents it"
+   ],
+   "answer": 1,
+   "why": "Both read 1 before either writes, so both pass the check. Read Committed doesn't stop this lost update. Use an atomic `UPDATE … WHERE stock > 0`, a lock, or a constraint."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Hotel bookings: thousands of hotels, a few bookings a second, rarely the same room. Which lock fits best?",
+   "ctx": "",
+   "choices": [
+    "Pessimistic `FOR UPDATE` on every read",
+    "Optimistic locking with a version column",
+    "A global lock on the inventory table",
+    "Serializable isolation for every request"
+   ],
+   "answer": 1,
+   "why": "Conflicts are rare, so optimistic locking almost never retries and never blocks. Locking everything would serialize unrelated bookings for no benefit."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Transfer A→B locks account A then B; transfer B→A locks B then A. Occasionally both hang until one is aborted. What's the fix?",
+   "ctx": "",
+   "choices": [
+    "Use longer timeouts",
+    "Lock accounts in a fixed order, such as lower id first",
+    "Use Read Uncommitted",
+    "Run transfers on separate servers"
+   ],
+   "answer": 1,
+   "why": "The opposite lock orders create a circular wait, which is a deadlock. A single global order removes the circle; keep a retry for the database's rare abort."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "An order spans inventory, payment and shipping services, each with its own database. A step can fail after earlier steps succeeded. Which pattern is usual?",
+   "ctx": "",
+   "choices": [
+    "One big SQL transaction across all three",
+    "A saga: local transactions plus compensating actions",
+    "Retry the whole order forever",
+    "Store everything in one shared table"
+   ],
+   "answer": 1,
+   "why": "Services don't share a database, so a saga runs each local step and undoes completed ones (release stock, refund) when a later step fails. 2PC is possible but blocks if the coordinator fails."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Auditors need to know exactly what a wallet's balance was at any past moment, and why. Which design gives that most directly?",
+   "ctx": "",
+   "choices": [
+    "Store only the current balance, updated in place",
+    "Event sourcing: store every deposit and withdrawal, and compute balances by replay",
+    "A cache of balances with a 1-hour TTL",
+    "Daily backups"
+   ],
+   "answer": 1,
+   "why": "With every change kept as an immutable event, any past balance is a replay up to that moment, and each change has its reason attached."
+  }
+ ]
+}

@@ -1,0 +1,316 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "Twelve of the later days put **Redis** in their diagram: as a cache, a session store, a rate-limit counter, a leaderboard, a queue, a location index. Your team is about to add it to the shop. Before you do, you need to know what it is good at, what each data structure is for, and the settings that decide whether it loses data or falls over when memory runs out.",
+  "scope": [
+   [
+    "What will it hold first?",
+    "Cached product pages and user sessions."
+   ],
+   [
+    "Then what?",
+    "Login rate limits, a \"most viewed\" ranking and a small job queue."
+   ],
+   [
+    "Can we lose its data?",
+    "Cached pages: yes, they're rebuilt. Sessions: losing a second is fine. Anything else must say so up front."
+   ],
+   [
+    "How big?",
+    "About **20 GB** of hot data, growing."
+   ]
+  ],
+  "requirements": [
+   "Sub-millisecond reads and writes for hot data",
+   "Pick the right data structure for each job",
+   "Decide what happens when memory is full",
+   "Decide how much data a crash may lose",
+   "Grow past one machine when needed"
+  ],
+  "given": [
+   [
+    "Typical latency",
+    "< 1 ms"
+   ],
+   [
+    "Throughput",
+    "~100K+ ops/s"
+   ],
+   [
+    "Cluster slots",
+    "16,384"
+   ],
+   [
+    "Default maxmemory policy",
+    "noeviction"
+   ],
+   [
+    "AOF fsync default",
+    "every second"
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "What Redis is",
+    "body": [
+     "Redis is an **in-memory data structure server**. Every value lives in RAM, so a read or write takes well under a millisecond, and a single node handles on the order of a hundred thousand operations a second.",
+     "Commands run **one at a time** on a single main thread. Since Redis 6, extra threads handle network reads and writes, but the commands themselves still execute in order. That's why each command is **atomic**: `INCR` from a thousand clients never loses a count, with no locks in your code."
+    ],
+    "after": "A note on names: Redis changed its license in 2024, and the Linux Foundation forked it as **Valkey**, which many clouds now run. Redis 8 (2025) added the open-source AGPL license back. The commands and ideas in this lesson apply to both."
+   },
+   {
+    "title": "The data structures, and what each is for",
+    "table": [
+     [
+      "Type",
+      "Example commands",
+      "Used for",
+      "Appears in"
+     ],
+     [
+      "String",
+      "`SET`, `GET`, `INCR`, `SET k v EX 60 NX`",
+      "Cached values, counters, simple locks",
+      "[[caching]], [[rate-limiter]]"
+     ],
+     [
+      "Hash",
+      "`HSET user:42 name Maya`",
+      "An object's fields, updated one at a time",
+      "Sessions, profiles"
+     ],
+     [
+      "List",
+      "`LPUSH`, `RPOP`, `BLPOP`",
+      "Simple queues, recent items",
+      "Job queues, timelines"
+     ],
+     [
+      "Set",
+      "`SADD`, `SISMEMBER`, `SINTER`",
+      "Unique members, \"who's online\", mutual friends",
+      "Presence, tags"
+     ],
+     [
+      "Sorted set",
+      "`ZADD`, `ZINCRBY`, `ZREVRANGE`, `ZRANK`",
+      "Rankings and anything ordered by a score",
+      "[[game-leaderboard]], sliding-window limits"
+     ],
+     [
+      "Geo",
+      "`GEOADD`, `GEOSEARCH`",
+      "\"Within 5 km of me\"",
+      "[[proximity-service]], [[nearby-friends]]"
+     ],
+     [
+      "HyperLogLog",
+      "`PFADD`, `PFCOUNT`",
+      "Approximate unique counts in 12 KB",
+      "Unique visitors"
+     ],
+     [
+      "Stream",
+      "`XADD`, `XREADGROUP`, `XACK`",
+      "An append-only log with consumer groups",
+      "Event pipelines"
+     ],
+     [
+      "Pub/sub",
+      "`PUBLISH`, `SUBSCRIBE`",
+      "Fire-and-forget fan-out to listeners",
+      "[[chat-system]]"
+     ]
+    ],
+    "after": "Pick the structure that matches the question you'll ask. \"Top 10 players\" is a sorted set read, `ZREVRANGE board 0 9`, in O(log n + 10). Doing it with strings would mean reading every player."
+   },
+   {
+    "title": "Sorted sets, the workhorse",
+    "body": [
+     "A sorted set keeps each member with a numeric **score**, ordered by score. Inside, Redis keeps two structures: a hash table for \"what is Maya's score?\" in O(1), and a **skip list** for ranges and ranks in O(log n).",
+     "That makes it useful far beyond leaderboards. Store request timestamps as scores and you have a sliding-window rate limiter: remove members older than a minute, count the rest. Store due times as scores and you have a delay queue: read everything with a score up to now."
+    ],
+    "check": [
+     "How would you find a player's rank among 10 million in a sorted set?",
+     "`ZREVRANK board player42`. The skip list answers in O(log n), about two dozen steps, instead of counting everyone above them."
+    ]
+   },
+   {
+    "title": "Expiry and memory limits",
+    "body": [
+     "`EXPIRE key 60` or `SET key value EX 60` gives a key a TTL. Redis deletes expired keys when they're touched and also samples keys in the background, so memory is reclaimed without scanning everything.",
+     "The setting that surprises people: on 64-bit systems `maxmemory` is unlimited by default, and the default policy is **`noeviction`**. When memory runs out, writes fail with an error instead of old keys being removed. For a cache, set a limit and an eviction policy yourself."
+    ],
+    "table": [
+     [
+      "`maxmemory-policy`",
+      "Evicts",
+      "Fits"
+     ],
+     [
+      "`noeviction`",
+      "Nothing; writes fail when full",
+      "Data you must not lose silently (queues, sessions you can't rebuild)"
+     ],
+     [
+      "`allkeys-lru`",
+      "Least recently used, any key",
+      "A pure cache"
+     ],
+     [
+      "`allkeys-lfu`",
+      "Least frequently used, any key",
+      "A cache with a steady hot set"
+     ],
+     [
+      "`volatile-lru` / `volatile-lfu`",
+      "Only keys that have a TTL",
+      "Cache and permanent data sharing one instance"
+     ],
+     [
+      "`volatile-ttl`",
+      "Keys closest to expiring",
+      "When TTL reflects value"
+     ]
+    ],
+    "check": [
+     "Your Redis cache hits its memory limit and the app starts getting write errors. What's the likely setting?",
+     "`maxmemory-policy` is still the default `noeviction`. For a cache, switch to `allkeys-lru` or `allkeys-lfu` so old keys make room."
+    ]
+   },
+   {
+    "title": "Persistence: how much can a crash lose?",
+    "table": [
+     [
+      "Mode",
+      "How",
+      "Crash loses",
+      "Cost"
+     ],
+     [
+      "None",
+      "Memory only",
+      "Everything",
+      "Fastest; fine for a pure cache"
+     ],
+     [
+      "RDB snapshots",
+      "Periodically fork and write the whole dataset to a file",
+      "Everything since the last snapshot (minutes)",
+      "Fork can pause a big instance; compact files, fast restarts"
+     ],
+     [
+      "AOF (append-only file)",
+      "Log every write; `appendfsync everysec` by default",
+      "About the last second",
+      "Bigger files, rewritten in the background"
+     ],
+     [
+      "RDB + AOF",
+      "Both",
+      "About a second, with fast restarts",
+      "The usual choice when data matters"
+     ]
+    ],
+    "after": "Replication is asynchronous too: the primary acknowledges a write before replicas have it, so a failover can lose the last few writes even with AOF on. If losing an acknowledged write is unacceptable, Redis is the cache, not the system of record."
+   },
+   {
+    "title": "High availability and growing past one node",
+    "steps": [
+     "**Replicas** copy the primary for reads and for failover.",
+     "**Sentinel** watches a primary and its replicas, and promotes a replica if the primary dies. It doesn't shard: all data still fits on one primary.",
+     "**Redis Cluster** shards data: every key maps to one of **16,384 hash slots** (`CRC16(key) mod 16384`), and slots are spread over primaries, each with replicas.",
+     "Clients learn the slot map and talk to the right node directly. If a slot moves, the node replies `MOVED` and the client updates its map.",
+     "Commands that touch several keys only work if the keys share a slot. Put the same **hash tag** in their names, `{user:42}:cart` and `{user:42}:views`, to force that."
+    ],
+    "after": "Fixed slots are the same trick as virtual nodes in [[consistent-hashing]]: data moves between machines a slot at a time, never by rehashing everything."
+   },
+   {
+    "title": "Locks in Redis, and their limits",
+    "body": [
+     "A common simple lock: `SET lock:order:77 <random-token> NX PX 30000` sets the key only if it doesn't exist, with a 30-second expiry. To release it, delete the key only if it still holds your token, in one small Lua script, so you never delete someone else's lock.",
+     "This is fine to stop duplicate work, like two workers sending the same email. It is not safe on its own for correctness, like money: a long garbage-collection pause or a failover can let two holders believe they own the lock at once. [[coordination]] shows the fix, **fencing tokens**."
+    ]
+   },
+   {
+    "title": "Habits that keep Redis healthy",
+    "steps": [
+     "Never run `KEYS *` in production: it blocks every other client while it scans. Use `SCAN`, which walks the keyspace in small steps.",
+     "Avoid **big keys** (a hash with millions of fields, a 50 MB string): one command on them blocks everyone.",
+     "Watch for **hot keys**: one key's traffic all lands on one node. Split it or add a small local cache in front.",
+     "Keep Lua scripts short. They run atomically, so a slow script freezes the server.",
+     "Name keys with prefixes (`session:`, `rate:`, `cache:`) so you can see what uses memory."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Trade-off",
+   "q": "A game needs \"top 100 players\" and \"what is my rank?\" over 5 million players, updated after every match. Which Redis structure?",
+   "ctx": "",
+   "choices": [
+    "A list, sorted after each match",
+    "A hash of player to score",
+    "A sorted set with the score as the score",
+    "A string per player"
+   ],
+   "answer": 2,
+   "why": "A sorted set keeps members ordered by score: `ZINCRBY` updates a score, `ZREVRANGE 0 99` reads the top 100 and `ZREVRANK` gives a rank, each in O(log n)."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A fresh Redis used as a cache fills its memory and the app starts seeing `OOM command not allowed` errors on writes. What's the fix?",
+   "ctx": "",
+   "choices": [
+    "Turn on AOF persistence",
+    "Add a replica",
+    "Set `maxmemory` and an eviction policy such as `allkeys-lru`",
+    "Run `KEYS *` to find big keys"
+   ],
+   "answer": 2,
+   "why": "The default policy is `noeviction`, which refuses writes when memory is full. A cache should evict old keys instead. Replicas and persistence don't free memory, and `KEYS *` would block the server."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Redis holds user sessions. Losing about one second of logins after a crash is acceptable; losing an hour is not. Which persistence setting fits?",
+   "ctx": "",
+   "choices": [
+    "No persistence",
+    "RDB snapshots every hour",
+    "AOF with `appendfsync everysec`",
+    "AOF with fsync on every write, on every node"
+   ],
+   "answer": 2,
+   "why": "AOF fsynced every second bounds the loss to about a second, with little cost. Hourly snapshots could lose an hour; fsync on every write is safer still but much slower than needed here."
+  },
+  {
+   "kind": "What breaks",
+   "q": "In Redis Cluster, `MGET cart:42 views:42` fails with a CROSSSLOT error. What's the fix?",
+   "ctx": "",
+   "choices": [
+    "Use a bigger cluster",
+    "Name the keys with a shared hash tag, such as `{user:42}:cart` and `{user:42}:views`",
+    "Turn off cluster mode for that command",
+    "Switch to `KEYS`"
+   ],
+   "answer": 1,
+   "why": "Multi-key commands need all keys in one hash slot. Only the part inside `{}` is hashed, so keys with the same tag land in the same slot."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Why is Redis's `INCR` safe to call from 1,000 clients at once without your code taking a lock?",
+   "ctx": "",
+   "choices": [
+    "Redis takes a row lock on each key",
+    "Commands execute one at a time on a single thread, so each one is atomic",
+    "Clients queue requests locally",
+    "It isn't safe; you must use transactions"
+   ],
+   "answer": 1,
+   "why": "Redis runs commands in sequence on its main thread, so no two `INCR`s interleave. That's also why one slow command (like `KEYS *`) blocks everyone else."
+  }
+ ]
+}

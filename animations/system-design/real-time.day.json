@@ -1,0 +1,240 @@
+{
+ "minutes": 20,
+ "brief": {
+  "scenario": "Your app needs to show things the moment they happen: a new chat message, a delivery driver moving on the map, a score changing, a \"your order shipped\" banner. HTTP is built for the client asking and the server answering. Today you learn the four ways to make the server speak first, and what each costs at **one million** connected users.",
+  "scope": [
+   [
+    "Which way does data flow?",
+    "Mostly server to client (scores, notifications). Chat and games also need client to server."
+   ],
+   [
+    "How fresh must it be?",
+    "Under a second for chat; a few seconds is fine for a delivery map."
+   ],
+   [
+    "How many users at once?",
+    "**1 million** open apps at peak."
+   ],
+   [
+    "What happens when the app is closed?",
+    "Then no connection is open; use mobile push (APNs, FCM) instead."
+   ]
+  ],
+  "requirements": [
+   "Deliver updates within about a second",
+   "Don't waste requests when nothing has changed",
+   "Survive dropped connections and reconnect cleanly",
+   "Scale to a million open connections",
+   "Fall back to mobile push when the app is closed"
+  ],
+  "given": [
+   [
+    "Open connections",
+    "1 million"
+   ],
+   [
+    "Polling every",
+    "5 s → 200,000 req/s"
+   ],
+   [
+    "Freshness",
+    "< 1 s for chat"
+   ],
+   [
+    "Per-connection memory",
+    "tens of KB"
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "The four options",
+    "table": [
+     [
+      "Technique",
+      "How it works",
+      "Direction",
+      "Downside"
+     ],
+     [
+      "Short polling",
+      "Client asks every few seconds",
+      "Client pulls",
+      "Wasteful: most answers are empty, and updates wait for the next poll"
+     ],
+     [
+      "Long polling",
+      "Server holds the request open until there's news or a timeout, then the client asks again",
+      "Server push, emulated",
+      "One request per message; tied to one server while it waits"
+     ],
+     [
+      "Server-sent events (SSE)",
+      "One long HTTP response that the server keeps writing events into",
+      "Server → client only",
+      "One-way; text only"
+     ],
+     [
+      "WebSocket",
+      "HTTP upgrades to a persistent two-way connection",
+      "Both ways",
+      "Stateful servers to manage and scale"
+     ]
+    ],
+    "after": "Sending can always be a plain HTTP request. Receiving is the hard half: the server must be able to reach a client that hasn't asked."
+   },
+   {
+    "title": "Polling costs more than it looks",
+    "body": [
+     "With a million users polling every 5 seconds, your servers take `1,000,000 ÷ 5 = 200,000` requests a second, and nearly all of them get \"nothing new\". Poll every 30 seconds instead and the load drops six times, but a message can wait 30 seconds.",
+     "Short polling is still the right answer when updates are rare and a delay is fine, such as checking a report's status every 10 seconds. It's simple, stateless and works everywhere."
+    ],
+    "check": [
+     "Half a million users poll every 2 seconds. How many requests a second is that?",
+     "`500,000 ÷ 2 = 250,000` requests a second, almost all returning nothing."
+    ]
+   },
+   {
+    "title": "Long polling",
+    "steps": [
+     "The client sends `GET /updates?since=812`.",
+     "The server doesn't answer straight away. It waits until there's a new event or about 30 seconds pass.",
+     "It replies with the events (or an empty list on timeout), and the client immediately asks again with the newest id.",
+     "Events that arrive between two requests are kept and returned on the next one, because the client says where it left off."
+    ],
+    "after": "It works through every proxy because it's ordinary HTTP. The costs: a new request per batch of messages, and the server that holds the request must be the one that hears about the event, which needs a pub/sub layer behind it."
+   },
+   {
+    "title": "Server-sent events",
+    "body": [
+     "The browser opens `new EventSource('/stream')`. The server answers with `Content-Type: text/event-stream` and never finishes the response; it writes lines like `data: {\"score\": \"2-1\"}` as things happen.",
+     "SSE reconnects by itself, and sends the last event id it saw so the server can resend what was missed. It's plain HTTP, so it passes proxies and works with HTTP/2, where many streams share one connection. Over old HTTP/1.1, browsers allow only about six connections per site, so many SSE tabs can starve each other."
+    ],
+    "after": "Pick SSE for one-way feeds: live scores, notifications, progress bars, streaming an AI model's reply token by token."
+   },
+   {
+    "title": "WebSocket",
+    "steps": [
+     "The client sends an HTTP request with `Upgrade: websocket`.",
+     "The server answers `101 Switching Protocols`. From then on the TCP connection carries WebSocket frames both ways.",
+     "Either side can send at any moment, with a few bytes of overhead per message instead of full HTTP headers.",
+     "Pings every 20–30 seconds keep the connection alive through proxies and detect dead clients."
+    ],
+    "after": "Because it starts as HTTP on port 443, it works through most firewalls. Chat, multiplayer games, collaborative editing and live location all use it: see [[chat-system]] and [[nearby-friends]]."
+   },
+   {
+    "title": "Running a million connections",
+    "body": [
+     "Each WebSocket is a long-lived connection pinned to one server. That server is now **stateful**: it knows which users are connected to it, and a message for Maya must reach the one server holding Maya's socket."
+    ],
+    "steps": [
+     "**Memory**: tens of KB per connection, so one well-tuned server can hold on the order of 100,000; plan for ten or more servers per million.",
+     "**Routing**: when a message arrives, look up which server holds the recipient (a Redis map `user → server`) or broadcast through a **pub/sub** channel that every connection server subscribes to.",
+     "**Deploys**: restarting a server drops all its connections. Drain slowly and let clients reconnect with backoff and jitter, or a million clients reconnect in the same second.",
+     "**Load balancing**: use least-connections, since connections are long-lived and round robin would leave new servers empty."
+    ],
+    "check": [
+     "You restart all 10 connection servers at once and every client reconnects immediately. What happens?",
+     "A reconnect storm: a million handshakes in a few seconds can overload the servers and the auth service. Restart a few at a time, and have clients wait a random delay before reconnecting."
+    ]
+   },
+   {
+    "title": "Choosing",
+    "table": [
+     [
+      "Need",
+      "Pick"
+     ],
+     [
+      "Rare updates, delay OK",
+      "Short polling"
+     ],
+     [
+      "Server → client only (feeds, notifications, AI streaming)",
+      "Server-sent events"
+     ],
+     [
+      "Two-way, low latency (chat, games, editing)",
+      "WebSocket"
+     ],
+     [
+      "Must work through very old proxies",
+      "Long polling as a fallback"
+     ],
+     [
+      "App closed",
+      "Mobile push (APNs, FCM): no connection at all"
+     ]
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "A delivery app has 400,000 open apps polling for the driver's position every 4 seconds. How many requests a second hit the servers?",
+   "ctx": "",
+   "choices": [
+    "About 1,600",
+    "About 10,000",
+    "About 100,000",
+    "About 1.6 million"
+   ],
+   "answer": 2,
+   "why": "`400,000 ÷ 4 = 100,000` requests a second, and most return the same position as last time. SSE or WebSocket would send only real changes."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "A news site wants to push breaking headlines to readers. Readers never send anything back. Which fits best?",
+   "ctx": "",
+   "choices": [
+    "WebSocket",
+    "Server-sent events",
+    "Short polling every second",
+    "Mobile push only"
+   ],
+   "answer": 1,
+   "why": "It's a one-way feed, which is exactly what SSE is for: plain HTTP, automatic reconnect with the last event id, and no two-way connection to manage."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A chat server holds Maya's WebSocket. Her friend's message lands on a different server. How does it reach her?",
+   "ctx": "",
+   "choices": [
+    "The load balancer forwards it automatically",
+    "Look up which server holds Maya's connection (or publish to a pub/sub channel) and deliver through that server",
+    "Maya's app polls the other server",
+    "It can't; both users must be on the same server"
+   ],
+   "answer": 1,
+   "why": "Connections are pinned to servers, so the system needs a map of user to server, or a pub/sub layer every connection server listens to. That's the core of the chat design."
+  },
+  {
+   "kind": "What breaks",
+   "q": "After a deploy restarts every connection server at once, the auth service falls over. Why?",
+   "ctx": "",
+   "choices": [
+    "WebSockets don't support authentication",
+    "A million clients reconnect and re-authenticate in the same few seconds",
+    "The deploy deleted all user tokens",
+    "Long polling took over and doubled the traffic"
+   ],
+   "answer": 1,
+   "why": "This is a reconnect storm, a thundering herd. Roll restarts gradually, and have clients reconnect after a random, growing delay (exponential backoff with jitter)."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Users want a \"your order shipped\" alert even when the app is closed. Which mechanism delivers it?",
+   "ctx": "",
+   "choices": [
+    "A WebSocket kept open in the background",
+    "Server-sent events",
+    "Mobile push through APNs or FCM",
+    "Long polling with a 24-hour timeout"
+   ],
+   "answer": 2,
+   "why": "When the app is closed there is no connection to push through. Apple's and Google's push services hold one connection per device for every app, and wake your app with the notification."
+  }
+ ]
+}

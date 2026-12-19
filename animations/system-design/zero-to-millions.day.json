@@ -68,7 +68,8 @@
     "title": "Split the database out",
     "body": [
      "Moving the database to its own machine lets the web tier and the data tier scale separately. Pick **SQL** (PostgreSQL, MySQL) by default: joins, transactions and decades of tooling. Pick **NoSQL** when you need very low latency at huge scale, have unstructured data, or only ever read by key."
-    ]
+    ],
+    "after": "[[databases]] covers SQL, the NoSQL families and indexes."
    },
    {
     "title": "Vertical vs horizontal",
@@ -110,14 +111,16 @@
      "If one server dies, the balancer stops sending it traffic. If traffic grows, add servers to the pool.",
      "To let *any* server answer *any* request, move session data out of server memory into a shared store (Redis or a database). That makes the web tier **stateless**.",
      "Stateless servers can be added and removed automatically (autoscaling) without logging anyone out."
-    ]
+    ],
+    "after": "[[edge]] covers load balancers in depth; [[auth-security]] covers where sessions live."
    },
    {
     "title": "Replicate the database",
     "body": [
      "Use one **primary** for writes and several **replicas** for reads. Most apps read far more than they write, so replicas take most of the load.",
      "If a replica dies, reads go to the others. If the primary dies, a replica is **promoted**. Writes that hadn't reached it yet can be lost, which is why replication lag is monitored."
-    ]
+    ],
+    "after": "[[replication]] covers replica lag, failover and consistency."
    },
    {
     "title": "Cache the hot data",
@@ -125,14 +128,16 @@
      "A cache keeps hot query results in memory, around 1 ms to read instead of ~10 ms or more from disk. The usual pattern is **cache-aside**: read the cache, and on a miss read the database and fill the cache.",
      "Set an expiry (TTL) on everything. Decide what happens when data changes (update or delete the cached copy). Plan for the cache restarting empty, and spread keys across several cache nodes so one failure doesn't send every read to the database.",
      "When the cache is full, an **eviction policy** decides what goes: LRU (least recently used) is the usual default, with LFU or FIFO for special cases. One cache server is a single point of failure, so run several and over-provision memory."
-    ]
+    ],
+    "after": "[[caching]] and [[redis]] go deeper."
    },
    {
     "title": "CDN for static files",
     "body": [
      "A **content delivery network** caches images, CSS and JavaScript on servers close to users. The first request in a region fetches from your origin, and later requests are served nearby. It cuts latency for distant users and takes most of the bandwidth off your servers. Use versioned file names (`app.3f9a.js`) so updates aren't stuck behind old cached copies.",
      "Mind the trade-offs: CDNs charge for data transfer, so don’t cache rarely used files there. Pick TTLs carefully (too long serves stale files, too short hammers the origin). Plan a **fallback** to the origin if the CDN has an outage, and invalidate files early through the vendor’s API or versioned URLs."
-    ]
+    ],
+    "after": "[[edge]] covers CDNs and cache headers."
    },
    {
     "title": "And beyond",
@@ -140,7 +145,7 @@
      "**Multiple data centres**: GeoDNS sends users to the nearest one, and data is replicated between them.",
      "**Message queues**: slow jobs (resizing photos, sending email) go to a queue, and workers process them asynchronously.",
      "**Logging, metrics and automation**: you can't run what you can't see.",
-     "**Sharding**: when one primary can't hold all the writes or data, split rows across databases by a shard key (Day 4 shows how to place them)."
+     "**Sharding**: when one primary can't hold all the writes or data, split rows across databases by a shard key ([[consistent-hashing]] shows how to place them)."
     ]
    },
    {
@@ -157,7 +162,7 @@
      [
       "Resharding",
       "A shard fills up or data grows unevenly",
-      "Consistent hashing (Day 4) so few keys move"
+      "[[consistent-hashing]] so few keys move"
      ],
      [
       "Celebrity (hotspot)",
@@ -173,7 +178,8 @@
     "check": [
      "A pop star’s posts all live on shard 3, which is now overloaded. Which sharding problem is this, and one fix?",
      "The celebrity (hotspot) problem. Give that key its own shard, or split it further."
-    ]
+    ],
+    "after": "[[sharding]] goes deeper on shard keys and resharding."
    },
    {
     "title": "Running several data centres",
@@ -254,7 +260,7 @@
     "Writes stop until the new shard is full"
    ],
    "answer": 1,
-   "why": "Changing the modulus remaps about 80% of keys. Consistent hashing (Day 4) limits the move to roughly the share of the new shard."
+   "why": "Changing the modulus remaps about 80% of keys. [[consistent-hashing]] limits the move to roughly the share of the new shard."
   }
  ],
  "build": "system-design/zero-to-millions.game.json"

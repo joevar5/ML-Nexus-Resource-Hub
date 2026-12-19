@@ -1,0 +1,226 @@
+{
+ "minutes": 25,
+ "brief": {
+  "scenario": "The shop now runs hundreds of processes on dozens of machines. Some questions keep coming back: which instance of the payment service is up and where is it, which node is the leader allowed to write, is node 7 dead or just slow, and how do two workers avoid doing the same job? Today you learn how clusters agree on these things, and why you shouldn't build it yourself.",
+  "scope": [
+   [
+    "How many machines?",
+    "About **60**, with instances starting and stopping all day."
+   ],
+   [
+    "What needs a single leader?",
+    "The scheduler that starts nightly jobs, and each database shard's primary."
+   ],
+   [
+    "How fast must failures be noticed?",
+    "Within about **10 seconds**."
+   ],
+   [
+    "What's the worst case?",
+    "Two leaders at once, both writing."
+   ]
+  ],
+  "requirements": [
+   "Know which instances are alive and where",
+   "Detect failures within seconds, without false alarms",
+   "Elect exactly one leader, and replace it when it dies",
+   "Never let an old leader keep writing",
+   "Share configuration that all nodes see consistently"
+  ],
+  "given": [
+   [
+    "Machines",
+    "~60"
+   ],
+   [
+    "Heartbeat interval",
+    "1–2 s"
+   ],
+   [
+    "Failure timeout",
+    "~10 s"
+   ],
+   [
+    "Consensus cluster",
+    "3 or 5 nodes"
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "Slow or dead?",
+    "body": [
+     "A node stops answering. Has it crashed, is it stuck in a long garbage-collection pause, or is the network between you broken? From outside you can't tell. All failure detection is a guess based on silence, and it trades speed against false alarms."
+    ],
+    "check": [
+     "Why can't a monitor be certain a node has crashed?",
+     "A crash, a long pause and a network break all look like silence. The monitor only knows it hasn't heard from the node."
+    ]
+   },
+   {
+    "title": "Heartbeats",
+    "steps": [
+     "Each node sends a small \"I'm alive\" message every second or two, to a monitor or to its peers.",
+     "Miss several in a row (say 10 seconds' worth) and the node is presumed dead.",
+     "Short timeouts find failures fast but mark busy nodes dead; long ones avoid false alarms but leave a dead node in service longer.",
+     "Adaptive detectors such as the **phi accrual** detector (used by Cassandra and Akka) learn each node's normal heartbeat timing and report a suspicion level instead of yes or no."
+    ]
+   },
+   {
+    "title": "Gossip",
+    "body": [
+     "With hundreds of nodes, everyone heartbeating everyone is too many messages. In a **gossip** protocol, each node, every second, picks a few random peers and swaps what it knows: who's in the cluster and when each was last heard from. News spreads like a rumour, reaching every node in a few rounds, about log₂ N rounds for N nodes.",
+     "There's no central monitor to fail. Cassandra, Amazon's original Dynamo and Consul use gossip for membership. [[key-value-store]] uses it to spot dead replicas."
+    ],
+    "check": [
+     "Roughly how many gossip rounds does news need to reach all of 1,000 nodes?",
+     "On the order of log₂ 1,000 ≈ 10 rounds, so about ten seconds at one round a second."
+    ]
+   },
+   {
+    "title": "Leader election and consensus",
+    "body": [
+     "Some jobs need exactly one actor: one primary per shard, one scheduler. Electing it safely means a majority of nodes must agree, so two halves of a split network can't both elect a leader. That's a **consensus** problem, solved by algorithms such as **Raft** and **Paxos**."
+    ],
+    "steps": [
+     "Nodes vote in numbered **terms**. A candidate that wins votes from a **majority** becomes leader for that term.",
+     "The leader sends heartbeats; if they stop, a follower starts a new term and an election.",
+     "Writes go through the leader and count as committed once a majority has stored them.",
+     "A cluster of `2f + 1` nodes survives `f` failures: 3 nodes tolerate 1, 5 tolerate 2. An even number adds no tolerance, so use odd sizes."
+    ],
+    "after": "Don't implement consensus yourself. Use **etcd** (Raft; Kubernetes keeps its state there) or **ZooKeeper**. Kafka 4.0 replaced ZooKeeper with its own Raft-based KRaft controllers, covered in [[message-queue]].",
+    "check": [
+     "A 5-node etcd cluster loses 2 nodes. Can it still accept writes? And if it loses 3?",
+     "With 2 down, 3 of 5 is still a majority, so yes. With 3 down, only 2 remain, which isn't a majority, so writes stop until nodes return."
+    ]
+   },
+   {
+    "title": "Leases and fencing tokens",
+    "body": [
+     "A **lease** is a lock with an expiry: \"you are leader for the next 10 seconds; renew before then\". If the holder dies, the lease runs out and someone else takes over, with no one needing to declare it dead.",
+     "The trap: the old holder pauses for 15 seconds (a long GC pause), its lease expires, a new holder takes over, then the old one wakes up still believing it holds the lease and writes. Clocks and pauses make this unavoidable on the holder's side, so the storage must refuse it."
+    ],
+    "steps": [
+     "Each time the lease is granted, the lock service hands out a **fencing token**, a number that only goes up: 33, then 34.",
+     "Every write to storage carries the token.",
+     "Storage remembers the highest token it has seen and rejects anything lower. The woken old leader's write with 33 fails after the new leader wrote with 34."
+    ],
+    "after": "That's why a simple Redis lock ([[redis]]) is fine for avoiding duplicate work but not for correctness: on its own it has no fencing."
+   },
+   {
+    "title": "Service discovery",
+    "body": [
+     "Instances come and go, so hard-coded addresses break. A **service registry** keeps the current list: instances register on start, health checks remove dead ones, and clients look up `payments` to get healthy addresses."
+    ],
+    "table": [
+     [
+      "Style",
+      "How",
+      "Examples"
+     ],
+     [
+      "DNS-based",
+      "The service name resolves to healthy instance IPs",
+      "Kubernetes Services, Consul DNS"
+     ],
+     [
+      "Client-side",
+      "The client fetches the list and picks an instance itself",
+      "Consul or etcd with a client library"
+     ],
+     [
+      "Server-side",
+      "The client calls a load balancer, which knows the list",
+      "AWS ALB target groups, a service mesh such as Istio"
+     ]
+    ],
+    "after": "The same store usually holds **shared configuration** and feature flags; nodes watch keys and react when they change."
+   },
+   {
+    "title": "Clocks can't be trusted to order events",
+    "body": [
+     "Each machine's clock drifts, and NTP corrections can make it jump, even backwards. Two events stamped a few milliseconds apart on different machines may have happened in the other order. So don't decide \"which write is newer\" by wall-clock time alone across machines.",
+     "Options: let one node assign the order (a leader or a sequencer), use **logical clocks** (Lamport clocks count events; **vector clocks** detect concurrent writes, used in [[key-value-store]]), or, like Google Spanner, use clocks with a known error bound and wait it out."
+    ],
+    "check": [
+     "Two servers both update a user's address. Server A's clock is 200 ms ahead. You keep the update with the later timestamp. What can go wrong?",
+     "A's older update can carry a later timestamp and win, silently dropping the newer one. Use a single ordering point, versions, or vector clocks instead."
+    ]
+   },
+   {
+    "title": "Split brain",
+    "body": [
+     "When a network splits a cluster in two, each half may think the other is dead. If both elect a leader, both accept writes, and the data diverges. Majorities prevent it: only the side with more than half the nodes can elect, so at most one leader exists. With fencing tokens on storage, even a confused old leader can't do damage."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Trade-off",
+   "q": "You need an odd-sized consensus cluster that keeps working with 2 nodes down. How many nodes?",
+   "ctx": "",
+   "choices": [
+    "3",
+    "4",
+    "5",
+    "6"
+   ],
+   "answer": 2,
+   "why": "A cluster of `2f + 1` survives `f` failures, so tolerating 2 needs 5. Four nodes tolerate only 1, the same as 3, because a majority of 4 is 3."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A worker holds a 10-second lease, then pauses for 15 seconds in garbage collection. Another worker takes the lease. The first wakes and writes. What prevents the damage?",
+   "ctx": "",
+   "choices": [
+    "A longer lease",
+    "Fencing tokens: storage rejects writes with an older token",
+    "Faster garbage collection",
+    "Retrying the write"
+   ],
+   "answer": 1,
+   "why": "The paused worker can't know its lease expired. Storage that rejects tokens lower than the highest it has seen stops the stale write, whatever the worker believes."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "The failure timeout is 2 seconds, and busy nodes keep getting marked dead and replaced, causing churn. What's the trade-off to make?",
+   "ctx": "",
+   "choices": [
+    "Lower it to 500 ms",
+    "Raise it, accepting slower detection of real failures, or use an adaptive detector",
+    "Turn off heartbeats",
+    "Add more nodes"
+   ],
+   "answer": 1,
+   "why": "Short timeouts mistake slow nodes for dead ones. A longer timeout, or a phi accrual detector that learns normal timing, cuts false alarms at the cost of noticing real failures a bit later."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Two data centres lose the link between them. Each runs 3 of a 6-node cluster's nodes, and each elects a leader. What went wrong, and how is it avoided?",
+   "ctx": "",
+   "choices": [
+    "Nothing; two leaders double throughput",
+    "Split brain; use an odd cluster size and require a majority to elect",
+    "Clock drift; use NTP",
+    "Gossip failure; gossip faster"
+   ],
+   "answer": 1,
+   "why": "With an even split neither side should have a majority. A 5- or 7-node cluster with majority voting lets at most one side elect a leader."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Services start and stop all day on changing IPs. How do callers find healthy instances of `payments`?",
+   "ctx": "",
+   "choices": [
+    "Hard-code IPs in config files",
+    "A service registry with health checks, looked up by name",
+    "Broadcast to every IP in the subnet",
+    "Ask the database"
+   ],
+   "answer": 1,
+   "why": "A registry (Kubernetes Services, Consul, etcd) tracks registered, healthy instances, and callers resolve the service name instead of keeping IPs."
+  }
+ ]
+}

@@ -1,0 +1,361 @@
+{
+ "minutes": 25,
+ "brief": {
+  "scenario": "Your shop runs on **three web servers** and launch week is coming: marketing expects **6,000 requests a second** at peak, users in the US and India, and a mobile app that calls two backend services. Right now the domain points straight at one server's IP. Today you learn what goes in front of the servers, and why each piece is there.",
+  "scope": [
+   [
+    "What reaches the servers today?",
+    "Every request, straight from the internet: images, API calls and page loads alike."
+   ],
+   [
+    "Why not just give each server its own IP?",
+    "Clients would have to pick one, a dead server would keep getting traffic, and you couldn't add servers without telling every client."
+   ],
+   [
+    "Do all requests need the servers?",
+    "No. About **70%** of the bytes are images, CSS and JavaScript that never change between users."
+   ],
+   [
+    "Is there more than one service?",
+    "Yes: an orders service and a users service, which the app calls under `/api/orders` and `/api/users`."
+   ]
+  ],
+  "requirements": [
+   "One public address that spreads traffic over many servers",
+   "Dead servers stop getting traffic within seconds",
+   "Static files served close to users, not from the origin",
+   "Route API calls to the right service and check who is calling",
+   "No single box in front that can take everything down"
+  ],
+  "given": [
+   [
+    "Web servers",
+    "3, growing to 10"
+   ],
+   [
+    "Peak traffic",
+    "6,000 req/s"
+   ],
+   [
+    "Static share",
+    "~70% of bytes"
+   ],
+   [
+    "Users",
+    "US and India"
+   ],
+   [
+    "Services",
+    "orders, users"
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "The path of one request",
+    "body": [
+     "Before a request reaches your code it passes several boxes, and each one can answer it, change it or refuse it. Learn the order once and every architecture diagram in the later days reads the same way."
+    ],
+    "steps": [
+     "**DNS** turns `shop.com` into an IP address. GeoDNS can hand US and Indian users different addresses.",
+     "A **CDN** edge server near the user answers anything it has cached: images, CSS, JavaScript, sometimes whole pages.",
+     "A **load balancer** (often inside an **API gateway**) receives what's left and picks a healthy server.",
+     "Your **web or API server** runs the code, talking to caches and databases behind it."
+    ],
+    "check": [
+     "A user in India loads a product image that was cached a minute ago. Which box answers?",
+     "The CDN edge near them. The request never reaches the load balancer or your servers."
+    ]
+   },
+   {
+    "title": "Forward proxy or reverse proxy?",
+    "body": [
+     "A **proxy** is a middleman that forwards requests. The question is whose side it's on.",
+     "A **forward proxy** works for clients: a company proxy that filters what employees can reach, or a VPN. The website sees the proxy, not the user. A **reverse proxy** works for servers: the internet talks to it, and it talks to your servers on a private network. Clients never see the servers behind it."
+    ],
+    "table": [
+     [
+      "",
+      "Forward proxy",
+      "Reverse proxy"
+     ],
+     [
+      "Acts for",
+      "The clients",
+      "The servers"
+     ],
+     [
+      "Hides",
+      "Who the user is",
+      "Which servers exist"
+     ],
+     [
+      "Typical jobs",
+      "Filtering, caching, anonymity",
+      "TLS termination, compression, caching, buffering slow clients"
+     ],
+     [
+      "Examples",
+      "Corporate proxy, VPN",
+      "Nginx, Envoy, HAProxy, Caddy"
+     ]
+    ],
+    "after": "**TLS termination** means the reverse proxy decrypts HTTPS once, so your servers don't each need certificates and the CPU cost of encryption. Traffic behind it can be plain HTTP or re-encrypted, depending on how much you trust the private network."
+   },
+   {
+    "title": "Proxy, load balancer or gateway?",
+    "body": [
+     "All three sit between users and your servers and look like the same box on a diagram. One tool (Nginx, Envoy) can play all three parts. Tell them apart by the question each one answers. The gateway and load balancer are both reverse proxies with an extra job."
+    ],
+    "table": [
+     [
+      "",
+      "Reverse proxy",
+      "Load balancer",
+      "API gateway"
+     ],
+     [
+      "Question",
+      "Who faces the internet for my app?",
+      "Which copy of this service gets the request?",
+      "Which service, and is this caller allowed?"
+     ],
+     [
+      "In front of",
+      "One app or many",
+      "Many copies of one service",
+      "Many different services"
+     ],
+     [
+      "Typical jobs",
+      "TLS termination, compression, caching",
+      "Round-robin or least-connections, skip unhealthy copies",
+      "Route by path, check tokens, **rate limits**"
+     ],
+     [
+      "Examples",
+      "Nginx",
+      "Nginx, AWS ALB, HAProxy",
+      "Kong, Amazon API Gateway"
+     ]
+    ],
+    "after": "Keep the gateway boring. Routing, tokens and limits belong there; prices, discounts and other business rules belong in the service that owns them, or every product change becomes a risky shared-gateway deploy. The rate limiter is the classic gateway job: see [[rate-limiter]].",
+    "check": [
+     "A team wants the \"free shipping over $50\" rule in the gateway config because it's quick. Why push back?",
+     "Business rules in the gateway tie every team's releases to one shared component. The orders service should own that rule; the gateway should only route, authenticate and limit."
+    ]
+   },
+   {
+    "title": "Layer 4 or layer 7",
+    "body": [
+     "Load balancers differ in how much of the request they read. A **layer 4** balancer sees only IP addresses and ports and forwards the TCP connection as it is. A **layer 7** balancer reads the HTTP request itself: path, headers, cookies."
+    ],
+    "table": [
+     [
+      "",
+      "Layer 4 (transport)",
+      "Layer 7 (application)"
+     ],
+     [
+      "Sees",
+      "IP, port, TCP/UDP",
+      "URL path, headers, cookies, body"
+     ],
+     [
+      "Can route by",
+      "Address only",
+      "`/api/orders` vs `/api/users`, a header, a cookie"
+     ],
+     [
+      "Speed",
+      "Very fast, little work per packet",
+      "More work per request"
+     ],
+     [
+      "TLS",
+      "Usually passes it through",
+      "Terminates it, so it can read the request"
+     ],
+     [
+      "Examples",
+      "AWS NLB, IPVS",
+      "AWS ALB, Nginx, Envoy"
+     ]
+    ],
+    "after": "Use layer 7 when you need to route by path or header, which is most web apps. Use layer 4 for raw speed, non-HTTP traffic (databases, game servers, WebSockets at huge scale), or when you must not decrypt the traffic.",
+    "check": [
+     "You need `/api/orders` to reach one service and `/api/users` another. Can a layer 4 balancer do it?",
+     "No. The path is inside the HTTP request, which a layer 4 balancer never reads. You need layer 7."
+    ]
+   },
+   {
+    "title": "How the balancer picks a server",
+    "table": [
+     [
+      "Algorithm",
+      "How it picks",
+      "Good when"
+     ],
+     [
+      "Round robin",
+      "Next server in turn",
+      "Servers are alike and requests are short and similar"
+     ],
+     [
+      "Weighted round robin",
+      "Bigger servers get more turns",
+      "Mixed machine sizes, or a slow rollout to a new version"
+     ],
+     [
+      "Least connections",
+      "The server with the fewest open requests",
+      "Request times vary a lot (some take 10 s)"
+     ],
+     [
+      "Least response time",
+      "Fastest recent replies",
+      "Servers slow down unevenly"
+     ],
+     [
+      "Hash of IP or key",
+      "The same client always lands on the same server",
+      "A server keeps per-client data, such as a cache"
+     ]
+    ],
+    "after": "Plain hashing (`hash % servers`) reshuffles almost every client when a server is added. [[consistent-hashing]] fixes that, and it is what load balancers such as Google's Maglev use."
+   },
+   {
+    "title": "Health checks, draining and sticky sessions",
+    "steps": [
+     "**Active health checks**: every few seconds the balancer calls `/health` on each server. Two or three failures in a row and the server leaves the pool.",
+     "**Passive health checks**: the balancer watches real traffic; a server returning errors or timing out is pulled.",
+     "**Connection draining**: before a deploy, a server stops getting new requests but finishes the ones it has, so nobody sees an error.",
+     "**Sticky sessions** pin a user to one server with a cookie. They hide a problem rather than fix it: when that server dies, its users lose their session, and load spreads unevenly."
+    ],
+    "after": "The better fix for sticky sessions is a stateless web tier: keep session data in a shared store so any server can answer any request. [[auth-security]] covers sessions and tokens.",
+    "check": [
+     "Your health check returns 200 as long as the process is running, but the server can't reach its database. What goes wrong?",
+     "The balancer keeps sending traffic to a server that fails every real request. A useful health check tests what the server needs, such as a quick database ping, without being so strict that one slow dependency pulls every server at once."
+    ]
+   },
+   {
+    "title": "CDN: serve static files near the user",
+    "body": [
+     "A **content delivery network** caches images, CSS and JavaScript on edge servers in many cities. The first request in a region fetches from your origin; later ones are served nearby. A user in Mumbai gets the file from Mumbai, not Virginia, and your servers skip most of the bandwidth.",
+     "**Pull CDNs** fetch from your origin on the first miss, which is the usual choice. **Push CDNs** need you to upload files ahead of time, which suits big files that rarely change, like video."
+    ],
+    "table": [
+     [
+      "Header or habit",
+      "What it does"
+     ],
+     [
+      "`Cache-Control: max-age=31536000, immutable`",
+      "Keep this file a year; it will never change"
+     ],
+     [
+      "Versioned names (`app.3f9a.js`)",
+      "A new deploy is a new URL, so old copies don't matter"
+     ],
+     [
+      "`Cache-Control: private`",
+      "Per-user pages: browsers may cache, the CDN must not"
+     ],
+     [
+      "`s-maxage`",
+      "A separate, often shorter, lifetime for shared caches such as the CDN"
+     ],
+     [
+      "Purge API",
+      "Remove a URL from every edge now, for emergencies"
+     ]
+    ],
+    "after": "Mind the cost and the failure case: CDNs bill for data transfer, so rarely used files may not be worth it, and plan how traffic falls back to the origin if the CDN itself has an outage.",
+    "check": [
+     "You deploy a fix to `app.js`, but users still run the old code for hours. What should the build have done?",
+     "Put a content hash in the file name (`app.3f9a.js`) and link the new name from the page. The old file can stay cached forever because nothing asks for it any more."
+    ]
+   },
+   {
+    "title": "Don't make the front door a single point of failure",
+    "body": [
+     "One load balancer in front of ten servers just moves the single point of failure. Real setups run balancers in pairs or as a managed service spread over zones."
+    ],
+    "steps": [
+     "**Active–passive pair**: two balancers share a floating IP; if the active one dies, the standby takes the address (VRRP, keepalived).",
+     "**Managed balancers** (AWS ALB/NLB, Google Cloud Load Balancing) run across availability zones for you.",
+     "**DNS with several addresses** and **anycast** (one IP announced from many places) spread users over many entry points.",
+     "**GeoDNS** sends each region to its nearest data centre and moves everyone away from one that fails."
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Trade-off",
+   "q": "The mobile app calls `/api/orders` and `/api/users`, which are separate services, and every call must carry a valid token. What should sit in front?",
+   "ctx": "",
+   "choices": [
+    "A layer 4 load balancer per service",
+    "An API gateway that routes by path and checks the token",
+    "A forward proxy on each phone",
+    "A CDN in front of both services"
+   ],
+   "answer": 1,
+   "why": "The gateway's job is exactly this: one entry point that picks the service by path and rejects bad tokens before they reach anything. A layer 4 balancer can't read paths, and a forward proxy acts for clients, not servers."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Most requests take 20 ms, but report exports take 10 seconds. Round robin keeps piling new requests on servers that are busy with exports. Which algorithm fits better?",
+   "ctx": "",
+   "choices": [
+    "Least connections",
+    "Round robin with more servers",
+    "Hash of the client IP",
+    "Random choice"
+   ],
+   "answer": 0,
+   "why": "Least connections sends each request to the server with the fewest open requests, so a server stuck on long exports gets fewer new ones. Round robin and random ignore how busy a server is, and IP hashing pins heavy users to one server."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Sessions are kept in each web server's memory, so the balancer uses sticky sessions. One server crashes. What do its users see?",
+   "ctx": "",
+   "choices": [
+    "Nothing; the balancer copies sessions to another server",
+    "They are logged out and lose anything kept in their session",
+    "Only their next request fails, then everything continues",
+    "The other servers slow down but nobody notices"
+   ],
+   "answer": 1,
+   "why": "The session data lived only in the crashed server's memory, so it's gone. Moving sessions to a shared store (Redis or a database) makes the web tier stateless and removes the need for sticky sessions."
+  },
+  {
+   "kind": "What breaks",
+   "q": "You shipped a fix to `styles.css`, but for a day half your users still see the broken layout. The CDN caches it for 24 hours. What's the lasting fix?",
+   "ctx": "",
+   "choices": [
+    "Turn the CDN off for CSS",
+    "Lower the CDN cache time to one minute",
+    "Give each build's file a versioned name, such as `styles.8c1d.css`",
+    "Ask users to clear their cache"
+   ],
+   "answer": 2,
+   "why": "With a versioned file name, a deploy changes the URL, so no cache can serve the old file for the new page. That lets you cache files for a year. Short cache times or no CDN would throw away the CDN's benefit."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "A game backend needs a load balancer for millions of long-lived TCP connections that aren't HTTP. Layer 4 or layer 7?",
+   "ctx": "",
+   "choices": [
+    "Layer 7, because it can read the game protocol",
+    "Layer 4, because it forwards connections without parsing them",
+    "Neither; use DNS round robin only",
+    "Layer 7, because only it can do health checks"
+   ],
+   "answer": 1,
+   "why": "A layer 4 balancer forwards TCP connections by address and port without reading their content, so it works for any protocol and is very fast. Layer 7 balancers speak HTTP. Both kinds can run health checks."
+  }
+ ]
+}

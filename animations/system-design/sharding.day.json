@@ -1,0 +1,257 @@
+{
+ "minutes": 25,
+ "brief": {
+  "scenario": "The orders database has **4 TB** of data and takes **30,000 writes a second** at peak. You've bought the biggest machine, added replicas for reads and a cache in front, and the primary still can't keep up with writes. The data has to be split across several databases. Today: how to split it, what to split it by, and the new problems splitting brings.",
+  "scope": [
+   [
+    "What's the main query?",
+    "\"Orders for this user\" and \"this order by id\"."
+   ],
+   [
+    "Are there big customers?",
+    "A few business accounts place **thousands** of orders a day."
+   ],
+   [
+    "Does data keep growing?",
+    "Yes, about **2× a year**."
+   ],
+   [
+    "Do reports cross users?",
+    "Yes, finance runs daily totals over all orders."
+   ]
+  ],
+  "requirements": [
+   "Spread data and writes evenly over many databases",
+   "Keep the common queries on a single shard",
+   "Handle unusually hot keys",
+   "Add shards without moving most of the data",
+   "Still answer the queries that span shards"
+  ],
+  "given": [
+   [
+    "Data",
+    "4 TB, 2× / year"
+   ],
+   [
+    "Peak writes",
+    "30,000 / s"
+   ],
+   [
+    "One primary handles",
+    "~8,000 writes / s"
+   ],
+   [
+    "Logical shards",
+    "1,024, on 8 machines"
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "Shard last, not first",
+    "body": [
+     "**Sharding** (partitioning) splits one database into several, each holding part of the rows and sharing the same schema. It solves data that won't fit and writes one machine can't absorb. It also makes everything else harder: queries across shards, transactions across shards, rebalancing and operations.",
+     "Try the cheaper steps first: a bigger machine, read replicas, a cache, archiving old data, fixing slow queries. Shard when writes or data size truly exceed one primary."
+    ],
+    "check": [
+     "Reads are 95% of the load and the database is slow. Should you shard?",
+     "Probably not yet. Replicas and a cache scale reads. Sharding is for when writes or total data outgrow one primary."
+    ]
+   },
+   {
+    "title": "Three ways to split",
+    "table": [
+     [
+      "Strategy",
+      "How",
+      "Strong at",
+      "Weak at"
+     ],
+     [
+      "Range",
+      "Keys `A–F` on shard 1, `G–M` on shard 2, or by date",
+      "Range scans (\"orders this week\")",
+      "Hot spots: all new orders land on the newest range"
+     ],
+     [
+      "Hash",
+      "`hash(user_id)` picks the shard",
+      "Even spread",
+      "Range scans across keys hit every shard"
+     ],
+     [
+      "Directory (lookup)",
+      "A table says which shard holds each key or tenant",
+      "Moving one big tenant on its own",
+      "The directory is another service to keep fast and available"
+     ]
+    ],
+    "after": "Many systems mix them: hash by `user_id` to spread users, then keep each user's orders sorted by date inside the shard."
+   },
+   {
+    "title": "Choosing the shard key",
+    "steps": [
+     "**Most queries include it.** If \"orders for user 42\" is the main query, shard by `user_id` and that query touches one shard.",
+     "**Many distinct values.** Sharding by `country` gives a handful of shards, very uneven.",
+     "**Evenly spread load**, not just data. A key that's even in rows but has one hyperactive value is still a hot spot.",
+     "**Not changing over time.** Moving a row because its key changed is painful.",
+     "**Never a timestamp alone** for write-heavy data: every new write goes to the same newest shard."
+    ],
+    "check": [
+     "Why is sharding orders by `created_at` a bad idea for writes?",
+     "All new orders have the latest timestamp, so every write lands on the newest shard while the others sit idle."
+    ]
+   },
+   {
+    "title": "The three headaches",
+    "table": [
+     [
+      "Problem",
+      "What happens",
+      "Common answer"
+     ],
+     [
+      "Resharding",
+      "A shard fills up or data grows unevenly",
+      "Many small logical shards moved whole, or [[consistent-hashing]], so few keys move"
+     ],
+     [
+      "Celebrity (hot spot)",
+      "One very popular key overloads its shard",
+      "Give hot keys their own shards, split them further, or cache them"
+     ],
+     [
+      "Joins and queries across shards",
+      "Rows that used to be joined now live on different servers",
+      "Denormalise so a query reads one shard; scatter-gather for the rest"
+     ]
+    ],
+    "check": [
+     "A pop star's posts all live on shard 3, which is now overloaded. Which sharding problem is this, and one fix?",
+     "The celebrity (hotspot) problem. Give that key its own shard, or split it further."
+    ]
+   },
+   {
+    "title": "Resharding without moving everything",
+    "body": [
+     "With `shard = hash(key) % 8`, going to 9 shards changes the answer for about 8 in 9 keys: almost everything moves. Two common fixes:"
+    ],
+    "steps": [
+     "**Many logical shards**: split into, say, 1,024 logical shards up front and place them on 8 machines (128 each). To grow, move whole logical shards to new machines. Keys never change logical shard. Redis Cluster's 16,384 slots and Kafka's partitions work this way.",
+     "**Consistent hashing**: place shards on a ring so adding one moves only its neighbours' keys."
+    ],
+    "after": "Either way, moving data is a background copy, then a short switch-over: copy the logical shard, keep it in sync, flip routing, then delete the old copy."
+   },
+   {
+    "title": "Hot keys",
+    "body": [
+     "One business account places thousands of orders a minute, and every one hits the same shard. Options, from simplest:"
+    ],
+    "steps": [
+     "**Cache** its reads so only writes reach the shard.",
+     "**Give it its own shard** using a directory entry for that key.",
+     "**Split the key**: write to `account:77#0` … `account:77#9` chosen at random, and read all ten when you need the total. Writes spread over ten shards; reads cost more.",
+     "**Batch** its writes, such as counters summed in memory for a second and written once."
+    ]
+   },
+   {
+    "title": "Queries that cross shards",
+    "table": [
+     [
+      "Need",
+      "Approach"
+     ],
+     [
+      "Lookup by a non-shard key (orders by `order_id` when sharded by `user_id`)",
+      "Put the shard in the id (Snowflake-style ids, see [[unique-id-generator]]), or keep a small global index from `order_id` to shard"
+     ],
+     [
+      "Report over everything",
+      "**Scatter-gather**: ask every shard, merge the answers. Better: copy data to an analytics store ([[databases]])"
+     ],
+     [
+      "Join across shards",
+      "Denormalise so the join isn't needed, or join in the app"
+     ],
+     [
+      "Transaction across shards",
+      "Avoid by shard choice; otherwise 2PC or a saga ([[concurrency]])"
+     ],
+     [
+      "Unique ids",
+      "No single auto-increment exists across shards: use a distributed id generator"
+     ]
+    ],
+    "after": "If you can't avoid cross-shard work, a database that shards for you helps: Vitess (MySQL), Citus (PostgreSQL), or natively distributed ones like DynamoDB, Spanner and CockroachDB."
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "Peak writes are 30,000 a second and one primary handles about 8,000. Leaving room to grow, about how many shards do you need today?",
+   "ctx": "",
+   "choices": [
+    "2",
+    "At least 4, more for headroom",
+    "30",
+    "8,000"
+   ],
+   "answer": 1,
+   "why": "`30,000 ÷ 8,000 ≈ 3.75`, so four is the bare minimum. With 2× growth a year you'd want headroom, such as 1,024 logical shards on 5–8 machines."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "The main queries are \"this user's orders\" and \"this order\". What's the best shard key?",
+   "ctx": "",
+   "choices": [
+    "`created_at`",
+    "`country`",
+    "`user_id`",
+    "`order_status`"
+   ],
+   "answer": 2,
+   "why": "Sharding by `user_id` puts a user's orders on one shard, so the main query hits one machine, and users are many and fairly even. Timestamps create a write hot spot; country and status have too few values."
+  },
+  {
+   "kind": "What breaks",
+   "q": "You shard with `hash(user_id) % 4` and later go to 5 shards. About how much data has to move?",
+   "ctx": "",
+   "choices": [
+    "About 20%",
+    "About 50%",
+    "About 80%",
+    "None"
+   ],
+   "answer": 2,
+   "why": "Changing the modulus changes the shard for about 4 in 5 keys. Logical shards or consistent hashing keep the move to roughly the share of the new shard."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "One huge customer's orders overload their shard. Which fix spreads its writes over several shards?",
+   "ctx": "",
+   "choices": [
+    "Add read replicas to that shard",
+    "Split the key into `cust:9#0` … `cust:9#9` and sum across them when reading",
+    "Shard by `created_at` instead",
+    "Increase the cache TTL"
+   ],
+   "answer": 1,
+   "why": "Salting the key with a suffix spreads writes over ten shards, at the cost of reading ten places for totals. Replicas and caches help reads, not writes."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Orders are sharded by `user_id`. Support needs to look up an order by `order_id` alone. Without changes, what happens?",
+   "ctx": "",
+   "choices": [
+    "It works the same",
+    "The query must ask every shard (scatter-gather)",
+    "The database rejects the query",
+    "It reads only shard 0"
+   ],
+   "answer": 1,
+   "why": "The shard is chosen by `user_id`, so an `order_id` alone doesn't say where to look. Embed the shard in the id or keep a small global index from order id to shard."
+  }
+ ]
+}
