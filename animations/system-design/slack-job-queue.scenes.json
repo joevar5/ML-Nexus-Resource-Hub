@@ -1,0 +1,247 @@
+{
+ "title": "Kafka in front of Redis",
+ "note": "Simplified from the post's architecture.",
+ "parts": [
+  {
+   "id": "web",
+   "label": "Web app",
+   "sub": "enqueues jobs",
+   "icon": "web",
+   "x": 110,
+   "y": 270,
+   "color": "slate"
+  },
+  {
+   "id": "gate",
+   "label": "Kafkagate",
+   "sub": "HTTP → Kafka",
+   "icon": "send",
+   "x": 340,
+   "y": 270,
+   "color": "sky"
+  },
+  {
+   "id": "kafka",
+   "label": "Kafka",
+   "sub": "durable · 2 days",
+   "icon": "stream",
+   "x": 580,
+   "y": 130,
+   "color": "teal",
+   "kind": "db"
+  },
+  {
+   "id": "relay",
+   "label": "JQRelay",
+   "sub": "one owner per topic",
+   "icon": "sync_alt",
+   "x": 580,
+   "y": 410,
+   "color": "violet"
+  },
+  {
+   "id": "redis",
+   "label": "Redis queues",
+   "sub": "execution",
+   "icon": "memory",
+   "x": 860,
+   "y": 270,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "work",
+   "label": "Workers",
+   "sub": "run jobs",
+   "icon": "engineering",
+   "x": 860,
+   "y": 440,
+   "color": "lime"
+  }
+ ],
+ "links": [
+  [
+   "web",
+   "gate"
+  ],
+  [
+   "gate",
+   "kafka"
+  ],
+  [
+   "kafka",
+   "relay"
+  ],
+  [
+   "relay",
+   "redis"
+  ],
+  [
+   "redis",
+   "work"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "rate",
+   "label": "Jobs / s"
+  },
+  {
+   "id": "redis",
+   "label": "Redis memory"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "warning",
+   "title": "Redis fills up and locks itself",
+   "active": [
+    "web",
+    "redis"
+   ],
+   "flows": [
+    {
+     "from": "web",
+     "to": "redis",
+     "label": "enqueue",
+     "delay": 0,
+     "kind": "err"
+    }
+   ],
+   "caption": "No memory to enqueue, and none to dequeue either.",
+   "explain": [
+    "Database contention slowed jobs first."
+   ],
+   "counters": {
+    "rate": "33 K",
+    "redis": "100%"
+   },
+   "warn": [
+    "redis"
+   ],
+   "dim": [
+    "gate",
+    "kafka",
+    "relay",
+    "work"
+   ]
+  },
+  {
+   "name": "Buffer",
+   "icon": "stream",
+   "title": "Jobs go to Kafka first",
+   "active": [
+    "web",
+    "gate",
+    "kafka"
+   ],
+   "flows": [
+    {
+     "from": "web",
+     "to": "gate",
+     "label": "POST job",
+     "delay": 0
+    },
+    {
+     "from": "gate",
+     "to": "kafka",
+     "label": "write · leader ack",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Durable storage absorbs a backlog for days.",
+   "explain": [
+    "Leader-only acks: fast, small risk of loss."
+   ],
+   "counters": {
+    "rate": "33 K",
+    "redis": "—"
+   },
+   "dim": [
+    "relay",
+    "redis",
+    "work"
+   ]
+  },
+  {
+   "name": "Relay",
+   "icon": "sync_alt",
+   "title": "One relay per topic moves jobs into Redis",
+   "active": [
+    "kafka",
+    "relay",
+    "redis"
+   ],
+   "flows": [
+    {
+     "from": "kafka",
+     "to": "relay",
+     "label": "next job",
+     "delay": 0
+    },
+    {
+     "from": "relay",
+     "to": "redis",
+     "label": "write, then commit offset",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "A crash before the commit means the job is read again.",
+   "explain": [
+    "A Consul lock picks the one relay."
+   ],
+   "counters": {
+    "rate": "33 K",
+    "redis": "60%"
+   },
+   "dim": [
+    "web",
+    "gate",
+    "work"
+   ]
+  },
+  {
+   "name": "Throttle",
+   "icon": "speed",
+   "title": "Rate limits match intake to execution",
+   "active": [
+    "relay",
+    "redis",
+    "work"
+   ],
+   "flows": [
+    {
+     "from": "redis",
+     "to": "work",
+     "label": "dequeue",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "When workers fall behind, slow the relay; Kafka holds the rest.",
+   "explain": [
+    "Limits live in Consul and change live."
+   ],
+   "counters": {
+    "rate": "33 K",
+    "redis": "steady"
+   },
+   "tags": [
+    {
+     "on": "relay",
+     "text": "limit lowered"
+    }
+   ],
+   "dim": [
+    "web",
+    "gate"
+   ]
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

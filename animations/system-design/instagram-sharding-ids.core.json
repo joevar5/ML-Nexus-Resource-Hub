@@ -1,0 +1,123 @@
+{
+ "title": "Sharding & IDs at Instagram",
+ "team": "Instagram",
+ "date": "Dec 2012",
+ "link": "https://medium.com/instagram-engineering/sharding-ids-at-instagram-1cf5a71e5a5c",
+ "hook": "Once photos live on many PostgreSQL servers, who hands out the ids, and how do they stay sortable by time?",
+ "learn": [
+  "Why **auto-increment** stops working once you shard",
+  "The trade-offs of **UUIDs, Snowflake and ticket servers**",
+  "**Logical shards** mapped onto fewer physical servers",
+  "A **41 + 13 + 10 bit** id made inside PostgreSQL"
+ ],
+ "about": [
+  "Instagram ran Django on PostgreSQL and decided to shard across many PostgreSQL servers rather than switch to a NoSQL store.",
+  "This short post explains how they generate unique, time-sortable 64-bit ids for every photo and like, without adding a new id service."
+ ],
+ "problem": {
+  "text": [
+   "**Many writers:** with data inserted into many databases at once, one database's auto-increment can't give globally unique ids.",
+   "**Sort by time:** a list of photo ids should sort by time without fetching the photos.",
+   "**64 bits:** smaller indexes, and better storage in systems like Redis.",
+   "**Few moving parts:** a tiny team, so the simplest trusted solution wins."
+  ],
+  "numbers": [
+   [
+    "25+",
+    "photos a second (2012)"
+   ],
+   [
+    "90+",
+    "likes a second"
+   ],
+   [
+    "64 bits",
+    "id size"
+   ]
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Compare the options.** App-generated ids (UUIDs, MongoDB ObjectId) need 96+ bits; Twitter's Snowflake adds ZooKeeper and id servers; Flickr-style ticket DBs add machines and lose time order across several DBs.",
+   "**Shard logically.** Several thousand logical shards, each a PostgreSQL schema, map in code onto far fewer physical servers. Growing means moving whole schemas, never re-bucketing rows.",
+   "**Pick the shard from the user.** `user_id % 2000` (in their example) gives the logical shard, so a user's data lives together.",
+   "**Build the id in the database.** 41 bits of milliseconds since a custom epoch, 13 bits of logical shard id, 10 bits from a per-table sequence mod 1024.",
+   "**Generate it on insert.** A PL/pgSQL `next_id()` function is the column default, and `INSERT … RETURNING` hands the id back to Django."
+  ],
+  "scenes": "system-design/instagram-sharding-ids.scenes.json"
+ },
+ "takeaways": [
+  "**Time first:** a leading timestamp makes ids sort by creation time for free.",
+  "**Put the shard in the id:** any id tells you where its row lives, with no lookup.",
+  "**Logical shards ≫ physical servers:** resharding becomes moving schemas, not rewriting data.",
+  "**Fewer moving parts:** reuse the database you already run before adding a service."
+ ],
+ "numbers": [
+  [
+   "41",
+   "bits of milliseconds (~41 years)"
+  ],
+  [
+   "13",
+   "bits of logical shard id"
+  ],
+  [
+   "10",
+   "bits of sequence"
+  ],
+  [
+   "1,024",
+   "ids per shard per ms"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Create many more **logical shards** than servers on day one.",
+   "Embed the **shard id** in primary keys if you route by id.",
+   "Pick a **custom epoch** to stretch the timestamp bits."
+  ],
+  "tradeoffs": [
+   "Ids reveal creation time.",
+   "1,024 ids per shard per millisecond is the ceiling.",
+   "Clock skew between servers affects ordering slightly."
+  ],
+  "avoid": [
+   "When you need gapless, strictly ordered numbers (invoices)."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why didn't Instagram adopt Twitter's Snowflake?",
+   "options": [
+    "It wasn't unique",
+    "It added moving parts: ZooKeeper and id servers",
+    "It needed 128 bits",
+    "It wasn't sortable"
+   ],
+   "answer": 1,
+   "why": "Snowflake was the closest fit, but running a separate id service was a point against it for a small team."
+  },
+  {
+   "q": "What do the 13 middle bits of an Instagram id hold?",
+   "options": [
+    "The user id",
+    "A random number",
+    "The logical shard id",
+    "The server's IP"
+   ],
+   "answer": 2,
+   "why": "With the shard inside the id, any server can tell where the row lives."
+  },
+  {
+   "q": "Why thousands of logical shards on far fewer physical servers?",
+   "options": [
+    "To grow by moving whole shards (schemas) between servers, without re-bucketing data",
+    "PostgreSQL requires it",
+    "To make ids shorter",
+    "To avoid backups"
+   ],
+   "answer": 0,
+   "why": "Rows never change shard; only where a shard lives changes."
+  }
+ ]
+}

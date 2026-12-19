@@ -1,0 +1,345 @@
+{
+ "title": "One message, every online client",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "a",
+   "label": "Client A",
+   "sub": "sender",
+   "icon": "person",
+   "x": 120,
+   "y": 160,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "web",
+   "label": "Webapp + admin",
+   "sub": "send API",
+   "icon": "api",
+   "x": 380,
+   "y": 160,
+   "color": "peach",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "cs",
+   "label": "Channel server",
+   "sub": "owner on hash ring",
+   "icon": "hub",
+   "x": 640,
+   "y": 160,
+   "color": "violet",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "gw1",
+   "label": "Gateway (EU)",
+   "sub": "websockets",
+   "icon": "router",
+   "x": 380,
+   "y": 400,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "gw2",
+   "label": "Gateway (US)",
+   "sub": "websockets",
+   "icon": "router",
+   "x": 760,
+   "y": 400,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "b",
+   "label": "Clients B, C",
+   "sub": "receivers",
+   "icon": "groups",
+   "x": 900,
+   "y": 160,
+   "color": "lime",
+   "kind": "person",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "a",
+   "web"
+  ],
+  [
+   "web",
+   "cs"
+  ],
+  [
+   "cs",
+   "gw1"
+  ],
+  [
+   "cs",
+   "gw2"
+  ],
+  [
+   "gw2",
+   "b"
+  ],
+  [
+   "a",
+   "gw1"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lat",
+   "label": "Delivery"
+  },
+  {
+   "id": "fan",
+   "label": "Hops"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Connect",
+   "icon": "cable",
+   "title": "A websocket to the nearest region",
+   "show": [
+    "gw1"
+   ],
+   "active": [
+    "a",
+    "gw1"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "gw1",
+     "label": "websocket",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The client opens one persistent websocket to a gateway server near it.",
+   "explain": [
+    "Envoy at the edge forwards it.",
+    "The gateway loads the user's channels."
+   ],
+   "counters": {
+    "lat": "—",
+    "fan": "—"
+   }
+  },
+  {
+   "name": "Subscribe",
+   "icon": "notifications",
+   "title": "Subscribe to channel owners",
+   "show": [
+    "gw1",
+    "cs"
+   ],
+   "active": [
+    "gw1",
+    "cs"
+   ],
+   "flows": [
+    {
+     "from": "gw1",
+     "to": "cs",
+     "label": "subscribe",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The gateway subscribes to the channel servers that own the user's channels.",
+   "explain": [
+    "Each channel id is hashed onto a ring.",
+    "One host serves about 16M channels at peak."
+   ],
+   "counters": {
+    "lat": "—",
+    "fan": "—"
+   }
+  },
+  {
+   "name": "Send",
+   "icon": "send",
+   "title": "Route to the owner",
+   "show": [
+    "gw1",
+    "cs",
+    "web"
+   ],
+   "active": [
+    "a",
+    "web",
+    "cs"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "web",
+     "label": "POST message",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "web",
+     "to": "cs",
+     "label": "hash → owner",
+     "delay": 0.4,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The web app passes the message to an admin server, which finds the owner on the ring.",
+   "explain": [
+    "No lookup table on the hot path.",
+    "The owner holds recent history in memory."
+   ],
+   "counters": {
+    "lat": "—",
+    "fan": "2"
+   }
+  },
+  {
+   "name": "Fan out",
+   "icon": "share",
+   "title": "Owner → gateways → clients",
+   "show": [
+    "gw1",
+    "cs",
+    "web",
+    "gw2",
+    "b"
+   ],
+   "active": [
+    "cs",
+    "gw1",
+    "gw2",
+    "b"
+   ],
+   "flows": [
+    {
+     "from": "cs",
+     "to": "gw1",
+     "label": "broadcast",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "cs",
+     "to": "gw2",
+     "label": "broadcast",
+     "delay": 0.4,
+     "kind": "ok"
+    },
+    {
+     "from": "gw2",
+     "to": "b",
+     "label": "push",
+     "delay": 0.8,
+     "kind": "obs"
+    }
+   ],
+   "caption": "The channel server sends to every subscribed gateway, which pushes to its clients.",
+   "explain": [
+    "Two hops reach clients in every region.",
+    "Reactions and joins follow the same path."
+   ],
+   "counters": {
+    "lat": "500 ms",
+    "fan": "4"
+   }
+  },
+  {
+   "name": "Typing",
+   "icon": "keyboard",
+   "title": "Transient events skip storage",
+   "show": [
+    "gw1",
+    "cs",
+    "gw2",
+    "b"
+   ],
+   "active": [
+    "a",
+    "gw1",
+    "cs",
+    "gw2",
+    "b"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "gw1",
+     "label": "typing…",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "gw1",
+     "to": "cs",
+     "label": "route",
+     "delay": 0.4,
+     "kind": "ok"
+    },
+    {
+     "from": "cs",
+     "to": "gw2",
+     "label": "broadcast",
+     "delay": 0.8,
+     "kind": "ok"
+    },
+    {
+     "from": "gw2",
+     "to": "b",
+     "label": "typing…",
+     "delay": 1.2000000000000002,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Typing goes over the websocket to the gateway and never touches the database.",
+   "explain": [
+    "Nothing needs it later.",
+    "So it takes the shortest path."
+   ],
+   "counters": {
+    "lat": "< 500 ms",
+    "fan": "4"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "Worldwide in half a second",
+   "show": [
+    "gw1",
+    "cs",
+    "web",
+    "gw2",
+    "b"
+   ],
+   "active": [
+    "a",
+    "web",
+    "cs",
+    "gw1",
+    "gw2",
+    "b"
+   ],
+   "flows": [],
+   "caption": "Tens of millions of clients, delivery in 500 ms, a failed owner replaced in under 20 s.",
+   "explain": [
+    "Hash ring managers swap unhealthy servers fast.",
+    "Bad regions drain to the nearest good one."
+   ],
+   "counters": {
+    "lat": "500 ms",
+    "fan": "4"
+   }
+  }
+ ]
+}

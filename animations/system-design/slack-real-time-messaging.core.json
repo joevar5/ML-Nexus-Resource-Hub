@@ -1,0 +1,115 @@
+{
+ "title": "Real-time Messaging",
+ "team": "Slack",
+ "date": "Apr 2023",
+ "read": "8 min",
+ "link": "https://slack.engineering/real-time-messaging/",
+ "hook": "How does a message reach every online member of a channel, worldwide, in under half a second?",
+ "learn": [
+  "One **persistent websocket** per client to a nearby **gateway server**",
+  "**Channel servers** placed on a **consistent hash ring** by channel id",
+  "How a message **fans out**: channel server → every subscribed gateway → clients",
+  "**Transient events** like typing that skip the database"
+ ],
+ "about": [
+  "Slack keeps every client connected over a websocket and pushes messages and state changes to it. This post walks through the four Java services behind that: channel, gateway, admin and presence servers.",
+  "It shows how a client connects, how a message travels from sender to every online receiver, and how typing indicators take a shorter path."
+ ],
+ "problem": {
+  "text": [
+   "**Millions of channels:** messages must go to every online member, across the world.",
+   "**Peaks follow the sun:** most users are online 9 to 5 local time, with peaks at 11am and 2pm.",
+   "**Hundreds of event types:** reactions, joins, bookmarks and more all change client state live.",
+   "**Servers fail:** a lost server must be replaced without long delivery delays."
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Connect once, near you.** On boot the client gets a token, opens a websocket to the nearest edge region, and Envoy forwards it to a gateway server.",
+   "**Subscribe to your channels.** The gateway loads the user's channels and subscribes to the channel servers that own them.",
+   "**Own channels by hash.** Each channel id is hashed onto a ring; one channel server holds each channel's recent history in memory.",
+   "**Send through the owner.** The web app hands a new message to an admin server, which finds the channel's server on the ring.",
+   "**Fan out twice.** The channel server sends it to every subscribed gateway worldwide, and each gateway sends it to its connected clients.",
+   "**Skip storage for transient events.** Typing goes client → gateway → channel server → gateways, never touching the database."
+  ],
+  "scenes": "system-design/slack-real-time-messaging.scenes.json"
+ },
+ "takeaways": [
+  "**Keep the connection, push the change:** one long-lived socket per client beats polling.",
+  "**Route by key with a hash ring:** any server can find a channel's owner without a lookup table.",
+  "**Fan out in two hops:** channel servers talk to gateways, gateways talk to clients.",
+  "**Make replacement fast:** a new channel server is ready in under 20 seconds."
+ ],
+ "numbers": [
+  [
+   "500 ms",
+   "worldwide delivery"
+  ],
+  [
+   "~16M",
+   "channels per host at peak"
+  ],
+  [
+   "< 20 s",
+   "to replace a channel server"
+  ],
+  [
+   "10s of millions",
+   "connected clients"
+  ],
+  [
+   "4",
+   "core services"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Put **gateways in every region** and have clients connect to the nearest one.",
+   "Shard live state **by a key on a hash ring** so senders can find the owner directly.",
+   "Separate **connection holders** (gateways) from **state owners** (channel servers).",
+   "Send **ephemeral events** like typing on a path that never writes to the database."
+  ],
+  "tradeoffs": [
+   "Stateful in-memory servers need fast replacement and draining.",
+   "Losing a channel server briefly delays delivery for the channels it owned."
+  ],
+  "avoid": [
+   "Low-frequency updates, where plain polling or push notifications are simpler."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why are gateway servers deployed in many regions but channel servers are not?",
+   "options": [
+    "Gateways are cheaper",
+    "Clients connect to the nearest gateway for low latency; each channel needs one owner",
+    "Channel servers can't run in other regions",
+    "To save memory"
+   ],
+   "answer": 1,
+   "why": "The socket should be short; the channel's state should live in one place so ordering stays simple."
+  },
+  {
+   "q": "How does an admin server find the channel server for a message?",
+   "options": [
+    "It asks every server",
+    "It hashes the channel id onto the consistent hash ring",
+    "It looks it up in MySQL",
+    "The client tells it"
+   ],
+   "answer": 1,
+   "why": "Consistent hashing maps a channel id to its owner with no central lookup on the hot path."
+  },
+  {
+   "q": "Why do typing events take a different path?",
+   "options": [
+    "They are larger",
+    "They are transient, so they skip the web app and the database",
+    "They need encryption",
+    "They go to presence servers only"
+   ],
+   "answer": 1,
+   "why": "Nobody needs typing indicators later, so storing them would only add latency and load."
+  }
+ ]
+}

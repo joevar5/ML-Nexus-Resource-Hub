@@ -1,0 +1,128 @@
+{
+ "title": "Scaling Slack's Job Queue",
+ "team": "Slack",
+ "date": "Dec 2017, updated Jun 2020",
+ "link": "https://slack.engineering/scaling-slacks-job-queue/",
+ "hook": "A Redis job queue ran out of memory and took Slack down. How do you fix it without a big-bang rewrite?",
+ "learn": [
+  "How a **Redis task queue** can lock itself up when it fills",
+  "Putting **Kafka in front of Redis** as a durable buffer",
+  "**Committing offsets only after** a job reaches Redis",
+  "Rolling out with **double writes and heartbeat canaries**"
+ ],
+ "about": [
+  "Slack's job queue runs work too slow for a web request: every message post, push notification, URL unfurl, reminder and billing calculation.",
+  "After an outage caused by the queue, the team added Kafka in front of Redis in small steps, keeping the app's enqueue and dequeue interfaces."
+ ],
+ "problem": {
+  "text": [
+   "**The outage:** database contention slowed jobs, Redis hit its memory limit, and new jobs couldn't be enqueued.",
+   "**It couldn't recover by itself:** dequeuing also needed free Redis memory, so it stayed stuck after the cause was fixed.",
+   "**Every client connected to every Redis**, and adding workers added polling load to Redis.",
+   "**Dequeue cost grew with queue length:** long queues got harder to drain."
+  ],
+  "numbers": [
+   [
+    "1.4B",
+    "jobs on the busiest days"
+   ],
+   [
+    "33K/s",
+    "peak job rate"
+   ],
+   [
+    "ms to minutes",
+    "job run times"
+   ]
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Change one thing.** Rather than replace Redis, add Kafka in front of it as durable storage, so enqueues survive when execution falls behind.",
+   "**Kafkagate.** A stateless Go service turns an HTTP POST into a Kafka write, waiting only for the leader's ack: lowest latency, a small risk of losing a job if a broker dies before replicating.",
+   "**JQRelay.** Stateless Go relays copy jobs from each Kafka topic into its Redis cluster. A Consul lock makes exactly one relay own each topic.",
+   "**Commit after the write.** A relay advances the Kafka offset only once the job is in Redis; on Redis trouble it retries; a job-specific error re-enqueues the job to Kafka.",
+   "**Rate-limit the relay.** Limits in Consul let operators match Redis intake to the dequeue rate, or pause it.",
+   "**Roll out safely.** Double writes with the relay in shadow mode, job counts compared at every hop, heartbeat canaries on all 1,600 partitions every minute, then job type by job type."
+  ],
+  "scenes": "system-design/slack-job-queue.scenes.json"
+ },
+ "takeaways": [
+  "**A buffer must not need free space to drain.** Put durable storage in front of the in-memory queue.",
+  "**Commit offsets after the side effect**, so a crash re-delivers instead of losing work.",
+  "**One owner per partition** via a lock keeps relays simple and self-healing.",
+  "**Incremental beats big-bang:** keep the interfaces, shadow the new path, compare counts."
+ ],
+ "numbers": [
+  [
+   "16",
+   "Kafka brokers"
+  ],
+  [
+   "32",
+   "partitions per topic"
+  ],
+  [
+   "3",
+   "replicas per partition"
+  ],
+  [
+   "2 days",
+   "retention"
+  ],
+  [
+   "1,600",
+   "partitions with canaries"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Put a **durable log** in front of any in-memory queue that can fill.",
+   "Advance consumer offsets **only after** the downstream write succeeds.",
+   "Give each topic or partition **one owner** through a lease or lock.",
+   "Ship with **shadow traffic and canaries** before switching over."
+  ],
+  "tradeoffs": [
+   "Leader-only acks risk losing a job if a broker dies before replicating.",
+   "Two systems (Kafka and Redis) to run instead of one."
+  ],
+  "avoid": [
+   "Adding Kafka when the queue never outgrows memory: it's more to operate."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why did the old job queue stay stuck even after the database problem was fixed?",
+   "options": [
+    "Kafka was down",
+    "Dequeuing a job also needed free Redis memory, which was gone",
+    "Workers crashed",
+    "The jobs were deleted"
+   ],
+   "answer": 1,
+   "why": "Moving a job to the in-flight list needs memory, so a full Redis can't drain itself."
+  },
+  {
+   "q": "When does JQRelay advance its Kafka offset?",
+   "options": [
+    "As soon as it reads the job",
+    "Every minute",
+    "Only after the job is written to Redis",
+    "Never"
+   ],
+   "answer": 2,
+   "why": "If the relay crashes first, the job is read again instead of being lost."
+  },
+  {
+   "q": "How does Slack make sure exactly one relay handles each Kafka topic?",
+   "options": [
+    "Random assignment",
+    "A Consul lock per topic",
+    "One relay for all topics",
+    "Kafka consumer groups only"
+   ],
+   "answer": 1,
+   "why": "A relay that loses the lock releases everything and restarts, so another instance can take over."
+  }
+ ]
+}

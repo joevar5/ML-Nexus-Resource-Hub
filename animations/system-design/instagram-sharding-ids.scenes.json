@@ -1,0 +1,180 @@
+{
+ "title": "An id made inside PostgreSQL",
+ "note": "From the post's worked example.",
+ "parts": [
+  {
+   "id": "app",
+   "label": "Django app",
+   "sub": "insert a photo",
+   "icon": "web",
+   "x": 120,
+   "y": 260,
+   "color": "slate"
+  },
+  {
+   "id": "map",
+   "label": "Shard map",
+   "sub": "user_id % 2000",
+   "icon": "account_tree",
+   "x": 400,
+   "y": 130,
+   "color": "teal"
+  },
+  {
+   "id": "pg1",
+   "label": "Postgres server A",
+   "sub": "schemas insta1–1000",
+   "icon": "database",
+   "x": 700,
+   "y": 130,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "pg2",
+   "label": "Postgres server B",
+   "sub": "schemas insta1001–2000",
+   "icon": "database",
+   "x": 700,
+   "y": 400,
+   "color": "peach",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "app",
+   "map"
+  ],
+  [
+   "map",
+   "pg1"
+  ],
+  [
+   "map",
+   "pg2"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "shard",
+   "label": "Logical shard"
+  },
+  {
+   "id": "id",
+   "label": "Id"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Shard",
+   "icon": "account_tree",
+   "title": "Find the logical shard",
+   "active": [
+    "app",
+    "map"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "map",
+     "label": "user 31341",
+     "delay": 0
+    }
+   ],
+   "caption": "31341 % 2000 = shard 1341.",
+   "explain": [
+    "Logical shards are Postgres schemas."
+   ],
+   "counters": {
+    "shard": "1341",
+    "id": "—"
+   }
+  },
+  {
+   "name": "Place",
+   "icon": "database",
+   "title": "Logical shards live on few servers",
+   "active": [
+    "map",
+    "pg2"
+   ],
+   "flows": [
+    {
+     "from": "map",
+     "to": "pg2",
+     "label": "schema insta1341",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Moving a schema to a new server grows capacity.",
+   "explain": [
+    "No row ever changes shard."
+   ],
+   "counters": {
+    "shard": "1341",
+    "id": "—"
+   },
+   "dim": [
+    "pg1"
+   ]
+  },
+  {
+   "name": "Build",
+   "icon": "tag",
+   "title": "Compose 64 bits on insert",
+   "active": [
+    "pg2"
+   ],
+   "flows": [],
+   "caption": "41 bits time · 13 bits shard · 10 bits sequence.",
+   "explain": [
+    "next_id() is the column default."
+   ],
+   "counters": {
+    "shard": "1341",
+    "id": "time|1341|5001%1024"
+   },
+   "callouts": [
+    {
+     "on": "pg2",
+     "title": "next_id()",
+     "code": "ms since epoch  << 23\nshard 1341     << 10\nseq 5001 % 1024",
+     "width": 240,
+     "dx": -560,
+     "dy": 60
+    }
+   ]
+  },
+  {
+   "name": "Return",
+   "icon": "check_circle",
+   "title": "The id comes back with the insert",
+   "active": [
+    "pg2",
+    "app"
+   ],
+   "flows": [
+    {
+     "from": "pg2",
+     "to": "app",
+     "label": "INSERT … RETURNING id",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Unique everywhere, sortable by time, and it names its shard.",
+   "explain": [
+    "No separate id service to run."
+   ],
+   "counters": {
+    "shard": "1341",
+    "id": "returned"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}
