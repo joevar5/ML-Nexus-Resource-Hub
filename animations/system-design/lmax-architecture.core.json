@@ -1,0 +1,118 @@
+{
+ "title": "The LMAX Architecture",
+ "team": "LMAX",
+ "date": "Jul 2011",
+ "link": "https://martinfowler.com/articles/lmax.html",
+ "hook": "How does an exchange match 6 million orders a second on a single thread?",
+ "learn": [
+  "Why the matching logic runs on **one thread, in memory**",
+  "**Event sourcing**: a journal of inputs rebuilds state after a crash",
+  "The **Disruptor** ring buffer that journals and replicates without locks",
+  "Why queues between threads fight the **CPU cache**"
+ ],
+ "about": [
+  "LMAX is a retail trading platform. Martin Fowler describes its design: a single-threaded Business Logic Processor holding the whole market in memory, surrounded by input and output Disruptors.",
+  "The article covers keeping state in memory, recovery with snapshots and replicas, the asynchronous programming model, the Disruptor, and why the team dropped actors and queues."
+ ],
+ "problem": {
+  "text": [
+   "**Low latency at retail scale:** many users and bursts of hundreds of updates per second on one instrument.",
+   "**Every trade changes the next:** orders are not independent, so parallel threads must constantly share state.",
+   "**Databases were too slow:** the parent company Betfair knew how hard a hot transactional database is to keep fast.",
+   "**Actors spent time on queues:** a prototype spent more time managing queues than doing business logic."
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Run all business logic on one thread.** Every order, from every customer, in every market, in sequence, in memory, with no database.",
+   "**Journal every input.** The current state is whatever you get by replaying the input events (event sourcing).",
+   "**Snapshot nightly and replay the rest.** A full restart from a snapshot plus a day of journals takes under a minute.",
+   "**Run replicas on the same inputs.** Two processors in the main data centre and one at a DR site process every event; failover takes microseconds.",
+   "**Do I/O in the Disruptor.** A ring buffer lets the journaler, replicator and unmarshaler work on each input in parallel without locks, before the business logic reads it.",
+   "**Never block the thread.** External calls become an output event, and the reply arrives as a new input event."
+  ],
+  "scenes": "system-design/lmax-architecture.scenes.json"
+ },
+ "takeaways": [
+  "**Sequential beats concurrent when every step affects the next:** one thread needs no locks.",
+  "**Event sourcing makes memory safe:** a durable input log can rebuild everything.",
+  "**One writer per memory location:** it keeps CPU caches warm; queues break that rule.",
+  "**Measure, don't argue:** the design came from performance-testing prototypes."
+ ],
+ "numbers": [
+  [
+   "6M",
+   "orders/sec on one thread"
+  ],
+  [
+   "< 1 min",
+   "full restart from snapshot"
+  ],
+  [
+   "3",
+   "processors (2 + DR)"
+  ],
+  [
+   "20M",
+   "slots in the input ring buffer"
+  ],
+  [
+   "4M",
+   "slots per output buffer"
+  ],
+  [
+   "10K → 100K",
+   "TPS from clean, small methods"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "If your core logic is a **sequence where each step affects the next**, try a single writer before adding locks.",
+   "Keep an **append-only input log** and test rebuilding state from it.",
+   "Move **slow I/O** (journaling, replication, parsing) off the hot path into parallel stages.",
+   "Performance-test **prototypes** before choosing a concurrency model."
+  ],
+  "tradeoffs": [
+   "No automatic rollback: inputs must be fully validated before mutating state.",
+   "Async style for every external call takes getting used to."
+  ],
+  "avoid": [
+   "Workloads of independent requests, such as media sites, where parallel servers and caching win."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why does LMAX process all orders on one thread?",
+   "options": [
+    "Java can't use more threads",
+    "Each trade changes the market for the next, so parallel threads would spend their time coordinating",
+    "To save licence costs",
+    "The network delivers orders one at a time"
+   ],
+   "answer": 1,
+   "why": "A connected domain needs shared state; one thread with warm caches avoids locks and queue overhead."
+  },
+  {
+   "q": "Everything is in memory. How does LMAX survive a crash?",
+   "options": [
+    "It writes each order to a database",
+    "It journals inputs and replays them, with nightly snapshots and live replicas",
+    "It doesn't; trades are lost",
+    "Clients resend orders"
+   ],
+   "answer": 1,
+   "why": "Event sourcing makes state a function of the input log, and replicas fed the same inputs take over in microseconds."
+  },
+  {
+   "q": "What does the business logic do instead of calling an external service?",
+   "options": [
+    "Blocks until it replies",
+    "Emits an output event and continues; the reply comes back as an input event",
+    "Starts a new thread",
+    "Skips the call"
+   ],
+   "answer": 1,
+   "why": "A blocking call would stall every order behind it on the single thread."
+  }
+ ]
+}

@@ -1,0 +1,304 @@
+{
+ "title": "How a half-broken switch cascaded",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "sw",
+   "label": "Switch",
+   "sub": "partly failed",
+   "icon": "lan",
+   "x": 120,
+   "y": 160,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "n1",
+   "label": "etcd node 1",
+   "sub": "can't reach leader",
+   "icon": "dns",
+   "x": 420,
+   "y": 160,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "n3",
+   "label": "etcd node 3",
+   "sub": "leader",
+   "icon": "dns",
+   "x": 720,
+   "y": 160,
+   "color": "violet",
+   "kind": "db"
+  },
+  {
+   "id": "n2",
+   "label": "etcd node 2",
+   "sub": "reaches both",
+   "icon": "dns",
+   "x": 570,
+   "y": 400,
+   "color": "teal",
+   "kind": "db"
+  },
+  {
+   "id": "pg",
+   "label": "Auth database",
+   "sub": "new primary",
+   "icon": "database",
+   "x": 860,
+   "y": 400,
+   "color": "sky",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "api",
+   "label": "API + dashboard",
+   "sub": "control plane",
+   "icon": "api",
+   "x": 220,
+   "y": 400,
+   "color": "lime",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "sw",
+   "n1"
+  ],
+  [
+   "n1",
+   "n3"
+  ],
+  [
+   "n1",
+   "n2"
+  ],
+  [
+   "n2",
+   "n3"
+  ],
+  [
+   "n3",
+   "pg"
+  ],
+  [
+   "api",
+   "pg"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "etcd",
+   "label": "etcd"
+  },
+  {
+   "id": "api",
+   "label": "API success"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Fault",
+   "icon": "flag",
+   "title": "A switch half fails",
+   "active": [
+    "sw",
+    "n1"
+   ],
+   "flows": [
+    {
+     "from": "sw",
+     "to": "n1",
+     "label": "some packets lost",
+     "delay": 0.0,
+     "kind": "err"
+    }
+   ],
+   "caption": "At 14:43 the switch drops some traffic but its links stay up, so nothing fails over.",
+   "explain": [
+    "Some protocols still work, others don't.",
+    "Servers see only part of their traffic fail."
+   ],
+   "counters": {
+    "etcd": "healthy",
+    "api": "100%"
+   }
+  },
+  {
+   "name": "Views",
+   "icon": "visibility_off",
+   "title": "Nodes disagree",
+   "active": [
+    "n1",
+    "n2",
+    "n3"
+   ],
+   "flows": [
+    {
+     "from": "n1",
+     "to": "n3",
+     "label": "unreachable",
+     "delay": 0.0,
+     "kind": "err"
+    },
+    {
+     "from": "n1",
+     "to": "n2",
+     "label": "ok",
+     "delay": 0.4,
+     "kind": "ok"
+    },
+    {
+     "from": "n2",
+     "to": "n3",
+     "label": "ok",
+     "delay": 0.8,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Node 1 can't reach the leader, but node 2 can: two views of the same cluster.",
+   "explain": [
+    "Raft assumes nodes are up or down.",
+    "Here they are neither."
+   ],
+   "counters": {
+    "etcd": "confused",
+    "api": "100%"
+   }
+  },
+  {
+   "name": "Elections",
+   "icon": "how_to_vote",
+   "title": "Elections never settle",
+   "active": [
+    "n1",
+    "n2"
+   ],
+   "flows": [
+    {
+     "from": "n1",
+     "to": "n2",
+     "label": "vote for me",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "n2",
+     "to": "n3",
+     "label": "vote for 3",
+     "delay": 0.4,
+     "kind": "err"
+    }
+   ],
+   "caption": "Node 1 keeps starting elections; ties leave etcd read-only.",
+   "explain": [
+    "Elections block all writes.",
+    "It lasts until the switch recovers."
+   ],
+   "counters": {
+    "etcd": "read-only",
+    "api": "100%"
+   }
+  },
+  {
+   "name": "Failover",
+   "icon": "sync_problem",
+   "title": "The database promotes a new primary",
+   "show": [
+    "pg",
+    "api"
+   ],
+   "active": [
+    "n3",
+    "pg",
+    "api"
+   ],
+   "flows": [
+    {
+     "from": "n3",
+     "to": "pg",
+     "label": "no health record",
+     "delay": 0.0,
+     "kind": "err"
+    },
+    {
+     "from": "api",
+     "to": "pg",
+     "label": "all reads",
+     "delay": 0.4,
+     "kind": "err"
+    }
+   ],
+   "caption": "Unable to record a healthy primary, the manager promotes a replica, then replicas must rebuild.",
+   "explain": [
+    "The new primary takes every auth read alone.",
+    "API success drops as low as 75%."
+   ],
+   "counters": {
+    "etcd": "read-only",
+    "api": "75%"
+   }
+  },
+  {
+   "name": "Mitigate",
+   "icon": "tune",
+   "title": "Shed load, borrow replicas",
+   "show": [
+    "pg",
+    "api"
+   ],
+   "active": [
+    "api",
+    "pg"
+   ],
+   "flows": [
+    {
+     "from": "api",
+     "to": "pg",
+     "label": "less load",
+     "delay": 0.0,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Cloudflare slowed cert pushes and emails and sent API reads to the other data centre.",
+   "explain": [
+    "Dashboard sessions couldn't move across regions.",
+    "Some fixes helped the API but hurt the dashboard."
+   ],
+   "counters": {
+    "etcd": "healthy",
+    "api": "rising"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "Recovery at 21:20",
+   "show": [
+    "pg",
+    "api"
+   ],
+   "active": [
+    "n1",
+    "n2",
+    "n3",
+    "pg",
+    "api"
+   ],
+   "flows": [],
+   "caption": "A rebuilt replica restored service after 6 h 33 m; the rebuild bug was fixed.",
+   "explain": [
+    "Failover now waits longer for that database.",
+    "Partial faults are now part of design reviews."
+   ],
+   "counters": {
+    "etcd": "healthy",
+    "api": "100%"
+   }
+  }
+ ]
+}

@@ -1,0 +1,109 @@
+{
+ "title": "Consistent Hashing with Bounded Loads",
+ "team": "Google",
+ "date": "Apr 2017",
+ "link": "https://research.google/blog/consistent-hashing-with-bounded-loads/",
+ "hook": "Consistent hashing keeps keys stable, but what stops one server getting far more than its share?",
+ "learn": [
+  "Why plain consistent hashing can leave some servers **overloaded**",
+  "A **capacity cap** of (1+ε) × average load per server",
+  "Walking **clockwise past full servers**",
+  "The **ε trade-off**: balance versus how many keys move"
+ ],
+ "about": [
+  "Google researchers, with Mikkel Thorup, designed a consistent hashing scheme with a hard cap on each server's load and deployed it in Google Cloud Pub/Sub.",
+  "Vimeo later found the paper, added it to HAProxy, and cut its cache bandwidth by almost 8×. The post explains the algorithm and its balance-versus-movement trade-off."
+ ],
+ "problem": {
+  "text": [
+   "**Uneven rings:** standard consistent hashing can give some servers far more keys than average.",
+   "**Everything changes:** clients and servers are added and removed all the time.",
+   "**Moves are costly:** each change should move as few clients as possible.",
+   "**Hard capacity:** each server has a limit its load must not exceed."
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Hash both onto a circle.** Servers (bins) and clients (balls) are placed on a ring by two hash functions.",
+   "**Cap every server.** Capacity is the average load times (1+ε), rounded.",
+   "**Walk clockwise to a free server.** Each client goes to the first server clockwise that still has room; full servers are skipped.",
+   "**Recompute on change.** After any add or remove, the allocation is recomputed with the same rule.",
+   "**Movement stays bounded.** Each change moves O(1/ε²) other clients, no matter how many clients or servers exist."
+  ],
+  "scenes": "system-design/google-bounded-loads.scenes.json"
+ },
+ "takeaways": [
+  "**Consistency alone isn't balance:** add a cap to stop hot servers.",
+  "**Overflow goes to the next server:** neighbours absorb the excess.",
+  "**ε is the dial:** small ε gives tight balance but more movement; large ε the reverse.",
+  "**The bound doesn't grow with scale:** doubling servers doesn't increase moves per change."
+ ],
+ "numbers": [
+  [
+   "≈ 8×",
+   "less cache bandwidth at Vimeo"
+  ],
+  [
+   "(1+ε)×",
+   "max load vs average"
+  ],
+  [
+   "O(1/ε²)",
+   "moves per change"
+  ],
+  [
+   "2016",
+   "paper on arXiv"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Use a load balancer's **bounded-load consistent hash** (HAProxy has one) for cache affinity.",
+   "Start with a **moderate ε** and watch both the hottest server and cache hit rate.",
+   "Track **max load / average load**, not just the average.",
+   "Expect overflow keys to **miss cache** on their second-choice server."
+  ],
+  "tradeoffs": [
+   "Overflowed keys lose some affinity, so caches see more misses.",
+   "Small ε keeps balance tight but moves more keys on each change."
+  ],
+  "avoid": [
+   "Strict data placement (a key must live on one owner): overflow breaks that."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "What happens to a client whose clockwise server is full?",
+   "options": [
+    "It is dropped",
+    "It keeps walking clockwise to the next server with spare capacity",
+    "It goes to a random server",
+    "The full server takes it anyway"
+   ],
+   "answer": 1,
+   "why": "The capacity cap pushes the excess to the nearest neighbours on the ring."
+  },
+  {
+   "q": "What does a smaller ε give you?",
+   "options": [
+    "More movement and worse balance",
+    "Tighter balance, but more clients moved per change",
+    "Fewer servers",
+    "No effect"
+   ],
+   "answer": 1,
+   "why": "A tight cap means more servers sit at the limit, so changes ripple further."
+  },
+  {
+   "q": "Why does it matter that moves are O(1/ε²), independent of size?",
+   "options": [
+    "It makes hashing faster",
+    "Scaling up doesn't make each change disrupt more clients",
+    "It saves memory",
+    "It removes the need for a ring"
+   ],
+   "answer": 1,
+   "why": "A bound that doesn't grow with servers or clients keeps changes cheap at any scale."
+  }
+ ]
+}

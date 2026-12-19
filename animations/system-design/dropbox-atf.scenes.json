@@ -1,0 +1,309 @@
+{
+ "title": "A scheduled task, from store to worker",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "client",
+   "label": "Client",
+   "sub": "Schedule RPC",
+   "icon": "person",
+   "x": 120,
+   "y": 160,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "store",
+   "label": "Task store",
+   "sub": "next_trigger_time",
+   "icon": "database",
+   "x": 420,
+   "y": 160,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "cons",
+   "label": "Store consumer",
+   "sub": "polls every 2 s",
+   "icon": "manage_search",
+   "x": 720,
+   "y": 160,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "sqs",
+   "label": "Queues",
+   "sub": "per lambda × priority",
+   "icon": "stacks",
+   "x": 880,
+   "y": 400,
+   "color": "sky",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "exec",
+   "label": "Executor",
+   "sub": "claim · heartbeat",
+   "icon": "memory",
+   "x": 560,
+   "y": 400,
+   "color": "lime",
+   "hidden": true
+  },
+  {
+   "id": "hsc",
+   "label": "Heartbeat service",
+   "sub": "status updates",
+   "icon": "monitor_heart",
+   "x": 220,
+   "y": 400,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "client",
+   "store"
+  ],
+  [
+   "store",
+   "cons"
+  ],
+  [
+   "cons",
+   "sqs"
+  ],
+  [
+   "sqs",
+   "exec"
+  ],
+  [
+   "exec",
+   "hsc"
+  ],
+  [
+   "hsc",
+   "store"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "rate",
+   "label": "Scheduled"
+  },
+  {
+   "id": "state",
+   "label": "Task state"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Every team built its own",
+   "active": [
+    "client"
+   ],
+   "flows": [],
+   "caption": "Teams ran separate async systems; ATF had to replace them at 10,000 tasks a second.",
+   "explain": [
+    "About 100 task types from two dozen teams.",
+    "Nothing off the shelf fit the scale."
+   ],
+   "counters": {
+    "rate": "—",
+    "state": "—"
+   }
+  },
+  {
+   "name": "Store",
+   "icon": "database",
+   "title": "Write the task with a trigger time",
+   "active": [
+    "client",
+    "store"
+   ],
+   "flows": [
+    {
+     "from": "client",
+     "to": "store",
+     "label": "task + run time",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The task and its next trigger time go into the store, the source of truth.",
+   "explain": [
+    "Tasks can run now or be delayed.",
+    "The trigger time is indexed for polling."
+   ],
+   "counters": {
+    "rate": "9,000/s",
+    "state": "new"
+   }
+  },
+  {
+   "name": "Poll",
+   "icon": "manage_search",
+   "title": "Push due tasks to queues",
+   "show": [
+    "cons",
+    "sqs"
+   ],
+   "active": [
+    "store",
+    "cons",
+    "sqs"
+   ],
+   "flows": [
+    {
+     "from": "store",
+     "to": "cons",
+     "label": "due now",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "cons",
+     "to": "sqs",
+     "label": "enqueue",
+     "delay": 0.4,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Every 2 seconds the consumer finds due tasks and queues them per lambda and priority.",
+   "explain": [
+    "Separate queues isolate teams and priorities.",
+    "The poll period sets delivery latency."
+   ],
+   "counters": {
+    "rate": "9,000/s",
+    "state": "enqueued"
+   }
+  },
+  {
+   "name": "Run",
+   "icon": "play_arrow",
+   "title": "Claim, then heartbeat",
+   "show": [
+    "cons",
+    "sqs",
+    "exec",
+    "hsc"
+   ],
+   "active": [
+    "sqs",
+    "exec",
+    "hsc"
+   ],
+   "flows": [
+    {
+     "from": "sqs",
+     "to": "exec",
+     "label": "next work",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "exec",
+     "to": "hsc",
+     "label": "claim · heartbeat",
+     "delay": 0.4,
+     "kind": "ok"
+    },
+    {
+     "from": "hsc",
+     "to": "store",
+     "label": "push trigger time",
+     "delay": 0.8,
+     "kind": "ok"
+    }
+   ],
+   "caption": "A task runs only after an exclusive claim; heartbeats keep moving its trigger time.",
+   "explain": [
+    "Claim works only from the enqueued state.",
+    "Each update says when to look again."
+   ],
+   "counters": {
+    "rate": "9,000/s",
+    "state": "processing"
+   }
+  },
+  {
+   "name": "Crash",
+   "icon": "error",
+   "title": "Heartbeats stop",
+   "show": [
+    "cons",
+    "sqs",
+    "exec",
+    "hsc"
+   ],
+   "active": [
+    "store",
+    "cons",
+    "exec"
+   ],
+   "flows": [
+    {
+     "from": "exec",
+     "to": "hsc",
+     "label": "3 misses → exit",
+     "delay": 0.0,
+     "kind": "err"
+    },
+    {
+     "from": "store",
+     "to": "cons",
+     "label": "timeout passed",
+     "delay": 0.4,
+     "kind": "obs"
+    }
+   ],
+   "caption": "After 3 failed heartbeats the executor exits; the timeout passes and the task is re-queued.",
+   "explain": [
+    "That is the at-least-once guarantee.",
+    "The old run is gone, so the retry never overlaps it."
+   ],
+   "counters": {
+    "rate": "9,000/s",
+    "state": "re-enqueued"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "One framework for every team",
+   "show": [
+    "cons",
+    "sqs",
+    "exec",
+    "hsc"
+   ],
+   "active": [
+    "client",
+    "store",
+    "cons",
+    "sqs",
+    "exec",
+    "hsc"
+   ],
+   "flows": [],
+   "caption": "28 teams, 100+ use cases, 95% of tasks starting within 5 seconds.",
+   "explain": [
+    "Lambdas must be idempotent: tasks can run twice.",
+    "Next up: periodic tasks and dead-letter queues."
+   ],
+   "counters": {
+    "rate": "9,000/s",
+    "state": "success"
+   }
+  }
+ ]
+}

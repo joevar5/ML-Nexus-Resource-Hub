@@ -1,0 +1,307 @@
+{
+ "title": "One crawler node",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "seed",
+   "label": "Seed domains",
+   "sub": "top ~1M, sharded",
+   "icon": "list",
+   "x": 120,
+   "y": 160,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "redis",
+   "label": "Redis",
+   "sub": "frontiers · ready queue",
+   "icon": "database",
+   "x": 420,
+   "y": 160,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "fetch",
+   "label": "Fetchers",
+   "sub": "9 procs · async",
+   "icon": "download",
+   "x": 720,
+   "y": 160,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "web",
+   "label": "Websites",
+   "sub": "robots.txt · 70 s gap",
+   "icon": "public",
+   "x": 880,
+   "y": 400,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "parse",
+   "label": "Parsers",
+   "sub": "6 procs · selectolax",
+   "icon": "code",
+   "x": 560,
+   "y": 400,
+   "color": "sky",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "disk",
+   "label": "Local NVMe",
+   "sub": "saved pages",
+   "icon": "save",
+   "x": 220,
+   "y": 400,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "seed",
+   "redis"
+  ],
+  [
+   "redis",
+   "fetch"
+  ],
+  [
+   "fetch",
+   "web"
+  ],
+  [
+   "fetch",
+   "parse"
+  ],
+  [
+   "parse",
+   "redis"
+  ],
+  [
+   "parse",
+   "disk"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "pages",
+   "label": "Pages"
+  },
+  {
+   "id": "limit",
+   "label": "Bottleneck"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Goal",
+   "icon": "flag",
+   "title": "A billion pages in a day",
+   "active": [
+    "seed",
+    "redis"
+   ],
+   "flows": [
+    {
+     "from": "seed",
+     "to": "redis",
+     "label": "shard per node",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "12 self-contained nodes each crawl their own slice of the top million domains.",
+   "explain": [
+    "Budget: a few hundred dollars.",
+    "HTML only, no JavaScript."
+   ],
+   "counters": {
+    "pages": "0",
+    "limit": "?"
+   }
+  },
+  {
+   "name": "Ready queue",
+   "icon": "schedule",
+   "title": "Domains wait their turn",
+   "show": [
+    "fetch",
+    "web"
+   ],
+   "active": [
+    "redis",
+    "fetch",
+    "web"
+   ],
+   "flows": [
+    {
+     "from": "redis",
+     "to": "fetch",
+     "label": "next ready domain",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "fetch",
+     "to": "web",
+     "label": "GET one URL",
+     "delay": 0.4,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Fetchers pop the next domain whose crawl delay has passed and fetch one URL.",
+   "explain": [
+    "At least 70 s between hits to a domain.",
+    "robots.txt is cached per domain."
+   ],
+   "counters": {
+    "pages": "growing",
+    "limit": "?"
+   }
+  },
+  {
+   "name": "Parse",
+   "icon": "code",
+   "title": "Parsing is the surprise",
+   "show": [
+    "fetch",
+    "web",
+    "parse"
+   ],
+   "active": [
+    "fetch",
+    "parse"
+   ],
+   "flows": [
+    {
+     "from": "fetch",
+     "to": "parse",
+     "label": "HTML",
+     "delay": 0.0,
+     "kind": "err"
+    }
+   ],
+   "caption": "Pages are far bigger than in 2012, so parsing became the bottleneck.",
+   "explain": [
+    "Median page 138 KB, mean 242 KB.",
+    "selectolax and 250 KB truncation fixed it."
+   ],
+   "counters": {
+    "pages": "growing",
+    "limit": "parsing"
+   }
+  },
+  {
+   "name": "Links",
+   "icon": "link",
+   "title": "New links back to the frontier",
+   "show": [
+    "fetch",
+    "web",
+    "parse",
+    "disk"
+   ],
+   "active": [
+    "parse",
+    "redis",
+    "disk"
+   ],
+   "flows": [
+    {
+     "from": "parse",
+     "to": "redis",
+     "label": "new links via Bloom",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "parse",
+     "to": "disk",
+     "label": "save page",
+     "delay": 0.4,
+     "kind": "ok"
+    }
+   ],
+   "caption": "A Bloom filter drops already-seen URLs; pages go to local NVMe.",
+   "explain": [
+    "S3 would have cost ~10× more for a day.",
+    "TLS handshakes took 25% of CPU."
+   ],
+   "counters": {
+    "pages": "~950/s/node",
+    "limit": "CPU"
+   }
+  },
+  {
+   "name": "Hot domains",
+   "icon": "warning",
+   "title": "Frontiers explode",
+   "show": [
+    "fetch",
+    "web",
+    "parse",
+    "disk"
+   ],
+   "active": [
+    "redis"
+   ],
+   "flows": [
+    {
+     "from": "parse",
+     "to": "redis",
+     "label": "billions of URLs",
+     "delay": 0.0,
+     "kind": "err"
+    }
+   ],
+   "caption": "A few hugely linked domains grew frontiers to tens of GB and nodes ran out of memory.",
+   "explain": [
+    "Restart, truncate, exclude.",
+    "Fault tolerance made resuming easy."
+   ],
+   "counters": {
+    "pages": "~950/s/node",
+    "limit": "memory"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "1.005 billion pages",
+   "show": [
+    "fetch",
+    "web",
+    "parse",
+    "disk"
+   ],
+   "active": [
+    "seed",
+    "redis",
+    "fetch",
+    "web",
+    "parse",
+    "disk"
+   ],
+   "flows": [],
+   "caption": "1.005B pages in 25.5 hours for about $462.",
+   "explain": [
+    "Network ran at about a third of capacity.",
+    "CPU, not bandwidth, set the pace."
+   ],
+   "counters": {
+    "pages": "1.005B",
+    "limit": "CPU"
+   }
+  }
+ ]
+}

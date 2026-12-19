@@ -1,0 +1,118 @@
+{
+ "title": "Scaling Real-Time Traffic Forecasting with a Graph-Aware Transformer",
+ "team": "Uber",
+ "date": "May 2026",
+ "link": "https://www.uber.com/in/en/blog/scaling-real-time-traffic/",
+ "hook": "Routing needs a travel time for every road segment on Earth, refreshed every few minutes. How?",
+ "learn": [
+  "From **GPS pings** to **traversal times** on ~100M road segments",
+  "Routing sums **segment forecasts** to pick a path and an ETA",
+  "A **fixed-size input** of pre-aggregated views for constant-time inference",
+  "Why forecasts need **real-time calibration**"
+ ],
+ "about": [
+  "Uber rebuilt the traffic forecasts behind its routing and arrival times. DeepETT predicts how long each road segment takes to drive, now and up to three hours ahead.",
+  "The post covers the scoping choices, the segment and trip contracts, the transformer over spatial and temporal views, the Spark and Flink pipelines, and fixing calibration drift."
+ ],
+ "problem": {
+  "text": [
+   "**Fast changes:** incidents, weather and events shift traffic quickly.",
+   "**Sparse roads:** outside cities there are few recent observations.",
+   "**Long trips:** small per-segment errors add up across many segments.",
+   "**Huge scale:** tens of billions of GPS updates a day over a global road graph."
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Turn GPS into segment times.** Pings every ~4 seconds are matched to road segments; each traversal is a measured time.",
+   "**Keep routing separate.** DeepETT only predicts each segment's traversal time; the existing routing engine sums them along the fastest path.",
+   "**Pre-aggregate fixed views.** Each segment gets the same set of views: itself, its graph neighbourhood and region, over the last hour, past weeks and long-term baselines.",
+   "**One transformer over the views.** Each view is a token; the model learns when to trust fresh data and when to fall back to neighbours, for horizons of 0–180 minutes.",
+   "**Feed it with Spark and Flink.** Spark builds historical aggregates; Flink streams real-time updates every few minutes.",
+   "**Calibrate in real time.** A Flink job compares forecasts with observed times per city and corrects drift continuously."
+  ],
+  "scenes": "system-design/uber-deepett-traffic.scenes.json"
+ },
+ "takeaways": [
+  "**Define contracts first:** segment error for the model, trip error for the product.",
+  "**Fixed-size inputs make serving predictable:** constant-time inference at 2M forecasts/sec.",
+  "**Segment gains compound:** small per-segment improvements become big trip-level wins.",
+  "**Always be calibrating:** a model feeding another model drifts after training."
+ ],
+ "numbers": [
+  [
+   "~100M",
+   "road segments"
+  ],
+  [
+   "2M/s",
+   "forecasts served"
+  ],
+  [
+   "6%",
+   "better long-trip ETA accuracy"
+  ],
+  [
+   "19%",
+   "more variance explained"
+  ],
+  [
+   "$100M",
+   "estimated annual revenue"
+  ],
+  [
+   "every 5 min",
+   "forecast refresh, 3 h ahead"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Store road speeds **per segment** and let the router sum them; keep prediction and routing separate.",
+   "Give models **fallback views** (neighbours, region, history) for sparse areas.",
+   "Pre-aggregate in batch and stream so the **online model input is fixed-size**.",
+   "Monitor and correct **calibration** continuously when one model feeds another."
+  ],
+  "tradeoffs": [
+   "Better segment error doesn't guarantee better trip error; you must check both.",
+   "Weekly retraining still drifts within the week without live calibration."
+  ],
+  "avoid": [
+   "Small road networks or low traffic, where historical averages are good enough."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why didn't Uber train with routing inside the loop?",
+   "options": [
+    "Routing is too simple",
+    "The routing stack was mature, and rebuilding it would greatly widen scope and risk",
+    "GPUs can't route",
+    "Routing needs no traffic"
+   ],
+   "answer": 1,
+   "why": "A clean contract — forecast segments, routing consumes them — kept the project shippable."
+  },
+  {
+   "q": "Why use a fixed-size input of pre-aggregated views instead of a dynamic graph?",
+   "options": [
+    "Graphs can't store roads",
+    "Constant-time inference using all observations, without downsampling",
+    "Transformers need it",
+    "To reduce accuracy"
+   ],
+   "answer": 1,
+   "why": "Variable raw inputs force downsampling at this scale; fixed views keep serving predictable."
+  },
+  {
+   "q": "Better forecasts made final ETAs worse at first. Why?",
+   "options": [
+    "A bug in routing",
+    "Calibration drifted during the week after retraining",
+    "GPS outage",
+    "Too few segments"
+   ],
+   "answer": 1,
+   "why": "Small segment biases snowball over a trip; a real-time calibration job fixed it."
+  }
+ ]
+}

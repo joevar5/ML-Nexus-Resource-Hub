@@ -1,0 +1,301 @@
+{
+ "title": "Retrying a booking without paying twice",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "guest",
+   "label": "Guest app",
+   "sub": "clicks Book",
+   "icon": "person",
+   "x": 120,
+   "y": 160,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "svc",
+   "label": "Payments service",
+   "sub": "Orpheus",
+   "icon": "payments",
+   "x": 460,
+   "y": 160,
+   "color": "violet",
+   "kind": "tool"
+  },
+  {
+   "id": "db",
+   "label": "Key table",
+   "sub": "primary, sharded",
+   "icon": "key",
+   "x": 460,
+   "y": 400,
+   "color": "peach",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "psp",
+   "label": "Processor",
+   "sub": "charges card",
+   "icon": "credit_card",
+   "x": 800,
+   "y": 160,
+   "color": "lime",
+   "hidden": true
+  },
+  {
+   "id": "rep",
+   "label": "Replica",
+   "sub": "may lag",
+   "icon": "content_copy",
+   "x": 800,
+   "y": 400,
+   "color": "teal",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "guest",
+   "svc"
+  ],
+  [
+   "svc",
+   "db"
+  ],
+  [
+   "svc",
+   "psp"
+  ],
+  [
+   "db",
+   "rep"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "charges",
+   "label": "Charges"
+  },
+  {
+   "id": "phase",
+   "label": "Phase"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Two clicks, two charges",
+   "show": [
+    "psp"
+   ],
+   "active": [
+    "guest",
+    "svc",
+    "psp"
+   ],
+   "flows": [
+    {
+     "from": "guest",
+     "to": "svc",
+     "label": "Book",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "guest",
+     "to": "svc",
+     "label": "Book again",
+     "delay": 0.4,
+     "kind": "err"
+    },
+    {
+     "from": "svc",
+     "to": "psp",
+     "label": "charge ×2",
+     "delay": 0.8,
+     "kind": "err"
+    }
+   ],
+   "caption": "A double click or a lost response turns into a second charge.",
+   "explain": [
+    "One booking spans several services.",
+    "Any call can time out after money moved."
+   ],
+   "counters": {
+    "charges": "2",
+    "phase": "—"
+   }
+  },
+  {
+   "name": "Key",
+   "icon": "key",
+   "title": "One key per request",
+   "show": [
+    "db"
+   ],
+   "active": [
+    "guest",
+    "svc",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "guest",
+     "to": "svc",
+     "label": "key=abc",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "svc",
+     "to": "db",
+     "label": "lease on abc",
+     "delay": 0.4,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The client sends an idempotency key; the service takes a lease on it.",
+   "explain": [
+    "Only one copy of the request proceeds.",
+    "The lease outlasts the RPC timeout."
+   ],
+   "counters": {
+    "charges": "0",
+    "phase": "pre-RPC"
+   }
+  },
+  {
+   "name": "Call",
+   "icon": "call_made",
+   "title": "Network call, no database",
+   "show": [
+    "db",
+    "psp"
+   ],
+   "active": [
+    "svc",
+    "psp"
+   ],
+   "flows": [
+    {
+     "from": "svc",
+     "to": "psp",
+     "label": "charge once",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The charge happens in its own phase, outside any database transaction.",
+   "explain": [
+    "Network calls are unreliable.",
+    "Keeping them apart stops pool exhaustion."
+   ],
+   "counters": {
+    "charges": "1",
+    "phase": "RPC"
+   }
+  },
+  {
+   "name": "Record",
+   "icon": "save",
+   "title": "Store the outcome",
+   "show": [
+    "db",
+    "psp"
+   ],
+   "active": [
+    "svc",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "svc",
+     "to": "db",
+     "label": "success + response",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The response and its retryable flag are saved in one transaction.",
+   "explain": [
+    "5xx: transient, safe to retry.",
+    "4xx: validation, fail the same way again."
+   ],
+   "counters": {
+    "charges": "1",
+    "phase": "post-RPC"
+   }
+  },
+  {
+   "name": "Retry",
+   "icon": "replay",
+   "title": "A retry gets the saved answer",
+   "show": [
+    "db",
+    "psp",
+    "rep"
+   ],
+   "active": [
+    "guest",
+    "svc",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "guest",
+     "to": "svc",
+     "label": "key=abc again",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "svc",
+     "to": "db",
+     "label": "found",
+     "delay": 0.4,
+     "kind": "obs"
+    }
+   ],
+   "dim": [
+    "rep"
+   ],
+   "caption": "The same key returns the stored response; no second charge.",
+   "explain": [
+    "Reads go to the primary.",
+    "A lagging replica could have missed the first result."
+   ],
+   "counters": {
+    "charges": "1",
+    "phase": "done"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "Five nines of consistency",
+   "show": [
+    "db",
+    "psp"
+   ],
+   "active": [
+    "guest",
+    "svc",
+    "db",
+    "psp"
+   ],
+   "flows": [],
+   "caption": "Five nines of payment consistency while payment volume doubled.",
+   "explain": [
+    "One library, used across payments services.",
+    "Clients retry with backoff and jitter."
+   ],
+   "counters": {
+    "charges": "1",
+    "phase": "done"
+   }
+  }
+ ]
+}

@@ -1,0 +1,118 @@
+{
+ "title": "Real-Time Exactly-Once Ad Event Processing with Apache Flink, Kafka, and Pinot",
+ "team": "Uber",
+ "date": "Sep 2021",
+ "link": "https://www.uber.com/us/en/blog/real-time-exactly-once-ad-event-processing/",
+ "hook": "How do you count ad clicks fast enough for budgets, without ever charging an advertiser twice?",
+ "learn": [
+  "Why ad events need **exactly-once** counting, not just fast counting",
+  "One-minute **tumbling windows** keyed by ad and minute",
+  "How Flink **checkpoints** and Kafka **read_committed** hide half-done results",
+  "A **record UUID** per result for dedup in Hive and **upsert** in Pinot"
+ ],
+ "about": [
+  "When Uber launched ads on Uber Eats, every impression and click became money. This post describes the first near-real-time, exactly-once event pipeline Uber built for it.",
+  "It covers three Flink jobs (aggregation, attribution, union and load), how exactly-once is achieved end to end, and the trade-off between speed and the checkpoint interval."
+ ],
+ "problem": {
+  "text": [
+   "**Speed:** ad pacing and budget updates need click and impression counts in near real time.",
+   "**No loss:** a lost event is lost revenue and under-reports how well an ad did.",
+   "**No double counting:** counting a click twice overcharges the advertiser.",
+   "**Regions fail:** the system runs in two regions, and the analytics store does not replicate between them."
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Clean and dedupe the raw stream.** A Flink job filters bad events, keys them, and drops duplicates using keyed state.",
+   "**Count per ad per minute.** Events are keyed by ad id plus the minute they belong to, then counted in a one-minute tumbling window.",
+   "**Write results as uncommitted.** Each window sends its counts to Kafka inside a transaction; they commit at the next checkpoint, every 2 minutes.",
+   "**Read only committed results.** Consumers use read_committed, so results from a crashed run are never seen; Flink redoes them after recovery.",
+   "**Tag every result with a UUID.** The budget service uses it as an idempotency key, Hive dedupes on it, and Pinot upserts on it.",
+   "**Union both regions.** A last job merges the two regions' output so both Pinot clusters hold the same data."
+  ],
+  "scenes": "system-design/uber-ad-events.scenes.json"
+ },
+ "takeaways": [
+  "**Exactly-once is end to end:** transactional writes stop nothing at the sink; idempotent consumers finish the job.",
+  "**The checkpoint is your latency floor:** results are visible only after commit, so 2 minutes is the delay Uber accepts.",
+  "**Key by time bucket, not arrival time:** late events still land in the right minute.",
+  "**Give each output an id:** dedup, upsert and idempotency all hang off one UUID."
+ ],
+ "numbers": [
+  [
+   "1 min",
+   "tumbling window"
+  ],
+  [
+   "2 min",
+   "checkpoint interval (default 10)"
+  ],
+  [
+   "3",
+   "Flink jobs"
+  ],
+  [
+   "2",
+   "regions"
+  ],
+  [
+   "3 days",
+   "Kafka retention for recovery"
+  ],
+  [
+   "100s of millions",
+   "ad events a week"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Bucket click counts by **entity + minute** so late events and retries update the same row.",
+   "Turn on **transactional producers** and **read_committed** consumers before you claim exactly-once.",
+   "Generate an **id per aggregate** and make every sink dedupe or upsert on it.",
+   "Pick the **checkpoint interval** from how stale your downstream can bear, then measure it."
+  ],
+  "tradeoffs": [
+   "Results wait for the checkpoint, so it is near real time, not instant.",
+   "If the aggregation job is down, pacing goes stale and ads can overspend."
+  ],
+  "avoid": [
+   "Rough metrics where a few duplicates don't matter: at-least-once is simpler and faster."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why do Kafka consumers read with read_committed?",
+   "options": [
+    "It is faster",
+    "So results from a run that crashed before its checkpoint are never seen",
+    "It compresses messages",
+    "It is required to use Pinot"
+   ],
+   "answer": 1,
+   "why": "Uncommitted results may be redone after recovery; hiding them stops both loss and double counting."
+  },
+  {
+   "q": "What sets the minimum delay before a count is usable?",
+   "options": [
+    "The one-minute window only",
+    "The Flink checkpoint interval, since results commit at checkpoints",
+    "Hive's load schedule",
+    "The ad auction"
+   ],
+   "answer": 1,
+   "why": "Output becomes visible only when the next checkpoint commits the transaction, every 2 minutes here."
+  },
+  {
+   "q": "Why add a UUID to each aggregated result?",
+   "options": [
+    "To encrypt it",
+    "So the budget service, Hive and Pinot can drop or overwrite duplicates",
+    "To sort results by time",
+    "Kafka needs it as a partition key"
+   ],
+   "answer": 1,
+   "why": "Sinks outside the Flink transaction still need a key to make writes idempotent."
+  }
+ ]
+}

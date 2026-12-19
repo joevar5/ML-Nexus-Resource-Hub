@@ -1,0 +1,129 @@
+{
+ "title": "We replaced Redis with MySQL for inventory reservations—and it scaled",
+ "team": "Shopify",
+ "date": "May 2026",
+ "read": "9 min",
+ "link": "https://shopify.engineering/scaling-inventory-reservations",
+ "hook": "How do two buyers checking out at once never both get the last unit?",
+ "learn": [
+  "Why one row with a **quantity** column melts under contention",
+  "**One row per unit** plus **SELECT … FOR UPDATE SKIP LOCKED**",
+  "Lock details: **composite primary key**, **READ COMMITTED** and **lock ordering**",
+  "Why the real ceiling was **database connections**, not CPU"
+ ],
+ "about": [
+  "During checkout Shopify holds (\"reserves\") inventory while payment runs, then claims it when payment succeeds. For years the holds lived in Redis while the inventory ledger lived in MySQL.",
+  "This post explains moving reservations into the same MySQL database, the locking choices that made it scale, and the surprise bottleneck found in load tests."
+ ],
+ "problem": {
+  "text": [
+   "**Two systems, no atomic step:** claiming updated MySQL and cleaned Redis separately, so a failure could oversell or undersell.",
+   "**Hot rows:** earlier MySQL attempts with one row and a quantity column couldn't take the contention.",
+   "**Peak scale:** Black Friday 2025 peaked at $5.1 million in sales per minute, and every sale touches inventory.",
+   "**Locations:** the Redis model had no idea which locations could fulfil an order."
+  ],
+  "numbers": [
+   [
+    "$5.1M",
+    "sales per minute at peak"
+   ],
+   [
+    "14%+",
+    "of U.S. ecommerce"
+   ]
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Put reservations next to the ledger.** Same MySQL database, so reserve and claim run in ACID transactions.",
+   "**One row per sellable unit.** Reserving 3 units moves 3 rows. SKIP LOCKED makes each checkout take rows nobody else has locked, instead of waiting.",
+   "**Keep the pool bounded.** At most 1,000 available rows per item and location; a replenisher refills it, and one locked refill runs when a hot item empties it.",
+   "**Fix the lock details.** A composite primary key cut two row locks to one; READ COMMITTED removed gap locks that blocked refills; one fixed table order ended deadlocks.",
+   "**Batch per cart.** UNION ALL fetches every line item's units in one round trip.",
+   "**Find who holds connections.** Tagging every SQL with its business process showed other checkout code holding connections too long."
+  ],
+  "scenes": "system-design/shopify-inventory-reservations.scenes.json"
+ },
+ "takeaways": [
+  "**Spread the hot row:** one row per unit plus SKIP LOCKED turns waiting into parallel work.",
+  "**Keep state that must agree in one transaction:** two stores can't commit together.",
+  "**Lock order matters:** two paths taking the same locks in different orders will deadlock.",
+  "**Low CPU plus queuing means plumbing:** measure connection hold time per caller."
+ ],
+ "numbers": [
+  [
+   "1,000",
+   "unit rows per item/location"
+  ],
+  [
+   "2 → 1",
+   "row locks per reservation"
+  ],
+  [
+   "50%",
+   "fewer reads on the primary"
+  ],
+  [
+   "33%",
+   "fewer transactions"
+  ],
+  [
+   "< 50%",
+   "writer CPU in flash sales"
+  ],
+  [
+   "< 16%",
+   "reader CPU"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "For a contended counter, try **a row per unit** and `SKIP LOCKED` before reaching for a new store.",
+   "Make the columns you filter on part of the **primary key** and check lock counts with `SHOW ENGINE INNODB STATUS`.",
+   "Write down **one lock order** for every table pair and make all paths follow it.",
+   "Tag SQL with a **caller comment** and sum connection hold time at the proxy."
+  ],
+  "tradeoffs": [
+   "Needs a replenisher to keep the pool full.",
+   "A non-default isolation level needs framework support and care."
+  ],
+  "avoid": [
+   "Low-contention counters: a single row with an atomic update is simpler."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why did one row with a quantity column fail?",
+   "options": [
+    "MySQL can't store integers that large",
+    "Every checkout for the item queues on the same row lock",
+    "It used too much disk",
+    "Redis was faster to read"
+   ],
+   "answer": 1,
+   "why": "All writers serialize on one hot row; rows per unit with SKIP LOCKED let them proceed in parallel."
+  },
+  {
+   "q": "Why move reservations from Redis into MySQL at all?",
+   "options": [
+    "Redis can't do DECR",
+    "So reserve and claim commit atomically with the inventory ledger",
+    "MySQL is always faster",
+    "To use less memory"
+   ],
+   "answer": 1,
+   "why": "Two separate systems can't share one transaction, which allowed oversells and undersells."
+  },
+  {
+   "q": "Reservations were fast and CPU was low, yet throughput hit a ceiling. What was it?",
+   "options": [
+    "Disk I/O",
+    "Database connections held too long by other checkout code",
+    "Network bandwidth",
+    "Too many indexes"
+   ],
+   "answer": 1,
+   "why": "Per-caller connection tagging showed the pool was nearly used up before reservations even ran."
+  }
+ ]
+}

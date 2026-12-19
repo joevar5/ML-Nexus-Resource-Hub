@@ -1,0 +1,118 @@
+{
+ "title": "Scaling Workload Authentication at Uber",
+ "team": "Uber",
+ "date": "Dec 2026",
+ "link": "https://www.uber.com/us/en/blog/scaling-workload-authentication/",
+ "hook": "How do you make every service-to-service call authenticated without changing thousands of apps?",
+ "learn": [
+  "**Zero Trust**: being inside the network proves nothing",
+  "**mTLS** with short-lived **X.509 workload identities** from SPIRE",
+  "Moving auth from **app libraries** into an **Envoy service mesh**",
+  "Making identity **ready before the workload starts**"
+ ],
+ "about": [
+  "Uber runs over 7,500 microservices, 7,500 storage instances and 500,000 analytics jobs a day, in many languages and protocols. Since 2022 it has made authentication a default of its service mesh.",
+  "This post covers why auth libraries didn't scale, how the mesh attaches identity to each connection, extending identity to every workload platform, and cutting identity delay from 30 seconds to under one."
+ ],
+ "problem": {
+  "text": [
+   "**The perimeter isn't a boundary:** a service shouldn't be trusted just because it runs in production.",
+   "**Libraries were slow to adopt:** thousands of engineers had to change code; languages drifted apart.",
+   "**Many platforms:** Kubernetes, YARN, CI and stateful systems each place and run workloads differently.",
+   "**Identity was late:** at p99 a workload waited over 30 s for its certificate and could fail its first calls."
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Give every workload an identity.** SPIRE issues short-lived X.509 certificates (SVIDs); policies live in Charter.",
+   "**Move auth into the mesh.** Outbound traffic is redirected through a host-local Envoy that sets up mTLS with the caller's identity; the destination Envoy verifies it and checks access policy.",
+   "**Tie each connection to its workload.** Each workload gets a cgroup class id; eBPF stamps it on outgoing sockets so Envoy knows whose certificate to use.",
+   "**Standardise identity across platforms.** A common label declares a workload's identity, and per-platform bridges register it with SPIRE.",
+   "**Issue identity before start.** On Kubernetes, an SVID Manager mounts the certificate before the pod starts, cutting delay from 30 s to 600 ms.",
+   "**Gate readiness on identity.** A runtime hook holds the container until its certificate and mesh config are in Envoy."
+  ],
+  "scenes": "system-design/uber-workload-auth.scenes.json"
+ },
+ "takeaways": [
+  "**Put security in the platform, not each app:** a mesh makes it a default with no code changes.",
+  "**Short-lived certs need fast delivery:** identity sits on the startup path of every workload.",
+  "**Make \"has identity\" part of ready:** no workload talks before it can authenticate.",
+  "**Treat identity as critical infrastructure:** upgrades, rollback and load tests like any core service."
+ ],
+ "numbers": [
+  [
+   "7,500+",
+   "microservices"
+  ],
+  [
+   "40M",
+   "certificates issued a day"
+  ],
+  [
+   "~2.5B",
+   "authenticated connections at peak"
+  ],
+  [
+   "30 s → 600 ms",
+   "identity delay on Kubernetes"
+  ],
+  [
+   "< 1 s",
+   "p99 identity delay everywhere"
+  ],
+  [
+   "1.4M",
+   "stale registrations in one deployment"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Authenticate **service-to-service** calls with mTLS, not just users at the edge.",
+   "Use **short-lived certificates** with automatic rotation instead of long-lived secrets.",
+   "Enforce auth in a **sidecar or mesh** so every language gets the same behaviour.",
+   "Block a workload's **readiness** until its identity is in place."
+  ],
+  "tradeoffs": [
+   "The identity service becomes a startup dependency for every workload.",
+   "Running SPIRE at this scale needs care with database write load and upgrades."
+  ],
+  "avoid": [
+   "A handful of services in one language, where a shared library is simpler than a mesh."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why move authentication from libraries into the service mesh?",
+   "options": [
+    "Libraries are insecure",
+    "A mesh applies it to every workload in every language with no app code changes",
+    "Envoy is faster than TLS",
+    "To remove certificates"
+   ],
+   "answer": 1,
+   "why": "Library adoption needed thousands of code changes and drifted between languages."
+  },
+  {
+   "q": "Why did slow identity delivery break calls?",
+   "options": [
+    "Certs expired early",
+    "A workload could start calling before its certificate was ready, so auth failed",
+    "Envoy rejected new certs",
+    "DNS was slow"
+   ],
+   "answer": 1,
+   "why": "At p99 identity took over 30 s, racing the workload's first outbound connections."
+  },
+  {
+   "q": "How did Uber remove that race on Kubernetes?",
+   "options": [
+    "Longer timeouts",
+    "Prepare and mount the certificate before the pod starts, and hold the container until it is ready",
+    "Disable mTLS at startup",
+    "Use one shared certificate"
+   ],
+   "answer": 1,
+   "why": "Identity became a precondition of starting rather than something the workload waits for."
+  }
+ ]
+}

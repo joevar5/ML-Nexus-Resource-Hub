@@ -1,0 +1,107 @@
+{
+ "title": "Avoiding double payments in a distributed payments system",
+ "team": "Airbnb",
+ "date": "Apr 2019",
+ "read": "14 min",
+ "link": "https://medium.com/airbnb-engineering/avoiding-double-payments-in-a-distributed-payments-system-2981f6b070bb",
+ "hook": "A guest clicks \"Book\" twice and the network times out. How do you charge them exactly once?",
+ "learn": [
+  "**Idempotency keys** that make retries safe",
+  "Splitting a request into **pre-RPC, RPC and post-RPC** phases",
+  "**Retryable** versus **non-retryable** errors",
+  "A **lease** per key, and why idempotency data is read from the **primary**, not a replica"
+ ],
+ "about": [
+  "Airbnb's payments run across many services, so one booking call becomes a distributed transaction that can fail halfway. Orpheus is the idempotency library they built so every payments service can retry safely.",
+  "The post explains the three-phase request model, error classification, the client's duties, choosing keys, leases, recorded responses and why replicas are avoided."
+ ],
+ "problem": {
+  "text": [
+   "**Calls fail midway:** a request that changes state in several services can time out after money moved.",
+   "**Retries can double charge:** the user clicks twice, or the client retries a lost response.",
+   "**Every team would reinvent it:** product engineers shouldn't all become consistency experts.",
+   "**Low latency:** a separate idempotency service would add a hop and suffer the same failures."
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Give each request a key.** The client sends a unique idempotency key and reuses it for every retry of that request.",
+   "**Take a lease on the key.** A row lock with an expiry lets only one copy of the request proceed; the lease outlasts the RPC timeout.",
+   "**Pre-RPC: record the request** in one database transaction, with no network calls.",
+   "**RPC: call the processor** over the network, with no database work.",
+   "**Post-RPC: record the outcome** in one transaction, marking errors retryable (5xx, transient) or not (4xx, validation).",
+   "**Answer retries from the record.** A finished key returns the stored response; keys live on the sharded primary, never a lagging replica."
+  ],
+  "scenes": "system-design/airbnb-idempotency.scenes.json"
+ },
+ "takeaways": [
+  "**Same key, same effect:** retries can't move money twice.",
+  "**Never mix network and database in one step:** each phase fails cleanly and can be recovered.",
+  "**Classify errors carefully:** a wrong \"retryable\" double charges; a wrong \"non-retryable\" fails forever.",
+  "**Read your own writes:** replica lag can make a finished payment look new."
+ ],
+ "numbers": [
+  [
+   "5 nines",
+   "payment consistency"
+  ],
+  [
+   "2×",
+   "annual payment volume over the same period"
+  ],
+  [
+   "3",
+   "phases per request"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Require an **idempotency key** on every money-moving or booking endpoint; store it before calling out.",
+   "Use **request-level** keys (a UUID) for new actions and **entity-level** keys (\"payment-1234-refund\") for once-only actions.",
+   "Set the **lease longer than the RPC timeout** so a slow call isn't retried underneath itself.",
+   "Read idempotency rows from the **primary** and shard them by key."
+  ],
+  "tradeoffs": [
+   "Clients must store keys, retry with backoff and jitter, and never change the payload.",
+   "Stored responses grow with traffic and need careful expiry."
+  ],
+  "avoid": [
+   "Read-only calls: they are already safe to repeat."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why keep network calls out of the pre- and post-RPC phases?",
+   "options": [
+    "Network calls are slow to write",
+    "So each database transaction succeeds or fails as a unit and can't hold connections on a flaky call",
+    "To save bandwidth",
+    "MySQL can't make RPCs"
+   ],
+   "answer": 1,
+   "why": "Network calls are unreliable; mixing them into transactions exhausted connection pools and left half-done state."
+  },
+  {
+   "q": "Why not read idempotency records from a replica?",
+   "options": [
+    "Replicas are read-only",
+    "Replica lag can hide a finished payment, so a retry charges again",
+    "Replicas cost more",
+    "Replicas don't support locks"
+   ],
+   "answer": 1,
+   "why": "A few seconds of lag is enough for a retry to miss the recorded response."
+  },
+  {
+   "q": "A downstream service is briefly down, but the error is marked non-retryable. What happens?",
+   "options": [
+    "A double charge",
+    "The request fails forever, even after the service recovers",
+    "It retries automatically",
+    "Nothing"
+   ],
+   "answer": 1,
+   "why": "Retries return the stored non-retryable error, so classification mistakes are costly both ways."
+  }
+ ]
+}

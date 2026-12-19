@@ -1,0 +1,114 @@
+{
+ "title": "Courier: Dropbox migration to gRPC",
+ "team": "Dropbox",
+ "date": "Jan 2019",
+ "link": "https://dropbox.tech/infrastructure/courier-dropbox-migration-to-grpc",
+ "hook": "What does a company-wide RPC framework need beyond \"call a function on another server\"?",
+ "learn": [
+  "Why Dropbox picked **gRPC** (protobufs, HTTP/2 multiplexing, streaming)",
+  "**Mandatory deadlines** that travel with every request",
+  "A **LIFO queue bounded by time** as an automatic circuit breaker",
+  "A **four-step migration** off the legacy RPC"
+ ],
+ "about": [
+  "Dropbox runs hundreds of services exchanging millions of requests per second. Courier is how it wired gRPC into its own identity, discovery, stats and tracing.",
+  "The post covers security, observability, deadlines and circuit breaking, performance fixes found at scale, generated stubs, and how services moved over one step at a time."
+ ],
+ "problem": {
+  "text": [
+   "**Many RPC styles:** custom protocols, Thrift, and a legacy HTTP/1.1 + protobuf RPC.",
+   "**Retries done by hand:** each client wrote its own backoff and jitter, risking cascading overloads.",
+   "**Weak tracing:** the legacy RPC only passed a request id between services.",
+   "**Risky migration:** switching hundreds of services at once would be error-prone."
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Adopt gRPC, keep protobufs.** Existing message definitions carried over; HTTP/2 multiplexing and bidirectional streaming came with it.",
+   "**Authenticate every call with mutual TLS.** Each service has a certificate-backed identity used for ACLs, rate limits and stats.",
+   "**Require deadlines.** Every method declares one; it propagates across services and even into SQL, where queries past their deadline are killed.",
+   "**Shed load with a bounded LIFO queue.** Requests that wait too long are dropped, acting as a circuit breaker during overload.",
+   "**Generate stubs with stats built in.** Per-method and per-client latency, errors and tracing come for free.",
+   "**Migrate in steps.** Freeze the old RPC, add a common interface, run both servers in one binary, switch clients one line at a time, then clean up."
+  ],
+  "scenes": "system-design/dropbox-courier-grpc.scenes.json"
+ },
+ "takeaways": [
+  "**Deadlines fix whole classes of bugs:** forcing them in the service definition stopped hung calls.",
+  "**Put reliability in the framework:** overload protection and timeouts belong in shared code, not each client.",
+  "**Observability is a feature:** per-method, per-client stats out of the box.",
+  "**Migration takes longer than building:** it isn't done until the old code is removed."
+ ],
+ "numbers": [
+  [
+   "100s",
+   "of services"
+  ],
+  [
+   "millions",
+   "of requests/sec"
+  ],
+  [
+   "4",
+   "migration steps"
+  ],
+  [
+   "~26×",
+   "faster signing with ECDSA P-256 vs RSA 2048"
+  ],
+  [
+   "16 MB",
+   "grpc-go BDP cap hit on long links"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Make **deadlines mandatory** in your API definitions and pass them downstream.",
+   "Give each service an **identity** (mTLS cert) and hang ACLs, rate limits and stats on it.",
+   "Bound server queues by **time**, not just size, so overload sheds instead of piling up.",
+   "Migrate with a **shared interface** and both servers live, switching clients one by one."
+  ],
+  "tradeoffs": [
+   "LIFO reorders requests; use CoDel if order matters.",
+   "Custom code generation is more to maintain than stock gRPC stubs."
+  ],
+  "avoid": [
+   "Public browser APIs, where plain HTTP/JSON is easier for clients."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why make every RPC method declare a deadline?",
+   "options": [
+    "To log more",
+    "So calls can't hang forever and downstream work stops when the caller has given up",
+    "gRPC can't work without it",
+    "To speed up TLS"
+   ],
+   "answer": 1,
+   "why": "Propagated deadlines let every hop, even SQL, abandon work nobody is waiting for."
+  },
+  {
+   "q": "How does the time-bounded LIFO queue act as a circuit breaker?",
+   "options": [
+    "It retries failed calls",
+    "Under overload, requests that wait too long are dropped instead of piling up",
+    "It blocks new clients",
+    "It encrypts requests"
+   ],
+   "answer": 1,
+   "why": "Serving the newest requests and dropping stale ones keeps an overloaded service from collapsing."
+  },
+  {
+   "q": "Why run legacy and Courier servers in one binary during migration?",
+   "options": [
+    "To save memory",
+    "So each client can switch with a one-line change, one at a time",
+    "gRPC needs it",
+    "To double throughput"
+   ],
+   "answer": 1,
+   "why": "Changing one variable at a time keeps an error-prone migration low risk."
+  }
+ ]
+}

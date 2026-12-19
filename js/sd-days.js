@@ -156,9 +156,9 @@
             x += w + GAP;
             return b;
         });
-        const W = x + 10;
+        const W = x + 10, isDone = days.map((d, i) => logic.done(d, p(i + 1)));
         const bld = ({ d, i, x, w, h, y }) => {
-            const n = i + 1, pr = p(n), done = logic.done(d, pr), gold = done && !d.quizOnly && pr.built, part = !done && (pr.quizDone || pr.a);
+            const n = i + 1, pr = p(n), done = isDone[i], gold = done && !d.quizOnly && pr.built, part = !done && (pr.quizDone || pr.a);
             const cls = done ? 'is-done' : part ? 'is-part' : 'is-plan';
             const roof = [
                 '',
@@ -173,21 +173,26 @@
             return `<a class="sk-b ${cls}${gold ? ' is-gold' : ''}${n === next ? ' is-next' : ''}" href="${dayHref(n)}" style="--c:${DISTRICT[Math.floor(i / WEEK)]};--i:${i}" data-info="${esc(info)}" aria-label="${esc(info)}">
                 <g class="sk-rise"><rect class="sk-body" x="${x}" y="${y}" width="${w}" height="${h}"/>${roof}${win}</g>
                 ${n === next ? `<circle class="sk-beacon" cx="${x + w / 2}" cy="${y - (i % 4 === 1 ? 15 : i % 4 ? 20 : 8)}" r="4"/>` : ''}
-                <text class="sk-n" x="${x + w / 2}" y="${G + 16}" text-anchor="middle">${pad(n)}</text></a>`;
+                <text class="sk-n" x="${x + w / 2}" y="${G + 20}" text-anchor="middle">${pad(n)}</text></a>`;
         };
         const boss = prog => prog._boss || {};
+        const weekDone = ix.weeks.map((_, k) => isDone.slice(k * WEEK, k * WEEK + WEEK).filter(Boolean).length);
         const districts = ix.weeks.map((wk, k) => {
             const a = parts[k * WEEK], z = parts[Math.min(k * WEEK + WEEK, parts.length) - 1], cx = (a.x + z.x + z.w) / 2, beaten = (boss(load())[k + 1] || 0) >= BOSS_WIN;
-            return `<text class="sk-d${beaten ? ' won' : ''}" x="${cx}" y="${G + 36}" text-anchor="middle">${beaten ? '★ ' : ''}${esc(wk.name)}</text>`;
+            const x0 = a.x, x1 = z.x + z.w, f = weekDone[k] / WEEK;
+            return `<path class="sk-track" d="M${x0} ${G + 34}H${x1}"/>${f ? `<path class="sk-fill" d="M${x0} ${G + 34}H${x0 + (x1 - x0) * f}"/>` : ''}
+                <text class="sk-d${beaten ? ' won' : ''}" x="${cx}" y="${G + 58}" text-anchor="middle">${beaten ? '★ ' : ''}${esc(wk.name.replace(/^Basics:\s*/, ''))}</text>`;
         }).join('');
+        const curWeek = next ? Math.floor((next - 1) / WEEK) : -1;
+        const nextInfo = next ? `<small>Up next</small>Day ${pad(next)} · ${esc(days[next - 1].title)}` : `<small>Done</small>Every building is up`;
         return `<section class="sk" aria-label="Your ${days.length} days as a city">
-            <div class="sk-weeks">${ix.weeks.map((w, k) => `<button type="button" data-sk-week="${k}">W${k + 1} · ${esc(w.name)}</button>`).join('')}</div>
-            <div class="sk-scroll"><svg class="sk-map" viewBox="0 0 ${W} 306" role="group" aria-label="Skyline: one building per day">
+            <div class="sk-top"><p class="sk-info" aria-live="polite" data-default="${esc(nextInfo)}">${nextInfo}</p>
+                <div class="sk-weeks">${ix.weeks.map((w, k) => `<button type="button" class="${k === curWeek ? 'is-cur' : ''}" data-sk-week="${k}" title="Week ${k + 1} · ${esc(w.name)}" aria-label="Week ${k + 1}, ${esc(w.name)}, ${weekDone[k]} of ${WEEK} done" style="--p:${Math.round(weekDone[k] / WEEK * 100)}%">W${k + 1}<span>${weekDone[k]}/${WEEK}</span><i></i></button>`).join('')}</div></div>
+            <div class="sk-scroll"><svg class="sk-map" viewBox="0 0 ${W} 330" role="group" aria-label="Skyline: one building per day">
                 <circle class="sk-moon" cx="${Math.round(W * .36)}" cy="46" r="16"/>
                 <path class="sk-ground" d="M0 ${G}H${W}"/>
                 ${parts.map(bld).join('')}${districts}
             </svg></div>
-            <p class="sk-info" aria-hidden="true">Every building is a day. Finish a day to raise it; the gold star lights its windows.</p>
         </section>`;
     }
 
@@ -238,7 +243,7 @@
             ${skyline(ix, p, next)}
             <div class="sdd-bar">
                 <span class="sdd-streak${streak.now ? ' on' : ''}"><b>${streak.now}</b> day streak<small>${streak.best > streak.now ? ` · best ${streak.best}` : ''}</small></span>
-                <span class="sdd-lbl">${totals.done} / ${days.length} built</span>
+                <span class="sdd-prog" style="--p:${(totals.done / days.length * 100).toFixed(1)}%"><span class="sdd-lbl">${totals.done} / ${days.length} built</span><i></i></span>
                 ${next ? `<a class="sdd-btn acc sdd-go" href="${dayHref(next)}">${totals.stars || totals.done ? 'Continue' : 'Start'} · Day ${next} ${ico('arrow_forward')}</a>` : `<span class="sdd-lbl">Every day is built</span>`}</div>
             ${ix.weeks.map((w, wi) => {
                 const ds = days.slice(wi * WEEK, wi * WEEK + WEEK);
@@ -250,9 +255,10 @@
             <p class="sdd-note">Every day is open. Progress is saved in this browser.</p></div>`;
         // Skyline: hovering/focusing a building names it; week chips scroll the city; phones open on the current district.
         const sk = view.querySelector('.sk'), scroller = sk.querySelector('.sk-scroll'), infoEl = sk.querySelector('.sk-info');
-        const say = e => { const b = e.target.closest?.('.sk-b'); if (b) infoEl.textContent = b.dataset.info; };
+        const say = e => { const b = e.target.closest?.('.sk-b'); infoEl.innerHTML = b ? esc(b.dataset.info) : infoEl.dataset.default; };
         sk.addEventListener('pointerover', say);
         sk.addEventListener('focusin', say);
+        sk.addEventListener('pointerleave', () => { infoEl.innerHTML = infoEl.dataset.default; });
         const toWeek = (k, smooth) => {
             const first = sk.querySelectorAll('.sk-b')[k * WEEK], svgEl = sk.querySelector('.sk-map');
             if (!first) return;

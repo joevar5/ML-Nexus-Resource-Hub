@@ -1,0 +1,128 @@
+{
+ "title": "How we designed Dropbox ATF: an async task framework",
+ "team": "Dropbox",
+ "date": "Nov 2020",
+ "link": "https://dropbox.tech/infrastructure/asynchronous-task-scheduling-at-dropbox",
+ "hook": "How do you run 10,000 scheduled tasks a second, at least once, and never twice at the same time?",
+ "learn": [
+  "A **task store** with a next-trigger time as the single source of truth",
+  "A **store consumer** that polls due tasks into **per-lambda, per-priority queues**",
+  "**Claim**, **heartbeat** and **timeouts** that give at-least-once without concurrent runs",
+  "Why the callbacks must be **idempotent**"
+ ],
+ "about": [
+  "ATF (Async Task Framework) replaced several team-specific async systems at Dropbox. Teams define callbacks (\"lambdas\") and schedule tasks, now or later, that run against them.",
+  "The post explains the parts (frontend, task store, store consumer, queues, controller, executor, heartbeat service), the life of a task, and how each guarantee is met."
+ ],
+ "problem": {
+  "text": [
+   "**Many one-off systems:** teams had built their own async systems, with duplicate work and legacy code.",
+   "**Scale from day one:** it had to take 10,000 tasks a second and about 100 task types.",
+   "**Shared by many teams:** at least two dozen teams, so one team's tasks must not starve another's.",
+   "**Nothing off the shelf:** open-source and commercial options did not fit the use case or scale."
+  ],
+  "numbers": [
+   [
+    "10,000",
+    "tasks/sec needed at launch"
+   ],
+   [
+    "~100",
+    "task types"
+   ]
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Store every task with a next trigger time.** The frontend writes the task and an indexed record holding when it should next be looked at.",
+   "**Poll for due tasks.** A store consumer queries for tasks whose next time has passed and pushes them onto queues.",
+   "**One queue per lambda and priority.** Each pair gets its own SQS queue, so teams and priorities don't block each other.",
+   "**Workers pull.** A controller per host fills local queues by priority; executors ask it for the next task.",
+   "**Claim, then heartbeat.** A task must be claimed before it runs, and the executor heartbeats while running. Every state change pushes the next trigger time forward.",
+   "**Timeouts re-enqueue lost work.** If a heartbeat stops or a claim stalls, the trigger time passes and the consumer picks it up again. An executor kills itself after 3 failed heartbeats so a retry never overlaps it."
+  ],
+  "scenes": "system-design/dropbox-atf.scenes.json"
+ },
+ "takeaways": [
+  "**The store is the safety net:** queues may lose work; a passed trigger time always brings it back.",
+  "**Every state has a timeout:** enqueued, claimed and processing each set when to look again.",
+  "**At-least-once needs idempotent jobs:** the framework retries, so the callback must tolerate running twice.",
+  "**Isolate per tenant:** separate queues, workers and quotas per lambda stop noisy neighbours."
+ ],
+ "numbers": [
+  [
+   "9,000",
+   "tasks scheduled/sec"
+  ],
+  [
+   "28",
+   "teams using it"
+  ],
+  [
+   "100+",
+   "use cases"
+  ],
+  [
+   "95% < 5 s",
+   "start after scheduled time"
+  ],
+  [
+   "99.9%",
+   "scheduling availability"
+  ],
+  [
+   "every 2 s",
+   "store consumer poll"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Keep a **next_run_at** column and index it; that query is your scheduler.",
+   "Move every task through explicit states, each with a **timeout that re-queues** it.",
+   "Add **heartbeats** to long jobs and stop the worker if it can't report.",
+   "Add a **dead-letter queue** and a retry cap; ATF's biggest pain was tasks stuck retrying forever."
+  ],
+  "tradeoffs": [
+   "Polling every 2 seconds means delivery in seconds, not milliseconds.",
+   "Queues per lambda × priority multiply the number of queues to run."
+  ],
+  "avoid": [
+   "Sub-second triggers or strict ordering between tasks: a poll-based scheduler is too coarse."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "A worker crashes mid-task. What brings the task back?",
+   "options": [
+    "The queue redelivers it instantly",
+    "Its heartbeat stops, the trigger time passes, and the store consumer re-enqueues it",
+    "The client schedules it again",
+    "An operator restarts it"
+   ],
+   "answer": 1,
+   "why": "Every state change sets a next trigger time; if nothing updates it, polling picks the task up again."
+  },
+  {
+   "q": "Why does an executor kill itself after 3 failed heartbeats?",
+   "options": [
+    "To save memory",
+    "So a retried copy can't run at the same time as the stuck one",
+    "To trigger an alert",
+    "Because SQS requires it"
+   ],
+   "answer": 1,
+   "why": "The heartbeat timeout is longer than 3 failures, so the old run is gone before a retry can be claimed."
+  },
+  {
+   "q": "Why must lambdas be idempotent?",
+   "options": [
+    "ATF runs each task exactly once",
+    "ATF guarantees at-least-once, so a task can run more than once",
+    "It makes them faster",
+    "Edgestore requires it"
+   ],
+   "answer": 1,
+   "why": "Retries after timeouts can repeat work that actually finished; the callback must be safe to repeat."
+  }
+ ]
+}

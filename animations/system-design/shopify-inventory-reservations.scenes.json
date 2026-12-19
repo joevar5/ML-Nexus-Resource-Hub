@@ -1,0 +1,326 @@
+{
+ "title": "Reserving the last units at checkout",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "b1",
+   "label": "Buyer A",
+   "sub": "checkout",
+   "icon": "person",
+   "x": 120,
+   "y": 160,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "b2",
+   "label": "Buyer B",
+   "sub": "checkout",
+   "icon": "person",
+   "x": 120,
+   "y": 400,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "row",
+   "label": "One quantity row",
+   "sub": "every buyer waits",
+   "icon": "table_rows",
+   "x": 440,
+   "y": 280,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "units",
+   "label": "Unit rows",
+   "sub": "≤ 1,000 per item",
+   "icon": "view_list",
+   "x": 560,
+   "y": 160,
+   "color": "violet",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "ledger",
+   "label": "Inventory ledger",
+   "sub": "same MySQL",
+   "icon": "menu_book",
+   "x": 840,
+   "y": 280,
+   "color": "sky",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "refill",
+   "label": "Replenisher",
+   "sub": "refills pool",
+   "icon": "autorenew",
+   "x": 560,
+   "y": 400,
+   "color": "lime",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "b1",
+   "row"
+  ],
+  [
+   "b2",
+   "row"
+  ],
+  [
+   "b1",
+   "units"
+  ],
+  [
+   "b2",
+   "units"
+  ],
+  [
+   "units",
+   "ledger"
+  ],
+  [
+   "refill",
+   "units"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "wait",
+   "label": "Lock wait"
+  },
+  {
+   "id": "sell",
+   "label": "Oversells"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Everyone fights for one row",
+   "active": [
+    "b1",
+    "b2",
+    "row"
+   ],
+   "flows": [
+    {
+     "from": "b1",
+     "to": "row",
+     "label": "lock",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "b2",
+     "to": "row",
+     "label": "waits…",
+     "delay": 0.4,
+     "kind": "err"
+    }
+   ],
+   "caption": "With one row and a quantity column, every checkout for an item queues on one lock.",
+   "explain": [
+    "Redis held reservations instead, apart from the ledger.",
+    "Claiming then touched two stores with no shared commit."
+   ],
+   "counters": {
+    "wait": "high",
+    "sell": "possible"
+   }
+  },
+  {
+   "name": "Units",
+   "icon": "view_list",
+   "title": "One row per unit",
+   "show": [
+    "units"
+   ],
+   "active": [
+    "b1",
+    "b2",
+    "units"
+   ],
+   "flows": [
+    {
+     "from": "b1",
+     "to": "units",
+     "label": "SKIP LOCKED",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "b2",
+     "to": "units",
+     "label": "SKIP LOCKED",
+     "delay": 0.4,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "row"
+   ],
+   "caption": "Each checkout locks different unit rows and skips the ones already taken.",
+   "explain": [
+    "Reserving 3 units moves 3 rows.",
+    "No one waits on another buyer's lock."
+   ],
+   "counters": {
+    "wait": "none",
+    "sell": "0"
+   }
+  },
+  {
+   "name": "One DB",
+   "icon": "menu_book",
+   "title": "Reserve and claim in one transaction",
+   "show": [
+    "units",
+    "ledger"
+   ],
+   "active": [
+    "units",
+    "ledger"
+   ],
+   "flows": [
+    {
+     "from": "units",
+     "to": "ledger",
+     "label": "ACID claim",
+     "delay": 0.0,
+     "kind": "obs"
+    }
+   ],
+   "dim": [
+    "row"
+   ],
+   "caption": "Reservations sit beside the ledger, so payment success claims stock atomically.",
+   "explain": [
+    "No more Redis-then-MySQL gap.",
+    "Lock order is fixed: units table first."
+   ],
+   "counters": {
+    "wait": "none",
+    "sell": "0"
+   }
+  },
+  {
+   "name": "Refill",
+   "icon": "autorenew",
+   "title": "Keep the pool small",
+   "show": [
+    "units",
+    "ledger",
+    "refill"
+   ],
+   "active": [
+    "refill",
+    "units"
+   ],
+   "flows": [
+    {
+     "from": "refill",
+     "to": "units",
+     "label": "top up to 1,000",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "row"
+   ],
+   "caption": "At most 1,000 unit rows per item and location; one locked refill runs when a hot item runs dry.",
+   "explain": [
+    "A small table keeps the SKIP LOCKED scan fast.",
+    "READ COMMITTED avoids gap locks that blocked inserts."
+   ],
+   "counters": {
+    "wait": "refill only",
+    "sell": "0"
+   }
+  },
+  {
+   "name": "Connections",
+   "icon": "cable",
+   "title": "The real ceiling",
+   "show": [
+    "units",
+    "ledger",
+    "refill"
+   ],
+   "active": [
+    "b1",
+    "b2",
+    "ledger"
+   ],
+   "flows": [
+    {
+     "from": "b1",
+     "to": "ledger",
+     "label": "held too long",
+     "delay": 0.0,
+     "kind": "err"
+    }
+   ],
+   "dim": [
+    "row"
+   ],
+   "caption": "Tagged SQL showed other checkout code holding connections, not slow reservations.",
+   "explain": [
+    "Cleanup cut reads on the primary by 50% and transactions by 33%.",
+    "Raising InnoDB thread concurrency removed the last limit."
+   ],
+   "counters": {
+    "wait": "none",
+    "sell": "0"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "MySQL handles flash sales",
+   "show": [
+    "units",
+    "ledger",
+    "refill"
+   ],
+   "active": [
+    "b1",
+    "b2",
+    "units",
+    "ledger",
+    "refill"
+   ],
+   "flows": [
+    {
+     "from": "units",
+     "to": "ledger",
+     "label": "claimed",
+     "delay": 0.0,
+     "kind": "obs"
+    }
+   ],
+   "dim": [
+    "row"
+   ],
+   "caption": "During flash sales writer CPU stayed under 50% and reader CPU under 16%.",
+   "explain": [
+    "Rolled out in shadow mode with Redis as a fallback.",
+    "No oversells, and no false \"sold out\"."
+   ],
+   "counters": {
+    "wait": "none",
+    "sell": "0"
+   }
+  }
+ ]
+}

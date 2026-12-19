@@ -1,0 +1,293 @@
+{
+ "title": "From GPS pings to a route and ETA",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "gps",
+   "label": "GPS pings",
+   "sub": "every ~4 s",
+   "icon": "gps_fixed",
+   "x": 120,
+   "y": 160,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "seg",
+   "label": "Road segments",
+   "sub": "~100M, measured times",
+   "icon": "route",
+   "x": 420,
+   "y": 160,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "feat",
+   "label": "Spark + Flink",
+   "sub": "fixed views",
+   "icon": "stream",
+   "x": 720,
+   "y": 160,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "model",
+   "label": "DeepETT",
+   "sub": "transformer",
+   "icon": "neurology",
+   "x": 720,
+   "y": 400,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "cal",
+   "label": "Live calibration",
+   "sub": "per city",
+   "icon": "tune",
+   "x": 420,
+   "y": 400,
+   "color": "sky",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "route",
+   "label": "Routing + ETA",
+   "sub": "sum segments",
+   "icon": "directions",
+   "x": 120,
+   "y": 400,
+   "color": "lime",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "gps",
+   "seg"
+  ],
+  [
+   "seg",
+   "feat"
+  ],
+  [
+   "feat",
+   "model"
+  ],
+  [
+   "model",
+   "cal"
+  ],
+  [
+   "cal",
+   "route"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "rate",
+   "label": "Forecasts/sec"
+  },
+  {
+   "id": "eta",
+   "label": "Long-trip ETA"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Recent data plus history",
+   "active": [
+    "gps",
+    "seg"
+   ],
+   "flows": [
+    {
+     "from": "gps",
+     "to": "seg",
+     "label": "map-match",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The old forecaster blended recent observations with historical patterns.",
+   "explain": [
+    "Simple and stable, a strong baseline.",
+    "Weak on sudden changes and sparse roads."
+   ],
+   "counters": {
+    "rate": "—",
+    "eta": "baseline"
+   }
+  },
+  {
+   "name": "Views",
+   "icon": "stream",
+   "title": "The same views for every segment",
+   "show": [
+    "feat"
+   ],
+   "active": [
+    "seg",
+    "feat"
+   ],
+   "flows": [
+    {
+     "from": "seg",
+     "to": "feat",
+     "label": "aggregate",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Each segment gets fixed views: itself, neighbours, region; last hour, weeks, baseline.",
+   "explain": [
+    "Spark builds history; Flink streams fresh data.",
+    "Same input shape, always."
+   ],
+   "counters": {
+    "rate": "—",
+    "eta": "baseline"
+   }
+  },
+  {
+   "name": "Model",
+   "icon": "neurology",
+   "title": "A transformer over views",
+   "show": [
+    "feat",
+    "model"
+   ],
+   "active": [
+    "feat",
+    "model"
+   ],
+   "flows": [
+    {
+     "from": "feat",
+     "to": "model",
+     "label": "tokens",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Each view is a token; the model learns when to rely on neighbours or history.",
+   "explain": [
+    "One model serves 0–180 minute horizons.",
+    "Constant-time inference."
+   ],
+   "counters": {
+    "rate": "2M/s",
+    "eta": "baseline"
+   }
+  },
+  {
+   "name": "Drift",
+   "icon": "error",
+   "title": "Calibration drifts",
+   "show": [
+    "feat",
+    "model",
+    "route"
+   ],
+   "active": [
+    "model",
+    "route"
+   ],
+   "flows": [
+    {
+     "from": "model",
+     "to": "route",
+     "label": "biased",
+     "delay": 0.0,
+     "kind": "err"
+    }
+   ],
+   "caption": "During each week after retraining, biases shifted by city and hour and ETAs got worse.",
+   "explain": [
+    "Small segment bias snowballs over a trip.",
+    "Calibrating once isn't enough."
+   ],
+   "counters": {
+    "rate": "2M/s",
+    "eta": "worse"
+   }
+  },
+  {
+   "name": "Calibrate",
+   "icon": "tune",
+   "title": "Correct it live",
+   "show": [
+    "feat",
+    "model",
+    "cal",
+    "route"
+   ],
+   "active": [
+    "model",
+    "cal",
+    "route"
+   ],
+   "flows": [
+    {
+     "from": "model",
+     "to": "cal",
+     "label": "forecasts",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "cal",
+     "to": "route",
+     "label": "corrected",
+     "delay": 0.4,
+     "kind": "obs"
+    }
+   ],
+   "caption": "A Flink job compares forecasts with observed times per city and corrects drift.",
+   "explain": [
+    "Residuals stay flat, even on New Year's Eve.",
+    "Resolution gains are kept."
+   ],
+   "counters": {
+    "rate": "2M/s",
+    "eta": "better"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "Better routes, $100M a year",
+   "show": [
+    "feat",
+    "model",
+    "cal",
+    "route"
+   ],
+   "active": [
+    "gps",
+    "seg",
+    "feat",
+    "model",
+    "cal",
+    "route"
+   ],
+   "flows": [],
+   "caption": "Long-trip ETAs 6% more accurate and an estimated $100M a year.",
+   "explain": [
+    "2M forecasts/sec, Uber's highest-throughput model.",
+    "Navigation defects down 2.73%."
+   ],
+   "counters": {
+    "rate": "2M/s",
+    "eta": "+6%"
+   }
+  }
+ ]
+}

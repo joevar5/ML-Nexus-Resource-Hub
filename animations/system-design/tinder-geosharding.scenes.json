@@ -1,0 +1,254 @@
+{
+ "title": "Searching only the nearby shards",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "user",
+   "label": "User query",
+   "sub": "lat, lng, 100 mi",
+   "icon": "person_pin_circle",
+   "x": 120,
+   "y": 160,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "one",
+   "label": "One global index",
+   "sub": "everyone on Earth",
+   "icon": "public",
+   "x": 460,
+   "y": 160,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "s2",
+   "label": "S2 cells",
+   "sub": "Hilbert curve",
+   "icon": "grid_on",
+   "x": 460,
+   "y": 400,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "map",
+   "label": "Shard map",
+   "sub": "cell → geoshard",
+   "icon": "map",
+   "x": 760,
+   "y": 400,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "geo",
+   "label": "Geoshards",
+   "sub": "3 of 55 searched",
+   "icon": "layers",
+   "x": 800,
+   "y": 160,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "user",
+   "one"
+  ],
+  [
+   "user",
+   "s2"
+  ],
+  [
+   "s2",
+   "map"
+  ],
+  [
+   "map",
+   "geo"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "docs",
+   "label": "Docs searched"
+  },
+  {
+   "id": "shards",
+   "label": "Shards hit"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Searching the whole world",
+   "active": [
+    "user",
+    "one"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "one",
+     "label": "search all",
+     "delay": 0.0,
+     "kind": "err"
+    }
+   ],
+   "caption": "A query from Los Angeles also scanned users in London.",
+   "explain": [
+    "More replicas and bigger nodes kept CPU high.",
+    "Smaller indexes would be linearly faster."
+   ],
+   "counters": {
+    "docs": "everyone",
+    "shards": "1 huge"
+   }
+  },
+  {
+   "name": "Load",
+   "icon": "balance",
+   "title": "Measure load per area",
+   "show": [
+    "s2"
+   ],
+   "active": [
+    "s2"
+   ],
+   "flows": [],
+   "dim": [
+    "one"
+   ],
+   "caption": "Each area gets a load score; a good layout has a small spread across shards.",
+   "explain": [
+    "Equal map squares leave oceans empty.",
+    "Unique users is simple and easy to sum."
+   ],
+   "counters": {
+    "docs": "—",
+    "shards": "—"
+   }
+  },
+  {
+   "name": "Curve",
+   "icon": "timeline",
+   "title": "Fill shards along the curve",
+   "show": [
+    "s2",
+    "map"
+   ],
+   "active": [
+    "s2",
+    "map"
+   ],
+   "flows": [
+    {
+     "from": "s2",
+     "to": "map",
+     "label": "walk, fill, cut",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "one"
+   ],
+   "caption": "Walk S2 cells in Hilbert order, cutting a new shard each time one fills.",
+   "explain": [
+    "Neighbours on the curve are neighbours on the map.",
+    "Try every capacity; keep the most balanced."
+   ],
+   "counters": {
+    "docs": "—",
+    "shards": "40–100"
+   }
+  },
+  {
+   "name": "Query",
+   "icon": "radar",
+   "title": "Circle → cells → shards",
+   "show": [
+    "s2",
+    "map",
+    "geo"
+   ],
+   "active": [
+    "user",
+    "s2",
+    "map",
+    "geo"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "s2",
+     "label": "cover circle",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "s2",
+     "to": "map",
+     "label": "cells",
+     "delay": 0.4,
+     "kind": "ok"
+    },
+    {
+     "from": "map",
+     "to": "geo",
+     "label": "3 shards",
+     "delay": 0.8,
+     "kind": "obs"
+    }
+   ],
+   "dim": [
+    "one"
+   ],
+   "caption": "S2 covers the 100-mile circle with cells, which map to just a few geoshards.",
+   "explain": [
+    "Writes do the same with one point.",
+    "Shards are searched in parallel."
+   ],
+   "counters": {
+    "docs": "nearby only",
+    "shards": "3 of 55"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "20× the capacity",
+   "show": [
+    "s2",
+    "map",
+    "geo"
+   ],
+   "active": [
+    "user",
+    "s2",
+    "map",
+    "geo"
+   ],
+   "flows": [],
+   "dim": [
+    "one"
+   ],
+   "caption": "The geosharded index handles 20 times more computation than the single index.",
+   "explain": [
+    "Users moving across borders must be re-indexed.",
+    "Resharding runs two index sets side by side."
+   ],
+   "counters": {
+    "docs": "nearby only",
+    "shards": "3 of 55"
+   }
+  }
+ ]
+}

@@ -1,0 +1,115 @@
+{
+ "title": "Geosharded Recommendations Part 1: Sharding Approach",
+ "team": "Tinder",
+ "date": "May 2019",
+ "read": "9 min",
+ "link": "https://medium.com/tinder/geosharded-recommendations-part-1-sharding-approach-d5d54e0ec77a",
+ "hook": "How do you find people near someone without searching everyone on Earth?",
+ "learn": [
+  "Why one global index wastes work on **location-bounded** queries",
+  "A **load score** and standard deviation to balance shards",
+  "**S2 cells** on a Hilbert curve that keep neighbours together",
+  "How a query circle maps to **just the geoshards it needs**"
+ ],
+ "about": [
+  "Tinder's recommendations ran on one Elasticsearch index with five shards, scaled by adding replicas and bigger nodes, until CPU and cost kept climbing.",
+  "This post explains splitting users into geoshards: measuring load, choosing shard size, building balanced shards with Google S2, and mapping both writes and queries to shards."
+ ],
+ "problem": {
+  "text": [
+   "**One index for the world:** a query for someone in Los Angeles also searched users in London.",
+   "**Index size drives cost:** in load tests, performance rose linearly as index size fell.",
+   "**Even grids are unbalanced:** lat/long squares leave ocean shards empty and city shards hot.",
+   "**Shard size is a balance:** too small and a 100-mile query hits hundreds of shards; too big and nothing is gained."
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Shard by place.** Queries are capped at 100 miles, so users near each other go in the same geoshard.",
+   "**Measure load.** Give each area a load score (here, unique users) and judge a layout by the standard deviation across shards.",
+   "**Use S2 cells.** S2 maps the globe onto a Hilbert curve, so cells close on the curve are close on the map, and cells at one level are similar in area.",
+   "**Fill shards along the curve.** Walk the line of level-7 or level-8 cells, adding load until a shard is full, then start the next; try every capacity and keep the most balanced.",
+   "**Index by point.** A user's location maps to an S2 cell, then to its geoshard.",
+   "**Query by circle.** S2 covers the search circle with cells; those map to a few geoshards, which are searched in parallel."
+  ],
+  "scenes": "system-design/tinder-geosharding.scenes.json"
+ },
+ "takeaways": [
+  "**Shard by the query's natural bound:** if search is local, the data should be too.",
+  "**Balance on a measured load score,** not on equal map area.",
+  "**A space-filling curve keeps neighbours together,** so contiguous runs make compact shards.",
+  "**Too many shards hurts tail latency:** each query fans out to more of them."
+ ],
+ "numbers": [
+  [
+   "20×",
+   "more computation handled than one index"
+  ],
+  [
+   "100 mi",
+   "max search radius"
+  ],
+  [
+   "40–100",
+   "geoshards worldwide"
+  ],
+  [
+   "3 of 55",
+   "shards for a 100-mile query (example)"
+  ],
+  [
+   "~45 / ~22.5 mi",
+   "S2 level 7 / level 8 cells"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "If every query has a **distance limit**, shard the index by region.",
+   "Pick a **load score** you can sum (users, active users, queries) and compare layouts by its spread.",
+   "Use a **cell library** (S2 or H3) for point-to-cell and circle-to-cells instead of raw lat/long grids.",
+   "Plan **moves between shards** when users travel; they are not atomic."
+  ],
+  "tradeoffs": [
+   "Users crossing a shard boundary must be moved, causing brief inconsistency.",
+   "Resharding means running two index sets in parallel and reindexing."
+  ],
+  "avoid": [
+   "Global searches with no distance limit: every query would hit every shard anyway."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why not split the world into equal latitude/longitude squares?",
+   "options": [
+    "They're hard to compute",
+    "Ocean shards sit empty while city shards run hot",
+    "Elasticsearch forbids it",
+    "They overlap"
+   ],
+   "answer": 1,
+   "why": "Equal area is not equal load; balance needs a measured load score."
+  },
+  {
+   "q": "Why use S2's Hilbert curve to build shards?",
+   "options": [
+    "It compresses data",
+    "Cells close on the curve are close on the map, so runs of cells form compact areas",
+    "It sorts users by age",
+    "It encrypts locations"
+   ],
+   "answer": 1,
+   "why": "Locality on the curve lets a simple walk produce geographically compact, balanced shards."
+  },
+  {
+   "q": "Why not make geoshards very small?",
+   "options": [
+    "They use more disk",
+    "A 100-mile query would fan out to hundreds of shards and hurt tail latency",
+    "S2 can't make small cells",
+    "Users would never move"
+   ],
+   "answer": 1,
+   "why": "The post notes 100-square-mile shards would mean 314 parallel searches per request."
+  }
+ ]
+}

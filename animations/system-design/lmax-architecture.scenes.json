@@ -1,0 +1,311 @@
+{
+ "title": "One thread, fed by a ring buffer",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "net",
+   "label": "Orders in",
+   "sub": "network",
+   "icon": "swap_horiz",
+   "x": 120,
+   "y": 160,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "ring",
+   "label": "Input Disruptor",
+   "sub": "ring buffer",
+   "icon": "donut_large",
+   "x": 420,
+   "y": 160,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "journal",
+   "label": "Journaler",
+   "sub": "disk, streamed",
+   "icon": "save",
+   "x": 220,
+   "y": 400,
+   "color": "peach",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "repl",
+   "label": "Replicator",
+   "sub": "to followers",
+   "icon": "content_copy",
+   "x": 520,
+   "y": 400,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "blp",
+   "label": "Business logic",
+   "sub": "1 thread · in memory",
+   "icon": "memory",
+   "x": 760,
+   "y": 160,
+   "color": "lime"
+  },
+  {
+   "id": "out",
+   "label": "Output Disruptor",
+   "sub": "trades, prices",
+   "icon": "output",
+   "x": 840,
+   "y": 400,
+   "color": "sky",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "net",
+   "ring"
+  ],
+  [
+   "ring",
+   "journal"
+  ],
+  [
+   "ring",
+   "repl"
+  ],
+  [
+   "ring",
+   "blp"
+  ],
+  [
+   "blp",
+   "out"
+  ],
+  [
+   "net",
+   "blp"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "tps",
+   "label": "Orders/sec"
+  },
+  {
+   "id": "locks",
+   "label": "Locks on hot path"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Threads and queues",
+   "active": [
+    "net",
+    "blp"
+   ],
+   "flows": [
+    {
+     "from": "net",
+     "to": "blp",
+     "label": "via queues",
+     "delay": 0.0,
+     "kind": "err"
+    }
+   ],
+   "caption": "An actor prototype spent more time managing queues than matching orders.",
+   "explain": [
+    "Every trade changes the market for the next one.",
+    "So threads must share state constantly."
+   ],
+   "counters": {
+    "tps": "low",
+    "locks": "many"
+   }
+  },
+  {
+   "name": "One thread",
+   "icon": "memory",
+   "title": "All logic, one thread, in memory",
+   "active": [
+    "blp"
+   ],
+   "flows": [],
+   "caption": "Every order in every market runs in sequence on one thread with warm caches.",
+   "explain": [
+    "No database, no locks, no O/R mapping.",
+    "Clean small methods alone took it from 10K to 100K TPS."
+   ],
+   "counters": {
+    "tps": "100K+",
+    "locks": "0"
+   }
+  },
+  {
+   "name": "Journal",
+   "icon": "save",
+   "title": "Event sourcing",
+   "show": [
+    "ring",
+    "journal"
+   ],
+   "active": [
+    "net",
+    "ring",
+    "journal"
+   ],
+   "flows": [
+    {
+     "from": "net",
+     "to": "ring",
+     "label": "input",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "ring",
+     "to": "journal",
+     "label": "stream to disk",
+     "delay": 0.4,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "blp"
+   ],
+   "caption": "Every input is journaled; replaying the journal rebuilds the in-memory state.",
+   "explain": [
+    "Nightly snapshots make restart under a minute.",
+    "Bugs are replayed in dev from the same events."
+   ],
+   "counters": {
+    "tps": "—",
+    "locks": "0"
+   }
+  },
+  {
+   "name": "Disruptor",
+   "icon": "donut_large",
+   "title": "Parallel I/O without locks",
+   "show": [
+    "ring",
+    "journal",
+    "repl"
+   ],
+   "active": [
+    "ring",
+    "journal",
+    "repl",
+    "blp"
+   ],
+   "flows": [
+    {
+     "from": "ring",
+     "to": "journal",
+     "label": "slot n",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "ring",
+     "to": "repl",
+     "label": "slot n",
+     "delay": 0.4,
+     "kind": "ok"
+    },
+    {
+     "from": "ring",
+     "to": "blp",
+     "label": "after both",
+     "delay": 0.8,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Journaler, replicator and unmarshaler read the ring buffer in parallel; logic reads after them.",
+   "explain": [
+    "Each reader tracks its own sequence counter.",
+    "One writer per field keeps CPU caches clean."
+   ],
+   "counters": {
+    "tps": "6M",
+    "locks": "0"
+   }
+  },
+  {
+   "name": "Failover",
+   "icon": "sync",
+   "title": "Replicas on the same inputs",
+   "show": [
+    "ring",
+    "journal",
+    "repl"
+   ],
+   "active": [
+    "repl",
+    "blp"
+   ],
+   "flows": [
+    {
+     "from": "repl",
+     "to": "blp",
+     "label": "same events",
+     "delay": 0.0,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Two processors plus a DR copy handle every event; switching takes microseconds.",
+   "explain": [
+    "Only the leader's output is used.",
+    "Nightly restarts happen with no downtime."
+   ],
+   "counters": {
+    "tps": "6M",
+    "locks": "0"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "6 million orders a second",
+   "show": [
+    "ring",
+    "journal",
+    "repl",
+    "out"
+   ],
+   "active": [
+    "net",
+    "ring",
+    "journal",
+    "repl",
+    "blp",
+    "out"
+   ],
+   "flows": [
+    {
+     "from": "blp",
+     "to": "out",
+     "label": "trades · prices",
+     "delay": 0.0,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Single-threaded logic hits 6M orders/sec on a commodity server.",
+   "explain": [
+    "External calls become events in and out.",
+    "Inputs are validated before any state changes: no rollback."
+   ],
+   "counters": {
+    "tps": "6M",
+    "locks": "0"
+   }
+  }
+ ]
+}

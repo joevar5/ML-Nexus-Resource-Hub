@@ -1,0 +1,109 @@
+{
+ "title": "Cleo: the open source technology behind LinkedIn's typeahead search",
+ "team": "LinkedIn",
+ "date": "Mar 2012",
+ "link": "https://www.linkedin.com/blog/engineering/open-source/cleo-open-source-technology-behind-linkedins-typeahead-search",
+ "hook": "How do you answer \"linked…\" in about 20 milliseconds over 150 million members?",
+ "learn": [
+  "An **inverted index** keyed by short **prefixes**",
+  "A per-document **Bloom filter** to drop non-matches cheaply",
+  "A **forward index** to remove false positives",
+  "**Partitions** searched in parallel, then **merged** by score"
+ ],
+ "about": [
+  "Cleo is the library behind LinkedIn's typeahead for members, companies, groups, skills and more. It does partial, out-of-order prefix matching in memory and updates in real time.",
+  "The post describes generic versus network-aware typeahead, the index structures, a walk through one query, and adjacency lists for searching your connections."
+ ],
+ "problem": {
+  "text": [
+   "**Every keystroke is a query:** results must come back while the user types.",
+   "**Partial and out of order:** \"linked\" should match LinkedIn, and terms can come in any order.",
+   "**Personal results:** member search must rank your 1st and 2nd degree connections.",
+   "**Always fresh:** new members, companies and groups must be searchable at once."
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Index short prefixes.** Each partition maps prefixes up to 4 characters (\"link\") to the ids of documents containing them.",
+   "**Filter with Bloom bits.** Each document has an 8-byte Bloom filter; if it lacks any bit of the query's filter, it can't match and is skipped.",
+   "**Confirm with the forward index.** For possible hits, check that every query term really prefixes a term in the document.",
+   "**Score and merge.** Each partition returns true hits with external scores (such as popularity or People You May Know); results are merged for the client.",
+   "**Use adjacency lists for your network.** Network typeahead looks up the searcher's connections instead of a global prefix list."
+  ],
+  "scenes": "system-design/linkedin-cleo-typeahead.scenes.json"
+ },
+ "takeaways": [
+  "**Narrow cheaply, then verify:** prefix list → Bloom filter → exact check, from cheapest to most precise.",
+  "**Short prefixes keep the index small:** longer queries are filtered, not indexed.",
+  "**Rank with external scores:** popularity or social signals decide order.",
+  "**Partition and merge:** each partition scans in memory in parallel."
+ ],
+ "numbers": [
+  [
+   "~20 ms",
+   "average network typeahead"
+  ],
+  [
+   "150M+",
+   "members"
+  ],
+  [
+   "4",
+   "max indexed prefix length"
+  ],
+  [
+   "8 bytes",
+   "Bloom filter per document"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Index **short prefixes** and filter longer queries in memory.",
+   "Add a tiny **per-item Bloom filter** to reject non-matches before reading the item.",
+   "Keep a **precomputed score** per item so ranking needs no extra lookups.",
+   "For \"people you know\" search, start from the user's **connection list**, not the global index."
+  ],
+  "tradeoffs": [
+   "Everything is in memory, so the data set must fit across partitions.",
+   "Bloom filters admit false positives that cost an extra check."
+  ],
+  "avoid": [
+   "Full-text relevance search over long documents: use a search engine instead."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why check a Bloom filter before the forward index?",
+   "options": [
+    "It is more accurate",
+    "It rejects most non-matches with a cheap bit test",
+    "The forward index is optional",
+    "Bloom filters store scores"
+   ],
+   "answer": 1,
+   "why": "A few bitwise checks drop most candidates; only possible hits pay for the exact check."
+  },
+  {
+   "q": "Why index only prefixes up to 4 characters?",
+   "options": [
+    "Users never type more",
+    "It keeps the index small; longer queries are filtered from that list",
+    "Bloom filters require it",
+    "To support only English"
+   ],
+   "answer": 1,
+   "why": "\"linked\" uses the \"link\" list, then filters; indexing every length would blow up memory."
+  },
+  {
+   "q": "How does network typeahead find your connections fast?",
+   "options": [
+    "Scans all 150M members",
+    "Uses adjacency lists of the searcher's connections",
+    "Caches every query",
+    "Asks a graph database per keystroke"
+   ],
+   "answer": 1,
+   "why": "Starting from your 1st-degree list keeps the candidate set small and personal."
+  }
+ ]
+}

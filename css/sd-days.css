@@ -31,9 +31,15 @@ html.dark .sdd:not(.sdd-day)::before { background: radial-gradient(closest-side 
     background: linear-gradient(#eaf4ff, #fdf8ef 70%, var(--card)); }
 html.dark .sk { background: radial-gradient(1px 1px at 12% 18%, #fff8, transparent), radial-gradient(1px 1px at 34% 9%, #fff6, transparent), radial-gradient(1.5px 1.5px at 58% 22%, #fff7, transparent),
     radial-gradient(1px 1px at 76% 12%, #fff5, transparent), radial-gradient(1px 1px at 88% 30%, #fff6, transparent), radial-gradient(1px 1px at 22% 34%, #fff4, transparent), linear-gradient(#070b18, #10131c 75%, var(--card)); }
-.sk-weeks { display: flex; gap: 6px; padding: 12px 14px 0; overflow-x: auto; scrollbar-width: none; }
-.sk-weeks button { flex: none; padding: 5px 11px; border: 1px solid var(--ln2); border-radius: 999px; background: color-mix(in srgb, var(--card) 75%, transparent); color: var(--mute); font: 600 11px var(--mono); cursor: pointer; }
-.sk-weeks button:hover { color: var(--ink); border-color: var(--acc); }
+.sk-top { display: flex; align-items: center; gap: 16px; padding: 14px 16px 0; }
+.sk-info { flex: 1; min-width: 0; margin: 0; font: 500 13px/1.4 var(--mono); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-info small { color: var(--mute); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; margin-right: 8px; }
+.sk-weeks { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: none; max-width: 100%; }
+.sk-weeks button { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 0; padding: 6px 9px 7px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--mute); font: 600 11px var(--mono); cursor: pointer; text-align: left; }
+.sk-weeks button i { display: block; flex-basis: 100%; width: 44px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--acc) var(--p), color-mix(in srgb, var(--ink) 14%, transparent) var(--p)); }
+.sk-weeks button span { font-weight: 500; color: var(--faint); margin-left: 4px; }
+.sk-weeks button:hover { color: var(--ink); border-color: var(--ln2); background: color-mix(in srgb, var(--card) 70%, transparent); }
+.sk-weeks button.is-cur { color: var(--ink); border-color: var(--accline); background: color-mix(in srgb, var(--card) 80%, transparent); }
 .sk-scroll { overflow-x: auto; scrollbar-width: none; }
 .sk-scroll::-webkit-scrollbar, .sk-weeks::-webkit-scrollbar { display: none; }
 .sk-map { display: block; width: 100%; min-width: 860px; height: auto; font-family: var(--mono); }
@@ -44,8 +50,9 @@ html.dark .sk-moon { fill: #f5f5f4; filter: drop-shadow(0 0 14px rgba(255,255,25
 .sk-b .sk-rise { transform-box: fill-box; transform-origin: bottom; transition: transform .25s cubic-bezier(.2,.8,.2,1); }
 .sk-b:hover .sk-rise, .sk-b:focus-visible .sk-rise { transform: translateY(-5px); }
 /* not started: a dashed blueprint */
-.sk-b.is-plan .sk-body { fill: color-mix(in srgb, var(--card) 40%, transparent); stroke: var(--faint); stroke-width: 1.2; stroke-dasharray: 3 3; }
-.sk-b.is-plan .sk-ant { stroke: var(--faint); stroke-dasharray: 2 2; } .sk-b.is-plan .sk-tip { fill: var(--faint); }
+.sk-b.is-plan .sk-body { fill: color-mix(in srgb, var(--ink) 5%, transparent); stroke: color-mix(in srgb, var(--ink) 30%, transparent); stroke-width: 1; stroke-dasharray: 3 3; }
+.sk-b.is-plan .sk-ant { stroke: color-mix(in srgb, var(--ink) 30%, transparent); stroke-dasharray: 2 2; } .sk-b.is-plan .sk-tip { fill: color-mix(in srgb, var(--ink) 30%, transparent); }
+.sk-b.is-plan:hover .sk-body { stroke: var(--mute); fill: color-mix(in srgb, var(--ink) 10%, transparent); }
 /* in progress: scaffolding in amber */
 .sk-b.is-part .sk-body { fill: var(--accsoft); stroke: var(--acc); stroke-width: 1.5; stroke-dasharray: 5 3; }
 .sk-b.is-part .sk-ant { stroke: var(--acc); } .sk-b.is-part .sk-tip { fill: var(--acc); }
@@ -59,13 +66,22 @@ html.dark .sk-moon { fill: #f5f5f4; filter: drop-shadow(0 0 14px rgba(255,255,25
 html.dark .sk-b.is-gold .sk-win:not(.off) { fill: #ffc24a; filter: drop-shadow(0 0 3px rgba(255,178,36,.9)); }
 .sk-b.is-next .sk-body { stroke: var(--acc); stroke-width: 2; }
 .sk-beacon { fill: var(--acc); animation: sk-beacon 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-.sk-n { font-size: 10px; fill: var(--faint); }
+.sk-n { font-size: 14px; fill: var(--faint); }
 .sk-b.is-done .sk-n { fill: var(--ink); font-weight: 600; }
 .sk-b.is-next .sk-n { fill: var(--deep); font-weight: 700; }
 .sk-b:focus-visible .sk-n { fill: var(--ink); text-decoration: underline; }
-.sk-d { font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; fill: var(--mute); }
+.sk-d { font-size: 15px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; fill: var(--mute); }
 .sk-d.won { fill: var(--deep); }
-.sk-info { margin: 0; padding: 0 16px 12px; min-height: 2.6em; font: 500 12px/1.4 var(--mono); color: var(--mute); }
+.sk-dc { font-size: 11px; fill: var(--faint); }
+.sk-track { stroke: color-mix(in srgb, var(--ink) 14%, transparent); stroke-width: 4; stroke-linecap: round; }
+.sk-fill { stroke: var(--acc); stroke-width: 4; stroke-linecap: round; }
+/* desktop: the Continue bar is the skyline card's footer */
+@media (min-width: 641px) {
+    .sk { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+    .sk + .sdd-bar { margin-top: 0; border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+}
+.sdd-prog { flex: 1; max-width: 260px; display: grid; gap: 6px; }
+.sdd-prog i { display: block; height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--acc) var(--p), var(--ln) var(--p)); }
 @keyframes sk-rise { from { transform: scaleY(0); } }
 @keyframes sk-on { from { opacity: 0; } }
 @keyframes sk-beacon { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(1.6); } }
@@ -317,7 +333,8 @@ html.dark .sk-b.is-gold .sk-win:not(.off) { fill: #ffc24a; filter: drop-shadow(0
     /* phones: the city pans sideways (opens on your current district); Continue stays pinned at the bottom */
     .sk-map { min-width: 1000px; }
     .sdd-bar { position: sticky; bottom: 10px; z-index: 5; gap: 10px 14px; box-shadow: 0 10px 30px -10px rgba(0,0,0,.35); }
-    .sdd-bar .sdd-lbl { display: none; }
+    .sdd-bar .sdd-lbl, .sdd-bar .sdd-prog { display: none; }
+    .sk-top { flex-direction: column; align-items: stretch; gap: 8px; }
     .sdd-cmp { grid-template-columns: 1fr; }
     .sdd-explain { flex-direction: column; padding: 16px; }
     .sdd-boss { flex-wrap: wrap; }
@@ -333,7 +350,8 @@ html.dark .sk-b.is-gold .sk-win:not(.off) { fill: #ffc24a; filter: drop-shadow(0
     .sdd-big { font-size: 40px; height: 80px; }
     .sdd-done { flex-direction: column; align-items: flex-start; }
 }
-@media (prefers-reduced-motion: reduce) { .sk-rise, .sk-win, .sk-beacon, .sdd-streak .material-symbols-outlined, .sdd-after { margin-top: 12px; }
+@media (prefers-reduced-motion: reduce) { .sk-rise, .sk-win, .sk-beacon, .sdd-streak .material-symbols-outlined, .sdd-q, .sdd-opt, .sdd-opt::after, .sdd-why, .sdd-combo, .sdd-qdots i, .sdd-track i { animation: none !important; transition: none; } .sdd-opt { transition: none; } .sdd-card, .sdd-btn, .sdd-boss { transition: none; } .sdd-card:hover, .sdd-btn:hover { transform: none; } }
+.sdd-after { margin-top: 12px; }
 
 /* Counters sit above the stage, not over it, so top-row parts are never covered. */
 .sdd-scenes .sp-counters { position: static; align-self: flex-end; justify-content: end; margin: 10px 10px 0; grid-template-columns: repeat(4, auto); }

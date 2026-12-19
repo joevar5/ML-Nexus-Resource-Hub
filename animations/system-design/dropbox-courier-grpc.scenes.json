@@ -1,0 +1,306 @@
+{
+ "title": "One call through Courier",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "cli",
+   "label": "Client service",
+   "sub": "generated stub",
+   "icon": "dns",
+   "x": 120,
+   "y": 160,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "tls",
+   "label": "mTLS + ACL",
+   "sub": "service identity",
+   "icon": "verified_user",
+   "x": 420,
+   "y": 160,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "q",
+   "label": "LIFO queue",
+   "sub": "bounded by time",
+   "icon": "queue",
+   "x": 720,
+   "y": 160,
+   "color": "peach",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "srv",
+   "label": "Server handler",
+   "sub": "deadline in ctx",
+   "icon": "memory",
+   "x": 720,
+   "y": 400,
+   "color": "lime",
+   "hidden": true
+  },
+  {
+   "id": "sql",
+   "label": "SQL proxy",
+   "sub": "kills late queries",
+   "icon": "database",
+   "x": 420,
+   "y": 400,
+   "color": "sky",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "legacy",
+   "label": "Legacy RPC",
+   "sub": "HTTP/1.1 + protobuf",
+   "icon": "history",
+   "x": 120,
+   "y": 400,
+   "color": "teal",
+   "kind": "chip"
+  }
+ ],
+ "links": [
+  [
+   "cli",
+   "tls"
+  ],
+  [
+   "tls",
+   "q"
+  ],
+  [
+   "q",
+   "srv"
+  ],
+  [
+   "srv",
+   "sql"
+  ],
+  [
+   "cli",
+   "legacy"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "dl",
+   "label": "Deadline"
+  },
+  {
+   "id": "state",
+   "label": "Request"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Many RPC styles",
+   "active": [
+    "cli",
+    "legacy"
+   ],
+   "flows": [
+    {
+     "from": "cli",
+     "to": "legacy",
+     "label": "no deadline",
+     "delay": 0.0,
+     "kind": "err"
+    }
+   ],
+   "caption": "Custom protocols, Thrift and a legacy HTTP/1.1 RPC, each with hand-rolled retries.",
+   "explain": [
+    "Only a request id crossed services.",
+    "Overload could cascade."
+   ],
+   "counters": {
+    "dl": "none",
+    "state": "—"
+   }
+  },
+  {
+   "name": "Identity",
+   "icon": "verified_user",
+   "title": "Mutual TLS on every call",
+   "show": [
+    "tls"
+   ],
+   "active": [
+    "cli",
+    "tls"
+   ],
+   "flows": [
+    {
+     "from": "cli",
+     "to": "tls",
+     "label": "cert + method",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "legacy"
+   ],
+   "caption": "Client and server verify each other's certificate-backed identity.",
+   "explain": [
+    "ACLs and rate limits key off that identity.",
+    "Limits update in seconds, no restart."
+   ],
+   "counters": {
+    "dl": "1000 ms",
+    "state": "authorized"
+   }
+  },
+  {
+   "name": "Queue",
+   "icon": "queue",
+   "title": "Bounded by size and time",
+   "show": [
+    "tls",
+    "q"
+   ],
+   "active": [
+    "tls",
+    "q"
+   ],
+   "flows": [
+    {
+     "from": "tls",
+     "to": "q",
+     "label": "enqueue",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "legacy"
+   ],
+   "caption": "A LIFO queue drops requests that waited too long: a built-in circuit breaker.",
+   "explain": [
+    "No per-client backoff code needed.",
+    "CoDel if order must be kept."
+   ],
+   "counters": {
+    "dl": "1000 ms",
+    "state": "queued"
+   }
+  },
+  {
+   "name": "Deadline",
+   "icon": "timer",
+   "title": "The deadline travels",
+   "show": [
+    "tls",
+    "q",
+    "srv",
+    "sql"
+   ],
+   "active": [
+    "q",
+    "srv",
+    "sql"
+   ],
+   "flows": [
+    {
+     "from": "q",
+     "to": "srv",
+     "label": "ctx + deadline",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "srv",
+     "to": "sql",
+     "label": "deadline in comment",
+     "delay": 0.4,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "legacy"
+   ],
+   "caption": "The deadline rides along to downstream calls and even into SQL queries.",
+   "explain": [
+    "The SQL proxy kills queries past it.",
+    "Stats and traces are per method and client."
+   ],
+   "counters": {
+    "dl": "propagated",
+    "state": "serving"
+   }
+  },
+  {
+   "name": "Migrate",
+   "icon": "swap_horiz",
+   "title": "Switch one client at a time",
+   "show": [
+    "tls",
+    "q",
+    "srv",
+    "sql"
+   ],
+   "active": [
+    "cli",
+    "legacy",
+    "tls"
+   ],
+   "flows": [
+    {
+     "from": "cli",
+     "to": "tls",
+     "label": "one-line switch",
+     "delay": 0.0,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Both servers run in one binary; each client flips with a one-line change.",
+   "explain": [
+    "Freeze old RPC, common interface, switch, clean up.",
+    "Low-SLA batch clients go first."
+   ],
+   "counters": {
+    "dl": "propagated",
+    "state": "migrating"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "One framework for hundreds of services",
+   "show": [
+    "tls",
+    "q",
+    "srv",
+    "sql"
+   ],
+   "active": [
+    "cli",
+    "tls",
+    "q",
+    "srv",
+    "sql"
+   ],
+   "flows": [],
+   "dim": [
+    "legacy"
+   ],
+   "caption": "Hundreds of services, millions of requests/sec, with deadlines and stats built in.",
+   "explain": [
+    "Session resumption cut TLS handshake CPU.",
+    "Migration is done only after cleanup."
+   ],
+   "counters": {
+    "dl": "propagated",
+    "state": "done"
+   }
+  }
+ ]
+}

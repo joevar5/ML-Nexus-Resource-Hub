@@ -1,0 +1,118 @@
+{
+ "title": "Crawling a billion web pages in just over 24 hours, in 2025",
+ "team": "Andrew K. Chan",
+ "date": "Jul 2025",
+ "link": "https://andrewkchan.dev/posts/crawler.html",
+ "hook": "What does it take today to crawl a billion pages in a day for a few hundred dollars?",
+ "learn": [
+  "A **per-domain frontier** plus a **ready queue** ordered by next allowed fetch time",
+  "**Politeness**: robots.txt, a clear user agent, 70 s between hits to one domain",
+  "A **Bloom filter** for seen URLs",
+  "Why the bottlenecks were **parsing and TLS on the CPU**, not the network"
+ ],
+ "about": [
+  "A solo engineer crawled 1.005 billion HTML pages in 25.5 hours for about $462 on 12 AWS machines, revisiting Michael Nielsen's 2012 crawl.",
+  "The post covers the per-node design (Redis, fetchers, parsers), the alternatives tried, what limited throughput, and what broke during the big run."
+ ],
+ "problem": {
+  "text": [
+   "**A day and a small budget:** a billion pages in about 24 hours for a few hundred dollars.",
+   "**Be polite:** obey robots.txt, identify yourself, and never hammer a site.",
+   "**Survive restarts:** the crawl had to stop and resume without starting over.",
+   "**The web got heavier:** median pages are 138 KB uncompressed, and most sites use TLS."
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Shard domains across self-contained nodes.** Each of 12 nodes crawls its own slice of the top ~1M domains, with no cross-node traffic.",
+   "**Keep crawl state in Redis.** Per-domain URL lists, a queue of domains ordered by the next time they may be fetched, visited entries and robots.txt.",
+   "**Fetch politely and concurrently.** Fetchers pop the next ready domain, fetch one URL, push the domain back with its delay; one core runs 6,000–7,000 async workers.",
+   "**Dedupe with a Bloom filter.** A seen-URL filter stops re-adding URLs; rare false positives are fine for a sample.",
+   "**Parse fast.** Switching to selectolax and truncating pages at 250 KB got ~160 pages/sec per parser process.",
+   "**Store on local disk.** Instance NVMe instead of S3, which would have cost an order of magnitude more for one day."
+  ],
+  "scenes": "system-design/billion-page-crawl.scenes.json"
+ },
+ "takeaways": [
+  "**Politeness shapes the data structures:** a time-ordered domain queue enforces crawl delay for free.",
+  "**Measure before assuming the network is the limit:** CPU (parsing, TLS handshakes) ran out first.",
+  "**Hot domains blow up frontiers:** cap per-domain queues or memory runs out.",
+  "**Self-contained shards are simple,** but too thin a split makes hot shards."
+ ],
+ "numbers": [
+  [
+   "1.005B",
+   "pages"
+  ],
+  [
+   "25.5 h",
+   "crawl time"
+  ],
+  [
+   "$462",
+   "cost"
+  ],
+  [
+   "12",
+   "nodes"
+  ],
+  [
+   "~950",
+   "pages/sec per node"
+  ],
+  [
+   "25%",
+   "of CPU on TLS handshakes"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Model the frontier as **per-host queues** plus a **min-heap of next-allowed times**.",
+   "Cache **robots.txt** per domain with an expiry, and honour exclusion requests.",
+   "Profile early: give **parsers** enough CPU (here a 2:3 parse-to-fetch ratio).",
+   "Put a **cap on each domain's frontier** so one giant site can't exhaust memory."
+  ],
+  "tradeoffs": [
+   "HTML only: pages that need JavaScript are missed.",
+   "Bloom filter false positives skip a few URLs."
+  ],
+  "avoid": [
+   "Crawls that must render JavaScript: headless browsers change the cost completely."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "How does the design enforce a 70-second gap per domain?",
+   "options": [
+    "A sleep in each worker",
+    "Domains sit in a queue ordered by the next time they may be fetched",
+    "One worker per domain",
+    "Rate limits at the load balancer"
+   ],
+   "answer": 1,
+   "why": "Fetchers only take domains whose time has come, then push them back with a new time."
+  },
+  {
+   "q": "What limited fetch throughput before the network did?",
+   "options": [
+    "DNS lookups",
+    "CPU, mostly TLS handshakes",
+    "Disk space",
+    "Redis memory"
+   ],
+   "answer": 1,
+   "why": "Most sites now use TLS; handshakes took about 25% of CPU while bandwidth sat at a third used."
+  },
+  {
+   "q": "What made nodes crash halfway through?",
+   "options": [
+    "Disk failures",
+    "Frontiers for very popular domains grew to tens of gigabytes in memory",
+    "robots.txt changes",
+    "AWS throttling"
+   ],
+   "answer": 1,
+   "why": "Sites like big portals had hundreds of millions of links queued; the fix was truncating and excluding them."
+  }
+ ]
+}

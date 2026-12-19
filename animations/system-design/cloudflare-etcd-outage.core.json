@@ -1,0 +1,125 @@
+{
+ "title": "A Byzantine failure in the real world",
+ "team": "Cloudflare",
+ "date": "Nov 2020",
+ "read": "10 min",
+ "link": "https://blog.cloudflare.com/a-byzantine-failure-in-the-real-world/",
+ "hook": "How can a half-broken switch take down an API that is redundant at every layer?",
+ "learn": [
+  "How **Raft** elects a leader, and why elections **block writes**",
+  "Why a **partial** network failure is worse than a full one",
+  "How a stuck **etcd** cluster triggered an automatic **database failover**",
+  "When **auto-remediation** can be worse than the fault"
+ ],
+ "about": [
+  "On 2 November 2020 Cloudflare's API and dashboard were degraded for 6 hours 33 minutes. The edge kept working; the control plane did not.",
+  "This postmortem traces the chain: a partly failed switch, an etcd cluster that could not keep a leader, an automatic database promotion, and an overloaded authentication database."
+ ],
+ "problem": {
+  "text": [
+   "**A switch half failed:** some protocols worked and some did not, so servers saw only some traffic drop.",
+   "**Nodes disagreed:** node 1 could not reach the leader, but node 2 could, so they had conflicting views.",
+   "**Elections never settled:** node 1 kept calling elections; ties left etcd read-only.",
+   "**Failover cascaded:** etcd going read-only made the database manager promote a new primary."
+  ],
+  "numbers": [
+   [
+    "6 h 33 m",
+    "API and dashboard impact"
+   ],
+   [
+    "75%",
+    "lowest API success rate"
+   ],
+   [
+    "80×",
+    "slower dashboard"
+   ]
+  ]
+ },
+ "how": {
+  "steps": [
+   "**14:43 the switch degrades.** It stays partly up, so links don't drop and traffic doesn't fail over to its peer.",
+   "**14:44 etcd loses a stable leader.** Node 1 can't reach leader node 3 and votes for itself; node 2 still votes for node 3. Ties block all writes.",
+   "**14:45 a new primary database is promoted.** Clusters can't record a healthy primary in etcd, so a synchronous replica is promoted, without data loss.",
+   "**Replicas must rebuild.** A bug forced every replica to rebuild after promotion, leaving the auth database's primary to take all reads alone.",
+   "**Shed load and borrow replicas.** Cloudflare slowed certificate pushes and emails, and manually sent API reads to replicas in the second data centre.",
+   "**21:20 a replica returns.** Performance recovers; the promotion bug is fixed and failover timing is retuned."
+  ],
+  "scenes": "system-design/cloudflare-etcd-outage.scenes.json"
+ },
+ "takeaways": [
+  "**Partial failures are the hard ones:** a dead node is easy; a node with a different view of the network is not.",
+  "**Raft assumes clean failures:** members are up or down and tell the truth, which a half-working link breaks.",
+  "**Coordination outages spread:** everything that stores leadership in etcd reacts at once.",
+  "**Tune auto-remediation:** a fast failover can cost more than waiting out a short fault."
+ ],
+ "numbers": [
+  [
+   "6 min",
+   "switch misbehaved"
+  ],
+  [
+   "3",
+   "etcd nodes involved"
+  ],
+  [
+   "14:45 → 21:20",
+   "promotion to replica back"
+  ],
+  [
+   "2",
+   "control-plane data centres"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Test **partial** network faults (dropping some packets on one path), not just killed nodes.",
+   "List every system that **reacts to your coordinator** being read-only, and what it does.",
+   "Make sure failover **doesn't force replica rebuilds** or leave the new primary alone under full load.",
+   "Have a **manual switch** to send reads to replicas in another region."
+  ],
+  "tradeoffs": [
+   "Byzantine-tolerant consensus exists but is slower and harder to get right.",
+   "Slower automatic failover means longer outages for real primary crashes."
+  ],
+  "avoid": [
+   "Adding automatic promotion everywhere: for some databases a short wait is safer."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why did a partly failed switch cause more trouble than a fully dead one?",
+   "options": [
+    "It used more power",
+    "Links stayed up, so traffic didn't fail over, and nodes saw different reachability",
+    "It deleted data",
+    "It rebooted every server"
+   ],
+   "answer": 1,
+   "why": "A dead switch drops its links and the peer takes over; a half-working one gives nodes conflicting views."
+  },
+  {
+   "q": "Why was etcd read-only during the fault?",
+   "options": [
+    "Its disks were full",
+    "Leader elections kept tying, and Raft blocks writes until a leader is chosen",
+    "An operator froze it",
+    "It lost its data"
+   ],
+   "answer": 1,
+   "why": "Node 1 kept voting for itself while node 2 voted for node 3, so no stable leader formed."
+  },
+  {
+   "q": "What turned a database promotion into the main outage?",
+   "options": [
+    "Data was lost",
+    "Replicas had to rebuild, so the new primary carried all the auth reads alone",
+    "The promotion failed",
+    "The edge went down"
+   ],
+   "answer": 1,
+   "why": "The auth database relied on a replica for reads; without one, the primary was overloaded."
+  }
+ ]
+}

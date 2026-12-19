@@ -1,0 +1,299 @@
+{
+ "title": "Counting ad clicks exactly once",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "app",
+   "label": "Ad events",
+   "sub": "clicks · impressions",
+   "icon": "touch_app",
+   "x": 120,
+   "y": 160,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "agg",
+   "label": "Aggregation job",
+   "sub": "Flink · 1-min window",
+   "icon": "functions",
+   "x": 420,
+   "y": 160,
+   "color": "violet",
+   "kind": "tool"
+  },
+  {
+   "id": "kafka",
+   "label": "Kafka topic",
+   "sub": "committed only",
+   "icon": "stacks",
+   "x": 720,
+   "y": 160,
+   "color": "peach",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "budget",
+   "label": "Ad budget",
+   "sub": "idempotent on UUID",
+   "icon": "account_balance_wallet",
+   "x": 880,
+   "y": 400,
+   "color": "lime",
+   "hidden": true
+  },
+  {
+   "id": "pinot",
+   "label": "Pinot + Hive",
+   "sub": "upsert · dedup",
+   "icon": "monitoring",
+   "x": 560,
+   "y": 400,
+   "color": "sky",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "dup",
+   "label": "Duplicate",
+   "sub": "retry or crash",
+   "icon": "content_copy",
+   "x": 220,
+   "y": 400,
+   "color": "teal",
+   "kind": "chip",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "app",
+   "agg"
+  ],
+  [
+   "agg",
+   "kafka"
+  ],
+  [
+   "kafka",
+   "budget"
+  ],
+  [
+   "kafka",
+   "pinot"
+  ],
+  [
+   "dup",
+   "agg"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lat",
+   "label": "Delay"
+  },
+  {
+   "id": "dup",
+   "label": "Double counts"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Every click is money",
+   "active": [
+    "app",
+    "agg"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "agg",
+     "label": "millions of events",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Losing a click loses revenue; counting it twice overcharges the advertiser.",
+   "explain": [
+    "Ad pacing needs counts quickly.",
+    "So the pipeline must be fast, lossless and exactly-once."
+   ],
+   "counters": {
+    "lat": "?",
+    "dup": "possible"
+   }
+  },
+  {
+   "name": "Window",
+   "icon": "timer",
+   "title": "Count per ad per minute",
+   "active": [
+    "agg"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "agg",
+     "label": "key: ad + minute",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Events are keyed by ad and minute bucket, then counted in a tumbling window.",
+   "explain": [
+    "Keying by the event's minute puts late events in the right bucket.",
+    "Duplicates are dropped first using keyed state."
+   ],
+   "counters": {
+    "lat": "1 min window",
+    "dup": "deduped input"
+   }
+  },
+  {
+   "name": "Commit",
+   "icon": "lock",
+   "title": "Results commit at the checkpoint",
+   "show": [
+    "kafka"
+   ],
+   "active": [
+    "agg",
+    "kafka"
+   ],
+   "flows": [
+    {
+     "from": "agg",
+     "to": "kafka",
+     "label": "uncommitted",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "agg",
+     "to": "kafka",
+     "label": "commit @ 2 min",
+     "delay": 0.4,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Window results sit uncommitted in Kafka until the next checkpoint, every 2 minutes.",
+   "explain": [
+    "Two-phase commit keeps Kafka offsets and output in step.",
+    "Readers use read_committed and never see half-done work."
+   ],
+   "counters": {
+    "lat": "≤ 2 min",
+    "dup": "0 in Kafka"
+   }
+  },
+  {
+   "name": "Crash",
+   "icon": "error",
+   "title": "A crash before commit",
+   "show": [
+    "kafka",
+    "dup"
+   ],
+   "active": [
+    "dup",
+    "agg"
+   ],
+   "flows": [
+    {
+     "from": "dup",
+     "to": "agg",
+     "label": "replay",
+     "delay": 0.0,
+     "kind": "err"
+    }
+   ],
+   "caption": "If Flink dies, the uncommitted results are discarded and recomputed after recovery.",
+   "explain": [
+    "Consumers never saw the first attempt.",
+    "So the replay cannot double count."
+   ],
+   "counters": {
+    "lat": "≤ 2 min",
+    "dup": "0"
+   }
+  },
+  {
+   "name": "Sinks",
+   "icon": "fingerprint",
+   "title": "One UUID per result",
+   "show": [
+    "kafka",
+    "budget",
+    "pinot"
+   ],
+   "active": [
+    "kafka",
+    "budget",
+    "pinot"
+   ],
+   "flows": [
+    {
+     "from": "kafka",
+     "to": "budget",
+     "label": "idempotency key",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "kafka",
+     "to": "pinot",
+     "label": "upsert on UUID",
+     "delay": 0.4,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The budget service, Hive and Pinot all dedupe or upsert on the record UUID.",
+   "explain": [
+    "Sinks outside Flink still need their own guard.",
+    "A second regional job unions both regions into Pinot."
+   ],
+   "counters": {
+    "lat": "≤ 2 min",
+    "dup": "0 end to end"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "Fast enough, never twice",
+   "show": [
+    "kafka",
+    "budget",
+    "pinot"
+   ],
+   "active": [
+    "app",
+    "agg",
+    "kafka",
+    "budget",
+    "pinot"
+   ],
+   "flows": [
+    {
+     "from": "kafka",
+     "to": "pinot",
+     "label": "reports",
+     "delay": 0.0,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Hundreds of millions of ad events a week, counted once, visible within minutes.",
+   "explain": [
+    "The checkpoint interval is the price of exactly-once.",
+    "If the aggregation job stalls, pacing goes stale: still an open problem."
+   ],
+   "counters": {
+    "lat": "~2 min",
+    "dup": "0"
+   }
+  }
+ ]
+}

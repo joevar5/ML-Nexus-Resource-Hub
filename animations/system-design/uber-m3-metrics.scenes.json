@@ -1,0 +1,286 @@
+{
+ "title": "From billions of points to a global dashboard",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "svc",
+   "label": "Services",
+   "sub": "StatsD · Prometheus",
+   "icon": "dns",
+   "x": 120,
+   "y": 160,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "agg",
+   "label": "Aggregator",
+   "sub": "policies · rollups",
+   "icon": "functions",
+   "x": 420,
+   "y": 160,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "db",
+   "label": "M3DB (region A)",
+   "sub": "3 replicas",
+   "icon": "database",
+   "x": 720,
+   "y": 160,
+   "color": "peach",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "dbb",
+   "label": "M3DB (region B)",
+   "sub": "local store",
+   "icon": "database",
+   "x": 720,
+   "y": 400,
+   "color": "peach",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "coord",
+   "label": "Coordinator",
+   "sub": "global query",
+   "icon": "hub",
+   "x": 420,
+   "y": 400,
+   "color": "sky",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "dash",
+   "label": "Dashboards + alerts",
+   "sub": "Grafana",
+   "icon": "monitoring",
+   "x": 120,
+   "y": 400,
+   "color": "lime",
+   "kind": "person",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "svc",
+   "agg"
+  ],
+  [
+   "agg",
+   "db"
+  ],
+  [
+   "coord",
+   "db"
+  ],
+  [
+   "coord",
+   "dbb"
+  ],
+  [
+   "dash",
+   "coord"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "rate",
+   "label": "Stored/sec"
+  },
+  {
+   "id": "view",
+   "label": "Query scope"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Graphite on a sharded cluster",
+   "active": [
+    "svc"
+   ],
+   "flows": [],
+   "caption": "Resharding was manual and one failed disk lost its metrics for good.",
+   "explain": [
+    "Grafana dashboards, Nagios alerts.",
+    "No single view across data centres."
+   ],
+   "counters": {
+    "rate": "—",
+    "view": "per region"
+   }
+  },
+  {
+   "name": "Aggregate",
+   "icon": "functions",
+   "title": "Aggregate at ingest",
+   "show": [
+    "agg"
+   ],
+   "active": [
+    "svc",
+    "agg"
+   ],
+   "flows": [
+    {
+     "from": "svc",
+     "to": "agg",
+     "label": "500M/s",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Metrics are aggregated by policy before storage: 500M/sec in.",
+   "explain": [
+    "Rollup rules sum across tags at ingest.",
+    "Downsampling happens here too."
+   ],
+   "counters": {
+    "rate": "—",
+    "view": "per region"
+   }
+  },
+  {
+   "name": "Store",
+   "icon": "database",
+   "title": "Quorum writes to M3DB",
+   "show": [
+    "agg",
+    "db"
+   ],
+   "active": [
+    "agg",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "agg",
+     "to": "db",
+     "label": "20M/s, 3 replicas",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "About 20M metrics/sec persist, each to three replicas in the region.",
+   "explain": [
+    "M3TSZ compression shrinks float values.",
+    "Compaction is avoided where possible."
+   ],
+   "counters": {
+    "rate": "20M/s",
+    "view": "per region"
+   }
+  },
+  {
+   "name": "Retain",
+   "icon": "schedule",
+   "title": "Retention by tag",
+   "show": [
+    "agg",
+    "db"
+   ],
+   "active": [
+    "db"
+   ],
+   "flows": [],
+   "caption": "Policies keep, say, 10 s for 2 days, 1 min for 30 days, 1 h for 5 years.",
+   "explain": [
+    "Defaults are short; long retention is opt-in.",
+    "Tag matchers pick the policy."
+   ],
+   "counters": {
+    "rate": "20M/s",
+    "view": "per region"
+   }
+  },
+  {
+   "name": "Global",
+   "icon": "public",
+   "title": "One query, every region",
+   "show": [
+    "agg",
+    "db",
+    "dbb",
+    "coord",
+    "dash"
+   ],
+   "active": [
+    "dash",
+    "coord",
+    "db",
+    "dbb"
+   ],
+   "flows": [
+    {
+     "from": "dash",
+     "to": "coord",
+     "label": "query",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "coord",
+     "to": "db",
+     "label": "local",
+     "delay": 0.4,
+     "kind": "ok"
+    },
+    {
+     "from": "coord",
+     "to": "dbb",
+     "label": "via remote",
+     "delay": 0.8,
+     "kind": "obs"
+    }
+   ],
+   "caption": "The coordinator reads local storage and asks remote coordinators for theirs.",
+   "explain": [
+    "No cross-region replication needed.",
+    "One Grafana data source for everything."
+   ],
+   "counters": {
+    "rate": "20M/s",
+    "view": "global"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "6.6 billion time series",
+   "show": [
+    "agg",
+    "db",
+    "dbb",
+    "coord",
+    "dash"
+   ],
+   "active": [
+    "svc",
+    "agg",
+    "db",
+    "dbb",
+    "coord",
+    "dash"
+   ],
+   "flows": [],
+   "caption": "6.6B series, queries of up to 100,000 series over years of history.",
+   "explain": [
+    "Open-sourced as Prometheus remote storage.",
+    "Old StatsD and Graphite clients kept working."
+   ],
+   "counters": {
+    "rate": "20M/s",
+    "view": "global"
+   }
+  }
+ ]
+}

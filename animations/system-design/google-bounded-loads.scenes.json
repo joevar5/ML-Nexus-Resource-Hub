@@ -1,0 +1,239 @@
+{
+ "title": "A hash ring with a capacity cap",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "keys",
+   "label": "Requests",
+   "sub": "hashed to the ring",
+   "icon": "tag",
+   "x": 120,
+   "y": 160,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "a",
+   "label": "Server A",
+   "sub": "cap = 2",
+   "icon": "dns",
+   "x": 460,
+   "y": 160,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "b",
+   "label": "Server B",
+   "sub": "cap = 2",
+   "icon": "dns",
+   "x": 800,
+   "y": 160,
+   "color": "violet",
+   "kind": "db"
+  },
+  {
+   "id": "c",
+   "label": "Server C",
+   "sub": "cap = 2",
+   "icon": "dns",
+   "x": 640,
+   "y": 400,
+   "color": "sky",
+   "kind": "db"
+  },
+  {
+   "id": "hot",
+   "label": "Hot key range",
+   "sub": "too many keys",
+   "icon": "local_fire_department",
+   "x": 260,
+   "y": 400,
+   "color": "teal",
+   "kind": "chip"
+  }
+ ],
+ "links": [
+  [
+   "keys",
+   "a"
+  ],
+  [
+   "a",
+   "b"
+  ],
+  [
+   "b",
+   "c"
+  ],
+  [
+   "c",
+   "a"
+  ],
+  [
+   "hot",
+   "b"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "max",
+   "label": "Max / average"
+  },
+  {
+   "id": "moved",
+   "label": "Moves per change"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Plain consistent hashing",
+   "active": [
+    "hot",
+    "b"
+   ],
+   "flows": [
+    {
+     "from": "hot",
+     "to": "b",
+     "label": "all land here",
+     "delay": 0.0,
+     "kind": "err"
+    }
+   ],
+   "caption": "Keys go to the first server clockwise, so a busy range overloads one server.",
+   "explain": [
+    "Stable, but not balanced.",
+    "Vimeo's caches hit this bottleneck."
+   ],
+   "counters": {
+    "max": "high",
+    "moved": "few"
+   }
+  },
+  {
+   "name": "Cap",
+   "icon": "straighten",
+   "title": "Cap each server",
+   "active": [
+    "a",
+    "b",
+    "c"
+   ],
+   "flows": [],
+   "caption": "Each server may hold at most (1+ε) times the average load.",
+   "explain": [
+    "Here: 6 keys, 3 servers, cap 2.",
+    "The extra ε gives slack for stability."
+   ],
+   "counters": {
+    "max": "≤ 1+ε",
+    "moved": "—"
+   }
+  },
+  {
+   "name": "Overflow",
+   "icon": "redo",
+   "title": "Full? keep walking",
+   "active": [
+    "keys",
+    "b",
+    "c",
+    "a"
+   ],
+   "flows": [
+    {
+     "from": "keys",
+     "to": "b",
+     "label": "full",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "b",
+     "to": "c",
+     "label": "full",
+     "delay": 0.4,
+     "kind": "ok"
+    },
+    {
+     "from": "c",
+     "to": "a",
+     "label": "room",
+     "delay": 0.8,
+     "kind": "obs"
+    }
+   ],
+   "caption": "A key skips full servers clockwise until one has room.",
+   "explain": [
+    "In the example, ball 6 passes B and C.",
+    "It lands on A, which has a spare slot."
+   ],
+   "counters": {
+    "max": "≤ 1+ε",
+    "moved": "—"
+   }
+  },
+  {
+   "name": "Change",
+   "icon": "sync",
+   "title": "Servers come and go",
+   "active": [
+    "a",
+    "b",
+    "c"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "b",
+     "label": "reassign",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "b",
+     "to": "c",
+     "label": "reassign",
+     "delay": 0.4,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Each add or remove moves O(1/ε²) keys, independent of system size.",
+   "explain": [
+    "Small ε: tight balance, more moves.",
+    "Large ε: fewer moves, looser balance."
+   ],
+   "counters": {
+    "max": "≤ 1+ε",
+    "moved": "O(1/ε²)"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "Vimeo: ~8× less cache bandwidth",
+   "active": [
+    "keys",
+    "a",
+    "b",
+    "c"
+   ],
+   "flows": [],
+   "dim": [
+    "hot"
+   ],
+   "caption": "In HAProxy at Vimeo it cut cache bandwidth by almost 8×.",
+   "explain": [
+    "Also deployed in Google Cloud Pub/Sub.",
+    "Now a standard HAProxy balancing option."
+   ],
+   "counters": {
+    "max": "≤ 1+ε",
+    "moved": "O(1/ε²)"
+   }
+  }
+ ]
+}

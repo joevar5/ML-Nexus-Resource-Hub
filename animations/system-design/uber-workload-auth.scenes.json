@@ -1,0 +1,322 @@
+{
+ "title": "An authenticated call between services",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "a",
+   "label": "Service A",
+   "sub": "any language",
+   "icon": "dns",
+   "x": 120,
+   "y": 160,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "ea",
+   "label": "Envoy (host A)",
+   "sub": "outbound mTLS",
+   "icon": "shield",
+   "x": 420,
+   "y": 160,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "eb",
+   "label": "Envoy (host B)",
+   "sub": "verify + policy",
+   "icon": "policy",
+   "x": 720,
+   "y": 160,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "b",
+   "label": "Service B",
+   "sub": "destination",
+   "icon": "dns",
+   "x": 880,
+   "y": 400,
+   "color": "lime",
+   "kind": "chip"
+  },
+  {
+   "id": "spire",
+   "label": "SPIRE",
+   "sub": "short-lived X.509",
+   "icon": "badge",
+   "x": 420,
+   "y": 400,
+   "color": "peach",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "lib",
+   "label": "Auth library",
+   "sub": "in every app",
+   "icon": "library_books",
+   "x": 120,
+   "y": 400,
+   "color": "teal",
+   "kind": "chip"
+  }
+ ],
+ "links": [
+  [
+   "a",
+   "ea"
+  ],
+  [
+   "ea",
+   "eb"
+  ],
+  [
+   "eb",
+   "b"
+  ],
+  [
+   "spire",
+   "ea"
+  ],
+  [
+   "a",
+   "lib"
+  ],
+  [
+   "a",
+   "b"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "id",
+   "label": "Identity delay"
+  },
+  {
+   "id": "cov",
+   "label": "Coverage"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Libraries in every app",
+   "active": [
+    "a",
+    "lib",
+    "b"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "b",
+     "label": "trusted by network",
+     "delay": 0.0,
+     "kind": "err"
+    }
+   ],
+   "caption": "Auth lived in Go and Java libraries that thousands of engineers had to adopt.",
+   "explain": [
+    "Other languages and open-source systems were left out.",
+    "Being inside the network isn't proof of anything."
+   ],
+   "counters": {
+    "id": "—",
+    "cov": "partial"
+   }
+  },
+  {
+   "name": "Identity",
+   "icon": "badge",
+   "title": "Every workload gets a certificate",
+   "show": [
+    "spire",
+    "ea"
+   ],
+   "active": [
+    "spire",
+    "ea"
+   ],
+   "flows": [
+    {
+     "from": "spire",
+     "to": "ea",
+     "label": "X.509 SVID",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "lib"
+   ],
+   "caption": "SPIRE issues short-lived certificates: 40 million a day.",
+   "explain": [
+    "A common label declares each workload's identity.",
+    "Bridges register it on every platform."
+   ],
+   "counters": {
+    "id": "30 s p99",
+    "cov": "growing"
+   }
+  },
+  {
+   "name": "Mesh",
+   "icon": "shield",
+   "title": "mTLS in the mesh",
+   "show": [
+    "spire",
+    "ea",
+    "eb"
+   ],
+   "active": [
+    "a",
+    "ea",
+    "eb",
+    "b"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "ea",
+     "label": "redirected",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "ea",
+     "to": "eb",
+     "label": "mTLS",
+     "delay": 0.4,
+     "kind": "ok"
+    },
+    {
+     "from": "eb",
+     "to": "b",
+     "label": "policy ok",
+     "delay": 0.8,
+     "kind": "obs"
+    }
+   ],
+   "dim": [
+    "lib"
+   ],
+   "caption": "Traffic goes through Envoy, which authenticates the caller and checks the destination's policy.",
+   "explain": [
+    "eBPF tags each socket with its workload.",
+    "No application code changes."
+   ],
+   "counters": {
+    "id": "30 s p99",
+    "cov": "all traffic"
+   }
+  },
+  {
+   "name": "Race",
+   "icon": "error",
+   "title": "The first call came too early",
+   "show": [
+    "spire",
+    "ea",
+    "eb"
+   ],
+   "active": [
+    "a",
+    "ea",
+    "spire"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "ea",
+     "label": "no cert yet",
+     "delay": 0.0,
+     "kind": "err"
+    }
+   ],
+   "dim": [
+    "lib"
+   ],
+   "caption": "At p99 identity took over 30 s, so new workloads failed their first calls.",
+   "explain": [
+    "Identity was now on every startup path.",
+    "A SPIRE blip could block new workloads."
+   ],
+   "counters": {
+    "id": "30 s p99",
+    "cov": "all traffic"
+   }
+  },
+  {
+   "name": "Ready first",
+   "icon": "timer",
+   "title": "Identity before start",
+   "show": [
+    "spire",
+    "ea",
+    "eb"
+   ],
+   "active": [
+    "spire",
+    "ea",
+    "a"
+   ],
+   "flows": [
+    {
+     "from": "spire",
+     "to": "ea",
+     "label": "mounted before pod",
+     "delay": 0.0,
+     "kind": "obs"
+    }
+   ],
+   "dim": [
+    "lib"
+   ],
+   "caption": "Certificates are mounted before the pod starts, and the container waits until Envoy is ready.",
+   "explain": [
+    "Kubernetes: 30 s down to 600 ms.",
+    "Event-based caching sped up SPIRE elsewhere."
+   ],
+   "counters": {
+    "id": "600 ms",
+    "cov": "all traffic"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "Authenticated by default",
+   "show": [
+    "spire",
+    "ea",
+    "eb"
+   ],
+   "active": [
+    "a",
+    "ea",
+    "eb",
+    "b",
+    "spire"
+   ],
+   "flows": [],
+   "dim": [
+    "lib"
+   ],
+   "caption": "About 2.5B authenticated connections at peak, p99 identity delay under 1 s.",
+   "explain": [
+    "Covers Kubernetes, YARN, CI and stateful systems.",
+    "Next: authorization on top of identity."
+   ],
+   "counters": {
+    "id": "< 1 s",
+    "cov": "default"
+   }
+  }
+ ]
+}

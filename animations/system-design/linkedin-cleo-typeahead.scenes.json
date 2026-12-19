@@ -1,0 +1,279 @@
+{
+ "title": "Answering \"linked\" as you type",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "q",
+   "label": "Query",
+   "sub": "\"linked\"",
+   "icon": "search",
+   "x": 120,
+   "y": 160,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "inv",
+   "label": "Inverted index",
+   "sub": "prefix \"link\" → ids",
+   "icon": "list_alt",
+   "x": 420,
+   "y": 160,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "bloom",
+   "label": "Bloom filter",
+   "sub": "8 bytes per doc",
+   "icon": "filter_alt",
+   "x": 720,
+   "y": 160,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "fwd",
+   "label": "Forward index",
+   "sub": "exact prefix check",
+   "icon": "fact_check",
+   "x": 720,
+   "y": 400,
+   "color": "teal",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "merge",
+   "label": "Merge by score",
+   "sub": "all partitions",
+   "icon": "merge",
+   "x": 420,
+   "y": 400,
+   "color": "sky",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "ui",
+   "label": "Suggestions",
+   "sub": "in ~20 ms",
+   "icon": "list",
+   "x": 120,
+   "y": 400,
+   "color": "lime",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "q",
+   "inv"
+  ],
+  [
+   "inv",
+   "bloom"
+  ],
+  [
+   "bloom",
+   "fwd"
+  ],
+  [
+   "fwd",
+   "merge"
+  ],
+  [
+   "merge",
+   "ui"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "cand",
+   "label": "Candidates"
+  },
+  {
+   "id": "time",
+   "label": "Latency"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Type",
+   "icon": "keyboard",
+   "title": "Every keystroke is a query",
+   "active": [
+    "q"
+   ],
+   "flows": [],
+   "caption": "Results must arrive while the user is still typing.",
+   "explain": [
+    "Matches can be partial and out of order.",
+    "New entities must be searchable at once."
+   ],
+   "counters": {
+    "cand": "—",
+    "time": "—"
+   }
+  },
+  {
+   "name": "Prefix",
+   "icon": "list_alt",
+   "title": "Look up a short prefix",
+   "active": [
+    "q",
+    "inv"
+   ],
+   "flows": [
+    {
+     "from": "q",
+     "to": "inv",
+     "label": "use \"link\"",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Each partition takes the first 4 characters and reads that prefix's id list.",
+   "explain": [
+    "Short prefixes keep the index small.",
+    "Longer queries are filtered next."
+   ],
+   "counters": {
+    "cand": "many",
+    "time": "—"
+   }
+  },
+  {
+   "name": "Bloom",
+   "icon": "filter_alt",
+   "title": "Drop impossible matches",
+   "show": [
+    "bloom"
+   ],
+   "active": [
+    "inv",
+    "bloom"
+   ],
+   "flows": [
+    {
+     "from": "inv",
+     "to": "bloom",
+     "label": "bit test",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "A document missing any of the query's Bloom bits can't match and is skipped.",
+   "explain": [
+    "8 bytes per document.",
+    "A bitwise check is very cheap."
+   ],
+   "counters": {
+    "cand": "few",
+    "time": "—"
+   }
+  },
+  {
+   "name": "Verify",
+   "icon": "fact_check",
+   "title": "Confirm real prefixes",
+   "show": [
+    "bloom",
+    "fwd"
+   ],
+   "active": [
+    "bloom",
+    "fwd"
+   ],
+   "flows": [
+    {
+     "from": "bloom",
+     "to": "fwd",
+     "label": "maybe hits",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The forward index checks that every query term prefixes a term in the document.",
+   "explain": [
+    "Removes Bloom false positives.",
+    "Only true hits remain."
+   ],
+   "counters": {
+    "cand": "true hits",
+    "time": "—"
+   }
+  },
+  {
+   "name": "Merge",
+   "icon": "merge",
+   "title": "Score and merge",
+   "show": [
+    "bloom",
+    "fwd",
+    "merge",
+    "ui"
+   ],
+   "active": [
+    "fwd",
+    "merge",
+    "ui"
+   ],
+   "flows": [
+    {
+     "from": "fwd",
+     "to": "merge",
+     "label": "hits + scores",
+     "delay": 0.0,
+     "kind": "ok"
+    },
+    {
+     "from": "merge",
+     "to": "ui",
+     "label": "top results",
+     "delay": 0.4,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Partitions return hits with scores; the results are merged for the client.",
+   "explain": [
+    "Scores: popularity, or People You May Know.",
+    "Network search starts from your connections."
+   ],
+   "counters": {
+    "cand": "ranked",
+    "time": "~20 ms"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "~20 ms over 150M members",
+   "show": [
+    "bloom",
+    "fwd",
+    "merge",
+    "ui"
+   ],
+   "active": [
+    "q",
+    "inv",
+    "bloom",
+    "fwd",
+    "merge",
+    "ui"
+   ],
+   "flows": [],
+   "caption": "Network typeahead answers in about 20 ms on average over 150M+ members.",
+   "explain": [
+    "Cheapest filter first, exact check last.",
+    "Open-sourced as Cleo."
+   ],
+   "counters": {
+    "cand": "ranked",
+    "time": "~20 ms"
+   }
+  }
+ ]
+}

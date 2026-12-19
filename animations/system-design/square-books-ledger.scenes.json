@@ -1,0 +1,292 @@
+{
+ "title": "Moving money between books",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "pay",
+   "label": "Payments",
+   "sub": "book",
+   "icon": "credit_card",
+   "x": 120,
+   "y": 160,
+   "color": "slate",
+   "kind": "db"
+  },
+  {
+   "id": "pend",
+   "label": "Pending balance",
+   "sub": "book",
+   "icon": "hourglass_top",
+   "x": 460,
+   "y": 160,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "ref",
+   "label": "Refunds",
+   "sub": "book",
+   "icon": "undo",
+   "x": 120,
+   "y": 400,
+   "color": "teal",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "out",
+   "label": "Payouts",
+   "sub": "book",
+   "icon": "account_balance",
+   "x": 800,
+   "y": 160,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "log",
+   "label": "Journal",
+   "sub": "append-only",
+   "icon": "receipt_long",
+   "x": 460,
+   "y": 400,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "old",
+   "label": "Old settlement",
+   "sub": "group-by per merchant",
+   "icon": "table_chart",
+   "x": 800,
+   "y": 400,
+   "color": "sky",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "pay",
+   "pend"
+  ],
+  [
+   "ref",
+   "pend"
+  ],
+  [
+   "pend",
+   "out"
+  ],
+  [
+   "pend",
+   "log"
+  ],
+  [
+   "pay",
+   "old"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "bal",
+   "label": "Pending"
+  },
+  {
+   "id": "sum",
+   "label": "Entry sum"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Summing every payment",
+   "active": [
+    "pay",
+    "old"
+   ],
+   "flows": [
+    {
+     "from": "pay",
+     "to": "old",
+     "label": "group-by",
+     "delay": 0.0,
+     "kind": "err"
+    }
+   ],
+   "caption": "Paying a merchant meant summing all their entries, for millions of payments a day.",
+   "explain": [
+    "One payment could go to only one payout.",
+    "Nothing stopped a payout id being nulled."
+   ],
+   "counters": {
+    "bal": "?",
+    "sum": "unchecked"
+   }
+  },
+  {
+   "name": "Payments",
+   "icon": "credit_card",
+   "title": "Two payments, two entries",
+   "active": [
+    "pay",
+    "pend"
+   ],
+   "flows": [
+    {
+     "from": "pay",
+     "to": "pend",
+     "label": "$100 + $80",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "old"
+   ],
+   "caption": "Each payment debits Payments and credits Pending Balance by the same amount.",
+   "explain": [
+    "+$100 and −$100 sum to zero.",
+    "Payments is now $180, Pending −$180."
+   ],
+   "counters": {
+    "bal": "−$180",
+    "sum": "0"
+   }
+  },
+  {
+   "name": "Refund",
+   "icon": "undo",
+   "title": "A refund is an entry too",
+   "show": [
+    "ref"
+   ],
+   "active": [
+    "ref",
+    "pend"
+   ],
+   "flows": [
+    {
+     "from": "ref",
+     "to": "pend",
+     "label": "refund",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "old"
+   ],
+   "caption": "The refund credits Refunds and debits Pending, moving money back.",
+   "explain": [
+    "Every change says what and why.",
+    "Each book keeps a running balance."
+   ],
+   "counters": {
+    "bal": "−$82",
+    "sum": "0"
+   }
+  },
+  {
+   "name": "Payout",
+   "icon": "account_balance",
+   "title": "The payout is one row",
+   "show": [
+    "ref",
+    "out"
+   ],
+   "active": [
+    "pend",
+    "out"
+   ],
+   "flows": [
+    {
+     "from": "pend",
+     "to": "out",
+     "label": "read balance",
+     "delay": 0.0,
+     "kind": "obs"
+    }
+   ],
+   "dim": [
+    "old"
+   ],
+   "caption": "Pending Balance already holds what to pay, so no aggregation is needed.",
+   "explain": [
+    "Payouts can be split by any amount.",
+    "A risky sale can be paid in parts."
+   ],
+   "counters": {
+    "bal": "$0",
+    "sum": "0"
+   }
+  },
+  {
+   "name": "Append",
+   "icon": "receipt_long",
+   "title": "Insert-only history",
+   "show": [
+    "ref",
+    "out",
+    "log"
+   ],
+   "active": [
+    "pend",
+    "log"
+   ],
+   "flows": [
+    {
+     "from": "pend",
+     "to": "log",
+     "label": "insert only",
+     "delay": 0.0,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "old"
+   ],
+   "caption": "Entries are never updated; a mistake is fixed by a correcting entry.",
+   "explain": [
+    "The journal is an audit log of everything.",
+    "Only the books table changes in place."
+   ],
+   "counters": {
+    "bal": "$0",
+    "sum": "0"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "check_circle",
+   "title": "A ledger for every product",
+   "show": [
+    "ref",
+    "out",
+    "log"
+   ],
+   "active": [
+    "pay",
+    "pend",
+    "ref",
+    "out",
+    "log"
+   ],
+   "flows": [],
+   "dim": [
+    "old"
+   ],
+   "caption": "About 20 TB on Spanner, run by a team of three.",
+   "explain": [
+    "Spanner removed hand-built sharding.",
+    "Tenants (\"shelves\") share it safely."
+   ],
+   "counters": {
+    "bal": "$0",
+    "sum": "0"
+   }
+  }
+ ]
+}

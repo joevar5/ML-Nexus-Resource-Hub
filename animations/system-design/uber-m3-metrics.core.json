@@ -1,0 +1,118 @@
+{
+ "title": "M3: Uber's Open Source, Large-scale Metrics Platform for Prometheus",
+ "team": "Uber",
+ "date": "Aug 2018",
+ "link": "https://www.uber.com/us/en/blog/m3/",
+ "hook": "How do you store billions of metrics, query them globally, and keep years of history affordable?",
+ "learn": [
+  "**Aggregate at ingest**: 500M metrics/sec in, 20M/sec stored",
+  "**Storage policies** that set retention and resolution by tag",
+  "**Downsample at collection** instead of compacting later",
+  "Write **locally per region**, query **globally** by fanning out"
+ ],
+ "about": [
+  "By 2014 Uber's metrics ran on Graphite with a sharded Carbon cluster, Grafana dashboards and Nagios alerts. Resharding was manual and a single disk failure lost metrics for good.",
+  "M3 replaced it. This post describes its pipeline, its time-series store M3DB, retention and rollup rules, global queries, and its use as remote storage for Prometheus."
+ ],
+ "problem": {
+  "text": [
+   "**Manual scaling:** growing the Carbon cluster meant resharding by hand.",
+   "**No replication:** one node's disk failure permanently lost its metrics.",
+   "**Regions split the view:** dashboards needed results from every data centre in one query.",
+   "**Tags and old clients:** it needed Prometheus-style labels and support for hundreds of StatsD and Graphite services."
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Aggregate first.** Metrics are aggregated by policy at ingestion, so far fewer points reach storage.",
+   "**Store with quorum writes.** Each metric is written to three replicas in a region in M3DB, a time-series store with a reverse index.",
+   "**Set retention by tag.** Storage policies match tags to retention and resolution, such as 10 s for 2 days, 1 min for 30 days, 1 h for 5 years.",
+   "**Downsample at collection.** Lower resolutions are computed as data arrives, avoiding compactions that reread old data.",
+   "**Compress hard.** M3TSZ, built on Gorilla compression, shrinks float values; Bloom filters and index summaries stay in mmap'd memory.",
+   "**Query everywhere from one place.** A coordinator reads local storage and proxies to remote regions' coordinators for a single global view."
+  ],
+  "scenes": "system-design/uber-m3-metrics.scenes.json"
+ },
+ "takeaways": [
+  "**Aggregate before you store:** most raw points are write once, read never.",
+  "**Default short, opt in long:** a few default retentions plus tag rules for metrics worth keeping.",
+  "**Avoid rewriting immutable data:** compaction spends CPU and disk just copying.",
+  "**Replicate within a region, fan out across regions:** global views without cross-region copies."
+ ],
+ "numbers": [
+  [
+   "6.6B",
+   "time series"
+  ],
+  [
+   "500M/s",
+   "metrics aggregated"
+  ],
+  [
+   "20M/s",
+   "metrics persisted"
+  ],
+  [
+   "3",
+   "replicas per region (quorum)"
+  ],
+  [
+   "100,000",
+   "series per ad hoc query"
+  ],
+  [
+   "2 d → 5 y",
+   "retention range"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Set **default retentions** (for example 2 days raw, 30 days at 1 minute) and make longer ones **opt-in by tag**.",
+   "Pre-aggregate high-cardinality metrics with **rollup or recording rules** at ingest.",
+   "Keep metrics **in their region** and query across regions through a federating layer.",
+   "Give alerting queries a **latency target** and watch it like any other SLO."
+  ],
+  "tradeoffs": [
+   "Rollups at ingest only cover query patterns you planned for.",
+   "Fan-out queries depend on every region's coordinator being up."
+  ],
+  "avoid": [
+   "Small setups: one Prometheus with local storage is far simpler."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why aggregate 500M metrics/sec down to 20M/sec before storing?",
+   "options": [
+    "To hide errors",
+    "Most raw points are never read, so storing only aggregates saves huge storage",
+    "M3DB can't store raw points",
+    "To make alerts slower"
+   ],
+   "answer": 1,
+   "why": "Aggregating by policy at ingest keeps what dashboards and alerts need and drops the rest."
+  },
+  {
+   "q": "Why downsample at collection time rather than later?",
+   "options": [
+    "It is more accurate",
+    "Later downsampling means rereading stored data, costing network, CPU and disk",
+    "Prometheus requires it",
+    "To keep raw data forever"
+   ],
+   "answer": 1,
+   "why": "Computing coarse resolutions on the way in avoids compaction-style rewrites."
+  },
+  {
+   "q": "How does M3 give a global view without replicating across regions?",
+   "options": [
+    "It copies all data nightly",
+    "Each region stores locally; queries fan out to remote coordinators",
+    "It uses one global cluster",
+    "It only shows the local region"
+   ],
+   "answer": 1,
+   "why": "Replication stays local; the query path does the cross-region work."
+  }
+ ]
+}

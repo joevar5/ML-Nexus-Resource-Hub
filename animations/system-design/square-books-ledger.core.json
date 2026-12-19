@@ -1,0 +1,111 @@
+{
+ "title": "Books, an immutable double-entry accounting database service",
+ "team": "Square",
+ "date": "Oct 2019",
+ "read": "8 min",
+ "link": "https://developer.squareup.com/blog/books-an-immutable-double-entry-accounting-database-service/",
+ "hook": "How do you store balances so that money can never appear or vanish by mistake?",
+ "learn": [
+  "**Double-entry accounting**: every journal entry sums to zero",
+  "**Books** as states that money moves between",
+  "Three tables: **books**, **journal_entries**, **book_entries**",
+  "Why the ledger is **append-only**, and fixes are new entries"
+ ],
+ "about": [
+  "Square built Books, a ledger service for every product that moves money, after its settlement system strained under new products like Capital.",
+  "The post explains the double-entry model, how it maps to SQL on Google Cloud Spanner, multi-tenancy and scaling rules, and why entries are never updated."
+ ],
+ "problem": {
+  "text": [
+   "**Balances were expensive:** paying a merchant meant a group-by over all their entries, for millions of payments a day.",
+   "**No split payouts:** a payment could belong to only one payout, so a risky $100,000 sale was all or nothing.",
+   "**Nothing stopped bad data:** a plain SQL table let a payout id be nulled out, leaving payouts inconsistent.",
+   "**Sharding pain:** hand-built sharding and cross-shard transfers between merchants."
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Use double entry.** Every journal entry must balance to zero: each cent lost by one book is gained by another.",
+   "**Model states as books.** Payments, Refunds, Pending Balance and Payouts are books; money moves between them in entries.",
+   "**Read the balance, don't compute it.** Each book keeps a running balance, so a payout is one row, not an aggregate, and can be any amount.",
+   "**Three tables.** books (balance and owner), journal_entries (one per transaction), book_entries (each debit or credit, with a per-book version counter).",
+   "**Scale on Spanner.** UUIDs instead of increasing ids, sharded timestamps to avoid hotspots, entries interleaved with their journal.",
+   "**Never update, only insert.** A mistake is fixed by a new correcting entry, so the history is a full audit log."
+  ],
+  "scenes": "system-design/square-books-ledger.scenes.json"
+ },
+ "takeaways": [
+  "**Balanced entries make bad states impossible:** the model rejects money appearing from nowhere.",
+  "**Cache balances on the account:** reading one row beats summing millions.",
+  "**Append-only is an audit log for free:** corrections leave a trace.",
+  "**Version each account:** a monotonic counter orders its changes."
+ ],
+ "numbers": [
+  [
+   "0",
+   "sum of every journal entry"
+  ],
+  [
+   "3",
+   "core tables"
+  ],
+  [
+   "~20 TB",
+   "of data managed"
+  ],
+  [
+   "3",
+   "engineers on the team"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Store money moves as **entries that sum to zero** across accounts, enforced on write.",
+   "Keep a **balance and version** on each account and update them in the same transaction.",
+   "Ban `UPDATE` on entries; write **reversing entries** instead.",
+   "Namespace indexes **by tenant** if several products share the ledger."
+  ],
+  "tradeoffs": [
+   "Debit and credit signs take practice; Square relaxed standard conventions to simplify.",
+   "Distributed SQL needs careful schema design to avoid hotspots."
+  ],
+  "avoid": [
+   "Non-financial counters where an audit trail and balancing rules add no value."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why must every journal entry sum to zero?",
+   "options": [
+    "To save storage",
+    "So money can only move between books, never appear or disappear",
+    "Spanner requires it",
+    "To make queries faster"
+   ],
+   "answer": 1,
+   "why": "The accounting equation turns a whole class of bugs into writes the ledger refuses."
+  },
+  {
+   "q": "How did Books make payouts cheap to compute?",
+   "options": [
+    "A nightly batch job",
+    "The Pending Balance book already holds the amount, so it is one row",
+    "Caching in Redis",
+    "Approximating the total"
+   ],
+   "answer": 1,
+   "why": "Running balances on each book replace a group-by over every payment."
+  },
+  {
+   "q": "A bug wrote a wrong entry. What do you do?",
+   "options": [
+    "UPDATE the entry",
+    "Delete it",
+    "Write a new entry that corrects it",
+    "Restore a backup"
+   ],
+   "answer": 2,
+   "why": "Entries are append-only; the correction fixes the balance and keeps a trace of what happened."
+  }
+ ]
+}
