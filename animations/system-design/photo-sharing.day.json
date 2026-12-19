@@ -1,0 +1,321 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "A photo-sharing app, like Instagram. **500 million** people open it every day, scroll a feed of photos from accounts they follow, and post **100 million** new photos a day. Photos must show up fast on any phone, anywhere, and once posted they're kept forever. Today you design uploads, storage, serving and the feed.",
+  "scope": [
+   [
+    "Photos or video too?",
+    "**Photos only** today (video is [[video-streaming]])."
+   ],
+   [
+    "Feed order?",
+    "Newest first from accounts you follow; ranking can come later."
+   ],
+   [
+    "How big is a photo?",
+    "About **2 MB** from a phone camera; viewed much smaller."
+   ],
+   [
+    "Private accounts?",
+    "Yes: only approved followers may see their photos."
+   ],
+   [
+    "Likes and comments?",
+    "Likes with counts; comments out of scope."
+   ]
+  ],
+  "requirements": [
+   "Upload a photo with a caption",
+   "See a feed of photos from people you follow",
+   "Load images fast on slow phones, worldwide",
+   "Keep every photo durably, forever",
+   "Like photos and see like counts"
+  ],
+  "given": [
+   [
+    "Daily users",
+    "500 M"
+   ],
+   [
+    "Photos viewed / user / day",
+    "~100"
+   ],
+   [
+    "Photo views / s",
+    "~580 K",
+    0
+   ],
+   [
+    "Uploads / day",
+    "100 M"
+   ],
+   [
+    "Original + sizes",
+    "~2.5 MB"
+   ],
+   [
+    "New storage / day",
+    "~250 TB",
+    4
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "APIs and data",
+    "table": [
+     [
+      "API",
+      "Notes"
+     ],
+     [
+      "POST /v1/photos/upload-url",
+      "Returns a `photoId` and a short-lived pre-signed URL to upload to"
+     ],
+     [
+      "PUT {pre-signed URL}",
+      "The phone uploads the bytes straight to object storage"
+     ],
+     [
+      "POST /v1/photos {photoId, caption}",
+      "Publishes the post once the image is processed"
+     ],
+     [
+      "GET /v1/feed?cursor=…",
+      "A page of posts: ids, captions, image URLs"
+     ],
+     [
+      "POST /v1/photos/{id}/like",
+      "Idempotent per user"
+     ]
+    ],
+    "after": "Bytes and metadata live apart. **Image bytes** go to object storage behind a CDN. **Metadata** (photo id, owner, caption, image keys, time) goes in a database, the **follow graph** in another table, and feeds in a cache.",
+    "check": [
+     "Why not store the image bytes in the database next to the caption?",
+     "Hundreds of TB a day of blobs would bloat the database, slow backups and make it expensive to scale. Object storage is built for cheap, durable blobs, and a CDN can serve them directly."
+    ]
+   },
+   {
+    "title": "Estimates",
+    "steps": [
+     "**Views:** 500M users × ~100 photos a day = 50B views ÷ 86,400 s ≈ **580K images a second**.",
+     "**Uploads:** 100M ÷ 86,400 ≈ **1,200 a second** (a few thousand at peak). Reads outnumber writes about **500 to 1**.",
+     "**Storage:** each upload keeps a 2 MB original plus three sizes (~0.5 MB) ≈ 2.5 MB. 100M × 2.5 MB = **250 TB a day**, about **90 PB a year**.",
+     "**Bandwidth:** 580K views × ~100 KB (a feed-sized image) ≈ **58 GB/s**. That only works from a CDN."
+    ],
+    "check": [
+     "Why does the 500:1 read-to-write ratio shape this design?",
+     "Almost all the work is serving images and feeds. Spend effort on caching and the CDN; the upload path can be slower and asynchronous."
+    ]
+   },
+   {
+    "title": "Uploading without touching the app servers",
+    "steps": [
+     "The app asks for an upload URL. The API checks the user and returns a **pre-signed URL** that allows one PUT to one key for 15 minutes ([[auth-security]]).",
+     "The phone uploads the bytes **directly to object storage**. App servers never hold a slow 2 MB upload open.",
+     "On flaky mobile networks, use **multipart or resumable** uploads so a dropped connection resumes instead of starting over.",
+     "Object storage emits an **object-created event** onto a queue, which starts processing ([[queues-streams]])."
+    ],
+    "check": [
+     "What goes wrong if 1,200 uploads a second stream through the app servers?",
+     "Each slow phone holds a connection and a worker for seconds while ~3 GB/s of bytes pass through. The API tier ends up sized for bytes instead of requests."
+    ]
+   },
+   {
+    "title": "Processing each photo",
+    "steps": [
+     "Image workers pull the event and make the sizes the apps need: about **150 px** (grids), **640 px** (feed) and **1080 px** (full screen), in a modern format like WebP or AVIF.",
+     "Strip **location (EXIF GPS)** data unless the user chose to share it: a privacy must.",
+     "Run moderation, and a perceptual hash to catch known abusive images.",
+     "Workers are keyed by photo id, so a retried event just rewrites the same files ([[retries-idempotency]]). When all sizes exist, the post is marked ready and published."
+    ],
+    "table": [
+     [
+      "Make sizes…",
+      "Good",
+      "Bad"
+     ],
+     [
+      "At upload (eager)",
+      "Every view is a plain cached file",
+      "Pay for sizes some photos never need"
+     ],
+     [
+      "On first request (lazy, at the CDN)",
+      "Only what's asked for; new sizes need no backfill",
+      "The first view of each size is slow, and a cold cache is a CPU spike"
+     ]
+    ],
+    "check": [
+     "Why strip EXIF data during processing?",
+     "Phone photos often embed GPS coordinates. Publishing them would reveal where people live."
+    ]
+   },
+   {
+    "title": "Serving images from a CDN",
+    "steps": [
+     "Image URLs point at a **CDN**; the CDN fetches from object storage on a miss ([[proxies-load-balancers-cdns]]).",
+     "Make URLs **immutable**: include the photo id and a version or content hash, e.g. `img/7319_v2_640.webp`. A changed photo gets a new URL, so you never need to purge caches, and caches can keep files for a year.",
+     "With immutable URLs the CDN hit ratio is very high (well over 90%), so the origin serves a small slice of the 58 GB/s.",
+     "Private accounts' images get **signed, expiring CDN URLs**, so a copied link stops working."
+    ],
+    "check": [
+     "A user re-crops a photo, but friends keep seeing the old crop for days. What should the design have done?",
+     "Give each version a new URL. The post now points to the new file, and nobody depends on purging cached copies."
+    ]
+   },
+   {
+    "title": "Metadata and ids",
+    "steps": [
+     "Photo ids are **time-sortable 64-bit ids**, like Snowflake ([[unique-id-generator]]). Sorting by id is sorting by time, so “newest first” needs no extra index.",
+     "Shard photo metadata by **user id**, so a profile grid is one query on one shard ([[sharding]]). Instagram famously did this on sharded PostgreSQL, putting the shard number inside each id.",
+     "Keep hot metadata (captions, image keys, owner) in a cache in front of the shards ([[caching]])."
+    ],
+    "check": [
+     "Why put the shard number inside the photo id?",
+     "Given only a photo id, any server can tell which shard holds it, without a lookup table."
+    ]
+   },
+   {
+    "title": "The feed",
+    "body": [
+     "This is the [[news-feed]] design: when someone posts, push the new photo id into each follower's **feed list in a cache** (fan-out on write); for accounts with millions of followers, merge their posts in at read time instead. A feed request reads ~20 ids, hydrates metadata from the cache, and returns image URLs. The phone then loads the images from the CDN, not from your servers."
+    ],
+    "check": [
+     "Why does the feed return image URLs rather than image bytes?",
+     "The CDN serves the bytes close to the user and in parallel; the feed API stays small and fast."
+    ]
+   },
+   {
+    "title": "Likes and counts",
+    "steps": [
+     "A like is a row `(photo_id, user_id)` with a unique key, so liking twice does nothing.",
+     "A viral photo can get thousands of likes a second. Count in memory (a Redis counter per photo, [[redis]]) and write totals to the database every few seconds.",
+     "Show approximate counts (“1.2M likes”); the exact number can lag a little."
+    ],
+    "check": [
+     "Why not run `UPDATE photos SET likes = likes + 1` for every like?",
+     "On a viral photo that's thousands of updates a second on one row, all fighting for the same row lock. Counting in memory and flushing in batches avoids it."
+    ]
+   },
+   {
+    "title": "Storing 90 PB a year",
+    "steps": [
+     "Object storage keeps several copies across zones; copy to a second region for disasters.",
+     "Most views hit photos from the last few days. Move **originals** older than a few months to a cheaper, slower storage class; keep the display sizes hot.",
+     "Deleted photos are removed from feeds immediately and from storage after a grace period."
+    ]
+   },
+   {
+    "title": "Pieces and numbers",
+    "table": [
+     [
+      "Piece",
+      "Job",
+      "Built on"
+     ],
+     [
+      "Photo API",
+      "Pre-signed upload URLs, publish, feed, likes",
+      "[[auth-security]]"
+     ],
+     [
+      "Object storage",
+      "~250 TB a day, originals + 3 sizes",
+      "[[object-storage]]"
+     ],
+     [
+      "Image workers",
+      "Resize, strip EXIF, moderate; triggered by events",
+      "[[queues-streams]], [[retries-idempotency]]"
+     ],
+     [
+      "CDN",
+      "~580K images/s, immutable URLs",
+      "[[proxies-load-balancers-cdns]]"
+     ],
+     [
+      "Metadata",
+      "Sharded by user, time-sortable ids, cached",
+      "[[sharding]], [[unique-id-generator]], [[caching]]"
+     ],
+     [
+      "Feed cache",
+      "Fan-out of photo ids to followers",
+      "[[news-feed]], [[redis]]"
+     ]
+    ]
+   }
+  ],
+  "scenes": "system-design/photo-sharing.scenes.json"
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "500 million daily users each view about 100 photos a day. Roughly how many images a second are served?",
+   "ctx": "",
+   "choices": [
+    "About 5,800",
+    "About 58,000",
+    "About 580,000",
+    "About 5.8 million"
+   ],
+   "answer": 2,
+   "why": "`5×10¹⁰ ÷ 86,400 ≈ 580,000` a second on average. Only a CDN can serve that."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Phones upload 2 MB photos through the app servers, which forward them to storage. During the evening peak the API slows down for everyone. Why, and what's the fix?",
+   "ctx": "",
+   "choices": [
+    "The database is too small",
+    "Use pre-signed URLs so phones upload straight to object storage",
+    "Compress captions",
+    "Add more feed caches"
+   ],
+   "answer": 1,
+   "why": "Slow uploads tie up app-server connections and push GB/s of bytes through them. Direct upload takes the bytes off the API path entirely."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why create the 150/640/1080 px sizes when a photo is uploaded rather than on every view?",
+   "ctx": "",
+   "choices": [
+    "Resizing is free",
+    "Phones can't show large images",
+    "Each size is made once and then served as a cached file, instead of resizing on many views",
+    "Object storage requires it"
+   ],
+   "answer": 2,
+   "why": "Uploads are 500× rarer than views. Paying the CPU once at upload keeps every view a plain cache hit."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Users edit photos, but the CDN keeps serving the old version for days, and purges are slow and expensive. What's the better design?",
+   "ctx": "",
+   "choices": [
+    "Version the image URL (id + version or hash), so a change is a new URL",
+    "Set the CDN TTL to 1 minute",
+    "Turn off the CDN for edited photos",
+    "Ask users to clear their cache"
+   ],
+   "answer": 0,
+   "why": "Immutable URLs can be cached forever and never need purging. The post simply points at the new file."
+  },
+  {
+   "kind": "Estimate",
+   "q": "100 million uploads a day, each stored as a 2 MB original plus ~0.5 MB of resized copies. How much new storage a day?",
+   "ctx": "",
+   "choices": [
+    "About 25 TB",
+    "About 250 TB",
+    "About 2.5 PB",
+    "About 25 PB"
+   ],
+   "answer": 1,
+   "why": "`10⁸ × 2.5 MB = 2.5×10¹⁴ B = 250 TB` a day, ~90 PB a year. Old originals move to cheaper storage."
+  }
+ ],
+ "build": "system-design/photo-sharing.game.json"
+}

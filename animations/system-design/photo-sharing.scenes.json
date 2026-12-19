@@ -1,0 +1,351 @@
+{
+ "title": "A photo from upload to a follower's screen",
+ "note": "Bytes go straight to storage; the API only handles small requests.",
+ "parts": [
+  {
+   "id": "fol",
+   "label": "Follower",
+   "sub": "scrolls the feed",
+   "icon": "person",
+   "x": 110,
+   "y": 140,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "up",
+   "label": "Uploader",
+   "sub": "posts a photo",
+   "icon": "person",
+   "x": 110,
+   "y": 410,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "api",
+   "label": "Photo API",
+   "sub": "URLs, posts, feed",
+   "icon": "api",
+   "x": 340,
+   "y": 285,
+   "color": "violet"
+  },
+  {
+   "id": "db",
+   "label": "Metadata + feeds",
+   "sub": "sharded, cached",
+   "icon": "database",
+   "x": 620,
+   "y": 140,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "obj",
+   "label": "Object storage",
+   "sub": "originals + sizes",
+   "icon": "cloud",
+   "x": 560,
+   "y": 405,
+   "color": "sky",
+   "kind": "db"
+  },
+  {
+   "id": "work",
+   "label": "Image workers",
+   "sub": "resize, strip EXIF",
+   "icon": "photo_library",
+   "x": 840,
+   "y": 405,
+   "color": "lime"
+  },
+  {
+   "id": "cdn",
+   "label": "CDN",
+   "sub": "immutable URLs",
+   "icon": "public",
+   "x": 860,
+   "y": 225,
+   "color": "teal"
+  }
+ ],
+ "links": [
+  [
+   "up",
+   "api"
+  ],
+  [
+   "up",
+   "obj"
+  ],
+  [
+   "api",
+   "db"
+  ],
+  [
+   "obj",
+   "work"
+  ],
+  [
+   "work",
+   "db"
+  ],
+  [
+   "fol",
+   "api"
+  ],
+  [
+   "cdn",
+   "obj"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "stage",
+   "label": "Photo"
+  },
+  {
+   "id": "lat",
+   "label": "Latency"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "URL",
+   "icon": "key",
+   "title": "Ask for a pre-signed upload URL",
+   "active": [
+    "up",
+    "api"
+   ],
+   "flows": [
+    {
+     "from": "up",
+     "to": "api",
+     "label": "POST /upload-url",
+     "delay": 0
+    },
+    {
+     "from": "api",
+     "to": "up",
+     "label": "photo 7319 · PUT URL · 15 min",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "fol",
+    "db",
+    "obj",
+    "work",
+    "cdn"
+   ],
+   "caption": "The URL allows one upload to one key, briefly.",
+   "explain": [
+    "The id is time-sortable, like Snowflake."
+   ],
+   "counters": {
+    "stage": "—",
+    "lat": "—"
+   }
+  },
+  {
+   "name": "Upload",
+   "icon": "cloud_upload",
+   "title": "Upload straight to object storage",
+   "active": [
+    "up",
+    "obj"
+   ],
+   "flows": [
+    {
+     "from": "up",
+     "to": "obj",
+     "label": "PUT 2 MB original",
+     "delay": 0
+    }
+   ],
+   "dim": [
+    "fol",
+    "api",
+    "db",
+    "work",
+    "cdn"
+   ],
+   "caption": "No app server holds the slow upload.",
+   "explain": [
+    "Resumable uploads survive a dropped connection."
+   ],
+   "counters": {
+    "stage": "uploaded",
+    "lat": "3 s on 4G"
+   }
+  },
+  {
+   "name": "Process",
+   "icon": "photo_library",
+   "title": "Workers make the sizes",
+   "active": [
+    "obj",
+    "work"
+   ],
+   "flows": [
+    {
+     "from": "obj",
+     "to": "work",
+     "label": "object-created event",
+     "delay": 0
+    },
+    {
+     "from": "work",
+     "to": "obj",
+     "label": "150 · 640 · 1080 px, no GPS",
+     "delay": 0.8,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "fol",
+    "up",
+    "api",
+    "db",
+    "cdn"
+   ],
+   "caption": "Made once at upload, served many times.",
+   "explain": [
+    "Keyed by photo id, so a retry rewrites the same files."
+   ],
+   "counters": {
+    "stage": "processed",
+    "lat": "1.2 s"
+   }
+  },
+  {
+   "name": "Publish",
+   "icon": "dynamic_feed",
+   "title": "Publish and fan out",
+   "active": [
+    "work",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "work",
+     "to": "db",
+     "label": "photo 7319 ready",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "tags": [
+    {
+     "on": "db",
+     "text": "id pushed to followers' feeds"
+    }
+   ],
+   "dim": [
+    "fol",
+    "up",
+    "api",
+    "obj",
+    "cdn"
+   ],
+   "caption": "The same fan-out as Day 25's news feed.",
+   "explain": [
+    "Huge accounts are merged in at read time instead."
+   ],
+   "counters": {
+    "stage": "posted",
+    "lat": "—"
+   }
+  },
+  {
+   "name": "Feed",
+   "icon": "view_list",
+   "title": "The follower loads the feed",
+   "active": [
+    "fol",
+    "api",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "fol",
+     "to": "api",
+     "label": "GET /feed",
+     "delay": 0
+    },
+    {
+     "from": "api",
+     "to": "db",
+     "label": "20 ids from feed cache",
+     "delay": 0.5
+    },
+    {
+     "from": "api",
+     "to": "fol",
+     "label": "captions + CDN URLs",
+     "delay": 1.0,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "up",
+    "obj",
+    "work",
+    "cdn"
+   ],
+   "caption": "The feed returns URLs, never image bytes.",
+   "explain": [
+    "Metadata comes from the cache, not the shards."
+   ],
+   "counters": {
+    "stage": "in feed",
+    "lat": "60 ms"
+   }
+  },
+  {
+   "name": "View",
+   "icon": "image",
+   "title": "Images come from the CDN",
+   "active": [
+    "fol",
+    "cdn"
+   ],
+   "flows": [
+    {
+     "from": "fol",
+     "to": "cdn",
+     "label": "GET 7319_v1_640.webp",
+     "delay": 0
+    }
+   ],
+   "tags": [
+    {
+     "on": "cdn",
+     "text": "hit · 20 ms · cached for a year",
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "up",
+    "api",
+    "db",
+    "obj",
+    "work"
+   ],
+   "caption": "Over 90% of image requests never reach storage.",
+   "explain": [
+    "An edit gets a new URL, so nothing is purged."
+   ],
+   "counters": {
+    "stage": "seen",
+    "lat": "20 ms"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

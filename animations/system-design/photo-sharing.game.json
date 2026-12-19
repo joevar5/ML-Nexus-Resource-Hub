@@ -1,0 +1,327 @@
+{
+ "title": "Build it: 580,000 photos a second",
+ "intro": "Phones upload photos to the API, which saves them in the database and serves them back at full size. Each stage brings more users. Pick the fix.",
+ "outro": "Direct uploads with pre-signed URLs, image workers that make every size at upload, a CDN with immutable URLs, metadata sharded by user, and a fan-out feed cache.",
+ "start": [
+  "apps",
+  "api",
+  "db"
+ ],
+ "metrics": [
+  {
+   "id": "up",
+   "label": "Upload failures"
+  },
+  {
+   "id": "p99",
+   "label": "Feed p99"
+  },
+  {
+   "id": "egress",
+   "label": "Origin egress"
+  },
+  {
+   "id": "cpu",
+   "label": "DB CPU"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "apps",
+   "label": "Mobile apps",
+   "icon": "smartphone",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "api",
+   "label": "Photo API",
+   "icon": "api",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "presign",
+   "label": "Direct upload to storage",
+   "icon": "cloud_upload",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "cdn",
+   "label": "CDN",
+   "icon": "public",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "workers",
+   "label": "Image workers",
+   "icon": "photo_library",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "db",
+   "label": "Metadata DB",
+   "icon": "database",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "shards",
+   "label": "Shard by user",
+   "icon": "grid_view",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "feed",
+   "label": "Feed cache",
+   "icon": "dynamic_feed",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "apps",
+   "api"
+  ],
+  [
+   "api",
+   "presign"
+  ],
+  [
+   "presign",
+   "cdn"
+  ],
+  [
+   "workers",
+   "db"
+  ],
+  [
+   "api",
+   "db"
+  ],
+  [
+   "db",
+   "shards"
+  ],
+  [
+   "shards",
+   "feed"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Uploads choke the API",
+   "fails": "presign",
+   "alert": {
+    "name": "Evening peak: API threads exhausted by slow uploads"
+   },
+   "metrics": {
+    "up": "8%",
+    "p99": "3.2 s",
+    "egress": "—",
+    "cpu": "70%"
+   },
+   "bad": [
+    "up",
+    "p99"
+   ],
+   "after": {
+    "up": "0.3%",
+    "p99": "400 ms"
+   },
+   "question": "Every 2 MB upload streams through an API server, and the bytes are stored in the database. What changes?",
+   "choices": [
+    {
+     "label": "Pre-signed URLs: phones upload directly to object storage; the DB keeps only metadata",
+     "sub": "Bytes skip the API",
+     "why": "API servers handle small requests again, and blobs live where they're cheap and durable.",
+     "correct": true
+    },
+    {
+     "label": "More API servers",
+     "sub": "Scale out",
+     "why": "You're scaling a fleet to move bytes it doesn't need to touch."
+    },
+    {
+     "label": "Lower photo quality",
+     "sub": "Smaller uploads",
+     "why": "Users notice, and the API still carries every byte."
+    }
+   ],
+   "adds": [
+    "presign"
+   ]
+  },
+  {
+   "title": "Phones download 2 MB originals",
+   "fails": "workers",
+   "alert": {
+    "name": "Feed images: 2.1 MB each; data complaints"
+   },
+   "metrics": {
+    "up": "0.3%",
+    "p99": "400 ms",
+    "egress": "1.2 TB/s",
+    "cpu": "40%"
+   },
+   "bad": [
+    "egress"
+   ],
+   "after": {
+    "egress": "60 GB/s"
+   },
+   "question": "Feeds show the original photo, shrunk on the phone. What do you add?",
+   "choices": [
+    {
+     "label": "Image workers triggered by upload events make 150/640/1080 px versions",
+     "sub": "Right size for the screen",
+     "why": "A feed image drops from ~2 MB to ~100 KB, made once per upload.",
+     "correct": true
+    },
+    {
+     "label": "Resize on every request in the API",
+     "sub": "On the fly",
+     "why": "580K resizes a second burns CPU for the same result again and again."
+    },
+    {
+     "label": "Let the phone pick a lower quality",
+     "sub": "Client choice",
+     "why": "It still downloads the original before shrinking it."
+    }
+   ],
+   "adds": [
+    "workers"
+   ]
+  },
+  {
+   "title": "The bandwidth bill",
+   "fails": "cdn",
+   "alert": {
+    "name": "Storage egress: 60 GB/s; slow loads in Asia"
+   },
+   "metrics": {
+    "up": "0.3%",
+    "p99": "400 ms",
+    "egress": "60 GB/s",
+    "cpu": "40%"
+   },
+   "bad": [
+    "egress"
+   ],
+   "after": {
+    "egress": "4 GB/s"
+   },
+   "question": "Every image view is served from storage in one region. What next?",
+   "choices": [
+    {
+     "label": "A CDN with immutable, versioned image URLs, cached for a year",
+     "sub": "Serve from the edge",
+     "why": "Over 90% of views hit a nearby edge; edits get new URLs, so nothing needs purging.",
+     "correct": true
+    },
+    {
+     "label": "Read replicas of storage",
+     "sub": "More copies",
+     "why": "Still far from most users, and you pay origin egress on every view."
+    },
+    {
+     "label": "A CDN with a 1-minute TTL",
+     "sub": "Safe edits",
+     "why": "Most requests miss and go back to storage."
+    }
+   ],
+   "adds": [
+    "cdn"
+   ]
+  },
+  {
+   "title": "The metadata database hits its limit",
+   "fails": "shards",
+   "alert": {
+    "name": "Metadata DB: 2B photos, CPU 92%"
+   },
+   "metrics": {
+    "up": "0.3%",
+    "p99": "900 ms",
+    "egress": "4 GB/s",
+    "cpu": "92%"
+   },
+   "bad": [
+    "cpu",
+    "p99"
+   ],
+   "after": {
+    "cpu": "35%",
+    "p99": "120 ms"
+   },
+   "question": "One database holds every photo's metadata. Profile grids and feeds read it constantly. How do you split it?",
+   "choices": [
+    {
+     "label": "Shard by user id, with time-sortable photo ids that encode the shard",
+     "sub": "One user, one shard",
+     "why": "A profile grid is one query on one shard, and any id tells you where it lives.",
+     "correct": true
+    },
+    {
+     "label": "Shard by photo id, randomly",
+     "sub": "Even spread",
+     "why": "A profile grid then queries every shard."
+    },
+    {
+     "label": "A bigger instance",
+     "sub": "Scale up",
+     "why": "Buys months; uploads add 100M rows a day."
+    }
+   ],
+   "adds": [
+    "shards"
+   ]
+  },
+  {
+   "title": "Feeds are a giant join",
+   "fails": "feed",
+   "alert": {
+    "name": "Feed query: follows ⨝ photos, p99 1.8 s"
+   },
+   "metrics": {
+    "up": "0.3%",
+    "p99": "1.8 s",
+    "egress": "4 GB/s",
+    "cpu": "60%"
+   },
+   "bad": [
+    "p99"
+   ],
+   "after": {
+    "p99": "60 ms"
+   },
+   "question": "Each feed load finds everyone you follow and their latest photos across shards. What do you do?",
+   "choices": [
+    {
+     "label": "Fan out new photo ids into each follower's feed list in a cache; merge huge accounts at read time",
+     "sub": "Precompute feeds",
+     "why": "A feed is one cache read plus hydration; celebrities don't cause million-row fan-outs.",
+     "correct": true
+    },
+    {
+     "label": "Cache each feed for an hour",
+     "sub": "Stale is fine",
+     "why": "New posts don't show up for an hour."
+    },
+    {
+     "label": "Index the follows table",
+     "sub": "Faster join",
+     "why": "It's still a scatter-gather across shards on every scroll."
+    }
+   ],
+   "adds": [
+    "feed"
+   ]
+  }
+ ]
+}
