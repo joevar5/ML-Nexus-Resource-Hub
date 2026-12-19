@@ -33,6 +33,10 @@ function openChatGPT(mode, selection = '') {
     window.open(`https://chatgpt.com/?q=${encodeURIComponent(prompt)}`, '_blank', 'noopener');
 }
 
+// AI Skills popover on touch screens: open the chat app with the InfraDojo skill as the tutor prompt.
+const SKILL_PROMPT = `Act as my InfraDojo tutor. Read the tutor skill here first and follow it: ${RAW_BASE}plugin/infradojo/skills/infradojo/SKILL.md\nThe lessons are in that repo. Start by asking what I want to learn: a lesson, a quiz, or a mock interview.\n\n${TUTOR_RULES}`;
+document.querySelectorAll('.skp-dl[data-open]').forEach(a => { a.href = `${a.dataset.open}?q=${encodeURIComponent(SKILL_PROMPT)}`; });
+
 let activeCategory = null;
 let stats = { lessons: '0', designs: '0', projects: '0' };
 // storage can be blocked (cookies off) or corrupted: either must not stop the site loading
