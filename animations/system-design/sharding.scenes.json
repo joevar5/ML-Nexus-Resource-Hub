@@ -1,0 +1,316 @@
+{
+ "title": "Splitting one database into four",
+ "note": "Example: 30,000 writes a second; one primary handles about 8,000.",
+ "parts": [
+  {
+   "id": "app",
+   "label": "Order service",
+   "sub": "30K writes / s",
+   "icon": "dns",
+   "x": 110,
+   "y": 240,
+   "color": "sky"
+  },
+  {
+   "id": "router",
+   "label": "Shard router",
+   "sub": "hash(user_id)",
+   "icon": "call_split",
+   "x": 400,
+   "y": 240,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "s1",
+   "label": "Shard 1",
+   "sub": "users A",
+   "icon": "database",
+   "x": 680,
+   "y": 55,
+   "color": "lime",
+   "kind": "db"
+  },
+  {
+   "id": "s2",
+   "label": "Shard 2",
+   "sub": "users B",
+   "icon": "database",
+   "x": 860,
+   "y": 160,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "s3",
+   "label": "Shard 3",
+   "sub": "users C",
+   "icon": "database",
+   "x": 660,
+   "y": 275,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "s4",
+   "label": "Shard 4",
+   "sub": "users D",
+   "icon": "database",
+   "x": 860,
+   "y": 385,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "app",
+   "router"
+  ],
+  [
+   "router",
+   "s1"
+  ],
+  [
+   "router",
+   "s2"
+  ],
+  [
+   "router",
+   "s3"
+  ],
+  [
+   "router",
+   "s4"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "per",
+   "label": "Writes per shard"
+  },
+  {
+   "id": "shards",
+   "label": "Shards"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "One box",
+   "icon": "database",
+   "title": "One primary can’t keep up",
+   "active": [
+    "app",
+    "s1"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "s1",
+     "label": "30,000 writes / s",
+     "delay": 0,
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "s1"
+   ],
+   "caption": "Bigger machine, replicas and a cache are done; writes still overflow.",
+   "explain": [
+    "Replicas help reads, never writes."
+   ],
+   "counters": {
+    "per": "30,000",
+    "shards": "1"
+   }
+  },
+  {
+   "name": "Split",
+   "icon": "call_split",
+   "title": "Hash the user id to pick a shard",
+   "show": [
+    "router",
+    "s2",
+    "s3",
+    "s4"
+   ],
+   "active": [
+    "app",
+    "router",
+    "s1",
+    "s2",
+    "s3",
+    "s4"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "router",
+     "label": "order for user 42",
+     "delay": 0
+    },
+    {
+     "from": "router",
+     "to": "s1",
+     "label": "7,500",
+     "delay": 0.7,
+     "kind": "ok"
+    },
+    {
+     "from": "router",
+     "to": "s2",
+     "label": "7,500",
+     "delay": 0.7,
+     "kind": "ok"
+    },
+    {
+     "from": "router",
+     "to": "s3",
+     "label": "7,500",
+     "delay": 0.7,
+     "kind": "ok"
+    },
+    {
+     "from": "router",
+     "to": "s4",
+     "label": "7,500",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "caption": "\"Orders for user 42\" now touches one shard.",
+   "explain": [
+    "Pick a key most queries include, with many even values."
+   ],
+   "counters": {
+    "per": "7,500",
+    "shards": "4"
+   }
+  },
+  {
+   "name": "Hot key",
+   "icon": "local_fire_department",
+   "title": "One huge customer overloads a shard",
+   "show": [
+    "router",
+    "s2",
+    "s3",
+    "s4"
+   ],
+   "active": [
+    "router",
+    "s3"
+   ],
+   "flows": [
+    {
+     "from": "router",
+     "to": "s3",
+     "label": "cust:9 · 12,000 / s",
+     "delay": 0,
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "s3"
+   ],
+   "tags": [
+    {
+     "on": "s3",
+     "text": "hot key",
+     "kind": "err"
+    }
+   ],
+   "caption": "Even data, uneven load: a celebrity or a big business account.",
+   "explain": [
+    "Its shard overloads while the others idle."
+   ],
+   "counters": {
+    "per": "19,500 on shard 3",
+    "shards": "4"
+   }
+  },
+  {
+   "name": "Salt",
+   "icon": "grain",
+   "title": "Split the hot key with a suffix",
+   "show": [
+    "router",
+    "s2",
+    "s3",
+    "s4"
+   ],
+   "active": [
+    "router",
+    "s2",
+    "s3",
+    "s4"
+   ],
+   "flows": [
+    {
+     "from": "router",
+     "to": "s2",
+     "label": "cust:9#0–3",
+     "delay": 0
+    },
+    {
+     "from": "router",
+     "to": "s3",
+     "label": "cust:9#4–6",
+     "delay": 0
+    },
+    {
+     "from": "router",
+     "to": "s4",
+     "label": "cust:9#7–9",
+     "delay": 0
+    }
+   ],
+   "caption": "Writes go to cust:9#0 … #9 at random, spread over shards.",
+   "explain": [
+    "Reads sum all ten."
+   ],
+   "counters": {
+    "per": "~10,500",
+    "shards": "4"
+   }
+  },
+  {
+   "name": "Grow",
+   "icon": "add_circle",
+   "title": "Grow with logical shards, not a new modulus",
+   "show": [
+    "router",
+    "s2",
+    "s3",
+    "s4"
+   ],
+   "active": [
+    "router",
+    "s1",
+    "s2",
+    "s3",
+    "s4"
+   ],
+   "flows": [
+    {
+     "from": "router",
+     "to": "s4",
+     "label": "move logical shards 769–1,023",
+     "delay": 0,
+     "kind": "obs"
+    }
+   ],
+   "caption": "1,024 logical shards on 4 machines: grow by moving whole logical shards.",
+   "explain": [
+    "hash % 5 instead would move about 80% of keys."
+   ],
+   "counters": {
+    "per": "~7,500",
+    "shards": "1,024 logical"
+   }
+  }
+ ]
+}

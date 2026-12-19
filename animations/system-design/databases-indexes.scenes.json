@@ -1,0 +1,269 @@
+{
+ "title": "The right store for each shape of data",
+ "note": "Example: a shop with 100M orders, 2B click events a day and 50M images.",
+ "parts": [
+  {
+   "id": "app",
+   "label": "Shop",
+   "sub": "app servers",
+   "icon": "storefront",
+   "x": 110,
+   "y": 230,
+   "color": "slate"
+  },
+  {
+   "id": "pg",
+   "label": "PostgreSQL",
+   "sub": "orders · B-tree",
+   "icon": "database",
+   "x": 430,
+   "y": 230,
+   "color": "sky",
+   "kind": "db"
+  },
+  {
+   "id": "search",
+   "label": "Search engine",
+   "sub": "inverted index",
+   "icon": "search",
+   "x": 700,
+   "y": 80,
+   "color": "violet",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "cols",
+   "label": "Column store",
+   "sub": "analytics",
+   "icon": "view_column",
+   "x": 860,
+   "y": 230,
+   "color": "teal",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "s3",
+   "label": "Object storage",
+   "sub": "images",
+   "icon": "photo_library",
+   "x": 700,
+   "y": 380,
+   "color": "peach",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "app",
+   "pg"
+  ],
+  [
+   "pg",
+   "search"
+  ],
+  [
+   "pg",
+   "cols"
+  ],
+  [
+   "app",
+   "s3"
+  ],
+  [
+   "app",
+   "search"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "query",
+   "label": "Query"
+  },
+  {
+   "id": "time",
+   "label": "Time"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Scan",
+   "icon": "manage_search",
+   "title": "No index: read every row",
+   "active": [
+    "app",
+    "pg"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "pg",
+     "label": "WHERE user_id = 42",
+     "delay": 0,
+     "kind": "obs"
+    }
+   ],
+   "warn": [
+    "pg"
+   ],
+   "tags": [
+    {
+     "on": "pg",
+     "text": "scanning 100M rows",
+     "kind": "err"
+    }
+   ],
+   "caption": "Without an index the database scans all 100M rows.",
+   "explain": [
+    "`EXPLAIN` would show a sequential scan."
+   ],
+   "counters": {
+    "query": "orders by user",
+    "time": "minutes"
+   }
+  },
+  {
+   "name": "Index",
+   "icon": "account_tree",
+   "title": "A B-tree index finds rows in a few reads",
+   "active": [
+    "app",
+    "pg"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "pg",
+     "label": "WHERE user_id = 42",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "tags": [
+    {
+     "on": "pg",
+     "text": "idx (user_id, created_at)"
+    }
+   ],
+   "caption": "A sorted tree: three or four page reads among billions of rows.",
+   "explain": [
+    "Each index slows writes a little, so index what you query."
+   ],
+   "counters": {
+    "query": "orders by user",
+    "time": "3 ms"
+   }
+  },
+  {
+   "name": "Search",
+   "icon": "search",
+   "title": "Text search uses an inverted index",
+   "show": [
+    "search"
+   ],
+   "active": [
+    "app",
+    "pg",
+    "search"
+   ],
+   "flows": [
+    {
+     "from": "pg",
+     "to": "search",
+     "label": "copy changes",
+     "delay": 0
+    },
+    {
+     "from": "app",
+     "to": "search",
+     "label": "\"wireless headphones\"",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Each word maps to the documents that contain it; stems match plurals.",
+   "explain": [
+    "The search index is a copy, a few seconds behind."
+   ],
+   "counters": {
+    "query": "product search",
+    "time": "20 ms"
+   }
+  },
+  {
+   "name": "Analytics",
+   "icon": "insights",
+   "title": "Reports go to a column store",
+   "show": [
+    "search",
+    "cols"
+   ],
+   "active": [
+    "pg",
+    "cols"
+   ],
+   "flows": [
+    {
+     "from": "pg",
+     "to": "cols",
+     "label": "copy events",
+     "delay": 0
+    }
+   ],
+   "tags": [
+    {
+     "on": "cols",
+     "text": "SUM over 2B rows"
+    }
+   ],
+   "caption": "Summing one column over 2B rows reads only that column.",
+   "explain": [
+    "Running it on the orders database would slow checkout."
+   ],
+   "counters": {
+    "query": "revenue by day",
+    "time": "seconds"
+   }
+  },
+  {
+   "name": "Files",
+   "icon": "image",
+   "title": "Files go to object storage",
+   "show": [
+    "search",
+    "cols",
+    "s3"
+   ],
+   "active": [
+    "app",
+    "s3",
+    "pg"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "s3",
+     "label": "shoe-77.jpg · 2 MB",
+     "delay": 0
+    },
+    {
+     "from": "app",
+     "to": "pg",
+     "label": "key + owner",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Big files live in object storage; the database keeps their metadata.",
+   "explain": [
+    "A CDN in front serves the popular ones."
+   ],
+   "counters": {
+    "query": "product image",
+    "time": "direct"
+   }
+  }
+ ]
+}

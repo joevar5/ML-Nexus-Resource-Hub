@@ -1,0 +1,276 @@
+{
+ "title": "Paying exactly once over a flaky network",
+ "note": "Example: Maya taps Pay for $20; the processor reply is lost.",
+ "parts": [
+  {
+   "id": "app",
+   "label": "Maya's app",
+   "sub": "taps Pay",
+   "icon": "smartphone",
+   "x": 110,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "pay",
+   "label": "Payment service",
+   "sub": "retries once",
+   "icon": "payments",
+   "x": 420,
+   "y": 230,
+   "color": "violet"
+  },
+  {
+   "id": "db",
+   "label": "Payments DB",
+   "sub": "idempotency keys",
+   "icon": "database",
+   "x": 420,
+   "y": 400,
+   "color": "lime",
+   "kind": "db"
+  },
+  {
+   "id": "psp",
+   "label": "Card processor",
+   "sub": "charges cards",
+   "icon": "credit_card",
+   "x": 760,
+   "y": 230,
+   "color": "peach",
+   "kind": "tool"
+  }
+ ],
+ "links": [
+  [
+   "app",
+   "pay"
+  ],
+  [
+   "pay",
+   "db"
+  ],
+  [
+   "pay",
+   "psp"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "charges",
+   "label": "Times charged"
+  },
+  {
+   "id": "key",
+   "label": "Idempotency key"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Lost reply",
+   "icon": "help",
+   "title": "The reply is lost: was the card charged?",
+   "active": [
+    "app",
+    "pay",
+    "psp"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "pay",
+     "label": "pay $20",
+     "delay": 0
+    },
+    {
+     "from": "pay",
+     "to": "psp",
+     "label": "charge $20",
+     "delay": 0.6
+    },
+    {
+     "from": "psp",
+     "to": "pay",
+     "label": "reply lost",
+     "delay": 1.3,
+     "kind": "err"
+    }
+   ],
+   "tags": [
+    {
+     "on": "pay",
+     "text": "timeout",
+     "kind": "err"
+    }
+   ],
+   "caption": "Lost request, lost reply and slow call all look the same to the caller.",
+   "explain": [
+    "Any retry may repeat work that already happened."
+   ],
+   "counters": {
+    "charges": "1 (unknown)",
+    "key": "none"
+   }
+  },
+  {
+   "name": "Double",
+   "icon": "content_copy",
+   "title": "A blind retry charges twice",
+   "active": [
+    "app",
+    "pay",
+    "psp"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "pay",
+     "label": "retry",
+     "delay": 0
+    },
+    {
+     "from": "pay",
+     "to": "psp",
+     "label": "charge $20 again",
+     "delay": 0.6,
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "psp"
+   ],
+   "caption": "Charging isn't idempotent: doing it twice charges twice.",
+   "explain": [
+    "So make the operation safe to repeat."
+   ],
+   "counters": {
+    "charges": "2",
+    "key": "none"
+   }
+  },
+  {
+   "name": "Key",
+   "icon": "key",
+   "title": "Store a key with the result, in one transaction",
+   "active": [
+    "app",
+    "pay",
+    "db",
+    "psp"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "pay",
+     "label": "pay $20 · key 7f3c",
+     "delay": 0
+    },
+    {
+     "from": "pay",
+     "to": "psp",
+     "label": "charge · key 7f3c",
+     "delay": 0.6
+    },
+    {
+     "from": "pay",
+     "to": "db",
+     "label": "insert key + result",
+     "delay": 1.2,
+     "kind": "ok"
+    }
+   ],
+   "caption": "One key per operation, made when Maya taps Pay, sent on every retry.",
+   "explain": [
+    "A unique constraint stops two attempts racing."
+   ],
+   "counters": {
+    "charges": "1",
+    "key": "7f3c"
+   }
+  },
+  {
+   "name": "Replay",
+   "icon": "replay",
+   "title": "A retry with the same key returns the stored result",
+   "active": [
+    "app",
+    "pay",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "pay",
+     "label": "retry · key 7f3c",
+     "delay": 0
+    },
+    {
+     "from": "pay",
+     "to": "db",
+     "label": "seen? yes",
+     "delay": 0.6,
+     "kind": "ok"
+    },
+    {
+     "from": "pay",
+     "to": "app",
+     "label": "paid (stored)",
+     "delay": 1.2,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "psp"
+   ],
+   "caption": "No second charge: the work is skipped and the first answer is returned.",
+   "explain": [
+    "Stripe keeps keys for at least 24 hours."
+   ],
+   "counters": {
+    "charges": "1",
+    "key": "7f3c"
+   }
+  },
+  {
+   "name": "Backoff",
+   "icon": "timer",
+   "title": "Retries wait longer each time, with jitter",
+   "active": [
+    "app",
+    "pay"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "pay",
+     "label": "try 1",
+     "delay": 0,
+     "kind": "err"
+    },
+    {
+     "from": "app",
+     "to": "pay",
+     "label": "wait ~100 ms · try 2",
+     "delay": 0.8,
+     "kind": "err"
+    },
+    {
+     "from": "app",
+     "to": "pay",
+     "label": "wait ~400 ms · try 3",
+     "delay": 1.8,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Exponential backoff plus a random part, so failed clients don't retry in sync.",
+   "explain": [
+    "Retry at one layer only, or retries multiply."
+   ],
+   "counters": {
+    "charges": "1",
+    "key": "7f3c"
+   }
+  }
+ ]
+}

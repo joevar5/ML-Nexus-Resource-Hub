@@ -1,0 +1,303 @@
+{
+ "title": "Making the server speak first",
+ "note": "Example: 1 million open apps; Ali sends Maya a message.",
+ "parts": [
+  {
+   "id": "maya",
+   "label": "Maya's phone",
+   "sub": "open app",
+   "icon": "smartphone",
+   "x": 110,
+   "y": 120,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "s1",
+   "label": "Connection server A",
+   "sub": "holds Maya's socket",
+   "icon": "dns",
+   "x": 430,
+   "y": 120,
+   "color": "violet"
+  },
+  {
+   "id": "bus",
+   "label": "Pub/sub",
+   "sub": "Redis channel",
+   "icon": "hub",
+   "x": 430,
+   "y": 340,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "s2",
+   "label": "Connection server B",
+   "sub": "holds Ali's socket",
+   "icon": "dns",
+   "x": 760,
+   "y": 340,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "ali",
+   "label": "Ali's phone",
+   "sub": "sending",
+   "icon": "smartphone",
+   "x": 760,
+   "y": 120,
+   "color": "slate",
+   "kind": "person",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "maya",
+   "s1"
+  ],
+  [
+   "s1",
+   "bus"
+  ],
+  [
+   "s2",
+   "bus"
+  ],
+  [
+   "ali",
+   "s2"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "load",
+   "label": "Requests / s"
+  },
+  {
+   "id": "delay",
+   "label": "Delay"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Polling",
+   "icon": "refresh",
+   "title": "Short polling: ask every 5 seconds",
+   "active": [
+    "maya",
+    "s1"
+   ],
+   "flows": [
+    {
+     "from": "maya",
+     "to": "s1",
+     "label": "anything new?",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "s1",
+     "to": "maya",
+     "label": "no",
+     "delay": 0.6
+    },
+    {
+     "from": "maya",
+     "to": "s1",
+     "label": "anything new?",
+     "delay": 1.2,
+     "kind": "obs"
+    },
+    {
+     "from": "s1",
+     "to": "maya",
+     "label": "no",
+     "delay": 1.8
+    }
+   ],
+   "caption": "A million apps polling every 5 s is 200,000 requests a second, mostly empty.",
+   "explain": [
+    "And a message can wait up to 5 seconds."
+   ],
+   "counters": {
+    "load": "200,000",
+    "delay": "up to 5 s"
+   }
+  },
+  {
+   "name": "Long poll",
+   "icon": "hourglass_top",
+   "title": "Long polling: hold the request open",
+   "active": [
+    "maya",
+    "s1"
+   ],
+   "flows": [
+    {
+     "from": "maya",
+     "to": "s1",
+     "label": "GET /updates?since=812",
+     "delay": 0
+    },
+    {
+     "from": "s1",
+     "to": "maya",
+     "label": "1 new event",
+     "delay": 1.4,
+     "kind": "ok"
+    }
+   ],
+   "tags": [
+    {
+     "on": "s1",
+     "text": "waiting…"
+    }
+   ],
+   "caption": "The server answers only when there's news or after ~30 s, then the client asks again.",
+   "explain": [
+    "Plain HTTP, but one request per batch of messages."
+   ],
+   "counters": {
+    "load": "~1 per event",
+    "delay": "< 1 s"
+   }
+  },
+  {
+   "name": "SSE",
+   "icon": "stream",
+   "title": "Server-sent events: one long response",
+   "active": [
+    "maya",
+    "s1"
+   ],
+   "flows": [
+    {
+     "from": "s1",
+     "to": "maya",
+     "label": "data: score 1-0",
+     "delay": 0
+    },
+    {
+     "from": "s1",
+     "to": "maya",
+     "label": "data: score 2-0",
+     "delay": 0.8
+    },
+    {
+     "from": "s1",
+     "to": "maya",
+     "label": "data: score 2-1",
+     "delay": 1.6
+    }
+   ],
+   "caption": "The server keeps writing events into one open HTTP response.",
+   "explain": [
+    "One-way only, with automatic reconnect: ideal for feeds and AI streaming."
+   ],
+   "counters": {
+    "load": "one stream",
+    "delay": "< 1 s"
+   }
+  },
+  {
+   "name": "WebSocket",
+   "icon": "sync_alt",
+   "title": "WebSocket: two-way, always open",
+   "active": [
+    "maya",
+    "s1"
+   ],
+   "flows": [
+    {
+     "from": "maya",
+     "to": "s1",
+     "label": "Upgrade: websocket",
+     "delay": 0
+    },
+    {
+     "from": "s1",
+     "to": "maya",
+     "label": "101 Switching Protocols",
+     "delay": 0.7,
+     "kind": "ok"
+    },
+    {
+     "from": "maya",
+     "to": "s1",
+     "label": "typing…",
+     "delay": 1.4
+    },
+    {
+     "from": "s1",
+     "to": "maya",
+     "label": "new message",
+     "delay": 1.9
+    }
+   ],
+   "caption": "After the upgrade, either side sends frames at any moment.",
+   "explain": [
+    "Chat, games and live maps use it."
+   ],
+   "counters": {
+    "load": "one socket",
+    "delay": "~50 ms"
+   }
+  },
+  {
+   "name": "Route",
+   "icon": "hub",
+   "title": "Reach Maya on another server",
+   "show": [
+    "bus",
+    "s2",
+    "ali"
+   ],
+   "active": [
+    "ali",
+    "s2",
+    "bus",
+    "s1",
+    "maya"
+   ],
+   "flows": [
+    {
+     "from": "ali",
+     "to": "s2",
+     "label": "msg for Maya",
+     "delay": 0
+    },
+    {
+     "from": "s2",
+     "to": "bus",
+     "label": "publish user:maya",
+     "delay": 0.6
+    },
+    {
+     "from": "bus",
+     "to": "s1",
+     "label": "deliver",
+     "delay": 1.2
+    },
+    {
+     "from": "s1",
+     "to": "maya",
+     "label": "new message",
+     "delay": 1.8,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Sockets are pinned to servers, so a pub/sub layer carries messages between them.",
+   "explain": [
+    "That's what makes connection servers stateful."
+   ],
+   "counters": {
+    "load": "one socket each",
+    "delay": "~100 ms"
+   }
+  }
+ ]
+}

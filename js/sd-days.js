@@ -61,7 +61,10 @@
     const pad = n => String(n).padStart(2, '0');
     // the old 28-day order, to carry saved progress over to day ids (logic.migrate)
     const OLD_IDS = 'zero-to-millions back-of-the-envelope interview-framework consistent-hashing key-value-store unique-id-generator url-shortener rate-limiter web-crawler notifications news-feed chat-system search-autocomplete video-streaming file-sync-storage proximity-service nearby-friends maps-navigation message-queue monitoring-alerting ad-click-aggregation hotel-reservation email-service object-storage game-leaderboard payment-system digital-wallet stock-exchange'.split(' ');
-    const load = () => { try { return logic.migrate(JSON.parse(localStorage.getItem(KEY)) || {}, OLD_IDS); } catch (e) { return {}; } };
+    // Basics days renamed on 2026-12-19 so the URL matches the title; carry their progress over
+    const RENAMED = { edge: 'proxies-load-balancers-cdns', 'real-time': 'real-time-connections', databases: 'databases-indexes', replication: 'replication-consistency', 'delivery-guarantees': 'retries-idempotency', concurrency: 'concurrency-transactions' };
+    const renamed = prog => { for (const [a, b] of Object.entries(RENAMED)) if (prog[a] && !prog[b]) { prog[b] = prog[a]; delete prog[a]; } return prog; };
+    const load = () => { try { return renamed(logic.migrate(JSON.parse(localStorage.getItem(KEY)) || {}, OLD_IDS)); } catch (e) { return {}; } };
     const save = v => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { /* private mode: progress isn't kept */ } };
     const today = () => { const t = new Date(); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; };
     const seedOf = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -314,6 +317,8 @@
                 if (t) { go(t.dataset.tab); return; }
                 const wp = e.target.closest('[data-warm]');
                 if (wp && st.warm) { st.warm.picked = +wp.dataset.warm; pr.warmOn = today(); persist(); brief(); return; }
+                // Skip folds the warm-up away; it comes back on this page tomorrow
+                if (e.target.closest('[data-sdd="warm-skip"]')) { st.warm = null; pr.warmOn = today(); persist(); brief(); return; }
                 if (e.target.closest('[data-sdd="explain"]')) {
                     const v = view.querySelector('.sdd-explain textarea')?.value.trim();
                     if (v) { pr.explain = v.slice(0, 400); persist(); play(); }
@@ -373,7 +378,7 @@
             const w = st.warm;
             if (!w) return '';
             const L = 'ABCD', q = w.q;
-            return `<div class="sdd-warm${w.picked != null ? ' answered just' : ''}"><div class="sdd-warmhead"><b>Warm-up</b><span>From Day ${pad(w.n)} · ${esc(w.title)}</span></div>
+            return `<div class="sdd-warm${w.picked != null ? ' answered just' : ''}"><div class="sdd-warmhead"><b>Warm-up</b><span>From Day ${pad(w.n)} · ${esc(w.title)}</span>${w.picked == null ? '<button type="button" class="sdd-link sdd-warmskip" data-sdd="warm-skip">Skip</button>' : ''}</div>
                 <h3>${fmt(q.q)}</h3>
                 <div class="sdd-opts">${logic.order(q).map((j, pos) => { const ch = q.choices[j];
                     const cls = w.picked == null ? '' : j === q.answer ? ' right' : j === w.picked ? ' wrong' : ' dim';

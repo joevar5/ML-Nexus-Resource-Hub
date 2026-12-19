@@ -57,13 +57,13 @@
    "file": "interview-framework.day.json"
   },
   {
-   "id": "edge",
+   "id": "proxies-load-balancers-cdns",
    "tag": "Traffic",
    "title": "Proxies, load balancers and CDNs",
    "icon": "edge",
    "quizOnly": true,
    "blurb": "What sits in front of your servers: reverse proxy, load balancer, API gateway and CDN, and when you need each.",
-   "file": "edge.day.json"
+   "file": "proxies-load-balancers-cdns.day.json"
   },
   {
    "id": "auth-security",
@@ -73,21 +73,21 @@
    "quizOnly": true,
    "blurb": "Sessions or JWTs, OAuth sign-in, TLS, and storing passwords and secrets safely.",
    "uses": [
-    "edge"
+    "proxies-load-balancers-cdns"
    ],
    "file": "auth-security.day.json"
   },
   {
-   "id": "real-time",
+   "id": "real-time-connections",
    "tag": "Push",
    "title": "Real-time connections",
    "icon": "wave",
    "quizOnly": true,
    "blurb": "Polling, long polling, server-sent events and WebSockets: how a server pushes news to a client.",
    "uses": [
-    "edge"
+    "proxies-load-balancers-cdns"
    ],
-   "file": "real-time.day.json"
+   "file": "real-time-connections.day.json"
   },
   {
    "id": "caching",
@@ -97,7 +97,7 @@
    "quizOnly": true,
    "blurb": "Where caches sit, from browser to disk, how to read and write through them, and how they go wrong.",
    "uses": [
-    "edge"
+    "proxies-load-balancers-cdns"
    ],
    "file": "caching.day.json"
   },
@@ -114,25 +114,25 @@
    "file": "redis.day.json"
   },
   {
-   "id": "databases",
+   "id": "databases-indexes",
    "tag": "Data",
    "title": "Databases and indexes",
    "icon": "db",
    "quizOnly": true,
    "blurb": "SQL and the NoSQL families, how indexes make reads fast, and which store fits which job.",
-   "file": "databases.day.json"
+   "file": "databases-indexes.day.json"
   },
   {
-   "id": "replication",
+   "id": "replication-consistency",
    "tag": "Data",
    "title": "Replication and consistency",
    "icon": "replica",
    "quizOnly": true,
    "blurb": "Copies of your data: leaders and followers, replica lag, quorums and the CAP trade-off.",
    "uses": [
-    "databases"
+    "databases-indexes"
    ],
-   "file": "replication.day.json"
+   "file": "replication-consistency.day.json"
   },
   {
    "id": "sharding",
@@ -142,8 +142,8 @@
    "quizOnly": true,
    "blurb": "Splitting data across machines: picking a shard key, hot keys, resharding and cross-shard queries.",
    "uses": [
-    "databases",
-    "replication"
+    "databases-indexes",
+    "replication-consistency"
    ],
    "file": "sharding.day.json"
   },
@@ -171,7 +171,7 @@
    "file": "queues-streams.day.json"
   },
   {
-   "id": "delivery-guarantees",
+   "id": "retries-idempotency",
    "tag": "Async",
    "title": "Retries and idempotency",
    "icon": "retry",
@@ -180,7 +180,7 @@
    "uses": [
     "queues-streams"
    ],
-   "file": "delivery-guarantees.day.json",
+   "file": "retries-idempotency.day.json",
    "real": [
     {
      "core": "system-design/aws-timeouts-retries",
@@ -191,17 +191,17 @@
    ]
   },
   {
-   "id": "concurrency",
+   "id": "concurrency-transactions",
    "tag": "Locks",
    "title": "Concurrency and transactions",
    "icon": "tx",
    "quizOnly": true,
    "blurb": "Transactions and isolation, optimistic and pessimistic locks, and 2PC, sagas and event sourcing across services.",
    "uses": [
-    "databases",
-    "delivery-guarantees"
+    "databases-indexes",
+    "retries-idempotency"
    ],
-   "file": "concurrency.day.json"
+   "file": "concurrency-transactions.day.json"
   },
   {
    "id": "coordination",
@@ -211,7 +211,7 @@
    "quizOnly": true,
    "blurb": "Heartbeats, gossip, leader election, leases and service discovery: how a cluster agrees on who is alive.",
    "uses": [
-    "replication"
+    "replication-consistency"
    ],
    "file": "coordination.day.json"
   },
@@ -222,10 +222,10 @@
    "icon": "kv",
    "blurb": "Partition, replicate and repair: quorums, vector clocks, gossip and Merkle trees.",
    "uses": [
-    "replication",
+    "replication-consistency",
     "consistent-hashing",
     "coordination",
-    "databases"
+    "databases-indexes"
    ],
    "file": "key-value-store.day.json"
   },
@@ -249,11 +249,11 @@
    "file": "url-shortener.day.json",
    "blurb": "Short codes, a read-heavy redirect path, and the 301 vs 302 decision.",
    "uses": [
-    "edge",
-    "databases",
+    "proxies-load-balancers-cdns",
+    "databases-indexes",
     "caching",
     "sharding",
-    "replication"
+    "replication-consistency"
    ],
    "real": [
     {
@@ -271,7 +271,7 @@
    "icon": "bucket",
    "blurb": "Five algorithms, where the limiter lives, and keeping counters right across many servers.",
    "uses": [
-    "edge",
+    "proxies-load-balancers-cdns",
     "redis"
    ],
    "real": [
@@ -293,7 +293,7 @@
    "uses": [
     "queues-streams",
     "caching",
-    "databases",
+    "databases-indexes",
     "consistent-hashing"
    ],
    "file": "web-crawler.day.json"
@@ -306,8 +306,8 @@
    "blurb": "Push, SMS and email through per-channel queues, with retries, templates and opt-outs.",
    "uses": [
     "queues-streams",
-    "delivery-guarantees",
-    "real-time"
+    "retries-idempotency",
+    "real-time-connections"
    ],
    "real": [
     {
@@ -329,7 +329,7 @@
     "caching",
     "redis",
     "queues-streams",
-    "databases"
+    "databases-indexes"
    ],
    "real": [
     {
@@ -348,7 +348,7 @@
    "icon": "chat",
    "blurb": "WebSockets, message IDs, multi-device sync and online presence.",
    "uses": [
-    "real-time",
+    "real-time-connections",
     "auth-security",
     "redis",
     "queues-streams",
@@ -372,7 +372,7 @@
    "blurb": "A trie with cached top-k at each node, rebuilt offline from query logs.",
    "uses": [
     "caching",
-    "databases",
+    "databases-indexes",
     "sharding"
    ],
    "file": "search-autocomplete.day.json"
@@ -384,10 +384,10 @@
    "icon": "video",
    "blurb": "Upload, a transcoding DAG, pre-signed URLs and the CDN bill.",
    "uses": [
-    "edge",
+    "proxies-load-balancers-cdns",
     "auth-security",
     "queues-streams",
-    "replication"
+    "replication-consistency"
    ],
    "file": "video-streaming.day.json"
   },
@@ -399,11 +399,11 @@
    "blurb": "Block-level sync, conflicts, and a strongly consistent metadata store.",
    "uses": [
     "auth-security",
-    "databases",
-    "replication",
-    "real-time",
+    "databases-indexes",
+    "replication-consistency",
+    "real-time-connections",
     "queues-streams",
-    "delivery-guarantees"
+    "retries-idempotency"
    ],
    "file": "file-sync-storage.day.json"
   },
@@ -414,12 +414,12 @@
    "icon": "pin",
    "blurb": "Grids, geohash, quadtrees and S2 for 'what is near me'.",
    "uses": [
-    "databases",
+    "databases-indexes",
     "redis",
     "caching",
-    "replication",
+    "replication-consistency",
     "sharding",
-    "concurrency"
+    "concurrency-transactions"
    ],
    "file": "proximity-service.day.json"
   },
@@ -430,7 +430,7 @@
    "icon": "friends",
    "blurb": "Live locations over WebSockets with a pub/sub channel per user.",
    "uses": [
-    "real-time",
+    "real-time-connections",
     "redis",
     "queues-streams",
     "consistent-hashing",
@@ -445,9 +445,9 @@
    "icon": "map",
    "blurb": "Map tiles, routing tiles, geocoding and an ETA that adapts to traffic.",
    "uses": [
-    "edge",
+    "proxies-load-balancers-cdns",
     "caching",
-    "real-time",
+    "real-time-connections",
     "queues-streams"
    ],
    "file": "maps-navigation.day.json"
@@ -460,8 +460,8 @@
    "blurb": "Partitions, consumer groups, in-sync replicas and delivery guarantees.",
    "uses": [
     "queues-streams",
-    "replication",
-    "delivery-guarantees",
+    "replication-consistency",
+    "retries-idempotency",
     "coordination",
     "caching"
    ],
@@ -475,9 +475,9 @@
    "blurb": "Pull vs push collection, a time-series store, downsampling and alerts.",
    "uses": [
     "queues-streams",
-    "databases",
+    "databases-indexes",
     "caching",
-    "delivery-guarantees"
+    "retries-idempotency"
    ],
    "file": "monitoring-alerting.day.json"
   },
@@ -489,8 +489,8 @@
    "blurb": "Windowed counts at a billion clicks a day, exactly once, with reconciliation.",
    "uses": [
     "queues-streams",
-    "delivery-guarantees",
-    "databases"
+    "retries-idempotency",
+    "databases-indexes"
    ],
    "file": "ad-click-aggregation.day.json"
   },
@@ -501,8 +501,8 @@
    "icon": "hotel",
    "blurb": "Inventory, double-booking and the three ways to stop it.",
    "uses": [
-    "concurrency",
-    "delivery-guarantees",
+    "concurrency-transactions",
+    "retries-idempotency",
     "caching",
     "sharding"
    ],
@@ -515,12 +515,12 @@
    "icon": "mail",
    "blurb": "Sending, receiving, metadata at scale, search and deliverability.",
    "uses": [
-    "databases",
+    "databases-indexes",
     "queues-streams",
     "auth-security",
-    "real-time",
+    "real-time-connections",
     "caching",
-    "replication"
+    "replication-consistency"
    ],
    "file": "email-service.day.json"
   },
@@ -531,8 +531,8 @@
    "icon": "obj",
    "blurb": "Data nodes, placement, erasure coding, versioning and multipart upload.",
    "uses": [
-    "replication",
-    "databases",
+    "replication-consistency",
+    "databases-indexes",
     "sharding",
     "auth-security"
    ],
@@ -547,7 +547,7 @@
    "uses": [
     "redis",
     "sharding",
-    "databases"
+    "databases-indexes"
    ],
    "file": "game-leaderboard.day.json"
   },
@@ -558,8 +558,8 @@
    "icon": "pay",
    "blurb": "Pay-in flows, idempotency, a double-entry ledger and reconciliation.",
    "uses": [
-    "delivery-guarantees",
-    "concurrency",
+    "retries-idempotency",
+    "concurrency-transactions",
     "queues-streams",
     "auth-security"
    ],
@@ -580,10 +580,10 @@
    "icon": "wallet",
    "blurb": "2PC, TC/C and sagas, then event sourcing for an auditable balance.",
    "uses": [
-    "concurrency",
-    "delivery-guarantees",
+    "concurrency-transactions",
+    "retries-idempotency",
     "sharding",
-    "replication",
+    "replication-consistency",
     "redis",
     "queues-streams"
    ],
@@ -596,10 +596,10 @@
    "icon": "book",
    "blurb": "Order books, a sequencer and a deterministic matching engine.",
    "uses": [
-    "concurrency",
+    "concurrency-transactions",
     "queues-streams",
-    "replication",
-    "real-time"
+    "replication-consistency",
+    "real-time-connections"
    ],
    "file": "stock-exchange.day.json"
   }

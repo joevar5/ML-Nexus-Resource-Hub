@@ -1,0 +1,198 @@
+{
+ "title": "Four steps in 45 minutes",
+ "note": "Example prompt: \"Design a news feed.\"",
+ "parts": [
+  {
+   "id": "you",
+   "label": "You",
+   "sub": "the candidate",
+   "icon": "person",
+   "x": 150,
+   "y": 110,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "iv",
+   "label": "Interviewer",
+   "sub": "the teammate",
+   "icon": "record_voice_over",
+   "x": 560,
+   "y": 110,
+   "color": "violet",
+   "kind": "person"
+  },
+  {
+   "id": "board",
+   "label": "Whiteboard",
+   "sub": "the design",
+   "icon": "dashboard",
+   "x": 780,
+   "y": 320,
+   "color": "sky"
+  }
+ ],
+ "links": [
+  [
+   "you",
+   "iv"
+  ],
+  [
+   "you",
+   "board"
+  ],
+  [
+   "iv",
+   "board"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "step",
+   "label": "Step"
+  },
+  {
+   "id": "time",
+   "label": "Time used"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Scope",
+   "icon": "help",
+   "title": "Step 1 · Ask before you draw",
+   "active": [
+    "you",
+    "iv"
+   ],
+   "flows": [
+    {
+     "from": "you",
+     "to": "iv",
+     "label": "who, how many, which features?",
+     "delay": 0
+    },
+    {
+     "from": "iv",
+     "to": "you",
+     "label": "mobile + web, 10M DAU",
+     "delay": 1.6,
+     "kind": "ok"
+    }
+   ],
+   "callouts": [
+    {
+     "on": "you",
+     "title": "Ask about",
+     "code": "Users     who, how many?\nFeatures  which are in scope?\nScale     reads vs writes, growth\nLimits    latency, budget",
+     "width": 300,
+     "dx": -20,
+     "dy": 330
+    }
+   ],
+   "caption": "Write the answers down: they are your requirements and estimates.",
+   "explain": [
+    "Never start with a box in minute one."
+   ],
+   "counters": {
+    "step": "1 of 4",
+    "time": "0–8 min"
+   }
+  },
+  {
+   "name": "Sketch",
+   "icon": "draw",
+   "title": "Step 2 · High-level design, agreed",
+   "active": [
+    "you",
+    "board",
+    "iv"
+   ],
+   "flows": [
+    {
+     "from": "you",
+     "to": "board",
+     "label": "clients → API → feed → DB",
+     "delay": 0
+    },
+    {
+     "from": "you",
+     "to": "iv",
+     "label": "does this look right?",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Draw the main boxes and walk one request through them.",
+   "explain": [
+    "Check in like a teammate before going deeper."
+   ],
+   "counters": {
+    "step": "2 of 4",
+    "time": "8–20 min"
+   }
+  },
+  {
+   "name": "Deep dive",
+   "icon": "zoom_in",
+   "title": "Step 3 · Go deep where it matters",
+   "active": [
+    "you",
+    "board",
+    "iv"
+   ],
+   "flows": [
+    {
+     "from": "iv",
+     "to": "you",
+     "label": "how does fan-out scale?",
+     "delay": 0
+    },
+    {
+     "from": "you",
+     "to": "board",
+     "label": "push vs pull, celebrities",
+     "delay": 0.8
+    }
+   ],
+   "tags": [
+    {
+     "on": "board",
+     "text": "fan-out"
+    }
+   ],
+   "caption": "Spend the time on the hardest part, not the easy boxes.",
+   "explain": [
+    "Name trade-offs out loud."
+   ],
+   "counters": {
+    "step": "3 of 4",
+    "time": "20–40 min"
+   }
+  },
+  {
+   "name": "Wrap up",
+   "icon": "flag",
+   "title": "Step 4 · Bottlenecks and next steps",
+   "active": [
+    "you",
+    "iv"
+   ],
+   "flows": [
+    {
+     "from": "you",
+     "to": "iv",
+     "label": "bottlenecks, monitoring, 10× growth",
+     "delay": 0
+    }
+   ],
+   "caption": "Recap in a few sentences and say what breaks first at 10×.",
+   "explain": [
+    "There is always a bottleneck: name it before they do."
+   ],
+   "counters": {
+    "step": "4 of 4",
+    "time": "40–45 min"
+   }
+  }
+ ]
+}

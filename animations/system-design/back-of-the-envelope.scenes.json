@@ -1,0 +1,222 @@
+{
+ "title": "Estimating a photo app",
+ "note": "Example: 100M daily users, 2 photo posts per user per day, 1 MB per photo.",
+ "parts": [
+  {
+   "id": "users",
+   "label": "Users",
+   "sub": "100M daily",
+   "icon": "groups",
+   "x": 110,
+   "y": 260,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "api",
+   "label": "API servers",
+   "sub": "write path",
+   "icon": "dns",
+   "x": 400,
+   "y": 260,
+   "color": "sky"
+  },
+  {
+   "id": "store",
+   "label": "Photo storage",
+   "sub": "object store",
+   "icon": "photo_library",
+   "x": 720,
+   "y": 260,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "cdn",
+   "label": "CDN",
+   "sub": "reads",
+   "icon": "public",
+   "x": 400,
+   "y": 70,
+   "color": "teal",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "users",
+   "api"
+  ],
+  [
+   "api",
+   "store"
+  ],
+  [
+   "users",
+   "cdn"
+  ],
+  [
+   "cdn",
+   "store"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "qps",
+   "label": "Write QPS"
+  },
+  {
+   "id": "peak",
+   "label": "Peak QPS"
+  },
+  {
+   "id": "storage",
+   "label": "Storage"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Daily",
+   "icon": "calendar_today",
+   "title": "Start from daily users",
+   "active": [
+    "users"
+   ],
+   "flows": [],
+   "tags": [
+    {
+     "on": "users",
+     "text": "200M posts / day"
+    }
+   ],
+   "caption": "100M users each post 2 photos a day: 200M posts a day.",
+   "explain": [
+    "Write the assumptions down first; every number follows from them."
+   ],
+   "counters": {
+    "qps": "—",
+    "peak": "—",
+    "storage": "—"
+   }
+  },
+  {
+   "name": "QPS",
+   "icon": "speed",
+   "title": "Divide by seconds in a day",
+   "active": [
+    "users",
+    "api"
+   ],
+   "flows": [
+    {
+     "from": "users",
+     "to": "api",
+     "label": "200M ÷ 10⁵ s",
+     "delay": 0
+    }
+   ],
+   "caption": "1 day ≈ 86,400 ≈ 10⁵ seconds, so 200M ÷ 10⁵ ≈ 2,000 writes a second.",
+   "explain": [
+    "Round hard. 2,300 or 2,000 leads to the same design."
+   ],
+   "counters": {
+    "qps": "~2,000 / s",
+    "peak": "—",
+    "storage": "—"
+   }
+  },
+  {
+   "name": "Peak",
+   "icon": "trending_up",
+   "title": "Plan for the peak, not the average",
+   "active": [
+    "users",
+    "api"
+   ],
+   "flows": [
+    {
+     "from": "users",
+     "to": "api",
+     "label": "× 2–3 at peak",
+     "delay": 0,
+     "kind": "obs"
+    }
+   ],
+   "warn": [
+    "api"
+   ],
+   "caption": "Traffic bunches up in the evening: plan for 2–3× the average.",
+   "explain": [
+    "Peak ≈ 5,000 writes a second sizes the API tier."
+   ],
+   "counters": {
+    "qps": "~2,000 / s",
+    "peak": "~5,000 / s",
+    "storage": "—"
+   }
+  },
+  {
+   "name": "Storage",
+   "icon": "database",
+   "title": "Bytes per day, then per year",
+   "active": [
+    "api",
+    "store"
+   ],
+   "flows": [
+    {
+     "from": "api",
+     "to": "store",
+     "label": "200M × 1 MB",
+     "delay": 0
+    }
+   ],
+   "caption": "200M photos × 1 MB = 200 TB a day, about 73 PB a year.",
+   "explain": [
+    "Count zeros: MB is 10⁶, TB 10¹², PB 10¹⁵."
+   ],
+   "counters": {
+    "qps": "~2,000 / s",
+    "peak": "~5,000 / s",
+    "storage": "200 TB / day"
+   }
+  },
+  {
+   "name": "Reads",
+   "icon": "visibility",
+   "title": "Reads dwarf writes",
+   "show": [
+    "cdn"
+   ],
+   "active": [
+    "users",
+    "cdn",
+    "store"
+   ],
+   "flows": [
+    {
+     "from": "users",
+     "to": "cdn",
+     "label": "views ×50",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "cdn",
+     "to": "store",
+     "label": "misses only",
+     "delay": 0.6
+    }
+   ],
+   "caption": "If each photo is viewed 50 times, reads are 100K a second: a CDN must serve them.",
+   "explain": [
+    "The estimate tells you where the design needs the most care."
+   ],
+   "counters": {
+    "qps": "~2,000 / s",
+    "peak": "~5,000 / s",
+    "storage": "200 TB / day"
+   }
+  }
+ ]
+}

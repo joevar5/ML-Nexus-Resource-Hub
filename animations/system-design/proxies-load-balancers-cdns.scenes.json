@@ -1,0 +1,342 @@
+{
+ "title": "What sits in front of your servers",
+ "note": "Example: 6,000 requests a second at peak, 70% of bytes are static files.",
+ "parts": [
+  {
+   "id": "user",
+   "label": "Users",
+   "sub": "US + India",
+   "icon": "devices",
+   "x": 110,
+   "y": 240,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "cdn",
+   "label": "CDN edge",
+   "sub": "near the user",
+   "icon": "public",
+   "x": 400,
+   "y": 70,
+   "color": "teal",
+   "hidden": true
+  },
+  {
+   "id": "lb",
+   "label": "Load balancer",
+   "sub": "L7 · gateway",
+   "icon": "call_split",
+   "x": 400,
+   "y": 250,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "w1",
+   "label": "Server 1",
+   "sub": "orders",
+   "icon": "dns",
+   "x": 660,
+   "y": 90,
+   "color": "sky"
+  },
+  {
+   "id": "w2",
+   "label": "Server 2",
+   "sub": "orders",
+   "icon": "dns",
+   "x": 840,
+   "y": 240,
+   "color": "sky",
+   "hidden": true
+  },
+  {
+   "id": "w3",
+   "label": "Server 3",
+   "sub": "users",
+   "icon": "dns",
+   "x": 660,
+   "y": 390,
+   "color": "sky",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "user",
+   "cdn"
+  ],
+  [
+   "user",
+   "lb"
+  ],
+  [
+   "lb",
+   "w1"
+  ],
+  [
+   "lb",
+   "w2"
+  ],
+  [
+   "lb",
+   "w3"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "origin",
+   "label": "Reaching servers"
+  },
+  {
+   "id": "edge",
+   "label": "Served by CDN"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "One box",
+   "icon": "dns",
+   "title": "Every request hits one server",
+   "active": [
+    "user",
+    "w1"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "w1",
+     "label": "6,000 req/s",
+     "delay": 0,
+     "kind": "obs"
+    }
+   ],
+   "warn": [
+    "w1"
+   ],
+   "caption": "One IP, one server: it's the single point of failure and the bottleneck.",
+   "explain": [
+    "Images, API calls and pages all compete for it."
+   ],
+   "counters": {
+    "origin": "6,000 / s",
+    "edge": "0%"
+   }
+  },
+  {
+   "name": "Balance",
+   "icon": "call_split",
+   "title": "A load balancer spreads the load",
+   "show": [
+    "lb",
+    "w2",
+    "w3"
+   ],
+   "active": [
+    "user",
+    "lb",
+    "w1",
+    "w2",
+    "w3"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "lb",
+     "label": "6,000 req/s",
+     "delay": 0
+    },
+    {
+     "from": "lb",
+     "to": "w1",
+     "label": "2,000",
+     "delay": 0.6,
+     "kind": "ok"
+    },
+    {
+     "from": "lb",
+     "to": "w2",
+     "label": "2,000",
+     "delay": 0.6,
+     "kind": "ok"
+    },
+    {
+     "from": "lb",
+     "to": "w3",
+     "label": "2,000",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Clients know one address; servers sit on a private network behind it.",
+   "explain": [
+    "Add servers to the pool as traffic grows."
+   ],
+   "counters": {
+    "origin": "6,000 / s",
+    "edge": "0%"
+   }
+  },
+  {
+   "name": "Health",
+   "icon": "health_and_safety",
+   "title": "A failing server leaves the pool",
+   "show": [
+    "lb",
+    "w2",
+    "w3"
+   ],
+   "active": [
+    "lb",
+    "w1",
+    "w3"
+   ],
+   "flows": [
+    {
+     "from": "lb",
+     "to": "w2",
+     "label": "GET /health",
+     "delay": 0,
+     "kind": "err"
+    },
+    {
+     "from": "lb",
+     "to": "w1",
+     "label": "3,000",
+     "delay": 0.7,
+     "kind": "ok"
+    },
+    {
+     "from": "lb",
+     "to": "w3",
+     "label": "3,000",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "warn": [
+    "w2"
+   ],
+   "tags": [
+    {
+     "on": "w2",
+     "text": "fails /health",
+     "kind": "err"
+    }
+   ],
+   "caption": "Two failed health checks in a row and the balancer stops sending it traffic.",
+   "explain": [
+    "Users never see the dead server."
+   ],
+   "counters": {
+    "origin": "6,000 / s",
+    "edge": "0%"
+   }
+  },
+  {
+   "name": "CDN",
+   "icon": "public",
+   "title": "Static files come from the edge",
+   "show": [
+    "cdn",
+    "lb",
+    "w2",
+    "w3"
+   ],
+   "active": [
+    "user",
+    "cdn",
+    "lb",
+    "w1",
+    "w2",
+    "w3"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "cdn",
+     "label": "logo.png, app.js",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "user",
+     "to": "lb",
+     "label": "API calls only",
+     "delay": 0.6
+    },
+    {
+     "from": "lb",
+     "to": "w1",
+     "label": "600",
+     "delay": 1.1
+    },
+    {
+     "from": "lb",
+     "to": "w2",
+     "label": "600",
+     "delay": 1.1
+    },
+    {
+     "from": "lb",
+     "to": "w3",
+     "label": "600",
+     "delay": 1.1
+    }
+   ],
+   "caption": "70% of bytes are images and scripts: an edge server near the user answers them.",
+   "explain": [
+    "Versioned names like app.3f9a.js let the CDN cache them for a year."
+   ],
+   "counters": {
+    "origin": "1,800 / s",
+    "edge": "70%"
+   }
+  },
+  {
+   "name": "Route",
+   "icon": "alt_route",
+   "title": "Layer 7: route by path",
+   "show": [
+    "cdn",
+    "lb",
+    "w2",
+    "w3"
+   ],
+   "active": [
+    "user",
+    "lb",
+    "w1",
+    "w3"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "lb",
+     "label": "/api/users/42",
+     "delay": 0
+    },
+    {
+     "from": "lb",
+     "to": "w3",
+     "label": "users service",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "w1",
+    "w2"
+   ],
+   "caption": "A layer 7 balancer reads the path, checks the token, then picks the service.",
+   "explain": [
+    "That's the API gateway's job: route, authenticate, rate-limit."
+   ],
+   "counters": {
+    "origin": "1,800 / s",
+    "edge": "70%"
+   }
+  }
+ ]
+}

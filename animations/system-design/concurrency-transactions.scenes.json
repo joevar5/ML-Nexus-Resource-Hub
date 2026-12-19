@@ -1,0 +1,306 @@
+{
+ "title": "Two buyers, one pair of trainers",
+ "note": "Example: stock = 1, two buyers tap Buy at the same moment.",
+ "parts": [
+  {
+   "id": "a",
+   "label": "Buyer A",
+   "sub": "taps Buy",
+   "icon": "person",
+   "x": 110,
+   "y": 100,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "b",
+   "label": "Buyer B",
+   "sub": "taps Buy",
+   "icon": "person",
+   "x": 110,
+   "y": 340,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "db",
+   "label": "Inventory DB",
+   "sub": "stock = 1",
+   "icon": "inventory_2",
+   "x": 450,
+   "y": 220,
+   "color": "lime",
+   "kind": "db"
+  },
+  {
+   "id": "orders",
+   "label": "Order saga",
+   "sub": "orchestrator",
+   "icon": "account_tree",
+   "x": 450,
+   "y": 400,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "pay",
+   "label": "Payment service",
+   "sub": "own database",
+   "icon": "payments",
+   "x": 780,
+   "y": 400,
+   "color": "peach",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "a",
+   "db"
+  ],
+  [
+   "b",
+   "db"
+  ],
+  [
+   "orders",
+   "db"
+  ],
+  [
+   "orders",
+   "pay"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "stock",
+   "label": "Stock"
+  },
+  {
+   "id": "sold",
+   "label": "Sold"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Race",
+   "icon": "sync_problem",
+   "title": "Read, check, write: both win",
+   "active": [
+    "a",
+    "b",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "db",
+     "label": "read: 1 left",
+     "delay": 0
+    },
+    {
+     "from": "b",
+     "to": "db",
+     "label": "read: 1 left",
+     "delay": 0.2
+    },
+    {
+     "from": "a",
+     "to": "db",
+     "label": "write 0",
+     "delay": 0.9,
+     "kind": "err"
+    },
+    {
+     "from": "b",
+     "to": "db",
+     "label": "write 0",
+     "delay": 1.1,
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "db"
+   ],
+   "tags": [
+    {
+     "on": "db",
+     "text": "oversold",
+     "kind": "err"
+    }
+   ],
+   "caption": "Both read before either writes, so both pass the check.",
+   "explain": [
+    "A race condition: it fails only now and then."
+   ],
+   "counters": {
+    "stock": "0",
+    "sold": "2"
+   }
+  },
+  {
+   "name": "Atomic",
+   "icon": "done_all",
+   "title": "One atomic update decides",
+   "active": [
+    "a",
+    "b",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "db",
+     "label": "UPDATE … WHERE stock > 0",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "b",
+     "to": "db",
+     "label": "same: 0 rows",
+     "delay": 0.6,
+     "kind": "err"
+    }
+   ],
+   "caption": "The check and the change happen in one statement.",
+   "explain": [
+    "Zero rows updated means sold out."
+   ],
+   "counters": {
+    "stock": "0",
+    "sold": "1"
+   }
+  },
+  {
+   "name": "Optimistic",
+   "icon": "verified",
+   "title": "Optimistic lock: check the version",
+   "active": [
+    "a",
+    "b",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "db",
+     "label": "UPDATE … WHERE version = 7",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "b",
+     "to": "db",
+     "label": "version 7? now 8 → retry",
+     "delay": 0.6,
+     "kind": "obs"
+    }
+   ],
+   "tags": [
+    {
+     "on": "db",
+     "text": "version 8"
+    }
+   ],
+   "caption": "No locks held; the loser re-reads and retries.",
+   "explain": [
+    "Great when conflicts are rare, bad in a flash sale."
+   ],
+   "counters": {
+    "stock": "0",
+    "sold": "1"
+   }
+  },
+  {
+   "name": "Pessimistic",
+   "icon": "lock",
+   "title": "Pessimistic lock: one at a time",
+   "active": [
+    "a",
+    "b",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "db",
+     "label": "SELECT … FOR UPDATE",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "b",
+     "to": "db",
+     "label": "waits for the lock",
+     "delay": 0.6,
+     "kind": "obs"
+    }
+   ],
+   "tags": [
+    {
+     "on": "db",
+     "text": "locked by A"
+    }
+   ],
+   "caption": "B waits until A's transaction ends, then sees 0 left.",
+   "explain": [
+    "Lock rows in a fixed order to avoid deadlocks."
+   ],
+   "counters": {
+    "stock": "0",
+    "sold": "1"
+   }
+  },
+  {
+   "name": "Saga",
+   "icon": "account_tree",
+   "title": "Across services: a saga with compensation",
+   "show": [
+    "orders",
+    "pay"
+   ],
+   "active": [
+    "orders",
+    "db",
+    "pay"
+   ],
+   "flows": [
+    {
+     "from": "orders",
+     "to": "db",
+     "label": "reserve stock",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "orders",
+     "to": "pay",
+     "label": "charge card",
+     "delay": 0.7,
+     "kind": "err"
+    },
+    {
+     "from": "orders",
+     "to": "db",
+     "label": "release stock",
+     "delay": 1.4,
+     "kind": "obs"
+    }
+   ],
+   "dim": [
+    "a",
+    "b"
+   ],
+   "caption": "No transaction spans two services' databases.",
+   "explain": [
+    "Each step has an undo; a failure runs the undos for finished steps."
+   ],
+   "counters": {
+    "stock": "1",
+    "sold": "0"
+   }
+  }
+ ]
+}

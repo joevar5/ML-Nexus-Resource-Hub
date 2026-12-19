@@ -1,0 +1,291 @@
+{
+ "title": "Keeping hot data in memory",
+ "note": "Example: 20,000 product views a second, 40 database reads each.",
+ "parts": [
+  {
+   "id": "user",
+   "label": "Shoppers",
+   "sub": "20K views / s",
+   "icon": "groups",
+   "x": 110,
+   "y": 260,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "app",
+   "label": "App servers",
+   "sub": "cache-aside",
+   "icon": "dns",
+   "x": 400,
+   "y": 260,
+   "color": "sky"
+  },
+  {
+   "id": "cache",
+   "label": "Redis",
+   "sub": "shared cache",
+   "icon": "memory",
+   "x": 400,
+   "y": 60,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "db",
+   "label": "Database",
+   "sub": "source of truth",
+   "icon": "database",
+   "x": 740,
+   "y": 260,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "admin",
+   "label": "Admin tool",
+   "sub": "edits prices",
+   "icon": "edit",
+   "x": 740,
+   "y": 60,
+   "color": "violet",
+   "kind": "person",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "user",
+   "app"
+  ],
+  [
+   "app",
+   "cache"
+  ],
+  [
+   "app",
+   "db"
+  ],
+  [
+   "admin",
+   "db"
+  ],
+  [
+   "admin",
+   "cache"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "db",
+   "label": "DB reads / s"
+  },
+  {
+   "id": "hit",
+   "label": "Hit rate"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "No cache",
+   "icon": "database",
+   "title": "Every read goes to the database",
+   "active": [
+    "user",
+    "app",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "app",
+     "label": "view product",
+     "delay": 0
+    },
+    {
+     "from": "app",
+     "to": "db",
+     "label": "40 reads",
+     "delay": 0.6,
+     "kind": "obs"
+    }
+   ],
+   "warn": [
+    "db"
+   ],
+   "caption": "20,000 × 40 = 800,000 reads a second, mostly the same rows.",
+   "explain": [
+    "The database sits at 90% CPU."
+   ],
+   "counters": {
+    "db": "800,000",
+    "hit": "—"
+   }
+  },
+  {
+   "name": "Hit",
+   "icon": "bolt",
+   "title": "Cache-aside: a hit skips the database",
+   "show": [
+    "cache"
+   ],
+   "active": [
+    "user",
+    "app",
+    "cache"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "app",
+     "label": "view product",
+     "delay": 0
+    },
+    {
+     "from": "app",
+     "to": "cache",
+     "label": "GET product:7",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Memory answers in about a millisecond.",
+   "explain": [
+    "With 95% hits, only 1 read in 20 reaches the database."
+   ],
+   "counters": {
+    "db": "40,000",
+    "hit": "95%"
+   }
+  },
+  {
+   "name": "Miss",
+   "icon": "download",
+   "title": "A miss reads the database and fills the cache",
+   "show": [
+    "cache"
+   ],
+   "active": [
+    "app",
+    "cache",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "cache",
+     "label": "GET → miss",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "app",
+     "to": "db",
+     "label": "SELECT",
+     "delay": 0.6
+    },
+    {
+     "from": "app",
+     "to": "cache",
+     "label": "SET, TTL 1 h",
+     "delay": 1.2,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Always set a TTL: it's the safety net for any invalidation bug.",
+   "explain": [
+    "Add jitter so keys don't all expire together."
+   ],
+   "counters": {
+    "db": "40,000",
+    "hit": "95%"
+   }
+  },
+  {
+   "name": "Update",
+   "icon": "edit",
+   "title": "On write: update the DB, then delete the key",
+   "show": [
+    "cache",
+    "admin"
+   ],
+   "active": [
+    "admin",
+    "db",
+    "cache"
+   ],
+   "flows": [
+    {
+     "from": "admin",
+     "to": "db",
+     "label": "UPDATE price",
+     "delay": 0
+    },
+    {
+     "from": "admin",
+     "to": "cache",
+     "label": "DEL product:7",
+     "delay": 0.7,
+     "kind": "err"
+    }
+   ],
+   "caption": "Deleting is safer than writing the new value: racing writers can't leave it wrong.",
+   "explain": [
+    "The next read refills it from the database."
+   ],
+   "counters": {
+    "db": "40,000",
+    "hit": "95%"
+   }
+  },
+  {
+   "name": "Stampede",
+   "icon": "groups",
+   "title": "A hot key expires and everyone misses",
+   "show": [
+    "cache"
+   ],
+   "active": [
+    "user",
+    "app",
+    "cache",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "cache",
+     "label": "5,000 misses",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "app",
+     "to": "db",
+     "label": "5,000 rebuilds",
+     "delay": 0.6,
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "db"
+   ],
+   "tags": [
+    {
+     "on": "cache",
+     "text": "top-deals expired",
+     "kind": "err"
+    }
+   ],
+   "caption": "Thousands of requests rebuild the same key at once.",
+   "explain": [
+    "Fix: let one request refill it while the rest get the old value."
+   ],
+   "counters": {
+    "db": "spike",
+    "hit": "dips"
+   }
+  }
+ ]
+}

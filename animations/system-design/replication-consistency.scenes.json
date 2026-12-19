@@ -1,0 +1,311 @@
+{
+ "title": "Copies of your data",
+ "note": "Example: one primary, two replicas, reads 10× writes.",
+ "parts": [
+  {
+   "id": "maya",
+   "label": "Maya",
+   "sub": "edits her bio",
+   "icon": "person",
+   "x": 110,
+   "y": 230,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "app",
+   "label": "App",
+   "sub": "routes reads",
+   "icon": "dns",
+   "x": 380,
+   "y": 230,
+   "color": "sky"
+  },
+  {
+   "id": "pri",
+   "label": "Primary",
+   "sub": "takes writes",
+   "icon": "database",
+   "x": 700,
+   "y": 80,
+   "color": "violet",
+   "kind": "db"
+  },
+  {
+   "id": "r1",
+   "label": "Replica 1",
+   "sub": "reads",
+   "icon": "database",
+   "x": 860,
+   "y": 240,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "r2",
+   "label": "Replica 2",
+   "sub": "reads",
+   "icon": "database",
+   "x": 660,
+   "y": 400,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "maya",
+   "app"
+  ],
+  [
+   "app",
+   "pri"
+  ],
+  [
+   "app",
+   "r1"
+  ],
+  [
+   "app",
+   "r2"
+  ],
+  [
+   "pri",
+   "r1"
+  ],
+  [
+   "pri",
+   "r2"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lag",
+   "label": "Replica lag"
+  },
+  {
+   "id": "sees",
+   "label": "Maya sees"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Replicate",
+   "icon": "content_copy",
+   "title": "The primary streams changes to replicas",
+   "show": [
+    "r1",
+    "r2"
+   ],
+   "active": [
+    "app",
+    "pri",
+    "r1",
+    "r2"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "pri",
+     "label": "UPDATE bio",
+     "delay": 0
+    },
+    {
+     "from": "pri",
+     "to": "r1",
+     "label": "change log",
+     "delay": 0.7
+    },
+    {
+     "from": "pri",
+     "to": "r2",
+     "label": "change log",
+     "delay": 0.7
+    }
+   ],
+   "caption": "Replicas apply the primary's changes in the same order.",
+   "explain": [
+    "Asynchronous: the primary doesn't wait for them."
+   ],
+   "counters": {
+    "lag": "< 1 s",
+    "sees": "—"
+   }
+  },
+  {
+   "name": "Reads",
+   "icon": "call_split",
+   "title": "Reads spread over the replicas",
+   "show": [
+    "r1",
+    "r2"
+   ],
+   "active": [
+    "app",
+    "r1",
+    "r2"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "r1",
+     "label": "read",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "app",
+     "to": "r2",
+     "label": "read",
+     "delay": 0.3,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Most apps read far more than they write, so replicas take most of the load.",
+   "explain": [
+    "Writes still go to the one primary."
+   ],
+   "counters": {
+    "lag": "< 1 s",
+    "sees": "—"
+   }
+  },
+  {
+   "name": "Lag",
+   "icon": "schedule",
+   "title": "A lagging replica shows old data",
+   "show": [
+    "r1",
+    "r2"
+   ],
+   "active": [
+    "maya",
+    "app",
+    "r1"
+   ],
+   "flows": [
+    {
+     "from": "maya",
+     "to": "app",
+     "label": "reload profile",
+     "delay": 0
+    },
+    {
+     "from": "app",
+     "to": "r1",
+     "label": "read bio",
+     "delay": 0.6,
+     "kind": "obs"
+    },
+    {
+     "from": "r1",
+     "to": "maya",
+     "label": "old bio",
+     "delay": 1.2,
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "r1"
+   ],
+   "tags": [
+    {
+     "on": "r1",
+     "text": "5 s behind",
+     "kind": "err"
+    }
+   ],
+   "caption": "The replica is 5 seconds behind, so Maya doesn't see her own edit.",
+   "explain": [
+    "That breaks read-your-writes."
+   ],
+   "counters": {
+    "lag": "5 s",
+    "sees": "old bio"
+   }
+  },
+  {
+   "name": "Own writes",
+   "icon": "how_to_reg",
+   "title": "Read your own writes from the primary",
+   "show": [
+    "r1",
+    "r2"
+   ],
+   "active": [
+    "maya",
+    "app",
+    "pri"
+   ],
+   "flows": [
+    {
+     "from": "maya",
+     "to": "app",
+     "label": "reload profile",
+     "delay": 0
+    },
+    {
+     "from": "app",
+     "to": "pri",
+     "label": "Maya's own data",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "For a few seconds after Maya writes, her own reads go to the primary.",
+   "explain": [
+    "Everyone else can still read the replicas."
+   ],
+   "counters": {
+    "lag": "5 s",
+    "sees": "new bio"
+   }
+  },
+  {
+   "name": "Failover",
+   "icon": "swap_horiz",
+   "title": "The primary dies: promote a replica",
+   "show": [
+    "r1",
+    "r2"
+   ],
+   "active": [
+    "app",
+    "r1"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "r1",
+     "label": "writes now",
+     "delay": 0.4,
+     "kind": "ok"
+    }
+   ],
+   "warn": [
+    "pri"
+   ],
+   "tags": [
+    {
+     "on": "pri",
+     "text": "down",
+     "kind": "err"
+    },
+    {
+     "on": "r1",
+     "text": "promoted"
+    }
+   ],
+   "caption": "Promote the most up-to-date replica and fence the old primary.",
+   "explain": [
+    "With async replication, the last unreplicated writes are lost."
+   ],
+   "counters": {
+    "lag": "—",
+    "sees": "new bio"
+   }
+  }
+ ]
+}

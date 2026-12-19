@@ -1,0 +1,379 @@
+{
+ "title": "Who is alive, and who is leader?",
+ "note": "Example: a 5-node etcd-style cluster guarding writes to storage.",
+ "parts": [
+  {
+   "id": "n1",
+   "label": "Node 1",
+   "sub": "cluster member",
+   "icon": "dns",
+   "x": 130,
+   "y": 140,
+   "color": "sky"
+  },
+  {
+   "id": "n2",
+   "label": "Node 2",
+   "sub": "cluster member",
+   "icon": "dns",
+   "x": 450,
+   "y": 120,
+   "color": "sky"
+  },
+  {
+   "id": "n3",
+   "label": "Node 3",
+   "sub": "cluster member",
+   "icon": "dns",
+   "x": 770,
+   "y": 140,
+   "color": "sky"
+  },
+  {
+   "id": "n4",
+   "label": "Node 4",
+   "sub": "cluster member",
+   "icon": "dns",
+   "x": 200,
+   "y": 330,
+   "color": "sky"
+  },
+  {
+   "id": "n5",
+   "label": "Node 5",
+   "sub": "cluster member",
+   "icon": "dns",
+   "x": 700,
+   "y": 330,
+   "color": "sky"
+  },
+  {
+   "id": "store",
+   "label": "Storage",
+   "sub": "checks tokens",
+   "icon": "database",
+   "x": 450,
+   "y": 370,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "n2",
+   "n1"
+  ],
+  [
+   "n2",
+   "n3"
+  ],
+  [
+   "n2",
+   "n4"
+  ],
+  [
+   "n2",
+   "n5"
+  ],
+  [
+   "n2",
+   "store"
+  ],
+  [
+   "n3",
+   "store"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "leader",
+   "label": "Leader"
+  },
+  {
+   "id": "token",
+   "label": "Fencing token"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Vote",
+   "icon": "how_to_vote",
+   "title": "Win a majority to lead",
+   "active": [
+    "n2",
+    "n1",
+    "n3",
+    "n4",
+    "n5"
+   ],
+   "flows": [
+    {
+     "from": "n2",
+     "to": "n1",
+     "label": "vote for me? term 7",
+     "delay": 0
+    },
+    {
+     "from": "n2",
+     "to": "n3",
+     "label": "term 7",
+     "delay": 0.1
+    },
+    {
+     "from": "n2",
+     "to": "n4",
+     "label": "term 7",
+     "delay": 0.2
+    },
+    {
+     "from": "n2",
+     "to": "n5",
+     "label": "term 7",
+     "delay": 0.3
+    },
+    {
+     "from": "n1",
+     "to": "n2",
+     "label": "yes",
+     "delay": 0.9,
+     "kind": "ok"
+    },
+    {
+     "from": "n4",
+     "to": "n2",
+     "label": "yes",
+     "delay": 1.0,
+     "kind": "ok"
+    }
+   ],
+   "tags": [
+    {
+     "on": "n2",
+     "text": "leader"
+    }
+   ],
+   "caption": "3 of 5 votes is a majority, so node 2 leads term 7.",
+   "explain": [
+    "5 nodes survive 2 failures; an even size adds nothing."
+   ],
+   "counters": {
+    "leader": "node 2 · term 7",
+    "token": "33"
+   }
+  },
+  {
+   "name": "Heartbeat",
+   "icon": "sensors",
+   "title": "The leader sends heartbeats",
+   "active": [
+    "n2",
+    "n1",
+    "n3",
+    "n4",
+    "n5"
+   ],
+   "flows": [
+    {
+     "from": "n2",
+     "to": "n1",
+     "label": "heartbeat",
+     "delay": 0
+    },
+    {
+     "from": "n2",
+     "to": "n3",
+     "label": "heartbeat",
+     "delay": 0.1
+    },
+    {
+     "from": "n2",
+     "to": "n4",
+     "label": "heartbeat",
+     "delay": 0.2
+    },
+    {
+     "from": "n2",
+     "to": "n5",
+     "label": "heartbeat",
+     "delay": 0.3
+    }
+   ],
+   "tags": [
+    {
+     "on": "n2",
+     "text": "leader"
+    }
+   ],
+   "caption": "Every second or so. Silence for ~10 s triggers a new election.",
+   "explain": [
+    "Silence can mean dead, paused or cut off: no one can tell which."
+   ],
+   "counters": {
+    "leader": "node 2 · term 7",
+    "token": "33"
+   }
+  },
+  {
+   "name": "Pause",
+   "icon": "pause_circle",
+   "title": "The leader freezes in a 15 s GC pause",
+   "active": [
+    "n3",
+    "n1",
+    "n4",
+    "n5"
+   ],
+   "flows": [
+    {
+     "from": "n3",
+     "to": "n1",
+     "label": "term 8",
+     "delay": 0
+    },
+    {
+     "from": "n3",
+     "to": "n4",
+     "label": "term 8",
+     "delay": 0.1
+    },
+    {
+     "from": "n3",
+     "to": "n5",
+     "label": "term 8",
+     "delay": 0.2
+    },
+    {
+     "from": "n1",
+     "to": "n3",
+     "label": "yes",
+     "delay": 0.8,
+     "kind": "ok"
+    },
+    {
+     "from": "n5",
+     "to": "n3",
+     "label": "yes",
+     "delay": 0.9,
+     "kind": "ok"
+    }
+   ],
+   "warn": [
+    "n2"
+   ],
+   "tags": [
+    {
+     "on": "n2",
+     "text": "paused",
+     "kind": "err"
+    },
+    {
+     "on": "n3",
+     "text": "leader"
+    }
+   ],
+   "caption": "Followers stop hearing from node 2 and elect node 3 for term 8.",
+   "explain": [
+    "Its lease comes with a higher fencing token: 34."
+   ],
+   "counters": {
+    "leader": "node 3 · term 8",
+    "token": "34"
+   }
+  },
+  {
+   "name": "Fence",
+   "icon": "shield",
+   "title": "Storage rejects the old leader",
+   "show": [
+    "store"
+   ],
+   "active": [
+    "n2",
+    "n3",
+    "store"
+   ],
+   "flows": [
+    {
+     "from": "n3",
+     "to": "store",
+     "label": "write · token 34",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "n2",
+     "to": "store",
+     "label": "write · token 33",
+     "delay": 0.8,
+     "kind": "err"
+    }
+   ],
+   "tags": [
+    {
+     "on": "store",
+     "text": "highest seen: 34"
+    }
+   ],
+   "caption": "Node 2 wakes up still thinking it leads, but 33 < 34, so its write is refused.",
+   "explain": [
+    "That's why a lock alone isn't enough for correctness."
+   ],
+   "counters": {
+    "leader": "node 3 · term 8",
+    "token": "34"
+   }
+  },
+  {
+   "name": "Split",
+   "icon": "call_split",
+   "title": "A network split: only the majority elects",
+   "active": [
+    "n1",
+    "n2",
+    "n3",
+    "n4",
+    "n5"
+   ],
+   "flows": [
+    {
+     "from": "n3",
+     "to": "n1",
+     "label": "still leader",
+     "delay": 0
+    },
+    {
+     "from": "n3",
+     "to": "n2",
+     "label": "majority 3 of 5",
+     "delay": 0.2,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "n4",
+    "n5"
+   ],
+   "tags": [
+    {
+     "on": "n4",
+     "text": "minority",
+     "kind": "err"
+    },
+    {
+     "on": "n5",
+     "text": "minority",
+     "kind": "err"
+    }
+   ],
+   "caption": "Nodes 4 and 5 are cut off: 2 of 5 can't elect, so there's never a second leader.",
+   "explain": [
+    "No split brain."
+   ],
+   "counters": {
+    "leader": "node 3 · term 8",
+    "token": "34"
+   }
+  }
+ ]
+}

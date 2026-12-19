@@ -1,0 +1,296 @@
+{
+ "title": "Handing work to a log",
+ "note": "Example: an order triggers email, warehouse and analytics.",
+ "parts": [
+  {
+   "id": "checkout",
+   "label": "Checkout",
+   "sub": "places orders",
+   "icon": "shopping_cart",
+   "x": 110,
+   "y": 230,
+   "color": "sky"
+  },
+  {
+   "id": "topic",
+   "label": "orders topic",
+   "sub": "6 partitions",
+   "icon": "view_stream",
+   "x": 420,
+   "y": 230,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "email",
+   "label": "Email",
+   "sub": "consumer group",
+   "icon": "mail",
+   "x": 700,
+   "y": 70,
+   "color": "violet",
+   "kind": "tool"
+  },
+  {
+   "id": "ware",
+   "label": "Warehouse",
+   "sub": "consumer group",
+   "icon": "warehouse",
+   "x": 860,
+   "y": 220,
+   "color": "violet",
+   "kind": "tool"
+  },
+  {
+   "id": "stats",
+   "label": "Analytics",
+   "sub": "consumer group",
+   "icon": "insights",
+   "x": 700,
+   "y": 370,
+   "color": "violet",
+   "kind": "tool"
+  },
+  {
+   "id": "dlq",
+   "label": "Dead letters",
+   "sub": "needs a human",
+   "icon": "report",
+   "x": 420,
+   "y": 410,
+   "color": "peach",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "checkout",
+   "topic"
+  ],
+  [
+   "topic",
+   "email"
+  ],
+  [
+   "topic",
+   "ware"
+  ],
+  [
+   "topic",
+   "stats"
+  ],
+  [
+   "email",
+   "dlq"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "wait",
+   "label": "Checkout waits for"
+  },
+  {
+   "id": "lag",
+   "label": "Lag"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Direct",
+   "icon": "link",
+   "title": "Checkout calls every service itself",
+   "active": [
+    "checkout",
+    "email",
+    "ware",
+    "stats"
+   ],
+   "flows": [
+    {
+     "from": "checkout",
+     "to": "email",
+     "label": "send receipt",
+     "delay": 0,
+     "kind": "err"
+    },
+    {
+     "from": "checkout",
+     "to": "ware",
+     "label": "ship",
+     "delay": 0.3
+    },
+    {
+     "from": "checkout",
+     "to": "stats",
+     "label": "record",
+     "delay": 0.6
+    }
+   ],
+   "warn": [
+    "email"
+   ],
+   "caption": "If email is slow, checkout is slow; if it's down, checkout fails.",
+   "explain": [
+    "Every new consumer means changing checkout."
+   ],
+   "counters": {
+    "wait": "3 services",
+    "lag": "—"
+   }
+  },
+  {
+   "name": "Publish",
+   "icon": "publish",
+   "title": "Publish one event and return",
+   "show": [
+    "topic"
+   ],
+   "active": [
+    "checkout",
+    "topic"
+   ],
+   "flows": [
+    {
+     "from": "checkout",
+     "to": "topic",
+     "label": "OrderPlaced · key order_77",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The order id picks the partition, so one order's events stay in order.",
+   "explain": [
+    "Checkout returns in milliseconds."
+   ],
+   "counters": {
+    "wait": "1 write",
+    "lag": "0"
+   }
+  },
+  {
+   "name": "Fan-out",
+   "icon": "device_hub",
+   "title": "Each consumer group reads at its own pace",
+   "show": [
+    "topic"
+   ],
+   "active": [
+    "topic",
+    "email",
+    "ware",
+    "stats"
+   ],
+   "flows": [
+    {
+     "from": "topic",
+     "to": "email",
+     "label": "offset 812",
+     "delay": 0
+    },
+    {
+     "from": "topic",
+     "to": "ware",
+     "label": "offset 812",
+     "delay": 0.2
+    },
+    {
+     "from": "topic",
+     "to": "stats",
+     "label": "offset 790",
+     "delay": 0.4
+    }
+   ],
+   "caption": "The log keeps events for days; each group tracks its own offset.",
+   "explain": [
+    "Analytics can rewind and re-read last week."
+   ],
+   "counters": {
+    "wait": "1 write",
+    "lag": "22 for analytics"
+   }
+  },
+  {
+   "name": "Spike",
+   "icon": "trending_up",
+   "title": "A flash sale: the log absorbs the burst",
+   "show": [
+    "topic"
+   ],
+   "active": [
+    "checkout",
+    "topic",
+    "ware"
+   ],
+   "flows": [
+    {
+     "from": "checkout",
+     "to": "topic",
+     "label": "10,000 orders / s",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "topic",
+     "to": "ware",
+     "label": "drains at 2,000 / s",
+     "delay": 0.7
+    }
+   ],
+   "tags": [
+    {
+     "on": "topic",
+     "text": "lag growing",
+     "kind": "err"
+    }
+   ],
+   "caption": "Workers drain at their own rate; nothing is dropped.",
+   "explain": [
+    "Watch consumer lag; add consumers up to the partition count."
+   ],
+   "counters": {
+    "wait": "1 write",
+    "lag": "120,000"
+   }
+  },
+  {
+   "name": "Poison",
+   "icon": "block",
+   "title": "A message that always fails goes aside",
+   "show": [
+    "topic",
+    "dlq"
+   ],
+   "active": [
+    "topic",
+    "email",
+    "dlq"
+   ],
+   "flows": [
+    {
+     "from": "topic",
+     "to": "email",
+     "label": "bad address ×3",
+     "delay": 0,
+     "kind": "err"
+    },
+    {
+     "from": "email",
+     "to": "dlq",
+     "label": "move aside",
+     "delay": 0.8,
+     "kind": "obs"
+    }
+   ],
+   "caption": "After a few failed attempts it moves to a dead-letter queue.",
+   "explain": [
+    "The rest keep flowing; alert, fix, then replay."
+   ],
+   "counters": {
+    "wait": "1 write",
+    "lag": "0"
+   }
+  }
+ ]
+}

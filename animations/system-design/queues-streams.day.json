@@ -51,6 +51,7 @@
   ]
  },
  "learn": {
+  "scenes": "system-design/queues-streams.scenes.json",
   "sections": [
    {
     "title": "Why put work in a queue",
@@ -135,7 +136,7 @@
     "title": "Acknowledgements and the visibility timeout",
     "body": [
      "A consumer must tell the system it finished. In SQS, receiving a message hides it for the **visibility timeout** (30 seconds by default, up to 12 hours). If the consumer deletes it in time, it's done. If the consumer crashes or is too slow, the message reappears and another consumer gets it. In Kafka, the consumer commits its offset after processing.",
-     "Either way, a crash between \"did the work\" and \"acknowledged\" means the work is done **twice**. That's **at-least-once** delivery, the normal case, and why consumers must be idempotent: see [[delivery-guarantees]]."
+     "Either way, a crash between \"did the work\" and \"acknowledged\" means the work is done **twice**. That's **at-least-once** delivery, the normal case, and why consumers must be idempotent: see [[retries-idempotency]]."
     ],
     "check": [
      "Image resizing takes 50 seconds, and the visibility timeout is 30 seconds. What goes wrong?",

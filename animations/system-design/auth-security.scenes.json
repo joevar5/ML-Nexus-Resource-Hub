@@ -1,0 +1,298 @@
+{
+ "title": "Logging in and staying logged in",
+ "note": "Example: access tokens last 10 minutes, refresh tokens 30 days.",
+ "parts": [
+  {
+   "id": "user",
+   "label": "Maya",
+   "sub": "phone app",
+   "icon": "smartphone",
+   "x": 110,
+   "y": 240,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "auth",
+   "label": "Auth service",
+   "sub": "issues tokens",
+   "icon": "key",
+   "x": 420,
+   "y": 110,
+   "color": "violet"
+  },
+  {
+   "id": "store",
+   "label": "Token store",
+   "sub": "refresh tokens",
+   "icon": "database",
+   "x": 760,
+   "y": 110,
+   "color": "lime",
+   "kind": "db"
+  },
+  {
+   "id": "api",
+   "label": "API servers",
+   "sub": "verify locally",
+   "icon": "dns",
+   "x": 420,
+   "y": 370,
+   "color": "sky"
+  },
+  {
+   "id": "google",
+   "label": "Google",
+   "sub": "OpenID Connect",
+   "icon": "account_circle",
+   "x": 760,
+   "y": 370,
+   "color": "peach",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "user",
+   "auth"
+  ],
+  [
+   "auth",
+   "store"
+  ],
+  [
+   "user",
+   "api"
+  ],
+  [
+   "user",
+   "google"
+  ],
+  [
+   "auth",
+   "google"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "access",
+   "label": "Access token"
+  },
+  {
+   "id": "refresh",
+   "label": "Refresh token"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Login",
+   "icon": "login",
+   "title": "Log in once, get two tokens",
+   "active": [
+    "user",
+    "auth",
+    "store"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "auth",
+     "label": "email + password",
+     "delay": 0
+    },
+    {
+     "from": "auth",
+     "to": "store",
+     "label": "save refresh token",
+     "delay": 0.7
+    },
+    {
+     "from": "auth",
+     "to": "user",
+     "label": "access + refresh",
+     "delay": 1.3,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The password is checked against a slow, salted Argon2id hash.",
+   "explain": [
+    "The short token is for every call, the long one only to get new short ones."
+   ],
+   "counters": {
+    "access": "10 min",
+    "refresh": "30 days"
+   }
+  },
+  {
+   "name": "Call",
+   "icon": "api",
+   "title": "Every call carries the access token",
+   "active": [
+    "user",
+    "api"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "api",
+     "label": "Bearer eyJhb…",
+     "delay": 0
+    },
+    {
+     "from": "api",
+     "to": "user",
+     "label": "200 OK",
+     "delay": 0.8,
+     "kind": "ok"
+    }
+   ],
+   "tags": [
+    {
+     "on": "api",
+     "text": "signature ok"
+    }
+   ],
+   "caption": "Any server checks the signature and expiry: no database lookup.",
+   "explain": [
+    "That's why JWTs suit many stateless servers."
+   ],
+   "counters": {
+    "access": "7 min left",
+    "refresh": "30 days"
+   }
+  },
+  {
+   "name": "Refresh",
+   "icon": "autorenew",
+   "title": "Swap the refresh token for a new access token",
+   "active": [
+    "user",
+    "auth",
+    "store"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "auth",
+     "label": "refresh token",
+     "delay": 0
+    },
+    {
+     "from": "auth",
+     "to": "store",
+     "label": "check + rotate",
+     "delay": 0.7
+    },
+    {
+     "from": "auth",
+     "to": "user",
+     "label": "new pair",
+     "delay": 1.3,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Each use returns a new refresh token and kills the old one.",
+   "explain": [
+    "An old token used again means it was copied: revoke them all."
+   ],
+   "counters": {
+    "access": "10 min",
+    "refresh": "rotated"
+   }
+  },
+  {
+   "name": "Stolen",
+   "icon": "phonelink_erase",
+   "title": "A stolen phone: revoke the refresh token",
+   "active": [
+    "user",
+    "auth",
+    "store",
+    "api"
+   ],
+   "flows": [
+    {
+     "from": "auth",
+     "to": "store",
+     "label": "delete refresh token",
+     "delay": 0,
+     "kind": "err"
+    },
+    {
+     "from": "user",
+     "to": "api",
+     "label": "old access token",
+     "delay": 0.8,
+     "kind": "obs"
+    }
+   ],
+   "warn": [
+    "user"
+   ],
+   "tags": [
+    {
+     "on": "user",
+     "text": "stolen",
+     "kind": "err"
+    }
+   ],
+   "caption": "The thief keeps access for at most one access-token lifetime.",
+   "explain": [
+    "Short access tokens bound the damage."
+   ],
+   "counters": {
+    "access": "≤ 10 min left",
+    "refresh": "revoked"
+   }
+  },
+  {
+   "name": "Google",
+   "icon": "account_circle",
+   "title": "Sign in with Google",
+   "show": [
+    "google"
+   ],
+   "active": [
+    "user",
+    "google",
+    "auth"
+   ],
+   "flows": [
+    {
+     "from": "user",
+     "to": "google",
+     "label": "sign in + PKCE challenge",
+     "delay": 0
+    },
+    {
+     "from": "google",
+     "to": "user",
+     "label": "one-time code",
+     "delay": 0.8
+    },
+    {
+     "from": "auth",
+     "to": "google",
+     "label": "code + verifier",
+     "delay": 1.5
+    },
+    {
+     "from": "google",
+     "to": "auth",
+     "label": "signed ID token",
+     "delay": 2.1,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Your app never sees the Google password; it gets a signed ID token.",
+   "explain": [
+    "PKCE stops a stolen code from being used by anyone else."
+   ],
+   "counters": {
+    "access": "10 min",
+    "refresh": "30 days"
+   }
+  }
+ ]
+}

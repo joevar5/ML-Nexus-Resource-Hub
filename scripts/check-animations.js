@@ -351,7 +351,7 @@ function checkTrace(file, d) {
 
 // System Design calendar (js/sd-days.js): days.json lists 40 days in 5 weeks; each written day is a *.day.json with 5 questions.
 // Day text links other days as [[id]], and a day's "uses" lists the Basics days it builds on.
-const BASICS_WORDS = { redis: /\bredis\b/g, caching: /\bcach(e|es|ed|ing)\b/g, sharding: /\bshard/g, replication: /\breplica/g, 'queues-streams': /\b(kafka|queue|consumer group)/g, 'real-time': /websocket|long poll|server-sent/g, 'auth-security': /\b(jwt|oauth|tls|signed url|pre-signed)\b/g, 'delivery-guarantees': /idempoten|exactly.once|at.least.once|dedup/g, concurrency: /\b(lock|locks|locking|saga|two-phase|2pc|isolation)\b/g, 'consistent-hashing': /consistent hash|hash ring/g };
+const BASICS_WORDS = { redis: /\bredis\b/g, caching: /\bcach(e|es|ed|ing)\b/g, sharding: /\bshard/g, 'replication-consistency': /\breplica/g, 'queues-streams': /\b(kafka|queue|consumer group)/g, 'real-time-connections': /websocket|long poll|server-sent/g, 'auth-security': /\b(jwt|oauth|tls|signed url|pre-signed)\b/g, 'retries-idempotency': /idempoten|exactly.once|at.least.once|dedup/g, 'concurrency-transactions': /\b(lock|locks|locking|saga|two-phase|2pc|isolation)\b/g, 'consistent-hashing': /consistent hash|hash ring/g };
 function checkDays(file, d) {
     if (d.days?.length !== 40 || d.weeks?.length !== 5) say(file, 'needs 40 days and 5 weeks');
     const ids = new Set((d.days || []).map(x => x.id));

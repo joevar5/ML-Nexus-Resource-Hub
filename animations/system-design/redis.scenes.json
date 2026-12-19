@@ -1,0 +1,298 @@
+{
+ "title": "One Redis, many jobs",
+ "note": "Example: the shop uses Redis for rate limits, a ranking and a job queue.",
+ "parts": [
+  {
+   "id": "app",
+   "label": "App servers",
+   "sub": "Redis clients",
+   "icon": "dns",
+   "x": 120,
+   "y": 230,
+   "color": "sky"
+  },
+  {
+   "id": "redis",
+   "label": "Redis",
+   "sub": "single command thread",
+   "icon": "memory",
+   "x": 450,
+   "y": 210,
+   "color": "lime",
+   "kind": "db"
+  },
+  {
+   "id": "str",
+   "label": "String",
+   "sub": "rate:k_42",
+   "icon": "tag",
+   "x": 700,
+   "y": 70,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "zset",
+   "label": "Sorted set",
+   "sub": "board",
+   "icon": "leaderboard",
+   "x": 860,
+   "y": 210,
+   "color": "violet",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "list",
+   "label": "List",
+   "sub": "jobs",
+   "icon": "list",
+   "x": 700,
+   "y": 350,
+   "color": "teal",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "worker",
+   "label": "Worker",
+   "sub": "BLPOP jobs",
+   "icon": "construction",
+   "x": 290,
+   "y": 400,
+   "color": "peach",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "app",
+   "redis"
+  ],
+  [
+   "redis",
+   "str"
+  ],
+  [
+   "redis",
+   "zset"
+  ],
+  [
+   "redis",
+   "list"
+  ],
+  [
+   "worker",
+   "redis"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "cmd",
+   "label": "Last command"
+  },
+  {
+   "id": "cost",
+   "label": "Cost"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Counter",
+   "icon": "add",
+   "title": "INCR: an atomic counter",
+   "active": [
+    "app",
+    "redis",
+    "str"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "redis",
+     "label": "INCR rate:k_42 ×1,000",
+     "delay": 0
+    },
+    {
+     "from": "redis",
+     "to": "str",
+     "label": "1,000 · no lost counts",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Commands run one at a time, so a thousand clients never lose an increment.",
+   "explain": [
+    "No locks in your code."
+   ],
+   "counters": {
+    "cmd": "INCR",
+    "cost": "O(1)"
+   }
+  },
+  {
+   "name": "Ranking",
+   "icon": "leaderboard",
+   "title": "A sorted set ranks by score",
+   "show": [
+    "zset"
+   ],
+   "active": [
+    "app",
+    "redis",
+    "zset"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "redis",
+     "label": "ZINCRBY board 10 maya",
+     "delay": 0
+    },
+    {
+     "from": "redis",
+     "to": "zset",
+     "label": "rank #3 of 5M",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "caption": "A hash for scores plus a skip list for ranks: O(log n) for both.",
+   "explain": [
+    "`ZREVRANGE board 0 9` reads the top 10."
+   ],
+   "counters": {
+    "cmd": "ZINCRBY",
+    "cost": "O(log n)"
+   }
+  },
+  {
+   "name": "Queue",
+   "icon": "list",
+   "title": "A list as a simple job queue",
+   "show": [
+    "zset",
+    "list",
+    "worker"
+   ],
+   "active": [
+    "app",
+    "redis",
+    "list",
+    "worker"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "redis",
+     "label": "LPUSH jobs resize:77",
+     "delay": 0
+    },
+    {
+     "from": "redis",
+     "to": "list",
+     "label": "queued",
+     "delay": 0.6
+    },
+    {
+     "from": "worker",
+     "to": "redis",
+     "label": "BLPOP jobs",
+     "delay": 1.2,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The worker blocks until a job arrives.",
+   "explain": [
+    "Streams add consumer groups and acknowledgements."
+   ],
+   "counters": {
+    "cmd": "LPUSH / BLPOP",
+    "cost": "O(1)"
+   }
+  },
+  {
+   "name": "Full",
+   "icon": "warning",
+   "title": "Memory full with the default policy",
+   "show": [
+    "zset",
+    "list"
+   ],
+   "active": [
+    "app",
+    "redis"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "redis",
+     "label": "SET cache:p9",
+     "delay": 0,
+     "kind": "err"
+    },
+    {
+     "from": "redis",
+     "to": "app",
+     "label": "OOM error",
+     "delay": 0.7,
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "redis"
+   ],
+   "tags": [
+    {
+     "on": "redis",
+     "text": "noeviction",
+     "kind": "err"
+    }
+   ],
+   "caption": "Default `maxmemory-policy` is noeviction: writes fail instead of old keys leaving.",
+   "explain": [
+    "For a cache, set allkeys-lru or allkeys-lfu."
+   ],
+   "counters": {
+    "cmd": "SET",
+    "cost": "rejected"
+   }
+  },
+  {
+   "name": "Cluster",
+   "icon": "grid_view",
+   "title": "Cluster: every key has a slot",
+   "show": [
+    "zset",
+    "list"
+   ],
+   "active": [
+    "app",
+    "redis"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "redis",
+     "label": "GET {user:42}:cart",
+     "delay": 0
+    }
+   ],
+   "tags": [
+    {
+     "on": "redis",
+     "text": "slot 4,827 / 16,384"
+    }
+   ],
+   "caption": "CRC16(key) mod 16,384 picks the slot; slots are spread over primaries.",
+   "explain": [
+    "Keys with the same {hash tag} share a slot, so multi-key commands work."
+   ],
+   "counters": {
+    "cmd": "GET",
+    "cost": "slot 4,827"
+   }
+  }
+ ]
+}
