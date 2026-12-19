@@ -1,0 +1,405 @@
+{
+ "title": "Two people typing into one document",
+ "note": "Both start at version 20 with the text Hello.",
+ "parts": [
+  {
+   "id": "alice",
+   "label": "Alice",
+   "sub": "types ! at 5",
+   "icon": "person",
+   "x": 110,
+   "y": 140,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "bob",
+   "label": "Bob",
+   "sub": "deletes at 0",
+   "icon": "person",
+   "x": 110,
+   "y": 425,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "gw",
+   "label": "WebSocket gateway",
+   "sub": "holds sockets",
+   "icon": "cell_tower",
+   "x": 350,
+   "y": 285,
+   "color": "sky"
+  },
+  {
+   "id": "coord",
+   "label": "Owner map",
+   "sub": "doc → server",
+   "icon": "account_tree",
+   "x": 620,
+   "y": 140,
+   "color": "teal"
+  },
+  {
+   "id": "doc",
+   "label": "Doc server",
+   "sub": "owns doc 42",
+   "icon": "description",
+   "x": 620,
+   "y": 285,
+   "color": "violet"
+  },
+  {
+   "id": "log",
+   "label": "Op log",
+   "sub": "(doc, version)",
+   "icon": "receipt_long",
+   "x": 880,
+   "y": 185,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "snap",
+   "label": "Snapshots",
+   "sub": "every ~1,000 ops",
+   "icon": "backup",
+   "x": 880,
+   "y": 405,
+   "color": "peach",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "alice",
+   "gw"
+  ],
+  [
+   "bob",
+   "gw"
+  ],
+  [
+   "gw",
+   "coord"
+  ],
+  [
+   "gw",
+   "doc"
+  ],
+  [
+   "doc",
+   "log"
+  ],
+  [
+   "doc",
+   "snap"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "ver",
+   "label": "Version"
+  },
+  {
+   "id": "text",
+   "label": "Text"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Open",
+   "icon": "description",
+   "title": "Find the document's owner and load it",
+   "active": [
+    "alice",
+    "gw",
+    "coord",
+    "doc"
+   ],
+   "flows": [
+    {
+     "from": "alice",
+     "to": "gw",
+     "label": "open doc 42",
+     "delay": 0
+    },
+    {
+     "from": "gw",
+     "to": "coord",
+     "label": "who owns 42?",
+     "delay": 0.5,
+     "kind": "obs"
+    },
+    {
+     "from": "gw",
+     "to": "doc",
+     "label": "join",
+     "delay": 1.0
+    },
+    {
+     "from": "doc",
+     "to": "alice",
+     "label": "snapshot v20",
+     "delay": 1.5,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "bob",
+    "log",
+    "snap"
+   ],
+   "caption": "Every editor of doc 42 lands on the same server.",
+   "explain": [
+    "Consistent hashing on the doc id picks the owner."
+   ],
+   "counters": {
+    "ver": "20",
+    "text": "Hello"
+   }
+  },
+  {
+   "name": "Type",
+   "icon": "keyboard",
+   "title": "Both type at once and see it instantly",
+   "active": [
+    "alice",
+    "bob",
+    "gw"
+   ],
+   "flows": [
+    {
+     "from": "alice",
+     "to": "gw",
+     "label": "insert ! @5 · base 20",
+     "delay": 0
+    },
+    {
+     "from": "bob",
+     "to": "gw",
+     "label": "delete @0 · base 20",
+     "delay": 0.2
+    }
+   ],
+   "tags": [
+    {
+     "on": "alice",
+     "text": "Hello!"
+    },
+    {
+     "on": "bob",
+     "text": "ello"
+    }
+   ],
+   "dim": [
+    "coord",
+    "log",
+    "snap"
+   ],
+   "caption": "Each applies their own edit locally, without waiting.",
+   "explain": [
+    "Both ops were typed against version 20."
+   ],
+   "counters": {
+    "ver": "20",
+    "text": "two copies differ"
+   }
+  },
+  {
+   "name": "Transform",
+   "icon": "swap_horiz",
+   "title": "The server orders and transforms",
+   "active": [
+    "gw",
+    "doc",
+    "log"
+   ],
+   "flows": [
+    {
+     "from": "gw",
+     "to": "doc",
+     "label": "Bob's op, then Alice's",
+     "delay": 0
+    },
+    {
+     "from": "doc",
+     "to": "log",
+     "label": "append v21, v22",
+     "delay": 0.8,
+     "kind": "ok"
+    }
+   ],
+   "tags": [
+    {
+     "on": "doc",
+     "text": "Alice: @5 → @4",
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "alice",
+    "bob",
+    "coord",
+    "snap"
+   ],
+   "caption": "Bob's delete shifted the text left, so Alice's insert moves to 4.",
+   "explain": [
+    "Logged before broadcast, so an acknowledged edit survives a crash."
+   ],
+   "counters": {
+    "ver": "22",
+    "text": "ello!"
+   }
+  },
+  {
+   "name": "Broadcast",
+   "icon": "campaign",
+   "title": "Everyone converges",
+   "active": [
+    "doc",
+    "gw",
+    "alice",
+    "bob"
+   ],
+   "flows": [
+    {
+     "from": "doc",
+     "to": "gw",
+     "label": "v21, v22",
+     "delay": 0
+    },
+    {
+     "from": "gw",
+     "to": "alice",
+     "label": "v21 delete @0",
+     "delay": 0.6,
+     "kind": "ok"
+    },
+    {
+     "from": "gw",
+     "to": "bob",
+     "label": "v22 insert ! @4",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "tags": [
+    {
+     "on": "alice",
+     "text": "ello!",
+     "kind": "ok"
+    },
+    {
+     "on": "bob",
+     "text": "ello!",
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "coord",
+    "log",
+    "snap"
+   ],
+   "caption": "Same ops, same order, same text on every screen.",
+   "explain": [
+    "Clients transform their pending ops the same way."
+   ],
+   "counters": {
+    "ver": "22",
+    "text": "ello!"
+   }
+  },
+  {
+   "name": "Cursors",
+   "icon": "visibility",
+   "title": "Cursors travel on the side",
+   "active": [
+    "bob",
+    "gw",
+    "doc",
+    "alice"
+   ],
+   "flows": [
+    {
+     "from": "bob",
+     "to": "gw",
+     "label": "cursor @3",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "gw",
+     "to": "alice",
+     "label": "Bob is at 3",
+     "delay": 0.6,
+     "kind": "obs"
+    }
+   ],
+   "dim": [
+    "log",
+    "snap",
+    "coord"
+   ],
+   "caption": "Presence is never written to the op log.",
+   "explain": [
+    "Throttled to ~10 updates a second."
+   ],
+   "counters": {
+    "ver": "22",
+    "text": "ello!"
+   }
+  },
+  {
+   "name": "Recover",
+   "icon": "healing",
+   "title": "The doc server dies; another takes over",
+   "active": [
+    "coord",
+    "doc",
+    "snap",
+    "log"
+   ],
+   "warn": [
+    "doc"
+   ],
+   "flows": [
+    {
+     "from": "coord",
+     "to": "gw",
+     "label": "doc 42 → server 9",
+     "delay": 0
+    },
+    {
+     "from": "snap",
+     "to": "doc",
+     "label": "snapshot v20",
+     "delay": 0.6,
+     "kind": "ok"
+    },
+    {
+     "from": "log",
+     "to": "doc",
+     "label": "replay v21–22",
+     "delay": 1.1,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "alice",
+    "bob"
+   ],
+   "caption": "Latest snapshot plus the log tail rebuilds the document.",
+   "explain": [
+    "Clients reconnect and resend pending ops with their ids."
+   ],
+   "counters": {
+    "ver": "22",
+    "text": "ello!"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

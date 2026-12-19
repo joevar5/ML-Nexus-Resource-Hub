@@ -1,0 +1,355 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "A document editor in the browser, like Google Docs. At peak **10 million** people have a document open for editing, and up to **100** of them can type into the same document at once. Everyone must see everyone else's typing within a fraction of a second, see their cursors, and end up with **exactly the same text**. Today you design the editing backend.",
+  "scope": [
+   [
+    "What kind of document?",
+    "Plain rich text. Tables, images and comments are out of scope."
+   ],
+   [
+    "How many editors per document?",
+    "Up to **100** at once (Google Docs has the same limit); more can only view."
+   ],
+   [
+    "How fast must edits appear?",
+    "Under **~200 ms** for others; instantly for the person typing."
+   ],
+   [
+    "Offline editing?",
+    "Short disconnects (a train tunnel) must not lose work."
+   ],
+   [
+    "History?",
+    "Keep versions so a user can restore yesterday's text."
+   ]
+  ],
+  "requirements": [
+   "Create and open documents",
+   "Many people edit one document at the same time",
+   "Everyone sees changes in real time and ends with the same text",
+   "Show other people's cursors and who is present",
+   "Never lose an edit, even across a reconnect"
+  ],
+  "given": [
+   [
+    "Editors connected (peak)",
+    "10 M"
+   ],
+   [
+    "Typing at any moment",
+    "~20%"
+   ],
+   [
+    "Batched ops / typist / s",
+    "2"
+   ],
+   [
+    "Edit ops / s (peak)",
+    "~4 M",
+    0
+   ],
+   [
+    "Max editors / document",
+    "100"
+   ],
+   [
+    "Op log / day (avg 1M ops/s)",
+    "~9 TB",
+    4
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/collaborative-editing.scenes.json",
+  "sections": [
+   {
+    "title": "APIs and data",
+    "table": [
+     [
+      "API",
+      "Notes"
+     ],
+     [
+      "POST /v1/docs",
+      "Create a document; returns its id"
+     ],
+     [
+      "GET /v1/docs/{id}",
+      "The latest snapshot plus its version number"
+     ],
+     [
+      "WebSocket /v1/docs/{id}/edit",
+      "Send `{opId, op, baseVersion}`; receive `{op, version, author}` from everyone"
+     ],
+     [
+      "(same socket) presence",
+      "Cursor positions and who's here; never stored"
+     ]
+    ],
+    "after": "Three kinds of data: **document metadata** (title, owner, sharing) in a normal database ([[databases-indexes]]); an append-only **operation log** keyed by `(docId, version)`; and periodic **snapshots** of the full text in a blob store. An op is small: “insert `!` at 5” or “delete 3 characters at 12”.",
+    "check": [
+     "Why send operations instead of the whole document on every change?",
+     "An op is ~100 bytes; a document can be megabytes. Ops also say what changed, which is what lets the server merge two people's edits instead of one overwriting the other."
+    ]
+   },
+   {
+    "title": "Estimates",
+    "steps": [
+     "**Ops at peak:** 10M connected × 20% typing = 2M typists. The client batches keystrokes into ~2 ops a second each, so **~4M ops a second**.",
+     "**Connections:** 10M WebSockets. At ~50K per gateway server that's about **200 servers** just to hold sockets ([[real-time-connections]]).",
+     "**Per document** it's tiny: 100 editors × 2 ops/s = 200 ops a second at most. The load is huge in total but small per document, so it splits cleanly by document.",
+     "**Op log:** a daily average of ~1M ops/s × 100 B × 86,400 s ≈ **9 TB a day**, which is why old ops are compacted into snapshots."
+    ],
+    "check": [
+     "Why does it matter that one document sees at most ~200 ops a second?",
+     "One server process can easily handle one document. So you can give each document a single owner and shard by document id, instead of coordinating edits across machines."
+    ]
+   },
+   {
+    "title": "Why simple approaches fail",
+    "table": [
+     [
+      "Approach",
+      "What goes wrong"
+     ],
+     [
+      "Save the whole document; last write wins",
+      "Alice and Bob both save; whoever saves second silently erases the other's paragraph"
+     ],
+     [
+      "Lock the document (or a paragraph) while someone types",
+      "Only one person types at a time, and a crashed client holds the lock"
+     ],
+     [
+      "Send ops and apply them as they arrive",
+      "Positions shift under concurrent edits, so the copies drift apart (next section)"
+     ]
+    ]
+   },
+   {
+    "title": "The core problem: positions move",
+    "steps": [
+     "Both start with `Hello` at version 20.",
+     "Alice types `!` at the end: **insert `!` at 5**.",
+     "At the same moment Bob deletes the `H`: **delete at 0**.",
+     "Bob's copy gets Alice's op after his delete. `ello` has no position 5 any more; applied as-is the `!` lands in the wrong place or fails.",
+     "The fix: before applying Alice's op on top of Bob's, **shift it**: a delete before position 5 moves her insert to **position 4**. Both copies become `ello!`."
+    ],
+    "check": [
+     "Bob inserts `Hi ` (3 characters) at position 0 while Alice inserts `!` at 5. After transforming, where does Alice's `!` go?",
+     "Position 8: Bob's insert before her position pushes it right by 3."
+    ]
+   },
+   {
+    "title": "Operational transform (OT)",
+    "steps": [
+     "The server keeps one **ordered** op log per document. Every op it accepts gets the next version number.",
+     "A client sends each op with the version it was typed against (`baseVersion`).",
+     "If other ops were accepted since that version, the server **transforms** the incoming op past each of them (the shifting above), then appends it.",
+     "It broadcasts the transformed op with its new version. Each client transforms its own unconfirmed ops the same way, so everyone converges.",
+     "Google Docs works like this: a central server picks one order, and the transform rules only have to handle two ops at a time."
+    ],
+    "check": [
+     "Why does OT want a central server?",
+     "With one authority choosing the order, every op only has to be transformed against ops the server already accepted. Without it, every pair of clients would need to agree on an order, which is much harder to get right."
+    ]
+   },
+   {
+    "title": "CRDTs: edits that merge themselves",
+    "body": [
+     "A **CRDT** (conflict-free replicated data type) gives every character a unique, permanent id such as `(alice, 17)`, and an insert says “after character `(bob, 4)`” instead of “at position 5”. Ids never shift, so ops can be applied **in any order** and every copy still ends the same. No central ordering is needed; peers can even sync directly or after days offline."
+    ],
+    "table": [
+     [
+      "",
+      "OT",
+      "CRDT"
+     ],
+     [
+      "Needs a central server",
+      "Yes, to order ops",
+      "No; any order converges"
+     ],
+     [
+      "Offline and peer-to-peer",
+      "Hard",
+      "Natural"
+     ],
+     [
+      "Extra data",
+      "Small ops",
+      "An id per character, plus tombstones for deletes"
+     ],
+     [
+      "Used by",
+      "Google Docs",
+      "Yjs, Automerge, many newer editors"
+     ]
+    ],
+    "after": "In an interview either is fine if you explain the trade-off. With a server already in the middle, OT is simpler to store; for offline-first or peer-to-peer, pick a CRDT. Figma took a third path: a central server and **last-writer-wins per property**, because design files are objects with properties, not long runs of text (see Real world).",
+    "check": [
+     "An app must let two people edit on planes with no internet and merge when they land. OT or CRDT?",
+     "A CRDT: ops can be merged in any order after the fact, without a server having ordered them as they happened."
+    ]
+   },
+   {
+    "title": "One server per document",
+    "body": [
+     "OT needs every op for a document to pass through **one place** that picks the order. Spreading one document's editors over several servers would give two orders and two different texts. Ordering every op with a distributed lock would work, but adds a network round trip to every keystroke ([[concurrency-transactions]])."
+    ],
+    "steps": [
+     "Run a pool of **document servers**. Each open document is owned by exactly one of them, which keeps its text and recent ops in memory.",
+     "Route by document id with **consistent hashing**, so adding a server moves only a slice of documents ([[consistent-hashing]]).",
+     "Record who owns what in a coordination service (ZooKeeper or etcd) with leases, so two servers never both believe they own doc 42 ([[coordination]]).",
+     "**WebSocket gateways** hold the 10M client connections and forward each document's traffic to its owner. Clients reconnecting to any gateway still reach the right document server.",
+     "If a document server dies, its lease expires, another server takes the document, loads the latest snapshot, replays the log tail and carries on."
+    ],
+    "check": [
+     "Why can't edits for one document go to any stateless server, as web requests usually do?",
+     "Each server would accept ops in its own order and transform against a different history, so copies would diverge. One owner per document gives one order."
+    ]
+   },
+   {
+    "title": "On the client: never wait",
+    "steps": [
+     "Apply your own keystroke to the screen **immediately**; don't wait for the server.",
+     "Keep your unconfirmed ops in a pending list and send them (batched, one batch in flight at a time).",
+     "When ops from others arrive, transform your pending ops past them, the same rule the server uses.",
+     "When the server confirms your batch, drop it from the pending list.",
+     "**Reconnect:** send the last version you saw and your pending ops. The server replies with everything you missed; op ids let it ignore a batch it already applied ([[retries-idempotency]])."
+    ],
+    "check": [
+     "The network drops right after Alice's batch reaches the server but before the acknowledgement arrives. She resends on reconnect. Why isn't the text doubled?",
+     "Each op carries a unique id. The server sees it already applied that op and just acknowledges it again."
+    ]
+   },
+   {
+    "title": "Cursors and presence",
+    "body": [
+     "Cursors change constantly and are useless a few seconds later, so they **skip the op log**. Each client sends its cursor position over the same socket, throttled to about 10 updates a second; the document server forwards it to the other editors and keeps “who's here” in memory. When text shifts, cursor positions are transformed exactly like ops. If a server dies, presence is simply rebuilt as clients reconnect."
+    ],
+    "check": [
+     "Why not save cursor positions in the op log?",
+     "Nobody needs yesterday's cursor. Saving them would multiply log size for no value; losing them on a crash costs nothing."
+    ]
+   },
+   {
+    "title": "Keeping storage under control",
+    "steps": [
+     "Every accepted op is appended to the log **before** it's broadcast, so an acknowledged edit survives a crash. The log is partitioned by document id and replicated ([[replication-consistency]], [[sharding]]).",
+     "Every ~1,000 ops (or when everyone leaves), write a **snapshot** of the full text with its version.",
+     "Opening a document = latest snapshot + the ops after it, so it never replays a whole year of keystrokes.",
+     "**Version history** is a list of snapshots. Ops older than the history window are compacted away, which keeps the 9 TB a day from piling up forever."
+    ],
+    "check": [
+     "A document has 2 million ops in its log. How do you open it quickly?",
+     "Load the latest snapshot (say version 1,999,400) and replay only the ~600 ops after it."
+    ]
+   },
+   {
+    "title": "Pieces and numbers",
+    "table": [
+     [
+      "Piece",
+      "Job",
+      "Built on"
+     ],
+     [
+      "WebSocket gateways",
+      "~200 servers hold 10M connections",
+      "[[real-time-connections]]"
+     ],
+     [
+      "Document servers",
+      "One owner per open document; order and transform ops",
+      "[[consistent-hashing]], [[coordination]]"
+     ],
+     [
+      "Op log",
+      "Append-only `(docId, version)`, ~9 TB a day before compaction",
+      "[[sharding]], [[replication-consistency]]"
+     ],
+     [
+      "Snapshots",
+      "Full text every ~1,000 ops; fast opens and version history",
+      "[[databases-indexes]]"
+     ],
+     [
+      "Client",
+      "Applies locally, keeps pending ops, rebases, resends with op ids",
+      "[[retries-idempotency]]"
+     ]
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "10 million editors are connected; 20% are typing, and each typist's client sends 2 batched ops a second. Roughly how many ops a second at peak?",
+   "ctx": "",
+   "choices": [
+    "About 40,000",
+    "About 400,000",
+    "About 4 million",
+    "About 40 million"
+   ],
+   "answer": 2,
+   "why": "`10M × 0.2 = 2M` typists × 2 ops/s = **4M ops/s** in total, but only up to ~200 per document, so it shards cleanly by document."
+  },
+  {
+   "kind": "What breaks",
+   "q": "The text is `Hello`. Bob deletes position 0 while Alice inserts `!` at position 5. The server applies Alice's op unchanged after Bob's. What goes wrong, and what's the fix?",
+   "ctx": "",
+   "choices": [
+    "Nothing; positions are absolute",
+    "Reject Alice's op and make her retype",
+    "Lock the document while Bob types",
+    "Her `!` targets a position that moved; transform it to position 4 first"
+   ],
+   "answer": 3,
+   "why": "After Bob's delete the text is `ello` and every later position shifts left by one. Transforming Alice's op past Bob's gives insert at 4, so both copies read `ello!`."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why are all editors of one document routed to a single document server?",
+   "ctx": "",
+   "choices": [
+    "So one place picks the order of ops, and every copy converges",
+    "To save memory",
+    "Because WebSockets can't cross servers",
+    "To make the database faster"
+   ],
+   "answer": 0,
+   "why": "OT needs one order. Several servers would accept ops in different orders and the texts would diverge; one owner per document (found by consistent hashing) avoids that."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "A notes app must sync phones directly with each other and merge edits made offline for days. Which approach fits best?",
+   "ctx": "",
+   "choices": [
+    "OT with a central server",
+    "A CRDT: ops carry stable ids and merge in any order",
+    "Last write wins on the whole note",
+    "Lock the note while anyone edits"
+   ],
+   "answer": 1,
+   "why": "A CRDT converges no matter when or in what order ops arrive, so it needs no central server and copes with long offline periods. The cost is extra ids and tombstones."
+  },
+  {
+   "kind": "Estimate",
+   "q": "Averaged over a day, the editor accepts about 1 million ops a second, ~100 bytes each. Roughly how much op log is written per day?",
+   "ctx": "",
+   "choices": [
+    "About 9 GB",
+    "About 90 GB",
+    "About 9 TB",
+    "About 900 TB"
+   ],
+   "answer": 2,
+   "why": "`10⁶ × 100 B × 86,400 s ≈ 8.6×10¹² B ≈ 9 TB` a day, which is why the log is compacted into snapshots after the history window."
+  }
+ ],
+ "build": "system-design/collaborative-editing.game.json"
+}

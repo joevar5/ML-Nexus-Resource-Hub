@@ -1,0 +1,323 @@
+{
+ "title": "Build it: 100 people in one document",
+ "intro": "Clients save the whole document every few seconds and poll for changes. Each stage brings more editors or a merge bug. Pick the fix.",
+ "outro": "WebSocket push, ops transformed on one owner server per document, local-first clients that rebase, and snapshots over a compacted op log.",
+ "start": [
+  "apps",
+  "docsvc",
+  "db"
+ ],
+ "metrics": [
+  {
+   "id": "lag",
+   "label": "Others see edits in"
+  },
+  {
+   "id": "lost",
+   "label": "Lost edits"
+  },
+  {
+   "id": "diverge",
+   "label": "Diverged docs"
+  },
+  {
+   "id": "open",
+   "label": "Open time"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "apps",
+   "label": "Editors",
+   "icon": "keyboard",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "docsvc",
+   "label": "Document service",
+   "icon": "description",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "ws",
+   "label": "WebSocket push",
+   "icon": "cell_tower",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "ot",
+   "label": "Ops + transform",
+   "icon": "swap_horiz",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "local",
+   "label": "Local-first client",
+   "icon": "bolt",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "db",
+   "label": "Documents DB",
+   "icon": "database",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "route",
+   "label": "One server per doc",
+   "icon": "account_tree",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "snap",
+   "label": "Snapshots + op log",
+   "icon": "backup",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "apps",
+   "docsvc"
+  ],
+  [
+   "docsvc",
+   "ws"
+  ],
+  [
+   "ws",
+   "ot"
+  ],
+  [
+   "local",
+   "apps"
+  ],
+  [
+   "docsvc",
+   "db"
+  ],
+  [
+   "docsvc",
+   "route"
+  ],
+  [
+   "db",
+   "snap"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Changes show up seconds late",
+   "fails": "ws",
+   "alert": {
+    "name": "Users: “I can't see what my teammate is typing”"
+   },
+   "metrics": {
+    "lag": "5 s",
+    "lost": "0",
+    "diverge": "0",
+    "open": "300 ms"
+   },
+   "bad": [
+    "lag"
+   ],
+   "after": {
+    "lag": "120 ms"
+   },
+   "question": "Clients poll for changes every 5 seconds. How do others see typing in real time?",
+   "choices": [
+    {
+     "label": "Keep a WebSocket open per editor and push changes",
+     "sub": "Server pushes",
+     "why": "Each change reaches every other editor in one hop, with no wasted polls.",
+     "correct": true
+    },
+    {
+     "label": "Poll every 200 ms",
+     "sub": "Poll faster",
+     "why": "10M clients polling 5 times a second is 50M mostly empty requests a second."
+    },
+    {
+     "label": "Email a digest of changes",
+     "sub": "Batch it",
+     "why": "Fine for notifications, useless while two people type."
+    }
+   ],
+   "adds": [
+    "ws"
+   ]
+  },
+  {
+   "title": "Paragraphs disappear",
+   "fails": "ot",
+   "alert": {
+    "name": "Support: “my paragraph vanished when Bob saved”"
+   },
+   "metrics": {
+    "lag": "120 ms",
+    "lost": "3%",
+    "diverge": "0",
+    "open": "300 ms"
+   },
+   "bad": [
+    "lost"
+   ],
+   "after": {
+    "lost": "0"
+   },
+   "question": "Clients still push the whole document and the last save wins. What should travel instead?",
+   "choices": [
+    {
+     "label": "Small ops (insert/delete at a position), transformed against concurrent ops",
+     "sub": "Merge, don't overwrite",
+     "why": "Ops say what changed, so the server can shift positions and keep both people's edits.",
+     "correct": true
+    },
+    {
+     "label": "Lock the document while someone types",
+     "sub": "One writer",
+     "why": "Only one of 100 editors can type; a crashed client holds the lock."
+    },
+    {
+     "label": "Save more often",
+     "sub": "Shrink the window",
+     "why": "Overwrites get rarer but never go away."
+    }
+   ],
+   "adds": [
+    "ot"
+   ]
+  },
+  {
+   "title": "Two screens, two texts",
+   "fails": "route",
+   "alert": {
+    "name": "Bug: doc 42 reads differently for Alice and Bob"
+   },
+   "metrics": {
+    "lag": "120 ms",
+    "lost": "0",
+    "diverge": "0.4%",
+    "open": "300 ms"
+   },
+   "bad": [
+    "diverge"
+   ],
+   "after": {
+    "diverge": "0"
+   },
+   "question": "Editors of one document land on different servers, and each server transforms ops in its own order. Fix?",
+   "choices": [
+    {
+     "label": "Route every editor of a document to one owner server, by consistent hashing on the doc id",
+     "sub": "One order per doc",
+     "why": "One owner picks a single order, so every copy converges. A coordination service records who owns what.",
+     "correct": true
+    },
+    {
+     "label": "A distributed lock around every op",
+     "sub": "Serialise globally",
+     "why": "It works, but adds a network round trip to every keystroke batch."
+    },
+    {
+     "label": "Re-sync each client every minute",
+     "sub": "Paper over it",
+     "why": "Users still see different text in between, and the merge is still wrong."
+    }
+   ],
+   "adds": [
+    "route"
+   ]
+  },
+  {
+   "title": "Typing feels sticky",
+   "fails": "local",
+   "alert": {
+    "name": "Keystroke-to-screen p50: 150 ms"
+   },
+   "metrics": {
+    "lag": "120 ms",
+    "lost": "0",
+    "diverge": "0",
+    "open": "300 ms"
+   },
+   "bad": [
+    "lag"
+   ],
+   "after": {
+    "lag": "0 ms (own) · 120 ms (others)"
+   },
+   "question": "Each keystroke appears only after the server confirms it. How do you make your own typing instant?",
+   "choices": [
+    {
+     "label": "Apply locally right away; keep pending ops and rebase them on incoming ops",
+     "sub": "Optimistic client",
+     "why": "Your screen updates at once; the client transforms pending ops past others' ops and resends with op ids on reconnect.",
+     "correct": true
+    },
+    {
+     "label": "Move servers closer to users",
+     "sub": "Less distance",
+     "why": "It helps a little, but any round trip is visible while typing."
+    },
+    {
+     "label": "Send keystrokes over UDP",
+     "sub": "Faster protocol",
+     "why": "Ops can't be lost or reordered, so you'd rebuild TCP on top."
+    }
+   ],
+   "adds": [
+    "local"
+   ]
+  },
+  {
+   "title": "Old documents open slowly",
+   "fails": "snap",
+   "alert": {
+    "name": "Open p99 for docs older than a year: 9 s"
+   },
+   "metrics": {
+    "lag": "120 ms",
+    "lost": "0",
+    "diverge": "0",
+    "open": "9 s"
+   },
+   "bad": [
+    "open"
+   ],
+   "after": {
+    "open": "250 ms"
+   },
+   "question": "Opening a document replays its whole op log, millions of ops for busy docs. What do you add?",
+   "choices": [
+    {
+     "label": "Snapshots every ~1,000 ops; open = snapshot + tail; compact old ops",
+     "sub": "Bound the replay",
+     "why": "Opens replay only a few hundred ops, and the log stops growing forever. Snapshots double as version history.",
+     "correct": true
+    },
+    {
+     "label": "Cache documents in memory forever",
+     "sub": "Keep them warm",
+     "why": "Billions of documents won't fit, and a restart replays everything again."
+    },
+    {
+     "label": "Store only the latest text",
+     "sub": "Drop the log",
+     "why": "Opens are fast, but you lose history and the ability to recover unacknowledged ops."
+    }
+   ],
+   "adds": [
+    "snap"
+   ]
+  }
+ ]
+}
