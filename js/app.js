@@ -857,18 +857,43 @@ function cardSectionHtml(i, title, blurb, count, inner) {
         </header>${inner}</section>`;
 }
 
+// "Your call" decision replays (js/decision-replay.js): posts whose core.json has `decisions`
+const DISSECTION_CALLS = ['spotify-wrapped-2025', 'character-ai-inference', 'openai-kubernetes-7500'];
+const dissectionCallPosts = () => DISSECTION_CALLS.map(id => dissectionSections.flatMap(d => d.posts).find(p => p.core === `dissections/${id}`)).filter(Boolean);
+function decisionRailHtml() {
+    return `<section class="psr projects-fade-item" aria-label="Your call: replay the decisions">
+        <header class="psr-head"><h3><span class="material-symbols-outlined">alt_route</span>Your call · replay the decisions</h3>
+            <p>Stand where the team stood: pick what you'd do and say why, then see what they did.</p></header>
+        <div class="drr-row">${dissectionCallPosts().map((p, i) => `<button type="button" class="drr-b" data-call="${i}">
+            <small>${escapeHtml(p.team)}</small><strong>${escapeHtml(p.title)}</strong><span></span></button>`).join('')}</div></section>`;
+}
+function updateDecisionRail(view) {
+    const r = window.DecisionReplay?.results() || {};
+    view.querySelectorAll('.drr-b').forEach((b, i) => {
+        const res = r[dissectionCallPosts()[i].core.split('/').pop()];
+        b.classList.toggle('is-done', !!res);
+        b.querySelector('span').textContent = res ? `Matched ${res[0]} of ${res[1]}` : 'Not played yet';
+    });
+}
+
 function renderDissectionsView() {
     const view = document.getElementById('dissections-view');
     if (view.dataset.rendered) return;
     view.dataset.rendered = '1';
     const posts = dissectionSections.flatMap(d => d.posts);
-    document.getElementById('dissections-sections').innerHTML = dissectionSections.map((d, i) =>
+    document.getElementById('dissections-sections').innerHTML = decisionRailHtml() + dissectionSections.map((d, i) =>
         cardSectionHtml(i, d.title, d.blurb, d.posts.length, `<div class="ct-grid"></div>`)).join('');
     view.querySelectorAll('.ct-grid').forEach((grid, i) =>
         renderCodingToolGrid(grid, dissectionSections[i].posts.map(p => ({ ...p, cta: 'Read' }))));
     document.getElementById('dissections-count-total').textContent = posts.length;
     document.getElementById('dissections-count-teams').textContent = new Set(posts.map(p => p.team)).size;
     document.getElementById('dissections-count-sections').textContent = dissectionSections.length;
+    view.querySelector('.drr-row').addEventListener('click', e => {
+        const b = e.target.closest('[data-call]');
+        if (b && window.DecisionReplay) DecisionReplay.open(dissectionCallPosts()[b.dataset.call]);
+    });
+    updateDecisionRail(view);
+    document.addEventListener('call-done', () => updateDecisionRail(view));
     initCardFx(view);
 }
 

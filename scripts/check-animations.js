@@ -269,6 +269,13 @@ function checkCore(file, d) {
         if (!q.q || !(q.options?.length >= 2) || !q.why) say(file, `predict ${i + 1}: needs q, options and why`);
         if (!(q.answer >= 0 && q.answer < (q.options || []).length)) say(file, `predict ${i + 1}: answer index out of range`);
     });
+    (d.decisions || []).forEach((x, i) => { // "Your call" replay (js/decision-replay.js)
+        if (!x.label || !x.situation || !x.did) say(file, `decision ${i + 1}: needs label, situation and did`);
+        if ((x.options || []).length !== 3 || x.options.some(o => !o.text)) say(file, `decision ${i + 1}: needs exactly 3 options with text`);
+        if (!(x.pick >= 0 && x.pick < 3)) say(file, `decision ${i + 1}: pick index out of range`);
+        else if ((x.options || []).some((o, k) => k !== x.pick && !o.why)) say(file, `decision ${i + 1}: every option the team didn't pick needs a why`);
+        if (x.proof && (x.proof.length !== 2 || !x.proof[0] || !x.proof[1])) say(file, `decision ${i + 1}: proof must be [number, label]`);
+    });
     const today = d.production?.today;
     if (today && (!today.where || !today.rows?.length || today.rows.some(r => !r.what || !r.paper || !r.now))) say(file, 'production.today needs "where" and rows of { what, paper, now }');
     if (d.math) checkCoreMath(file, d.math);

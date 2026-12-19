@@ -22,7 +22,20 @@
       "**Quality with no humans in the loop:** even a 0.1% failure rate means millions of broken stories, and nobody can read 1.4 billion reports.",
       "**Cost:** running a frontier model for over a billion reports was, in their words, economically unfeasible."
     ],
-    "numbers": [["~350M", "eligible users"], ["~1.4B", "reports"], ["0.1%", "failures = millions broken"]]
+    "numbers": [
+      [
+        "~350M",
+        "eligible users"
+      ],
+      [
+        "~1.4B",
+        "reports"
+      ],
+      [
+        "0.1%",
+        "failures = millions broken"
+      ]
+    ]
   },
   "how": {
     "scenes": "dissections/spotify-wrapped-2025.scenes.json",
@@ -43,7 +56,32 @@
     "**Prompting doesn't scale without evaluation.** Design the prompt and the judge together.",
     "**For a spike, pre-scale and pre-warm.** Autoscaling reacts too late."
   ],
-  "numbers": [["~1.4B", "reports generated"], ["4 days", "nonstop generation"], ["1000s/s", "requests"], ["~165K", "reports judged"], ["4", "judge dimensions"], ["3+ months", "of prompt work"]],
+  "numbers": [
+    [
+      "~1.4B",
+      "reports generated"
+    ],
+    [
+      "4 days",
+      "nonstop generation"
+    ],
+    [
+      "1000s/s",
+      "requests"
+    ],
+    [
+      "~165K",
+      "reports judged"
+    ],
+    [
+      "4",
+      "judge dimensions"
+    ],
+    [
+      "3+ months",
+      "of prompt work"
+    ]
+  ],
   "production": {
     "apply": [
       "Any \"generate something for every user\" feature (summaries, digests, onboarding notes) is a **batch pipeline**: queue, idempotent workers, progress dashboard, replay.",
@@ -64,21 +102,134 @@
   "quiz": [
     {
       "q": "Why did Spotify fine-tune a smaller model instead of using the frontier model for every report?",
-      "options": ["The frontier model refused the task", "Running it for over a billion reports was too expensive", "The smaller model was more creative", "To avoid storing reports"],
+      "options": [
+        "The frontier model refused the task",
+        "Running it for over a billion reports was too expensive",
+        "The smaller model was more creative",
+        "To avoid storing reports"
+      ],
       "answer": 1,
       "why": "The post calls running high-performance models for over a billion reports economically unfeasible; distillation plus DPO kept quality at preference parity."
     },
     {
       "q": "How did the storage design avoid race conditions when several days for one user were written at once?",
-      "options": ["A global lock per user", "Read-modify-write with retries", "Each day writes its own column (keyed by date) in the user's row", "Writing all days in one transaction"],
+      "options": [
+        "A global lock per user",
+        "Read-modify-write with retries",
+        "Each day writes its own column (keyed by date) in the user's row",
+        "Writing all days in one transaction"
+      ],
       "answer": 2,
       "why": "Separate column qualifiers per day mean concurrent writes hit different cells, so no locks or read-modify-write are needed."
     },
     {
       "q": "A timezone bug picked the wrong \"discovery day\" for some users. What was the fix?",
-      "options": ["Ask users to report it", "Fix the pipeline, bulk-delete the affected reports, and replay them", "Retrain the model", "Hide that report type"],
+      "options": [
+        "Ask users to report it",
+        "Fix the pipeline, bulk-delete the affected reports, and replay them",
+        "Retrain the model",
+        "Hide that report type"
+      ],
       "answer": 1,
       "why": "Reports were traceable by ID and metadata, so the team fixed the upstream pipeline, deleted the affected slice and regenerated it."
+    }
+  ],
+  "decisions": [
+    {
+      "label": "The model",
+      "situation": "A frontier model writes the best stories, but running it for **~1.4 billion** reports is, in Spotify's words, economically unfeasible. The quality bar can't drop.",
+      "options": [
+        {
+          "text": "Keep the frontier model and cut it to **one story per user** to fit the budget.",
+          "why": "Shrinks the feature to fit the model, and it's still hundreds of millions of frontier calls."
+        },
+        {
+          "text": "Have the frontier model write reference stories, **fine-tune a smaller model** on a curated gold set, then tune it on human preferences.",
+          "why": ""
+        },
+        {
+          "text": "Use a small off-the-shelf model with a **longer, stricter prompt**.",
+          "why": "A prompt alone doesn't close the quality gap, and without a gold set there's nothing to measure the gap against."
+        }
+      ],
+      "pick": 1,
+      "did": "**Distillation.** The frontier model produced reference outputs, a curated gold set fine-tuned a smaller, faster model, and DPO on human preference data brought it level with the big model. The task is narrow, and that's what makes distillation work.",
+      "proof": [
+        "Parity",
+        "with the bigger model on human preference, at a fraction of the cost per call"
+      ]
+    },
+    {
+      "label": "When to generate",
+      "situation": "Wrapped launches **everywhere at the same moment**. About **350M** users can open it on day one, each with up to five stories.",
+      "options": [
+        {
+          "text": "**Pre-generate everything** in one batch before launch: a queue of work items and workers that can be safely re-run.",
+          "why": ""
+        },
+        {
+          "text": "**Generate on request** when a user opens Wrapped, cache the result, and let autoscaling handle the load.",
+          "why": "The whole launch hits the model in the same minutes. Autoscaling reacts too late, and the first users wait or fail."
+        },
+        {
+          "text": "**Generate gradually through the year** as each remarkable day happens.",
+          "why": "Days are picked by comparing the whole year. A June pick can be beaten in November, so stories would be written and thrown away."
+        }
+      ],
+      "pick": 0,
+      "did": "**One big batch.** Work items went onto a message queue, and generation ran at thousands of requests per second for four days straight. A user's days were written one at a time so earlier stories could inform later ones. Hours before launch they also pre-scaled and ran synthetic load in every region.",
+      "proof": [
+        "4 days",
+        "of nonstop generation, thousands of requests a second"
+      ]
+    },
+    {
+      "label": "Storing the stories",
+      "situation": "Thousands of workers write stories at once, up to five per user. A user must **never** see a link to a report that doesn't exist yet.",
+      "options": [
+        {
+          "text": "**One row per user, one column per day.** Write the story first, then a small \"day complete\" marker.",
+          "why": ""
+        },
+        {
+          "text": "**One document per user**, updated with read-modify-write under a lock.",
+          "why": "Workers writing the same user wait on each other. At thousands of writes a second, the locks become the bottleneck."
+        },
+        {
+          "text": "Write the **\"day complete\" marker first** so the app knows a story is coming, then write the story.",
+          "why": "A reader can see the marker before the story exists: exactly the broken state they had to avoid."
+        }
+      ],
+      "pick": 0,
+      "did": "**Give every writer its own cell.** Each day has its own column (keyed `YYYYMMDD`), so concurrent writes never touch the same cell and need no locks. The story is written before its marker, so a user never sees a pointer to a missing report.",
+      "proof": [
+        "No locks",
+        "each write goes to a separate cell"
+      ]
+    },
+    {
+      "label": "Checking quality",
+      "situation": "Even a **0.1%** failure rate means millions of broken stories, and nobody can read 1.4 billion reports.",
+      "options": [
+        {
+          "text": "Have people **read a random sample** of a few thousand reports.",
+          "why": "That gives you a failure rate, but not where the failures are, and no way to find similar ones among 1.4 billion."
+        },
+        {
+          "text": "Grade **every report** with a larger LLM judge.",
+          "why": "That is another big-model pass over 1.4 billion reports: the same cost they had just used distillation to avoid."
+        },
+        {
+          "text": "LLM judges grade a **sample**, then **SQL and regex search the whole corpus** for the same failures, which are deleted and regenerated.",
+          "why": ""
+        }
+      ],
+      "pick": 2,
+      "did": "**Sample, then search.** Larger models graded about 165,000 reports on accuracy, safety, tone and format. Each failure pattern became a query over the full corpus, and the matching reports were deleted and regenerated. That only works because every story sits under a stable user and day key.",
+      "proof": [
+        "~165K",
+        "reports judged on 4 dimensions, then patterns searched across all of them"
+      ]
     }
   ]
 }

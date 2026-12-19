@@ -125,5 +125,103 @@
       "answer": 1,
       "why": "Low-priority placeholders keep capacity warm without blocking real jobs."
     }
+  ],
+  "decisions": [
+    {
+      "label": "Pod networking",
+      "situation": "The overlay network (Flannel) **can't keep up** as the cluster grows. Researchers want one cluster and no changes to their code.",
+      "options": [
+        {
+          "text": "Give pods **native cloud IPs** with no encapsulation.",
+          "why": ""
+        },
+        {
+          "text": "Keep the overlay and **tune Flannel** harder.",
+          "why": "Encapsulation adds work to every packet, and the overlay's own state grows with every node you add."
+        },
+        {
+          "text": "**Split into many smaller clusters** so each overlay stays small.",
+          "why": "One big job could no longer span the whole fleet without researchers changing their code, which was the goal."
+        }
+      ],
+      "pick": 0,
+      "did": "**Flat networking.** Pods use native Azure IPs with no encapsulation. It's simple and fast, and it pushes the work onto the cloud's own network and its route limits.",
+      "proof": [
+        "~200K",
+        "pod IPs on the largest clusters"
+      ]
+    },
+    {
+      "label": "The control plane",
+      "situation": "Node daemons watching Endpoints create load that grows as **N²**, with watch responses over **1 GB/s**. The API servers and etcd are falling behind.",
+      "options": [
+        {
+          "text": "Add **more API server replicas** inside the cluster.",
+          "why": "N² load grows faster than you can add replicas, and the control plane still competes with workloads on the same machines."
+        },
+        {
+          "text": "**Throttle the clients**: rate limits and longer watch timeouts.",
+          "why": "The daemons that need the data stall, and the load is still N², just spread out."
+        },
+        {
+          "text": "Run the control plane on **dedicated machines outside** the cluster, switch to **EndpointSlices**, and keep node daemons off the API server.",
+          "why": ""
+        }
+      ],
+      "pick": 2,
+      "did": "**Remove the N² traffic and isolate what's left.** Five API servers and five etcd nodes run on their own machines outside the cluster. EndpointSlices cut endpoint-watch load 1000×, and node daemons stop talking to the API server directly.",
+      "proof": [
+        "1000×",
+        "less endpoint-watch load"
+      ]
+    },
+    {
+      "label": "Broken GPUs",
+      "situation": "Jobs are large MPI runs. **One failing pod halts the whole job** until it restarts from the last checkpoint. With thousands of GPUs, something is always broken.",
+      "options": [
+        {
+          "text": "Run a **full GPU burn-in before every job**.",
+          "why": "It delays every job, and GPUs that fail in the middle of a run still get through."
+        },
+        {
+          "text": "**Find bad nodes automatically**: passive checks drain them, and active GPU tests run at boot and at random times.",
+          "why": ""
+        },
+        {
+          "text": "Let jobs fail and **rely on checkpoints**.",
+          "why": "At this size failures are constant, so jobs would spend their time restarting instead of training."
+        }
+      ],
+      "pick": 1,
+      "did": "**Automate bad-node removal.** Passive checks (DCGM XID errors, disks, network) cordon and drain a node. Active GPU tests run at boot behind a preflight taint, so no work lands until the node passes, and again at random through a CronJob.",
+      "proof": [
+        "Preflight",
+        "a new node takes no work until its GPUs pass"
+      ]
+    },
+    {
+      "label": "Sharing the cluster",
+      "situation": "One job can create **hundreds of pods** at once, the pending backlog peaked above **500**, and many teams share the cluster.",
+      "options": [
+        {
+          "text": "**Default scheduler**, first come, first served.",
+          "why": "Two big jobs can each get half their pods and wait forever for the rest: a deadlock. And one team can take everything."
+        },
+        {
+          "text": "**Split the nodes into fixed slices** per team.",
+          "why": "Idle nodes in one team's slice can't be borrowed, so expensive GPUs sit unused."
+        },
+        {
+          "text": "**Taint nodes per team** with a low-priority way to borrow idle ones, and **gang-schedule** each job's pods together.",
+          "why": ""
+        }
+      ],
+      "pick": 2,
+      "did": "**Fair shares, borrowing and all-or-nothing placement.** A team resource manager taints nodes per team, and a lower-priority toleration lets jobs borrow idle capacity. The Coscheduling plugin places every pod of a job together or none of them. Low-priority \"balloon\" pods keep warm nodes from scaling down.",
+      "proof": [
+        "500+",
+        "pending pods at peak, placed without half-scheduled jobs"
+      ]
+    }
   ]
 }

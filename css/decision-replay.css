@@ -1,0 +1,49 @@
+/* "Your call" decision replay (js/decision-replay.js) and its strip on #dissections (decisionRailHtml in app.js).
+   Builds on the story viewer shell in paper-stories.css. Amber = your pick, green = what the team did (brand rule). */
+
+/* ---- strip of write-ups at the top of #dissections ---- */
+.drr-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 16px; }
+.drr-b { display: grid; gap: 6px; align-content: start; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--color-surface-container-lowest); color: inherit; text-align: left; cursor: pointer; transition: border-color .2s; }
+.drr-b:hover, .drr-b:focus-visible { border-color: rgb(var(--acc-rgb)); outline: none; }
+.drr-b small { font: 600 11px 'JetBrains Mono', monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.drr-b strong { font-size: 14.5px; line-height: 1.35; color: var(--color-on-background); }
+.drr-b span { font: 500 12px 'JetBrains Mono', monospace; color: var(--muted); }
+.drr-b.is-done span { color: var(--ok); }
+
+/* ---- replay viewer ---- */
+.dr { --c: rgb(var(--acc-rgb)); }
+.dr .ps-card { width: min(600px, 100vw); height: auto; max-height: min(860px, 100dvh); user-select: text; -webkit-user-select: text; }
+.dr .ps-x { margin-left: auto; }
+.dr .ps-in { justify-content: flex-start; padding-top: 20px; }
+.dr-title { font-size: 32px; }
+.dr-stats { display: flex; flex-wrap: wrap; gap: 10px 24px; }
+.dr-stats div { display: grid; }
+.dr-stats b { font: 800 26px/1.1 Inter, sans-serif; letter-spacing: -.03em; color: #fff; }
+.dr-stats span { font-size: 13px; color: rgba(255,255,255,.65); }
+.dr-sit { font: 500 18px/1.5 Inter, sans-serif; color: rgba(255,255,255,.9); text-wrap: pretty; }
+.dr-opts { display: grid; gap: 10px; }
+.dr-opt { display: grid; gap: 8px; padding: 13px 15px; border: 1px solid rgba(255,255,255,.18); border-radius: 12px; background: rgba(255,255,255,.04); color: rgba(255,255,255,.88); font: 500 15px/1.5 Inter, sans-serif; text-align: left; cursor: pointer; transition: background .2s, border-color .2s; }
+.dr-text { display: grid; grid-template-columns: 24px 1fr; gap: 10px; }
+.dr-text b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(255,255,255,.12); font: 700 12px 'JetBrains Mono', monospace; color: #fff; }
+.dr-opt:hover:not(:disabled), .dr-opt[aria-pressed="true"] { border-color: rgb(var(--acc-rgb)); background: rgba(var(--acc-rgb),.1); }
+.dr-opt[aria-pressed="true"] .dr-text b { background: rgb(var(--acc-rgb)); color: #111; }
+.dr-opt:disabled { cursor: default; opacity: .6; }
+.dr-opt.is-you { opacity: 1; border-color: rgb(var(--acc-rgb)); background: rgba(var(--acc-rgb),.08); }
+.dr-opt.is-team { opacity: 1; border-color: var(--ok); background: rgba(16,185,129,.12); }
+.dr-tag { font: 700 10.5px 'JetBrains Mono', monospace; letter-spacing: .1em; text-transform: uppercase; color: rgb(var(--acc-rgb)); }
+.dr-opt.is-team .dr-tag { color: var(--ok); }
+.dr-cost { padding-left: 34px; font-size: 13.5px; line-height: 1.5; color: rgba(255,255,255,.62); }
+.dr-label { font: 600 11px 'JetBrains Mono', monospace; letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,.6); }
+.dr-form, .dr-reveal { display: grid; gap: 10px; }
+.dr-why { width: 100%; padding: 11px 13px; border: 1px solid rgba(255,255,255,.18); border-radius: 10px; background: rgba(255,255,255,.04); color: #fff; font: 15px/1.5 Inter, sans-serif; resize: vertical; }
+.dr-why:focus { outline: none; border-color: rgb(var(--acc-rgb)); }
+.dr .ps-btn:disabled { opacity: .4; cursor: not-allowed; filter: none; }
+.dr-did { margin: 0; font-size: 15.5px; line-height: 1.55; color: rgba(255,255,255,.88); }
+.dr-proof { display: grid; gap: 2px; margin: 0; }
+.dr-proof b, .dr-score b { font: 800 40px/1.05 Inter, sans-serif; letter-spacing: -.04em; color: #fff; }
+.dr-proof span, .dr-score span { font-size: 14px; color: rgba(255,255,255,.7); }
+.dr-score { display: grid; gap: 4px; }
+.dr-you { display: grid; gap: 4px; margin: 0; padding: 10px 13px; border: 1px solid rgba(255,255,255,.12); border-radius: 10px; background: rgba(255,255,255,.04); font-size: 14.5px; line-height: 1.5; color: rgba(255,255,255,.8); }
+.dr-you span { font: 600 10.5px 'JetBrains Mono', monospace; letter-spacing: .1em; text-transform: uppercase; color: rgb(var(--acc-rgb)); }
+.dr .ps-actions a.ps-btn { text-decoration: none; }
+@media (max-width: 640px) { .dr .ps-card { height: 100dvh; max-height: none; } .dr-title { font-size: 26px; } .dr-sit { font-size: 16.5px; } }

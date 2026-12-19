@@ -119,5 +119,79 @@
       "answer": 1,
       "why": "Native int8 training means the served model behaves exactly as trained."
     }
+  ],
+  "decisions": [
+    {
+      "label": "Where to cut cost",
+      "situation": "**20,000+** chat queries a second, and the average message arrives with **180 messages** of history. The KV cache caps how many requests fit in a GPU batch.",
+      "options": [
+        {
+          "text": "Keep the model and **tune the server**: better batching, faster kernels, more GPUs.",
+          "why": "Server tuning can't shrink the KV cache each request carries, so the batch size stays capped and cost per query barely moves."
+        },
+        {
+          "text": "**Change the model for serving**: multi-query attention, mostly local attention, and KV shared across neighboring layers.",
+          "why": ""
+        },
+        {
+          "text": "**Cut chat history** to the last few dozen messages.",
+          "why": "Characters would forget what was said earlier: a product regression in a product built on long chats."
+        }
+      ],
+      "pick": 1,
+      "did": "**Design the model for serving.** One shared key/value head (MQA) makes the cache 8× smaller than grouped-query attention. Only 1 layer in 6 attends globally; the rest look at a 1,024-token window. Neighboring layers share one KV cache.",
+      "proof": [
+        "20×+",
+        "smaller KV cache, with no quality regression"
+      ]
+    },
+    {
+      "label": "History between turns",
+      "situation": "Every new message comes with the whole conversation. **Recomputing** that history on every turn would be prohibitively expensive.",
+      "options": [
+        {
+          "text": "Recompute the full prompt every turn. It's **stateless**, and any server can take any request.",
+          "why": "Simple, but you pay for the same 180 messages again on every turn."
+        },
+        {
+          "text": "Keep each chat's cache **in GPU memory** between turns.",
+          "why": "GPU memory is exactly what limits the batch. Idle chats would crowd out the requests being served right now."
+        },
+        {
+          "text": "Keep each chat's cache **in host memory** in a prefix tree, and send a chat back to the **same server** every turn.",
+          "why": ""
+        }
+      ],
+      "pick": 2,
+      "did": "**Cache in host memory, route to it.** Prefixes live in a tree indexed by a rolling hash (like RadixAttention), and sticky sessions send a conversation to the server that already holds its cache. The cost is that sticky routing can unbalance load across replicas.",
+      "proof": [
+        "95%",
+        "cache hit rate"
+      ]
+    },
+    {
+      "label": "Precision",
+      "situation": "**Int8** halves memory and speeds up the math. But quantizing a model **after** training can cost quality.",
+      "options": [
+        {
+          "text": "Stay in **bf16** and find savings elsewhere.",
+          "why": "That leaves the easiest 2× on memory unused."
+        },
+        {
+          "text": "**Quantize the trained model** to int8 for serving.",
+          "why": "The served model is no longer the one you trained, so you live with a quality gap and keep measuring it."
+        },
+        {
+          "text": "**Train in int8** and serve weights, activations and KV cache in int8 with custom kernels.",
+          "why": ""
+        }
+      ],
+      "pick": 2,
+      "did": "**Train in the precision you serve.** Weights, activations and KV cache all run in int8 with custom kernels, and because the model was trained in int8, there's no gap between the model they tested and the model they serve.",
+      "proof": [
+        "33×",
+        "cheaper to serve than in late 2022, all changes together"
+      ]
+    }
   ]
 }
