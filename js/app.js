@@ -2082,7 +2082,8 @@ function renderSidebar(nodes, container, parentPath = '') {
 function handleRouting() {
     const hash = window.location.hash.substring(1);
     const searchInput = document.getElementById('search-input');
-    document.body.classList.remove('on-lesson');
+    // BMC floating cup: core pages only (Home, About)
+    document.body.classList.toggle('cup-on', !hash || decodeURIComponent(hash) === 'README.md' || decodeURIComponent(hash) === 'about');
 
     if (hash && searchInput.value) {
         searchInput.value = '';
@@ -2131,8 +2132,6 @@ function handleRouting() {
         return;
     }
 
-    // BMC floating cup hides on reading lessons only; Build Labs, arenas and quizzes keep it.
-    document.body.classList.toggle('on-lesson', !isBuildPath(decodedPath) && !/\/(quizzes|assessments)\//.test(decodedPath));
     loadFile(decodedPath);
 }
 
