@@ -1,0 +1,329 @@
+{
+ "title": "From a play to the Top 100",
+ "note": "Minute windows; partitions by track id.",
+ "parts": [
+  {
+   "id": "app",
+   "label": "Listener",
+   "sub": "plays a song",
+   "icon": "person",
+   "x": 110,
+   "y": 285,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "ingest",
+   "label": "Ingest + stream",
+   "sub": "dedupe, by track id",
+   "icon": "stream",
+   "x": 340,
+   "y": 285,
+   "color": "sky"
+  },
+  {
+   "id": "c1",
+   "label": "Counter 1",
+   "sub": "sketch + heap",
+   "icon": "functions",
+   "x": 600,
+   "y": 140,
+   "color": "violet"
+  },
+  {
+   "id": "c2",
+   "label": "Counter 2",
+   "sub": "sketch + heap",
+   "icon": "functions",
+   "x": 600,
+   "y": 395,
+   "color": "violet"
+  },
+  {
+   "id": "merge",
+   "label": "Merger",
+   "sub": "global top 100",
+   "icon": "leaderboard",
+   "x": 860,
+   "y": 200,
+   "color": "lime"
+  },
+  {
+   "id": "cache",
+   "label": "Chart cache",
+   "sub": "top:1h:US",
+   "icon": "cached",
+   "x": 860,
+   "y": 395,
+   "color": "teal",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "app",
+   "ingest"
+  ],
+  [
+   "ingest",
+   "c1"
+  ],
+  [
+   "ingest",
+   "c2"
+  ],
+  [
+   "c1",
+   "merge"
+  ],
+  [
+   "c2",
+   "merge"
+  ],
+  [
+   "merge",
+   "cache"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "rate",
+   "label": "Plays / s"
+  },
+  {
+   "id": "top",
+   "label": "#1 this hour"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Play",
+   "icon": "play_circle",
+   "title": "A play becomes an event",
+   "active": [
+    "app",
+    "ingest"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "ingest",
+     "label": "play track 88 · event e-51",
+     "delay": 0
+    }
+   ],
+   "tags": [
+    {
+     "on": "ingest",
+     "text": "e-51 not seen before",
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "c1",
+    "c2",
+    "merge",
+    "cache"
+   ],
+   "caption": "A retried play has the same event id and is dropped.",
+   "explain": [
+    "Bots are filtered here too."
+   ],
+   "counters": {
+    "rate": "115 K",
+    "top": "—"
+   }
+  },
+  {
+   "name": "Count",
+   "icon": "functions",
+   "title": "Each track always lands on the same counter",
+   "active": [
+    "ingest",
+    "c1",
+    "c2"
+   ],
+   "flows": [
+    {
+     "from": "ingest",
+     "to": "c1",
+     "label": "track 88",
+     "delay": 0
+    },
+    {
+     "from": "ingest",
+     "to": "c2",
+     "label": "track 12",
+     "delay": 0.3
+    }
+   ],
+   "dim": [
+    "app",
+    "merge",
+    "cache"
+   ],
+   "caption": "Partitioned by track id, so no count is split.",
+   "explain": [
+    "Each counter keeps a sketch and a top-100 heap."
+   ],
+   "counters": {
+    "rate": "115 K",
+    "top": "—"
+   }
+  },
+  {
+   "name": "Sketch",
+   "icon": "grid_on",
+   "title": "Count-min sketch: add, then take the minimum",
+   "active": [
+    "c1"
+   ],
+   "callouts": [
+    {
+     "on": "c1",
+     "title": "track 88, this minute",
+     "code": "row 1  h1(88) → 4,212\nrow 2  h2(88) → 4,198\nrow 3  h3(88) → 4,205\nestimate = min = 4,198",
+     "width": 260,
+     "dx": -560,
+     "dy": 104
+    }
+   ],
+   "dim": [
+    "app",
+    "ingest",
+    "c2",
+    "merge",
+    "cache"
+   ],
+   "caption": "Collisions only add, so the estimate is never too low.",
+   "explain": [
+    "5 rows × 2M counters ≈ 40 MB for a billion tracks."
+   ],
+   "counters": {
+    "rate": "115 K",
+    "top": "—"
+   }
+  },
+  {
+   "name": "Merge",
+   "icon": "leaderboard",
+   "title": "Merge the local top lists",
+   "active": [
+    "c1",
+    "c2",
+    "merge"
+   ],
+   "flows": [
+    {
+     "from": "c1",
+     "to": "merge",
+     "label": "top 100 of counter 1",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "c2",
+     "to": "merge",
+     "label": "top 100 of counter 2",
+     "delay": 0.3,
+     "kind": "ok"
+    }
+   ],
+   "tags": [
+    {
+     "on": "merge",
+     "text": "last 60 minutes added up"
+    }
+   ],
+   "dim": [
+    "app",
+    "ingest",
+    "cache"
+   ],
+   "caption": "A global winner is always in its counter's local top 100.",
+   "explain": [
+    "Minute sketches add counter by counter."
+   ],
+   "counters": {
+    "rate": "115 K",
+    "top": "track 88"
+   }
+  },
+  {
+   "name": "Serve",
+   "icon": "cached",
+   "title": "Charts are served from a cache",
+   "active": [
+    "merge",
+    "cache",
+    "app"
+   ],
+   "flows": [
+    {
+     "from": "merge",
+     "to": "cache",
+     "label": "write top:1h:US",
+     "delay": 0
+    },
+    {
+     "from": "cache",
+     "to": "app",
+     "label": "Top 100 · 2 ms",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "ingest",
+    "c1",
+    "c2"
+   ],
+   "caption": "Refreshed every minute; millions of reads hit the cache.",
+   "explain": [
+    "Exact daily charts come from the batch job."
+   ],
+   "counters": {
+    "rate": "115 K",
+    "top": "track 88"
+   }
+  },
+  {
+   "name": "Hot",
+   "icon": "local_fire_department",
+   "title": "A viral single floods one counter",
+   "active": [
+    "ingest",
+    "c1"
+   ],
+   "warn": [
+    "c1"
+   ],
+   "flows": [
+    {
+     "from": "ingest",
+     "to": "c1",
+     "label": "track 7 · +600 (pre-aggregated)",
+     "delay": 0.2,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "app",
+    "c2",
+    "merge",
+    "cache"
+   ],
+   "caption": "Combine events at ingest, or salt the key over partitions.",
+   "explain": [
+    "40K plays/s on one key; one “+600” message replaces 600 events."
+   ],
+   "counters": {
+    "rate": "350 K",
+    "top": "track 7"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

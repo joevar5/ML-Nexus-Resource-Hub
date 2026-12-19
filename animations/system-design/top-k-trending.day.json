@@ -1,0 +1,297 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "A music app shows **Top 100** charts: most played songs in the **last hour**, **today** and **all time**, worldwide and per country. Listeners play **10 billion** songs a day across a catalogue of **1 billion** tracks (songs, podcasts, user uploads). Charts should be at most a minute or two old, and a play must count once, even when apps retry. Today you design the counting pipeline.",
+  "scope": [
+   [
+    "Which windows?",
+    "**Last hour**, **today** and **all time**."
+   ],
+   [
+    "How fresh?",
+    "Within **1–2 minutes** for hourly charts."
+   ],
+   [
+    "Exact counts?",
+    "Near-real-time charts may be approximate; the daily published chart must be exact."
+   ],
+   [
+    "What counts as a play?",
+    "30+ seconds of listening, once per play event; bots filtered."
+   ],
+   [
+    "Who reads charts?",
+    "Every app home screen: a very read-heavy, tiny result."
+   ]
+  ],
+  "requirements": [
+   "Count plays per track as they happen",
+   "Return the top K (100) per window and country",
+   "Charts fresh within a minute or two",
+   "Bounded memory despite a billion tracks",
+   "Each play counted once; exact numbers for the official daily chart"
+  ],
+  "given": [
+   [
+    "Plays / day",
+    "10 B"
+   ],
+   [
+    "Plays / s (average)",
+    "~115 K",
+    0
+   ],
+   [
+    "Peak / average",
+    "~3×"
+   ],
+   [
+    "Distinct tracks",
+    "1 B"
+   ],
+   [
+    "K",
+    "100"
+   ],
+   [
+    "Count-min sketch (5 × 2M)",
+    "~40 MB",
+    4
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "APIs and data",
+    "table": [
+     [
+      "API",
+      "Notes"
+     ],
+     [
+      "POST /v1/plays {eventId, trackId, ms, country}",
+      "Sent by the app after 30 s; `eventId` makes retries safe"
+     ],
+     [
+      "GET /v1/charts/top?window=1h|1d|all&country=…&k=100",
+      "Precomputed; served from a cache"
+     ]
+    ],
+    "after": "Reads are tiny and identical for millions of people, so charts are **computed in the background and cached**. All the hard work is on the write side: counting 10 billion events a day."
+   },
+   {
+    "title": "Estimates",
+    "steps": [
+     "**Plays:** 10B ÷ 86,400 s ≈ **115K a second**, ~350K at peak.",
+     "**Exact counts for everything:** 1B tracks × (8-byte id + 8-byte count) ≈ 16 GB, more with hash-map overhead, and **again for each window and country**. Possible, but heavy.",
+     "**A sketch instead:** a count-min sketch of 5 rows × 2M counters × 4 bytes ≈ **40 MB** per window, whatever the number of tracks.",
+     "**Results:** 100 tracks × a few windows × ~180 countries: a few MB in total. Reading charts is trivial."
+    ],
+    "check": [
+     "Why not just count exactly in a hash map?",
+     "1 billion keys per window and per country multiplies into hundreds of GB of RAM. A sketch keeps memory fixed and gives estimates that are good enough for the top items."
+    ]
+   },
+   {
+    "title": "Why the database approach fails",
+    "steps": [
+     "`UPDATE track_counts SET plays = plays + 1 WHERE track_id = ?` on every play: 115K row updates a second, and a viral song's row is locked by thousands of writers at once ([[concurrency-transactions]]).",
+     "`SELECT … ORDER BY plays DESC LIMIT 100` over a billion rows on every chart request: a huge sort.",
+     "Windows (“last hour”) need timestamps on every play, which makes it even bigger."
+    ]
+   },
+   {
+    "title": "Counting in a stream",
+    "steps": [
+     "Apps send play events to an ingest API, which writes them to a stream like Kafka, **partitioned by track id** ([[queues-streams]]).",
+     "Each counter worker reads one set of partitions and keeps counts in memory, flushing a snapshot every few seconds. Every play of a track lands on the **same** worker ([[sharding]]).",
+     "Each worker keeps its own **top-100 heap**.",
+     "A merger combines the workers' top-100 lists into the global top 100. Because each track is counted on exactly one worker, merging the lists gives the correct global answer."
+    ],
+    "check": [
+     "Why does partitioning by track id make the merge correct?",
+     "A track's whole count lives on one worker. A track that's in the global top 100 must be in its worker's local top 100, so merging local lists can't miss it."
+    ]
+   },
+   {
+    "title": "Bounded memory: count-min sketch + heap",
+    "steps": [
+     "A **count-min sketch** is a small grid: `d` rows of `w` counters, each row with its own hash function.",
+     "To count a play, hash the track id once per row and add 1 to that counter in each row.",
+     "To estimate a count, read the track's counter in every row and take the **minimum**. Collisions only add, so the estimate is **never too low**, only sometimes a little high.",
+     "Alongside it, keep a **min-heap of the top 100**: after counting a play, if the track's estimate beats the heap's smallest, swap it in.",
+     "Error shrinks as `w` grows: with 2M counters per row, collisions add about one part in a million of the total, tiny next to the top songs' counts."
+    ],
+    "check": [
+     "The sketch says a track has 1,204 plays. What can you say about the true count?",
+     "It's at most 1,204. Collisions can only inflate counters, so the minimum over rows is an upper bound and usually very close."
+    ]
+   },
+   {
+    "title": "Windows",
+    "steps": [
+     "Keep one sketch and heap per **minute** (a tumbling window).",
+     "“Last hour” = merge the last 60 minute-sketches. Sketches with the same hash functions merge by **adding counter by counter**.",
+     "Every minute, drop the oldest minute and add the newest: a sliding hour, updated each minute.",
+     "“Today” sums the day's hours; **all time** comes from the batch layer below, not from the stream."
+    ],
+    "check": [
+     "How do you get “last hour” from minute-by-minute sketches?",
+     "Add the last 60 minute-sketches counter by counter (they share hash functions), then read the top tracks from the merged sketch and candidate heaps."
+    ]
+   },
+   {
+    "title": "Hot tracks",
+    "body": [
+     "A new single from a superstar can take a big share of all plays. With partitioning by track id, its whole load lands on **one** partition and one worker."
+    ],
+    "steps": [
+     "**Pre-aggregate** before the stream: ingest servers count locally for a second and send `(track, +600)` instead of 600 events.",
+     "Or **salt** the hot key: spread it as `track#0…track#9` over 10 partitions, then add the parts back together in the merger.",
+     "Either way the merge step must know to combine the pieces."
+    ],
+    "check": [
+     "Why does pre-aggregating at the ingest servers help so much?",
+     "One message carrying “+600” replaces 600 messages, so the hot partition sees a few messages a second instead of thousands."
+    ]
+   },
+   {
+    "title": "Fast and exact: two paths",
+    "steps": [
+     "The **stream path** gives charts within a minute, approximate.",
+     "The **batch path** stores every play event in object storage and recomputes exact counts every hour and day (Spark or similar), overwriting the stream's numbers.",
+     "Publish official charts only from the batch result. This is the same reconcile-the-stream-with-a-batch idea as [[ad-click-aggregation]].",
+     "Year-end recaps like Spotify Wrapped are this batch path at its biggest (see Real world)."
+    ]
+   },
+   {
+    "title": "Counting each play once, honestly",
+    "steps": [
+     "Apps retry on bad networks, so the same play can arrive twice. Each play has an `eventId`; drop duplicates within a time window (a seen-set in Redis with a TTL, or a dedupe step in the stream) ([[retries-idempotency]], [[redis]]).",
+     "Filter bots and fraud before counting: impossible play rates per account, many accounts on one device or card.",
+     "**Trending ≠ top:** “trending” means growing fast compared with the track's normal level, e.g. this hour's count versus its average for the same hour last week."
+    ],
+    "check": [
+     "Why is the most played song not always the most trending?",
+     "Trending measures growth. A song that's always popular has huge counts but little change; a new song going from 1,000 to 500,000 plays an hour is trending."
+    ]
+   },
+   {
+    "title": "Serving the charts",
+    "body": [
+     "The merger writes each chart (window × country) as a small list to a cache like Redis, keyed `top:1h:US` ([[caching]]). App requests read it directly; with millions of identical requests, a CDN or a short in-process cache in front absorbs them too. A chart changes once a minute, so it can be cached for most of that minute."
+    ]
+   },
+   {
+    "title": "Pieces and numbers",
+    "table": [
+     [
+      "Piece",
+      "Job",
+      "Built on"
+     ],
+     [
+      "Ingest API",
+      "Dedupe by event id, filter bots, pre-aggregate hot tracks",
+      "[[retries-idempotency]]"
+     ],
+     [
+      "Play stream",
+      "~115K events/s, partitioned by track id",
+      "[[queues-streams]], [[sharding]]"
+     ],
+     [
+      "Counter workers",
+      "Minute sketches (~40 MB) + top-100 heaps",
+      ""
+     ],
+     [
+      "Merger",
+      "Combines workers and minutes into charts",
+      ""
+     ],
+     [
+      "Batch job",
+      "Exact hourly and daily counts that overwrite the stream's",
+      "[[ad-click-aggregation]]"
+     ],
+     [
+      "Chart cache",
+      "Tiny lists per window × country",
+      "[[redis]], [[caching]]"
+     ]
+    ]
+   }
+  ],
+  "scenes": "system-design/top-k-trending.scenes.json"
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "Listeners play 10 billion tracks a day. Roughly how many play events a second on average?",
+   "ctx": "",
+   "choices": [
+    "About 1,150",
+    "About 11,500",
+    "About 115,000",
+    "About 1.15 million"
+   ],
+   "answer": 2,
+   "why": "`10¹⁰ ÷ 86,400 ≈ 115,000` a second, ~350K at peak. Far too many single-row updates for one database."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Play events are partitioned by track id across counter workers. Why does merging each worker's top 100 give the correct global top 100?",
+   "ctx": "",
+   "choices": [
+    "Workers share their counts with each other",
+    "Each track is counted entirely on one worker, so a global top track must be in its worker's top 100",
+    "The merger recounts every play",
+    "It doesn't; it's only an estimate"
+   ],
+   "answer": 1,
+   "why": "No track's count is split, so the global winners are always among the local winners."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A count-min sketch reports 9,870 plays for a track. Which is true?",
+   "ctx": "",
+   "choices": [
+    "The true count is at least 9,870",
+    "The true count is exactly 9,870",
+    "The true count is at most 9,870; collisions can only inflate it",
+    "The estimate could be off in either direction"
+   ],
+   "answer": 2,
+   "why": "Collisions only add to counters, and the sketch takes the minimum across rows, so the estimate is an upper bound and usually close."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A superstar releases a single, and one counter worker falls minutes behind while the others are idle. What's the fix?",
+   "ctx": "",
+   "choices": [
+    "Pre-aggregate at ingest (send “+600” per second) or salt the hot track over several partitions",
+    "Give that worker more RAM",
+    "Drop that track's events",
+    "Partition randomly instead"
+   ],
+   "answer": 0,
+   "why": "The hot key overloads one partition. Combining events early, or spreading the key and re-adding it in the merger, spreads the load."
+  },
+  {
+   "kind": "Estimate",
+   "q": "A count-min sketch has 5 rows of 2 million 4-byte counters. How much memory does one window need?",
+   "ctx": "",
+   "choices": [
+    "About 4 MB",
+    "About 40 MB",
+    "About 400 MB",
+    "About 4 GB"
+   ],
+   "answer": 1,
+   "why": "`5 × 2×10⁶ × 4 B = 4×10⁷ B = 40 MB`, the same whether there are a million tracks or a billion."
+  }
+ ],
+ "build": "system-design/top-k-trending.game.json"
+}

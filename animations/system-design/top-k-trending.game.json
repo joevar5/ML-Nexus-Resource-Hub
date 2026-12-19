@@ -1,0 +1,323 @@
+{
+ "title": "Build it: Top 100 from 10 billion plays a day",
+ "intro": "Every play runs `UPDATE counts SET plays = plays + 1`, and charts run `ORDER BY plays DESC LIMIT 100`. Each stage brings more plays. Pick the fix.",
+ "outro": "Deduped events in a stream partitioned by track, counter workers with sketches and heaps, merged charts in a cache, and a batch job for exact numbers.",
+ "start": [
+  "apps",
+  "api",
+  "db"
+ ],
+ "metrics": [
+  {
+   "id": "fresh",
+   "label": "Chart age"
+  },
+  {
+   "id": "mem",
+   "label": "Counter memory"
+  },
+  {
+   "id": "p99",
+   "label": "Chart p99"
+  },
+  {
+   "id": "bad",
+   "label": "Fake plays counted"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "apps",
+   "label": "Players",
+   "icon": "play_circle",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "api",
+   "label": "Play API",
+   "icon": "api",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "stream",
+   "label": "Event stream",
+   "icon": "stream",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "counters",
+   "label": "Counters by track",
+   "icon": "functions",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "dedup",
+   "label": "Dedupe + bot filter",
+   "icon": "filter_alt",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "db",
+   "label": "Counts DB",
+   "icon": "database",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "sketch",
+   "label": "Sketch + heap",
+   "icon": "grid_on",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "cache",
+   "label": "Chart cache",
+   "icon": "cached",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "apps",
+   "api"
+  ],
+  [
+   "api",
+   "stream"
+  ],
+  [
+   "stream",
+   "counters"
+  ],
+  [
+   "dedup",
+   "api"
+  ],
+  [
+   "api",
+   "db"
+  ],
+  [
+   "counters",
+   "sketch"
+  ],
+  [
+   "sketch",
+   "cache"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "One row, thousands of writers",
+   "fails": "stream",
+   "alert": {
+    "name": "Counts DB: lock waits on hot rows, p99 write 4 s"
+   },
+   "metrics": {
+    "fresh": "live",
+    "mem": "—",
+    "p99": "6 s",
+    "bad": "—"
+   },
+   "bad": [
+    "p99"
+   ],
+   "after": {
+    "p99": "2 s"
+   },
+   "question": "Every play updates a counter row, and hit songs' rows are fought over. What changes first?",
+   "choices": [
+    {
+     "label": "Write play events to a stream and count them asynchronously",
+     "sub": "Decouple writes",
+     "why": "Plays become cheap appends; counting happens downstream in batches, with no row locks.",
+     "correct": true
+    },
+    {
+     "label": "Shard the counts table",
+     "sub": "Spread rows",
+     "why": "The hottest song is still one row on one shard."
+    },
+    {
+     "label": "Retry failed updates",
+     "sub": "Keep trying",
+     "why": "Retries add load to the rows that are already contended."
+    }
+   ],
+   "adds": [
+    "stream"
+   ]
+  },
+  {
+   "title": "One counter can't keep up",
+   "fails": "counters",
+   "alert": {
+    "name": "Counter lag: 14 minutes behind at peak"
+   },
+   "metrics": {
+    "fresh": "14 min",
+    "mem": "48 GB",
+    "p99": "2 s",
+    "bad": "—"
+   },
+   "bad": [
+    "fresh"
+   ],
+   "after": {
+    "fresh": "45 s"
+   },
+   "question": "A single counter process reads all 350K events a second at peak. How do you split it?",
+   "choices": [
+    {
+     "label": "Partition the stream by track id; one counter per partition; merge their top-100 lists",
+     "sub": "Split by key",
+     "why": "Each track lives on one counter, so local top lists merge into the exact global top list.",
+     "correct": true
+    },
+    {
+     "label": "Partition randomly",
+     "sub": "Even spread",
+     "why": "A track's count is split across counters; merging top lists can miss real winners."
+    },
+    {
+     "label": "A bigger machine",
+     "sub": "Scale up",
+     "why": "Buys time; plays keep growing."
+    }
+   ],
+   "adds": [
+    "counters"
+   ]
+  },
+  {
+   "title": "Counters run out of memory",
+   "fails": "sketch",
+   "alert": {
+    "name": "Counter OOM: 1B tracks × 60 windows × 180 countries"
+   },
+   "metrics": {
+    "fresh": "45 s",
+    "mem": "300 GB",
+    "p99": "2 s",
+    "bad": "—"
+   },
+   "bad": [
+    "mem"
+   ],
+   "after": {
+    "mem": "40 MB / window"
+   },
+   "question": "Exact hash maps for every track, minute and country don't fit. What do you use?",
+   "choices": [
+    {
+     "label": "A count-min sketch per window plus a top-100 heap",
+     "sub": "Fixed memory",
+     "why": "~40 MB per window whatever the catalogue size; estimates are never too low and very close for the top tracks.",
+     "correct": true
+    },
+    {
+     "label": "Only count the top 1,000 tracks",
+     "sub": "Fixed list",
+     "why": "A new hit outside the list is never counted."
+    },
+    {
+     "label": "Write counts to disk",
+     "sub": "Spill",
+     "why": "Every play becomes a random disk write."
+    }
+   ],
+   "adds": [
+    "sketch"
+   ]
+  },
+  {
+   "title": "The chart endpoint recomputes",
+   "fails": "cache",
+   "alert": {
+    "name": "Home screen loads: chart p99 2 s at 200K req/s"
+   },
+   "metrics": {
+    "fresh": "45 s",
+    "mem": "40 MB",
+    "p99": "2 s",
+    "bad": "—"
+   },
+   "bad": [
+    "p99"
+   ],
+   "after": {
+    "p99": "3 ms"
+   },
+   "question": "Each chart request asks the counters for their heaps and merges them. What fixes it?",
+   "choices": [
+    {
+     "label": "Merge once a minute and write each chart to a cache; requests just read it",
+     "sub": "Precompute",
+     "why": "Millions of identical reads become cache hits on a tiny list.",
+     "correct": true
+    },
+    {
+     "label": "More counter workers",
+     "sub": "Scale out",
+     "why": "The merge still runs on every request."
+    },
+    {
+     "label": "Return the top 10 instead",
+     "sub": "Smaller answer",
+     "why": "Same work, less product."
+    }
+   ],
+   "adds": [
+    "cache"
+   ]
+  },
+  {
+   "title": "A song with suspicious plays tops the chart",
+   "fails": "dedup",
+   "alert": {
+    "name": "Track #1 has 2M plays from 9,000 new accounts"
+   },
+   "metrics": {
+    "fresh": "45 s",
+    "mem": "40 MB",
+    "p99": "3 ms",
+    "bad": "4%"
+   },
+   "bad": [
+    "bad"
+   ],
+   "after": {
+    "bad": "0.05%"
+   },
+   "question": "App retries double-count plays, and a bot farm streams one track on repeat. What do you add?",
+   "choices": [
+    {
+     "label": "Dedupe by event id and filter bots before counting; publish official charts from the exact batch job",
+     "sub": "Count once, count honest",
+     "why": "Retries are dropped, bot patterns are removed, and the published chart is recomputed exactly.",
+     "correct": true
+    },
+    {
+     "label": "Cap every track at 1M plays",
+     "sub": "Ceiling",
+     "why": "Real hits get capped too."
+    },
+    {
+     "label": "Ignore it; numbers are approximate",
+     "sub": "Shrug",
+     "why": "Charts drive money and trust; fake plays can't top them."
+    }
+   ],
+   "adds": [
+    "dedup"
+   ]
+  }
+ ]
+}
