@@ -91,6 +91,44 @@
     ]
    },
    {
+    "title": "Session store vs JWT",
+    "body": [
+     "Login runs on the stateless tier, and there are two ways to remember who a user is. A **session** cookie holds only a random id (`sessionid=5ho1ou08…`); the user's data sits server side in the shared store, and every request looks it up. A **JWT** carries the data itself (`user 1042 · Maya · member`) plus a signature; any server checks the signature and needs no lookup.",
+     "The catch is logout. Deleting a session row ends it at once. A JWT stays valid until it expires, even after the user logs out, because no server remembers it. So keep JWTs short-lived (5–15 min) with a refresh token, or keep a small deny-list of revoked token ids, which is a lookup again."
+    ],
+    "table": [
+     [
+      "",
+      "Session store",
+      "JWT"
+     ],
+     [
+      "Where the data lives",
+      "Server side (Redis, DB)",
+      "In the token, on the client"
+     ],
+     [
+      "Per-request cost",
+      "One store lookup",
+      "Verify a signature"
+     ],
+     [
+      "Logout / revoke",
+      "Delete the row, instant",
+      "Wait for expiry, or a deny-list"
+     ],
+     [
+      "Good fit",
+      "One app, instant revoke matters",
+      "Many services, APIs, mobile"
+     ]
+    ],
+    "check": [
+     "Maya logs out, but an attacker copied her JWT a minute ago. Does the server reject it?",
+     "No. The signature is still valid until it expires. Short expiry or a deny-list of revoked tokens closes that gap."
+    ]
+   },
+   {
     "title": "Storage",
     "body": [
      "Chat data is huge, mostly recent messages are read, and access is by chat: read and write heavy at the same time. A wide-column **key-value store** (Cassandra/HBase-style) fits: easy horizontal scaling and low latency. Facebook Messenger used HBase, and Discord used Cassandra, then ScyllaDB."
@@ -159,16 +197,16 @@
  "quiz": [
   {
    "kind": "Trade-off",
-   "q": "Why WebSocket rather than polling for receiving messages?",
+   "q": "Each new WebSocket connection must prove who the user is, and chat servers handle thousands of reconnects a second. Which login check avoids a call to a central store on every connect?",
    "ctx": "",
    "choices": [
-    "It's encrypted and polling isn't",
-    "One persistent two-way connection lets the server push instantly, without wasted empty requests",
-    "It doesn't need a server",
-    "It works without internet"
+    "Look the session id up in the session store",
+    "Verify a short-lived signed JWT on the chat server itself",
+    "Trust a user id sent in the first message",
+    "Make the client reconnect less often"
    ],
    "answer": 1,
-   "why": "Polling mostly returns nothing and adds delay. A WebSocket keeps a connection open so the server can push the moment a message arrives."
+   "why": "A JWT carries the user id and a signature, so the chat server checks it locally. Keep it short-lived, because a JWT can't be cancelled before it expires; a session store revokes instantly but costs a lookup on every connect."
   },
   {
    "kind": "Estimate",

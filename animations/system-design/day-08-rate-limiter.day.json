@@ -62,6 +62,49 @@
     ]
    },
    {
+    "title": "Proxy, load balancer or gateway?",
+    "body": [
+     "All three sit between users and your servers and look like the same box on a diagram. One tool (Nginx, Envoy) can play all three parts. Tell them apart by the question each one answers. The gateway and load balancer are both reverse proxies with an extra job."
+    ],
+    "table": [
+     [
+      "",
+      "Reverse proxy",
+      "Load balancer",
+      "API gateway"
+     ],
+     [
+      "Question",
+      "Who faces the internet for my app?",
+      "Which copy of this service gets the request?",
+      "Which service, and is this caller allowed?"
+     ],
+     [
+      "In front of",
+      "One app or many",
+      "Many copies of one service",
+      "Many different services"
+     ],
+     [
+      "Typical jobs",
+      "TLS termination, compression, caching",
+      "Round-robin or least-connections, skip unhealthy copies",
+      "Route by path, check tokens, **rate limits**"
+     ],
+     [
+      "Examples",
+      "Nginx",
+      "Nginx, AWS ALB, HAProxy",
+      "Kong, Amazon API Gateway"
+     ]
+    ],
+    "after": "That is why the rate limiter usually lands in the gateway: every caller passes through it, and the caller is already identified there. Keep the gateway boring, though. Routing, tokens and limits belong there; prices, discounts and other business rules belong in the service that owns them, or every product change becomes a risky shared-gateway deploy.",
+    "check": [
+     "A team wants the \"free shipping over $50\" rule in the gateway config because it's quick. Why push back?",
+     "Business rules in the gateway tie every team's releases to one shared component. The orders service should own that rule; the gateway should only route, authenticate and limit."
+    ]
+   },
+   {
     "title": "Five algorithms",
     "table": [
      [

@@ -115,6 +115,44 @@
      "A weekly trie rebuild misses breaking news. What helps?",
      "Updating from a stream of recent searches and weighting recent queries more heavily."
     ]
+   },
+   {
+    "title": "Past autocomplete: keyword, vector, hybrid",
+    "body": [
+     "The trie finishes what the user is typing. Once they press Enter, full search is a different problem, and one query often mixes three jobs. In `quiet mechanical keyboard under $80`, the brand-free words are a concept, `mechanical keyboard` is exact text, and `under $80` is a hard rule."
+    ],
+    "table": [
+     [
+      "Approach",
+      "Good at",
+      "Weak at"
+     ],
+     [
+      "Keyword (full-text, prefix, exact SKU)",
+      "The exact words and IDs the user typed",
+      "Synonyms and intent (\"quiet\" vs \"silent switches\")"
+     ],
+     [
+      "Vector (embeddings)",
+      "Meaning: finds related items with different words",
+      "Exact IDs, and it can't enforce price, stock or permissions"
+     ],
+     [
+      "Hybrid",
+      "Mixed queries: merge both rankings (e.g. reciprocal rank fusion)",
+      "More tuning, more compute, surprising rankings"
+     ],
+     [
+      "Filters (SQL `WHERE`)",
+      "Hard rules: price, stock, tenant",
+      "Ranking anything"
+     ]
+    ],
+    "after": "Start with the database you already run: full-text search plus filters, then `pgvector` if users miss items because their words differ from the catalogue. Add a separate search engine only when typo tolerance, facets and ranking are product features, and accept that it is a derived copy to keep in sync. Judge each option on 20 to 40 labelled real queries, not one demo.",
+    "check": [
+     "Vector search returns a great matching keyboard that costs $140 for an \"under $80\" query. What went wrong?",
+     "Similarity was asked to enforce a hard rule. Apply price, stock and permissions as filters; let vectors only rank what passes."
+    ]
    }
   ]
  },

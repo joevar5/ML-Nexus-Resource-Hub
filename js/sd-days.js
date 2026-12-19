@@ -1,4 +1,4 @@
-// System Design calendar (#system-design) and day pages (#system-design/7).
+// System Design calendar (#system-design) and day pages (#system-design/07-url-shortener).
 // Data: animations/system-design/days.json (28 days) + one <day>.day.json per written day, which links a
 // Watch it scenes file (Learn) and a Design it game (Build). Progress: localStorage['sd-days'].
 // Note: the Tailwind CDN rescans the page on DOM changes, so this re-renders only on clicks, never per frame.
@@ -40,7 +40,9 @@
 
     const ANIM = 'animations/', DIR = ANIM + 'system-design/', KEY = 'sd-days';
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const fmt = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    const fmt = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+        // unicode superscripts render too small in our fonts: use real <sup> with normal digits
+        .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, m => `<sup>${[...m].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)).join('')}</sup>`);
     const ico = n => `<span class="material-symbols-outlined" aria-hidden="true">${n}</span>`;
     const pad = n => String(n).padStart(2, '0');
     const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
@@ -91,6 +93,9 @@
     let index = null;
     const dayCache = {};
     const getIndex = async () => index || (index = await (await fetch(DIR + 'days.json')).json());
+    // a day's URL is its file name: #system-design/01-zero-to-millions (bare #system-design/1 still works)
+    const daySlug = n => index?.days[n - 1]?.file?.replace(/^day-|\.day\.json$/g, '') || String(n);
+    const dayHref = n => '#system-design/' + daySlug(n);
     async function getDay(d) {
         if (!d.file) return null;
         if (!dayCache[d.file]) {
@@ -129,7 +134,7 @@
             if (done) for (let yy = y + 8, r = 0; yy < G - 10; yy += 12, r++) for (let xx = x + 6, c = 0; xx < x + w - 8; xx += 9, c++)
                 win += `<rect class="sk-win${(r * 7 + c * 3 + i) % 5 === 0 ? ' off' : ''}" x="${xx}" y="${yy}" width="4" height="5" style="--w:${(r + c) % 7}"/>`;
             const info = `Day ${pad(n)} · ${d.title}${done ? ` · built${pr.doneAt ? ' ' + niceDate(pr.doneAt) : ''}${gold ? ' · ◆ gold' : ''}` : part ? ' · in progress' : n === next ? ' · up next' : ''}`;
-            return `<a class="sk-b ${cls}${gold ? ' is-gold' : ''}${n === next ? ' is-next' : ''}" href="#system-design/${n}" style="--c:${DISTRICT[Math.floor(i / 7)]};--i:${i}" data-info="${esc(info)}" aria-label="${esc(info)}">
+            return `<a class="sk-b ${cls}${gold ? ' is-gold' : ''}${n === next ? ' is-next' : ''}" href="${dayHref(n)}" style="--c:${DISTRICT[Math.floor(i / 7)]};--i:${i}" data-info="${esc(info)}" aria-label="${esc(info)}">
                 <g class="sk-rise"><rect class="sk-body" x="${x}" y="${y}" width="${w}" height="${h}"/>${roof}${win}</g>
                 ${n === next ? `<circle class="sk-beacon" cx="${x + w / 2}" cy="${y - (i % 4 === 1 ? 15 : i % 4 ? 20 : 8)}" r="4"/>` : ''}
                 <text class="sk-n" x="${x + w / 2}" y="${G + 16}" text-anchor="middle">${pad(n)}</text></a>`;
@@ -176,7 +181,7 @@
                 : done ? `<span class="sdd-stars">${star}</span><span class="b">${d.quizOnly ? '' : '◆ Built'}</span>`
                 : pr.a ? `<span>${pr.stars || 0} / ${QUESTIONS} ★</span><span class="b">${d.quizOnly ? '' : pr.quizDone ? '◆ Build' : '◆ Locked'}</span>`
                 : `<span>Play</span><span class="${d.quizOnly ? 'm' : 'b'}">${d.quizOnly ? 'Quiz day' : '◆ Build'}</span>`;
-            return `<a class="sdd-card${done ? ' is-done' : ''}${cur ? ' is-cur' : ''}${soon ? ' is-soon' : ''}" href="#system-design/${n}" aria-label="Day ${n}: ${esc(d.title)}${done ? ', done' : ''}">
+            return `<a class="sdd-card${done ? ' is-done' : ''}${cur ? ' is-cur' : ''}${soon ? ' is-soon' : ''}" href="${dayHref(n)}" aria-label="Day ${n}: ${esc(d.title)}${done ? ', done' : ''}">
                 <span class="sdd-glow" aria-hidden="true"><i></i></span>
                 ${done ? `<span class="sdd-check">${ico('check')}</span>` : ''}
                 <span class="sdd-h"><b>${pad(n)}</b><em>${cur ? 'Up next' : esc(d.tag)}</em></span>
@@ -196,7 +201,7 @@
             <div class="sdd-bar">
                 <span class="sdd-streak${streak.now ? ' on' : ''}"><b>${streak.now}</b> day streak<small>${streak.best > streak.now ? ` · best ${streak.best}` : ''}</small></span>
                 <span class="sdd-lbl">${totals.done} / ${days.length} built</span>
-                ${next ? `<a class="sdd-btn acc sdd-go" href="#system-design/${next}">${totals.stars || totals.done ? 'Continue' : 'Start'} · Day ${next} ${ico('arrow_forward')}</a>` : `<span class="sdd-lbl">Every day is built</span>`}</div>
+                ${next ? `<a class="sdd-btn acc sdd-go" href="${dayHref(next)}">${totals.stars || totals.done ? 'Continue' : 'Start'} · Day ${next} ${ico('arrow_forward')}</a>` : `<span class="sdd-lbl">Every day is built</span>`}</div>
             ${ix.weeks.map((w, wi) => {
                 const ds = days.slice(wi * 7, wi * 7 + 7);
                 return `<section class="sdd-week ct-section"><div class="sdd-wk"><span class="n">Week ${wi + 1}</span><h3 class="ct-title">${esc(w.name)}</h3><p>${esc(w.blurb)}</p>
@@ -253,14 +258,14 @@
             if (!pr.doneAt && logic.done(d, pr)) pr.doneAt = today(); // the day's building shows this date
             prog[n] = pr; logActivity(prog); save(prog);
         };
-        const nav = `<nav class="sdd-pn">${n > 1 ? `<a href="#system-design/${n - 1}">${ico('arrow_back')} Day ${pad(n - 1)} · ${esc(ix.days[n - 2].title)}</a>` : '<span></span>'}
-            ${n < ix.days.length ? `<a href="#system-design/${n + 1}">Day ${pad(n + 1)} · ${esc(ix.days[n].title)} ${ico('arrow_forward')}</a>` : ''}</nav>`;
+        const nav = `<nav class="sdd-pn">${n > 1 ? `<a href="${dayHref(n - 1)}">${ico('arrow_back')} Day ${pad(n - 1)} · ${esc(ix.days[n - 2].title)}</a>` : '<span></span>'}
+            ${n < ix.days.length ? `<a href="${dayHref(n + 1)}">Day ${pad(n + 1)} · ${esc(ix.days[n].title)} ${ico('arrow_forward')}</a>` : ''}</nav>`;
 
         function parts() {
             if (!c) return '';
             const stars = c.quiz ? logic.stars(c.quiz, pr.a) : 0;
             return `<div class="sdd-parts">
-                <button type="button" class="sdd-part${st.tab === 'play' ? ' on' : ''}${pr.quizDone ? ' ok' : ''}" data-tab="play"><b>Part 1 · Play</b><span>${pr.quizDone ? `${stars} / ${c.quiz.length} ★ earned` : pr.a ? `${stars} ★ so far` : `${c.quiz.length} questions`}</span></button>
+                <button type="button" class="sdd-part${st.tab === 'play' ? ' on' : ''}${pr.quizDone ? ' ok' : ''}" data-tab="play"><b>Part 1 · Play</b><span>${pr.a && !logic.answered(c.quiz, pr.a) && (pr.quizDone || Object.keys(pr.a).length) ? `${stars} ★ so far` : pr.quizDone ? `${pr.stars ?? stars} / ${c.quiz.length} ★ earned` : `${c.quiz.length} questions`}</span></button>
                 ${d.quizOnly ? '' : `<button type="button" class="sdd-part${st.tab === 'build' ? ' on' : ''}${pr.built ? ' ok' : ''}" data-tab="build"><b>Part 2 · Build</b><span>${pr.built ? '◆ Gold star' : pr.quizDone ? '◆ Ready' : '◆ Opens after part 1'}</span></button>`}
             </div>`;
         }
@@ -290,6 +295,7 @@
                 const act = e.target.closest('[data-sdd]')?.dataset.sdd; // not data-act: the Design it game inside uses that
                 if (act === 'next') { st.q = null; st.just = null; play(); top(); }
                 if (act === 'review') { st.q = 'review'; play(); }
+                if (act === 'retake') { pr.best = Math.max(pr.best || 0, pr.stars || 0); pr.a = {}; st.q = null; st.just = null; persist(); play(); side(); view.querySelector('.sdd-partslot').innerHTML = parts(); top(); }
             });
         }
         const top = () => { const m = view.querySelector('.sdd-tabs'); if (m.getBoundingClientRect().top < 0) m.scrollIntoView({ block: 'start' }); };
@@ -388,9 +394,10 @@
                 main(`<div class="sdd-qhead">${dots}<span class="sdd-crumb">All ${Q.length} answered</span></div>
                     <div class="sdd-done"><div class="sdd-bigstar">${stars}<small> / ${Q.length} ★</small></div>
                     <div><h3>${stars === Q.length ? 'A perfect round.' : stars >= 3 ? 'Good round.' : 'Worth another read.'}</h3>
-                    <p class="sdd-p">${d.quizOnly ? 'That was today\'s whole challenge.' : 'Part 2 is open: build the architecture yourself for the gold star.'} Answers are locked, but you can read every explanation below.</p>
+                    <p class="sdd-p">${d.quizOnly ? 'That was today\'s whole challenge.' : 'Part 2 is open: build the architecture yourself for the gold star.'} ${pr.stars > stars ? ` Your best is ${pr.stars} ★, and a retake never lowers it.` : ''}</p>
                     <div class="sdd-ctarow">${d.quizOnly ? '' : `<button type="button" class="sdd-btn acc" data-tab="build">${pr.built ? 'Build again' : 'Start Part 2 · Build'} ${ico('arrow_forward')}</button>`}
-                    ${st.q === 'review' ? '' : '<button type="button" class="sdd-btn ghost" data-sdd="review">Review answers</button>'}</div></div></div>
+                    ${st.q === 'review' ? '' : '<button type="button" class="sdd-btn ghost" data-sdd="review">Review answers</button>'}
+                    <button type="button" class="sdd-btn ghost" data-sdd="retake">Retake quiz</button></div></div></div>
                     <div class="sdd-explain">${ico('record_voice_over')}<div><h3>Explain it back</h3>
                     ${pr.explain ? `<div class="sdd-cmp"><div><span class="sdd-kind">You said</span><p>${esc(pr.explain)}</p></div><div><span class="sdd-kind">The one-line design</span><p>${fmt(d.blurb)}</p></div></div>
                         <p class="sdd-crumb">Did you name the same parts? Say it out loud once more and it sticks. <button type="button" class="sdd-link" data-sdd="explain-edit">Try again</button></p>`
@@ -413,8 +420,8 @@
             pr.a = pr.a || {};
             if (pr.a[i] != null) return;
             pr.a[i] = j;
-            pr.stars = logic.stars(Q, pr.a);
-            pr.quizDone = logic.answered(Q, pr.a);
+            pr.stars = Math.max(pr.best || 0, logic.stars(Q, pr.a)); // retakes keep the best score
+            pr.quizDone = pr.quizDone || logic.answered(Q, pr.a);
             persist();
             st.q = i; // stay on this question to read the explanation
             st.just = i; // animate this answer once
@@ -428,7 +435,8 @@
                     <button type="button" class="sdd-btn" data-tab="play">Go to Part 1 ${ico('arrow_forward')}</button></div></div>`);
                 return;
             }
-            main(`<p class="sdd-p">Each stage brings more traffic or a new problem. Pick the part that fixes it and watch the architecture grow. ${pr.built ? '<b>◆ Gold star earned.</b> Play again any time.' : 'Finish every stage for the gold star.'}</p><div class="sdd-game"></div>`);
+            main(`<p class="sdd-p">Each stage brings more traffic or a new problem. Pick the part that fixes it and watch the architecture grow. ${pr.built ? '<b>◆ Gold star earned.</b> Play again any time.' : 'Finish every stage for the gold star.'}</p><div class="sdd-game"></div>
+                ${d.real ? `<div class="sdd-ctarow"><button type="button" class="sdd-btn" data-tab="real">See how a real team did it ${ico('arrow_forward')}</button></div>` : ''}`);
             window.LessonUI?.mountGame?.(view.querySelector('.sdd-game'), ANIM + c.build, won => {
                 if (!won || pr.built) return;
                 pr.built = true; persist();
@@ -483,7 +491,7 @@
                     <ol class="sdd-rounds">${played.map(x => `<li class="${x.picked === x.q.answer ? 'hit' : 'miss'}">
                         <span class="sdd-rn">${pad(x.k + 1)}</span>
                         <span class="sdd-rq"><b>${fmt(x.q.q)}</b><small>Day ${pad(x.n)} · ${esc(x.title)}${x.picked === x.q.answer ? '' : ` · answer: ${fmt(x.q.choices[x.q.answer])}`}</small></span>
-                        <span class="sdd-rv">${x.picked === x.q.answer ? 'Hit' : `<a href="#system-design/${x.n}">Review day ${pad(x.n)}</a>`}</span></li>`).join('')}</ol>
+                        <span class="sdd-rv">${x.picked === x.q.answer ? 'Hit' : `<a href="${dayHref(x.n)}">Review day ${pad(x.n)}</a>`}</span></li>`).join('')}</ol>
                     <div class="sdd-ctarow"><button type="button" class="sdd-btn${won ? ' ghost' : ' acc'}" data-boss="again">Fight again</button><a class="sdd-btn${won ? ' acc' : ' ghost'}" href="#system-design">Back to System Design</a></div></div>`;
                 return;
             }
@@ -516,9 +524,12 @@
         let ix;
         try { ix = await getIndex(); } catch (e) { view.innerHTML = '<p class="sdd-note">The System Design calendar did not load. Refresh to try again.</p>'; return; }
         window.LessonUI?.stopScenes?.();
-        const n = +section, boss = /^boss-([1-4])$/.exec(section || '');
+        const n = parseInt(/^\d+(-|$)/.test(section || '') ? section : '', 10), boss = /^boss-([1-4])$/.exec(section || '');
         if (boss) await bossPage(view, ix, +boss[1]);
-        else if (n >= 1 && n <= ix.days.length) await dayPage(view, ix, n);
+        else if (n >= 1 && n <= ix.days.length) {
+            if (section !== daySlug(n)) history.replaceState(null, '', dayHref(n)); // canonical name in the address bar
+            await dayPage(view, ix, n);
+        }
         else calendar(view, ix);
     }
 

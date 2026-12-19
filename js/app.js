@@ -1272,7 +1272,7 @@ const CARD_VIEWS = {
     dissections: { cat: 'Engineering Blog Dissections', render: section => { renderDissectionsView(); openDissectionStoryLink(section); } },
     papers: { cat: 'Research Papers', render: section => { renderPapersView(); openPaperStoryLink(section); } },
     ...Object.fromEntries(Object.entries(SECTION_VIEWS).map(([k, v]) => [k, { cat: v.cat, render: () => renderSectionView(k) }])),
-    // #system-design = 28-day calendar, #system-design/7 = day 7, #system-design/w2 = week 2 of the calendar
+    // #system-design = 28-day calendar, #system-design/07-url-shortener (or /7) = day 7, #system-design/w2 = week 2 of the calendar
     'system-design': { cat: 'System Design', render: section => window.SDDays?.show(document.getElementById('system-design-view'), section) },
     // #deep-dives = stack map, #deep-dives/3 = layer 4, #deep-dives/<topic id> = that code trace
     'deep-dives': { cat: 'Deep Dives', render: section => window.DeepDives?.show(document.getElementById('deep-dives-view'), section) }
@@ -1366,6 +1366,13 @@ function setupEventListeners() {
 
     // Handle browser navigation (back/forward)
     window.addEventListener('hashchange', handleRouting);
+    // BMC's iframe panel is often blocked by their Cloudflare check (X-Frame-Options), so the cup opens the page in a tab
+    document.addEventListener('click', e => {
+        if (!e.target.closest('#bmc-wbtn')) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        window.open('https://buymeacoffee.com/joevar', '_blank', 'noopener');
+    }, true);
 
     // Handle Live Search
     const searchInput = document.getElementById('search-input');
@@ -2125,7 +2132,7 @@ function handleRouting() {
 
     const [cardPath, cardSection] = decodedPath.split('/');
     const cv = CARD_VIEWS[cardPath];
-    if (cv && (!cardSection || /^w?\d+$/.test(cardSection) || (/^(deep-dives|papers|dissections)$/.test(cardPath) && /^[a-z0-9-]+$/.test(cardSection)) || (cardPath === 'system-design' && /^boss-[1-4]$/.test(cardSection)))) {
+    if (cv && (!cardSection || /^w?\d+$/.test(cardSection) || (/^(deep-dives|papers|dissections)$/.test(cardPath) && /^[a-z0-9-]+$/.test(cardSection)) || (cardPath === 'system-design' && /^(boss-[1-4]|\d+-[a-z0-9-]+)$/.test(cardSection)))) {
         showCardView(cardPath + '-view', cv.cat, cv.render, cardSection);
         return;
     }

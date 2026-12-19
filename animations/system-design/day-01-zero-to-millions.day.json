@@ -205,30 +205,30 @@
    "why": "`10M × 20 = 200M` requests a day, and `200M ÷ 86,400 ≈ 2,300` a second. Peaks are often 2–5× that, so plan capacity for ~10,000."
   },
   {
-   "kind": "Trade-off",
-   "q": "Users get logged out whenever the load balancer sends them to a different web server. What is the cleanest fix?",
+   "kind": "What breaks",
+   "q": "At night autoscaling shrinks the web tier from 6 servers to 3. Sessions are kept in each server's memory. What do users notice?",
    "ctx": "",
    "choices": [
-    "Sticky sessions: pin each user to one server",
-    "Move session data to a shared store like Redis",
-    "Give every server more memory",
-    "Use DNS round-robin instead of a load balancer"
+    "Nothing: the load balancer moves their sessions to the remaining servers",
+    "Users who were on the 3 removed servers are logged out",
+    "Every user is logged out, including those on the servers that stay",
+    "Pages get slower, but nobody is logged out"
    ],
    "answer": 1,
-   "why": "A shared session store makes the servers stateless, so any server can answer any request and servers can come and go freely. Sticky sessions hide the problem: load becomes uneven and users still lose their session when their server dies."
+   "why": "The servers are **stateful**: a session exists only in the memory of the server that created it, so it disappears with that server. With sessions in a shared store (or in a JWT), the servers are **stateless** and can be removed without logging anyone out."
   },
   {
-   "kind": "What breaks",
-   "q": "You run one primary database and two read replicas. The primary's disk fails. What happens?",
+   "kind": "Trade-off",
+   "q": "Uploading a recipe photo takes 3 seconds because the web server resizes it into 4 sizes before replying. What fixes the wait?",
    "ctx": "",
    "choices": [
-    "The site goes read-only forever",
-    "A replica is promoted to primary; writes not yet copied to it may be lost",
-    "Nothing, because replicas also accept writes",
-    "Every replica stops serving reads"
+    "A bigger web server",
+    "Put a resize job on a message queue and let workers do it after replying",
+    "Cache the resized photos in the CDN",
+    "Add a read replica"
    ],
    "answer": 1,
-   "why": "Failover promotes a replica, and a new replica is created to replace it. Replication is usually asynchronous, so the last few writes the old primary accepted may never have reached the new one. That's the price of async replication."
+   "why": "A queue lets the web server reply at once and hands the slow work to workers that scale on their own. Caching and replicas speed up reads, not this write path."
   },
   {
    "kind": "Estimate",
@@ -244,17 +244,17 @@
    "why": "Only misses reach the database: `2,100 × 10% ≈ 210` a second, a 10× drop. That's why even a modest cache is often the cheapest scaling step."
   },
   {
-   "kind": "Trade-off",
-   "q": "Users abroad complain that recipe pages load slowly, and most of the bytes are photos. What helps most?",
+   "kind": "What breaks",
+   "q": "Users are sharded by `user_id % 4`. You add a fifth database and switch to `user_id % 5`. What happens?",
    "ctx": "",
    "choices": [
-    "A bigger database server",
-    "More read replicas",
-    "Serve photos from a CDN",
-    "A longer cache TTL on the web servers"
+    "Only a fifth of the users move",
+    "Most users now map to a different shard, so most data has to move",
+    "Nothing moves until users log in again",
+    "Writes stop until the new shard is full"
    ],
-   "answer": 2,
-   "why": "Photos are static and heavy. A CDN serves them from a location near each user, cutting latency and taking the bandwidth off your servers. Replicas and database changes don't touch image delivery."
+   "answer": 1,
+   "why": "Changing the modulus remaps about 80% of keys. Consistent hashing (Day 4) limits the move to roughly the share of the new shard."
   }
  ],
  "build": "system-design/day-01-zero-to-millions.game.json"

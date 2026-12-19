@@ -167,6 +167,74 @@
     ]
    },
    {
+    "title": "Eight caches between the user and the disk",
+    "body": [
+     "The table above is what lives in Redis. But Redis is only one cache: a single read can pass up to eight on its way down, and it stops at the first one that has a fresh copy (a **hit**). Every layer saves time, and every layer can hand back an old answer.",
+     "Say a user fixes a typo in a post. The database has the new text, but some friends still see the typo. The write worked; a cache above the database is still holding the old copy. Walk the layers from the top to find it. The bottom two are run by the database and the kernel, and writes pass through them, so stale data almost always comes from the top six."
+    ],
+    "table": [
+     [
+      "Layer",
+      "Lives in",
+      "Check it",
+      "Fix it"
+     ],
+     [
+      "1. Browser",
+      "The user's device",
+      "Private window, or `Cache-Control` in dev tools",
+      "Lower `max-age`; `no-cache` on pages that change"
+     ],
+     [
+      "2. CDN",
+      "Edge servers near users",
+      "The CDN's cache-status header",
+      "Purge the URL; mark per-user pages `private`"
+     ],
+     [
+      "3. Reverse proxy",
+      "Nginx in front of the app",
+      "The route's proxy cache settings",
+      "Shorter TTL, or don't cache that route"
+     ],
+     [
+      "4. App memory",
+      "Each server's RAM (`lru_cache`)",
+      "Refresh a few times: old, new, old means different servers",
+      "Clear on every server, or move to a shared cache"
+     ],
+     [
+      "5. Shared cache",
+      "Redis / Memcached",
+      "Read the key",
+      "Delete the key on write; always set a TTL"
+     ],
+     [
+      "6. ORM session",
+      "The ORM's identity map",
+      "Only stale inside one request or session?",
+      "`refresh()` the object or open a new session"
+     ],
+     [
+      "7. DB buffer pool",
+      "Database memory",
+      "Managed by the database",
+      "Nothing to clear"
+     ],
+     [
+      "8. OS page cache",
+      "Kernel memory",
+      "Managed by the kernel",
+      "Nothing to clear"
+     ]
+    ],
+    "after": "Layer 4 is the trap once you scale out. Three servers mean three separate in-memory caches, so clearing one leaves the other two stale. That is why the feed caches above are shared, not per server.",
+    "check": [
+     "A friend refreshes the post three times and sees the fix, the typo, then the fix again. Which layer is the likely culprit?",
+     "In-process app memory (layer 4): the load balancer sends each refresh to a different server, and only some servers dropped their copy. Clear it everywhere or move it to the shared cache."
+    ]
+   },
+   {
     "title": "Growing beyond one region",
     "steps": [
      "**Multiple data centres**, with the social graph and feeds replicated, so users read from the nearest one.",
@@ -209,17 +277,17 @@
    "why": "`10M × 10 = 100M` a day, and `÷ 86,400 ≈ 1,160` a second on average. That's why feeds are precomputed and cached."
   },
   {
-   "kind": "Trade-off",
-   "q": "Why does the feed cache store post IDs rather than full posts?",
+   "kind": "What breaks",
+   "q": "A user edits a post. Friends who open it in a private browser window see the edit; in their normal window they still see the old text. Which layer is stale?",
    "ctx": "",
    "choices": [
-    "IDs are easier to sort",
-    "It saves memory: hydrate with the post and user caches at read time, so each post body is stored once",
-    "Full posts can't be cached",
-    "To hide content from other users"
+    "The shared Redis feed cache",
+    "The browser cache on their device",
+    "The database buffer pool",
+    "The OS page cache"
    ],
    "answer": 1,
-   "why": "A post appears in thousands of feeds. Storing it once and referencing it by ID keeps feed lists small and edits consistent."
+   "why": "A private window starts with an empty browser cache, so only the browser can explain the difference. Lower `max-age` or use `no-cache` on pages that change."
   },
   {
    "kind": "What breaks",
