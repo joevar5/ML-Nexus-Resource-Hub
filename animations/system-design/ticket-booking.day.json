@@ -1,0 +1,340 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "A ticketing site sells concerts and games. Most days are calm: people browse events and buy a few seats. But when a superstar's tour goes on sale at **10:00**, **10 million** fans arrive at once for **50,000** seats. Each seat must be sold **exactly once**, a fan who picks seats gets a few minutes to pay, and the site must stay up. Today you design ticket booking.",
+  "scope": [
+   [
+    "Seat selection?",
+    "Fans pick exact seats on a seat map (or “best available”)."
+   ],
+   [
+    "How long to pay?",
+    "A seat is **held for 10 minutes**, then released."
+   ],
+   [
+    "Ticket limit?",
+    "Up to **4** per account for big on-sales."
+   ],
+   [
+    "Browsing and search?",
+    "Event pages and search must stay fast; they're most of the traffic."
+   ],
+   [
+    "Payments?",
+    "Use a payment provider; charge each order once."
+   ]
+  ],
+  "requirements": [
+   "Search and view events and seat maps",
+   "Hold chosen seats for 10 minutes while the fan pays",
+   "Never sell one seat to two people",
+   "Survive a 10-million-fan on-sale, fairly",
+   "Keep bots from buying everything"
+  ],
+  "given": [
+   [
+    "Fans at the 10:00 on-sale",
+    "10 M"
+   ],
+   [
+    "Seats",
+    "50,000"
+   ],
+   [
+    "Seat-map refresh",
+    "every 2 s"
+   ],
+   [
+    "Refreshes / s, no gate",
+    "~5 M",
+    0
+   ],
+   [
+    "Hold time",
+    "10 min"
+   ],
+   [
+    "Fans who can buy",
+    "~0.25%",
+    4
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "APIs and data",
+    "table": [
+     [
+      "API",
+      "Notes"
+     ],
+     [
+      "GET /v1/events?q=…",
+      "Search; served from a search index"
+     ],
+     [
+      "GET /v1/events/{id}",
+      "Event page; cacheable for minutes"
+     ],
+     [
+      "GET /v1/events/{id}/seats",
+      "Seat map with availability; changes every second during an on-sale"
+     ],
+     [
+      "POST /v1/holds {eventId, seatIds}",
+      "Holds seats for 10 minutes; returns `holdId` and `expiresAt`"
+     ],
+     [
+      "POST /v1/bookings {holdId, payment}",
+      "Pays and turns the hold into tickets"
+     ]
+    ],
+    "after": "Data: venues, events and seats change rarely. The hot table is **tickets**: one row per seat per event with `status` (available, held, sold), `held_by`, `hold_until` and `booking_id` ([[databases-indexes]]).",
+    "check": [
+     "Why is a hold a separate step from paying?",
+     "Paying takes a minute or more. Without a hold, someone else could take the seat while you type your card number."
+    ]
+   },
+   {
+    "title": "Estimates",
+    "steps": [
+     "**On-sale reads:** 10M fans refreshing the seat map every 2 s = **5M requests a second**, against seats that are mostly already gone.",
+     "**Seats:** 50,000 seats at ~2 per buyer = 25,000 buyers. **0.25%** of the fans who showed up can buy anything.",
+     "**Writes** are tiny: at most 50,000 seats sold, plus holds that expire and are retaken. Maybe a few thousand writes a second at peak.",
+     "So the problem is not storage or write volume. It's absorbing a huge read spike and deciding **fairly** who gets the few writes."
+    ],
+    "check": [
+     "Why does the 0.25% matter for the design?",
+     "99.75% of the fans will leave empty-handed whatever you do. The system's job is to tell them quickly and fairly, not to let all 10M into the seat map at once."
+    ]
+   },
+   {
+    "title": "Two kinds of traffic",
+    "table": [
+     [
+      "Traffic",
+      "Needs",
+      "Serve it with"
+     ],
+     [
+      "Event pages, artist pages",
+      "Fast, can be minutes old",
+      "CDN and cache ([[proxies-load-balancers-cdns]], [[caching]])"
+     ],
+     [
+      "Search",
+      "Full text, typos, filters by city and date",
+      "A search index (Elasticsearch), fed by change data capture from the DB ([[queues-streams]])"
+     ],
+     [
+      "Seat map",
+      "Fresh within seconds",
+      "Availability cached in Redis for 1–2 s; the hold call is the real check"
+     ],
+     [
+      "Holds and bookings",
+      "Exactly right",
+      "The tickets database, with conditional writes"
+     ]
+    ],
+    "after": "A seat map that shows a seat as free for a second after someone held it is fine: the hold request finds out and the fan picks another. Correctness lives only in the write path.",
+    "check": [
+     "Search runs `WHERE name LIKE '%taylor%'` on the events table. What's wrong?",
+     "A leading wildcard can't use an index, so every search scans the table. A search index handles text, typos and filters cheaply."
+    ]
+   },
+   {
+    "title": "Holding a seat",
+    "body": [
+     "Two fans click seat A12 in the same second. Reading “available” and then writing “held” is a check-then-act race ([[concurrency-transactions]]). The hold must be **one atomic conditional write**, and it must **expire on its own**."
+    ],
+    "table": [
+     [
+      "Option",
+      "How",
+      "Notes"
+     ],
+     [
+      "Status + cleanup job",
+      "`status='held'`; a cron frees old holds every minute",
+      "Seats stay stuck up to a minute after expiry, and the job can fall behind"
+     ],
+     [
+      "Status + `hold_until` in the condition",
+      "`UPDATE tickets SET status='held', held_by=?, hold_until=now()+10m WHERE id IN (…) AND (status='available' OR hold_until < now())`",
+      "An expired hold is simply available again. If fewer rows changed than seats asked for, roll back"
+     ],
+     [
+      "A lock in Redis with a TTL",
+      "`SET seat:e9:A12 u42 NX EX 600` per seat",
+      "Fast under huge load and expires by itself; the DB is still written at booking"
+     ]
+    ],
+    "after": "This is the same lock-with-a-timeout idea as a driver lock in [[ride-sharing]]. Holding several seats together must be all-or-nothing: either the user gets all four seats or none of them.",
+    "check": [
+     "Why put `hold_until < now()` in the WHERE clause instead of running a cleanup job?",
+     "The seat becomes available the instant the hold expires, with no job to fall behind or crash."
+    ]
+   },
+   {
+    "title": "Booking: exactly once",
+    "steps": [
+     "The fan pays with an **idempotency key** = the hold id, so a double click or a retried request can't charge twice ([[retries-idempotency]]).",
+     "In one transaction: check the hold is still theirs and not expired, mark the tickets `sold`, insert the booking.",
+     "A **unique constraint** on `(event_id, seat_id)` in bookings is the last guard: even a bug can't insert a second sale.",
+     "If payment succeeds but the hold expired a second earlier, refund (or extend holds that are mid-payment). Never sell the seat twice to fix a timing issue."
+    ],
+    "check": [
+     "The payment provider times out and the client retries. How do you avoid charging twice?",
+     "Send the same idempotency key (the hold id) on the retry; the provider returns the original result instead of charging again."
+    ]
+   },
+   {
+    "title": "The virtual waiting room",
+    "body": [
+     "Autoscaling can't absorb 10M fans arriving in one second, and even if it could, the seat map would be a free-for-all. Instead, put an **admission gate** in front of the store."
+    ],
+    "steps": [
+     "Fans who arrive before 10:00 enter a waiting room. At 10:00 everyone already waiting gets a **random** place in line, so refreshing early or clicking fast doesn't help.",
+     "Later arrivals join the back of the line. Positions live in a Redis sorted set ([[redis]]).",
+     "The gate **admits fans at the rate the store can serve**, say a few thousand a minute, and pushes each fan their position over SSE or a WebSocket ([[real-time-connections]]).",
+     "An admitted fan gets a short-lived **signed token**. Seat-map, hold and booking APIs reject requests without one, so nobody can skip the line by calling the API directly.",
+     "When seats run out, the room tells everyone still waiting right away, instead of letting them wait for nothing."
+    ],
+    "check": [
+     "Why randomize the order of fans who were waiting before 10:00?",
+     "Otherwise whoever loaded the page first (or ran a script) wins. Random order makes everyone who showed up on time equal."
+    ]
+   },
+   {
+    "title": "Bots and scalpers",
+    "steps": [
+     "**Verified fan** registration before big on-sales: accounts are checked in advance, and only codes sent to them get into the presale.",
+     "**Rate limits** per account, device and IP at the edge ([[rate-limiter]]), plus a challenge (CAPTCHA) at the waiting-room door.",
+     "**Ticket limits** per account and per card.",
+     "Watch for patterns (thousands of accounts, one card) and cancel those orders."
+    ]
+   },
+   {
+    "title": "Keeping holds moving",
+    "body": [
+     "Holds that expire put seats back. That's why the seat map must stay a few seconds fresh, and why the waiting room keeps admitting fans while unpaid holds return to stock. When the last hold expires with no seats left, the event is truly sold out."
+    ],
+    "check": [
+     "At 10:20, seats show sold out, but 3,000 are only held. Should the waiting room stop?",
+     "Not yet. Many holds will expire unpaid and return. Keep a smaller stream of fans coming in until no seats are available or held."
+    ]
+   },
+   {
+    "title": "Pieces and numbers",
+    "table": [
+     [
+      "Piece",
+      "Job",
+      "Built on"
+     ],
+     [
+      "CDN + cache",
+      "Event pages and seat-map snapshots; most of the traffic",
+      "[[proxies-load-balancers-cdns]], [[caching]]"
+     ],
+     [
+      "Search index",
+      "Event search, fed by CDC from the DB",
+      "[[queues-streams]]"
+     ],
+     [
+      "Waiting room",
+      "10M fans in a random line; admits a few thousand a minute",
+      "[[redis]], [[real-time-connections]]"
+     ],
+     [
+      "Holds",
+      "Atomic, 10-minute, expire on their own",
+      "[[concurrency-transactions]]"
+     ],
+     [
+      "Booking",
+      "Transaction + unique constraint + idempotent payment",
+      "[[retries-idempotency]]"
+     ],
+     [
+      "Edge defenses",
+      "Rate limits, challenges, ticket limits",
+      "[[rate-limiter]]"
+     ]
+    ]
+   }
+  ],
+  "scenes": "system-design/ticket-booking.scenes.json"
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "10 million fans each refresh the seat map every 2 seconds. With no waiting room, roughly how many requests a second?",
+   "ctx": "",
+   "choices": [
+    "About 50,000",
+    "About 500,000",
+    "About 5 million",
+    "About 50 million"
+   ],
+   "answer": 2,
+   "why": "`10M ÷ 2 s = 5M` requests a second, for 50,000 seats. That's why you gate entry instead of scaling the store."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Two fans click seat A12 at once. The code reads `status = available` for both, then both write `held`. Both pay. What fixes it?",
+   "ctx": "",
+   "choices": [
+    "Read the seat twice",
+    "A bigger database",
+    "Make the hold one conditional write (`… WHERE status='available'`) or a lock with NX",
+    "Show the seat map less often"
+   ],
+   "answer": 2,
+   "why": "Check-then-act races. A single atomic conditional update (or `SET NX`) lets exactly one fan win; the other is told to pick another seat."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "How should a 10-minute hold expire?",
+   "ctx": "",
+   "choices": [
+    "Put `hold_until < now()` in the hold condition (or use a Redis TTL), so it frees itself",
+    "A cron job every hour",
+    "When the fan closes the tab",
+    "Never; staff release them"
+   ],
+   "answer": 0,
+   "why": "Self-expiring holds return seats the instant they lapse, with no cleanup job to lag or crash."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why a virtual waiting room instead of autoscaling for the on-sale?",
+   "ctx": "",
+   "choices": [
+    "Waiting rooms are cheaper than servers",
+    "The booking path can only serve so many fans a minute; a gate admits them at that rate, in a fair random order, and keeps bots out",
+    "Autoscaling isn't possible in the cloud",
+    "So fans see an animation"
+   ],
+   "answer": 1,
+   "why": "Only 25,000 fans can buy. Admission control protects the store, makes the order fair and gives one place to filter bots."
+  },
+  {
+   "kind": "Estimate",
+   "q": "50,000 seats sell about 2 per buyer, and 10 million fans show up. What fraction of fans can buy?",
+   "ctx": "",
+   "choices": [
+    "About 0.25%",
+    "About 2.5%",
+    "About 25%",
+    "About 50%"
+   ],
+   "answer": 0,
+   "why": "`50,000 ÷ 2 = 25,000` buyers. `25,000 ÷ 10,000,000 = 0.25%`. Tell the rest quickly and fairly."
+  }
+ ],
+ "build": "system-design/ticket-booking.game.json"
+}

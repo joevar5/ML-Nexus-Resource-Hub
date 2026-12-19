@@ -1,0 +1,368 @@
+{
+ "title": "An on-sale, from waiting room to ticket",
+ "note": "10M fans, 50,000 seats, 10-minute holds.",
+ "parts": [
+  {
+   "id": "fan",
+   "label": "Fan",
+   "sub": "wants 2 seats",
+   "icon": "person",
+   "x": 110,
+   "y": 285,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "cdn",
+   "label": "CDN + cache",
+   "sub": "event page",
+   "icon": "public",
+   "x": 350,
+   "y": 140,
+   "color": "sky"
+  },
+  {
+   "id": "wait",
+   "label": "Waiting room",
+   "sub": "random line",
+   "icon": "hourglass_top",
+   "x": 350,
+   "y": 405,
+   "color": "teal"
+  },
+  {
+   "id": "holds",
+   "label": "Seat holds",
+   "sub": "NX · 10 min TTL",
+   "icon": "lock",
+   "x": 620,
+   "y": 140,
+   "color": "lime"
+  },
+  {
+   "id": "book",
+   "label": "Booking service",
+   "sub": "token required",
+   "icon": "confirmation_number",
+   "x": 620,
+   "y": 285,
+   "color": "violet"
+  },
+  {
+   "id": "db",
+   "label": "Tickets DB",
+   "sub": "one row per seat",
+   "icon": "database",
+   "x": 880,
+   "y": 200,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "pay",
+   "label": "Payments",
+   "sub": "idempotency key",
+   "icon": "credit_card",
+   "x": 880,
+   "y": 400,
+   "color": "peach"
+  }
+ ],
+ "links": [
+  [
+   "fan",
+   "cdn"
+  ],
+  [
+   "fan",
+   "wait"
+  ],
+  [
+   "wait",
+   "book"
+  ],
+  [
+   "book",
+   "holds"
+  ],
+  [
+   "book",
+   "db"
+  ],
+  [
+   "book",
+   "pay"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "line",
+   "label": "In line"
+  },
+  {
+   "id": "left",
+   "label": "Seats left"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Browse",
+   "icon": "public",
+   "title": "Event pages come from the cache",
+   "active": [
+    "fan",
+    "cdn"
+   ],
+   "flows": [
+    {
+     "from": "fan",
+     "to": "cdn",
+     "label": "event page",
+     "delay": 0
+    },
+    {
+     "from": "cdn",
+     "to": "fan",
+     "label": "cached · 2 ms",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "wait",
+    "holds",
+    "book",
+    "db",
+    "pay"
+   ],
+   "caption": "Most traffic never reaches the booking path.",
+   "explain": [
+    "Search goes to a search index, also off the DB."
+   ],
+   "counters": {
+    "line": "—",
+    "left": "50,000"
+   }
+  },
+  {
+   "name": "Wait",
+   "icon": "hourglass_top",
+   "title": "Join the waiting room",
+   "active": [
+    "fan",
+    "wait"
+   ],
+   "flows": [
+    {
+     "from": "fan",
+     "to": "wait",
+     "label": "join at 09:55",
+     "delay": 0
+    },
+    {
+     "from": "wait",
+     "to": "fan",
+     "label": "you're #48,210",
+     "delay": 0.7,
+     "kind": "obs"
+    }
+   ],
+   "tags": [
+    {
+     "on": "wait",
+     "text": "random order at 10:00"
+    }
+   ],
+   "dim": [
+    "cdn",
+    "holds",
+    "book",
+    "db",
+    "pay"
+   ],
+   "caption": "Arriving early or refreshing doesn't move you up.",
+   "explain": [
+    "Positions are pushed over SSE."
+   ],
+   "counters": {
+    "line": "10 M",
+    "left": "50,000"
+   }
+  },
+  {
+   "name": "Admit",
+   "icon": "how_to_reg",
+   "title": "Let fans in at the rate the store can serve",
+   "active": [
+    "wait",
+    "fan",
+    "book"
+   ],
+   "flows": [
+    {
+     "from": "wait",
+     "to": "fan",
+     "label": "signed token · 15 min",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "fan",
+     "to": "book",
+     "label": "seat map + token",
+     "delay": 0.7
+    }
+   ],
+   "dim": [
+    "cdn",
+    "holds",
+    "db",
+    "pay"
+   ],
+   "caption": "No token, no seat map: the API can't be skipped.",
+   "explain": [
+    "A few thousand fans a minute, not 10M at once."
+   ],
+   "counters": {
+    "line": "9.9 M",
+    "left": "31,400"
+   }
+  },
+  {
+   "name": "Hold",
+   "icon": "lock",
+   "title": "Hold the seats atomically",
+   "active": [
+    "book",
+    "holds",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "book",
+     "to": "holds",
+     "label": "SET A12, A13 NX EX 600",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "book",
+     "to": "db",
+     "label": "held until 10:12",
+     "delay": 0.7
+    }
+   ],
+   "tags": [
+    {
+     "on": "holds",
+     "text": "2nd fan on A12: refused",
+     "kind": "err"
+    }
+   ],
+   "dim": [
+    "cdn",
+    "wait",
+    "pay"
+   ],
+   "caption": "One winner per seat; the other fan picks again.",
+   "explain": [
+    "Both seats or neither."
+   ],
+   "counters": {
+    "line": "9.9 M",
+    "left": "31,398"
+   }
+  },
+  {
+   "name": "Pay",
+   "icon": "credit_card",
+   "title": "Pay once, sell once",
+   "active": [
+    "fan",
+    "book",
+    "pay",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "fan",
+     "to": "book",
+     "label": "pay · key hold-881",
+     "delay": 0
+    },
+    {
+     "from": "book",
+     "to": "pay",
+     "label": "charge once",
+     "delay": 0.5,
+     "kind": "ok"
+    },
+    {
+     "from": "book",
+     "to": "db",
+     "label": "sold WHERE held by me",
+     "delay": 1.0,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "cdn",
+    "wait",
+    "holds"
+   ],
+   "caption": "A unique (event, seat) constraint is the last guard.",
+   "explain": [
+    "A retried payment reuses the key, so no double charge."
+   ],
+   "counters": {
+    "line": "9.9 M",
+    "left": "31,398"
+   }
+  },
+  {
+   "name": "Expire",
+   "icon": "timer",
+   "title": "Unpaid holds return seats",
+   "active": [
+    "holds",
+    "book",
+    "wait"
+   ],
+   "warn": [
+    "holds"
+   ],
+   "flows": [
+    {
+     "from": "holds",
+     "to": "book",
+     "label": "B7–B8 expired",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "book",
+     "to": "wait",
+     "label": "admit 500 more",
+     "delay": 0.7
+    }
+   ],
+   "dim": [
+    "fan",
+    "cdn",
+    "db",
+    "pay"
+   ],
+   "caption": "Sold out only when nothing is left or held.",
+   "explain": [
+    "Then everyone still waiting is told at once."
+   ],
+   "counters": {
+    "line": "9.6 M",
+    "left": "31,400"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

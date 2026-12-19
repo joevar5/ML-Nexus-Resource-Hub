@@ -1,0 +1,327 @@
+{
+ "title": "Build it: 10 million fans, 50,000 seats",
+ "intro": "A web app reads and writes everything in one tickets database. Each stage brings more fans or a race. Pick the fix.",
+ "outro": "A CDN and cache for browsing, a search index, self-expiring seat holds, booking in one transaction with an idempotent payment, and a waiting room in front of it all.",
+ "start": [
+  "fans",
+  "app",
+  "db"
+ ],
+ "metrics": [
+  {
+   "id": "load",
+   "label": "DB load"
+  },
+  {
+   "id": "p99",
+   "label": "Page p99"
+  },
+  {
+   "id": "double",
+   "label": "Double-sold"
+  },
+  {
+   "id": "errs",
+   "label": "Errors at on-sale"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "fans",
+   "label": "Fans",
+   "icon": "groups",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "app",
+   "label": "Booking service",
+   "icon": "confirmation_number",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "cdn",
+   "label": "CDN + cache",
+   "icon": "public",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "search",
+   "label": "Search index",
+   "icon": "search",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "wait",
+   "label": "Waiting room",
+   "icon": "hourglass_top",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "db",
+   "label": "Tickets DB",
+   "icon": "database",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "hold",
+   "label": "Seat holds (TTL)",
+   "icon": "lock",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "tx",
+   "label": "Booking transaction",
+   "icon": "receipt_long",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "fans",
+   "app"
+  ],
+  [
+   "app",
+   "cdn"
+  ],
+  [
+   "cdn",
+   "search"
+  ],
+  [
+   "wait",
+   "fans"
+  ],
+  [
+   "app",
+   "db"
+  ],
+  [
+   "app",
+   "hold"
+  ],
+  [
+   "hold",
+   "tx"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Event pages hit the database",
+   "fails": "cdn",
+   "alert": {
+    "name": "Tour announced: 200K page views/s, DB at 90%"
+   },
+   "metrics": {
+    "load": "90%",
+    "p99": "2.1 s",
+    "double": "0",
+    "errs": "—"
+   },
+   "bad": [
+    "load",
+    "p99"
+   ],
+   "after": {
+    "load": "25%",
+    "p99": "40 ms"
+   },
+   "question": "Every event page view reads venue, artist and dates from the DB, though they change a few times a day. What do you add?",
+   "choices": [
+    {
+     "label": "Cache event pages at a CDN and in a cache, for minutes",
+     "sub": "Serve reads at the edge",
+     "why": "Nearly every page view is answered without touching the DB.",
+     "correct": true
+    },
+    {
+     "label": "Read replicas",
+     "sub": "More DB copies",
+     "why": "It helps, but you're still running a query for content that barely changes."
+    },
+    {
+     "label": "Shard the events table",
+     "sub": "Split it",
+     "why": "The data is small; the problem is repeated reads."
+    }
+   ],
+   "adds": [
+    "cdn"
+   ]
+  },
+  {
+   "title": "Search is a table scan",
+   "fails": "search",
+   "alert": {
+    "name": "Search p99: 3.4 s"
+   },
+   "metrics": {
+    "load": "40%",
+    "p99": "3.4 s",
+    "double": "0",
+    "errs": "—"
+   },
+   "bad": [
+    "p99"
+   ],
+   "after": {
+    "p99": "60 ms"
+   },
+   "question": "Search runs `WHERE name LIKE '%eras%'` with city and date filters. What fixes it?",
+   "choices": [
+    {
+     "label": "A search index (Elasticsearch) fed by change data capture from the DB",
+     "sub": "Built for text",
+     "why": "Full-text search with typos and filters, without scanning the DB.",
+     "correct": true
+    },
+    {
+     "label": "An index on name",
+     "sub": "B-tree",
+     "why": "A leading `%` can't use it."
+    },
+    {
+     "label": "Cache every possible query",
+     "sub": "Memoise",
+     "why": "The long tail of queries never repeats enough."
+    }
+   ],
+   "adds": [
+    "search"
+   ]
+  },
+  {
+   "title": "Two fans, one seat",
+   "fails": "hold",
+   "alert": {
+    "name": "Support: 140 seats sold to two fans"
+   },
+   "metrics": {
+    "load": "35%",
+    "p99": "60 ms",
+    "double": "140",
+    "errs": "—"
+   },
+   "bad": [
+    "double"
+   ],
+   "after": {
+    "double": "0"
+   },
+   "question": "Holds read `available`, then write `held`, and a cron frees old holds every 15 minutes. What do you change?",
+   "choices": [
+    {
+     "label": "One conditional write per hold, with `hold_until` in the condition (or SET NX with a TTL)",
+     "sub": "Atomic and self-expiring",
+     "why": "Exactly one fan wins a seat, and expired holds are free again instantly.",
+     "correct": true
+    },
+    {
+     "label": "Lock the whole event while anyone holds",
+     "sub": "One at a time",
+     "why": "Correct but absurdly slow during an on-sale."
+    },
+    {
+     "label": "Run the cron every minute",
+     "sub": "Clean up faster",
+     "why": "The race is still there; only expiry gets faster."
+    }
+   ],
+   "adds": [
+    "hold"
+   ]
+  },
+  {
+   "title": "Charged twice, or charged without a seat",
+   "fails": "tx",
+   "alert": {
+    "name": "Disputes: 0.3% of orders charged twice"
+   },
+   "metrics": {
+    "load": "35%",
+    "p99": "60 ms",
+    "double": "0",
+    "errs": "0.3%"
+   },
+   "bad": [
+    "errs"
+   ],
+   "after": {
+    "errs": "0"
+   },
+   "question": "A payment timeout makes the app retry, and sometimes a hold expires mid-payment. How do you make booking exactly once?",
+   "choices": [
+    {
+     "label": "Pay with an idempotency key (the hold id), then mark sold in one transaction with a unique (event, seat) constraint",
+     "sub": "Idempotent + transactional",
+     "why": "Retries reuse the key; the transaction checks the hold; the constraint blocks any second sale.",
+     "correct": true
+    },
+    {
+     "label": "Never retry payments",
+     "sub": "Fail fast",
+     "why": "Real timeouts then leave fans unsure whether they paid."
+    },
+    {
+     "label": "Make holds last an hour",
+     "sub": "More time",
+     "why": "Seats sit unsold, and retries still double-charge."
+    }
+   ],
+   "adds": [
+    "tx"
+   ]
+  },
+  {
+   "title": "10 million fans at 10:00",
+   "fails": "wait",
+   "alert": {
+    "name": "On-sale: 5M req/s, 62% errors, site down"
+   },
+   "metrics": {
+    "load": "100%",
+    "p99": "timeout",
+    "double": "0",
+    "errs": "62%"
+   },
+   "bad": [
+    "load",
+    "errs"
+   ],
+   "after": {
+    "load": "60%",
+    "errs": "0.1%"
+   },
+   "question": "Every fan hits the seat map at once, for 50,000 seats. What do you put in front?",
+   "choices": [
+    {
+     "label": "A virtual waiting room: random order at start, admit at the store's rate, signed tokens",
+     "sub": "Admission control",
+     "why": "The store sees only as many fans as it can serve, the order is fair, and bots are filtered at one door.",
+     "correct": true
+    },
+    {
+     "label": "Autoscale to 5M requests a second",
+     "sub": "Scale out",
+     "why": "Slow to start, very costly, and the seat map is still a stampede."
+    },
+    {
+     "label": "First come, first served on the API",
+     "sub": "Fastest wins",
+     "why": "Scripts and bots win; real fans get errors."
+    }
+   ],
+   "adds": [
+    "wait"
+   ]
+  }
+ ]
+}
