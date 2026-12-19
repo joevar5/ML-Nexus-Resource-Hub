@@ -162,7 +162,7 @@
      ],
      [
       "Status + `hold_until` in the condition",
-      "`UPDATE tickets SET status='held', held_by=?, hold_until=now()+10m WHERE id IN (…) AND (status='available' OR hold_until < now())`",
+      "One `UPDATE … WHERE` that only matches free or expired seats",
       "An expired hold is simply available again. If fewer rows changed than seats asked for, roll back"
      ],
      [
@@ -171,7 +171,7 @@
       "Fast under huge load and expires by itself; the DB is still written at booking"
      ]
     ],
-    "after": "This is the same lock-with-a-timeout idea as a driver lock in [[ride-sharing]]. Holding several seats together must be all-or-nothing: either the user gets all four seats or none of them.",
+    "after": "The conditional write in full: `UPDATE tickets SET status='held', held_by=?, hold_until=now()+10m WHERE id IN (…) AND (status='available' OR hold_until < now())`. This is the same lock-with-a-timeout idea as a driver lock in [[ride-sharing]]. Holding several seats together must be all-or-nothing: either the user gets all four seats or none of them.",
     "check": [
      "Why put `hold_until < now()` in the WHERE clause instead of running a cleanup job?",
      "The seat becomes available the instant the hold expires, with no job to fall behind or crash."
