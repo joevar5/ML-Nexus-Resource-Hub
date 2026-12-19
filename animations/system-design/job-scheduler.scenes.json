@@ -1,0 +1,362 @@
+{
+ "title": "One scheduled run, start to finish",
+ "note": "A daily 09:00 report job; leases are 30 s.",
+ "parts": [
+  {
+   "id": "team",
+   "label": "Team",
+   "sub": "schedules a job",
+   "icon": "person",
+   "x": 110,
+   "y": 140,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "api",
+   "label": "Job API",
+   "sub": "jobs + executions",
+   "icon": "api",
+   "x": 350,
+   "y": 140,
+   "color": "sky"
+  },
+  {
+   "id": "db",
+   "label": "Executions DB",
+   "sub": "by time and id",
+   "icon": "database",
+   "x": 620,
+   "y": 140,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "sched",
+   "label": "Scheduler",
+   "sub": "owns partitions",
+   "icon": "schedule",
+   "x": 400,
+   "y": 300,
+   "color": "violet"
+  },
+  {
+   "id": "q",
+   "label": "Delay queue",
+   "sub": "releases on time",
+   "icon": "queue",
+   "x": 620,
+   "y": 430,
+   "color": "teal"
+  },
+  {
+   "id": "w1",
+   "label": "Worker A",
+   "sub": "lease + heartbeat",
+   "icon": "engineering",
+   "x": 880,
+   "y": 205,
+   "color": "lime"
+  },
+  {
+   "id": "w2",
+   "label": "Worker B",
+   "sub": "idle",
+   "icon": "engineering",
+   "x": 880,
+   "y": 405,
+   "color": "lime"
+  }
+ ],
+ "links": [
+  [
+   "team",
+   "api"
+  ],
+  [
+   "api",
+   "db"
+  ],
+  [
+   "db",
+   "sched"
+  ],
+  [
+   "sched",
+   "q"
+  ],
+  [
+   "q",
+   "w1"
+  ],
+  [
+   "q",
+   "w2"
+  ],
+  [
+   "w1",
+   "db"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "lag",
+   "label": "Start lag"
+  },
+  {
+   "id": "att",
+   "label": "Attempt"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Schedule",
+   "icon": "event_repeat",
+   "title": "Save the job and its next execution",
+   "active": [
+    "team",
+    "api",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "team",
+     "to": "api",
+     "label": "POST /jobs · 0 9 * * *",
+     "delay": 0
+    },
+    {
+     "from": "api",
+     "to": "db",
+     "label": "next run 09:00",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "sched",
+    "q",
+    "w1",
+    "w2"
+   ],
+   "caption": "Only the next run is stored, not a year of them.",
+   "explain": [
+    "The cron and time zone live on the job row."
+   ],
+   "counters": {
+    "lag": "—",
+    "att": "—"
+   }
+  },
+  {
+   "name": "Load",
+   "icon": "schedule",
+   "title": "Move runs due soon into the delay queue",
+   "active": [
+    "sched",
+    "db",
+    "q"
+   ],
+   "flows": [
+    {
+     "from": "sched",
+     "to": "db",
+     "label": "due 09:00–09:05?",
+     "delay": 0
+    },
+    {
+     "from": "db",
+     "to": "sched",
+     "label": "1,200 runs",
+     "delay": 0.5,
+     "kind": "ok"
+    },
+    {
+     "from": "sched",
+     "to": "q",
+     "label": "release at 09:00",
+     "delay": 1.0
+    }
+   ],
+   "dim": [
+    "team",
+    "api",
+    "w1",
+    "w2"
+   ],
+   "caption": "The DB answers once a minute; the queue handles the seconds.",
+   "explain": [
+    "Each scheduler owns its own partitions."
+   ],
+   "counters": {
+    "lag": "—",
+    "att": "—"
+   }
+  },
+  {
+   "name": "Claim",
+   "icon": "lock",
+   "title": "A worker takes it under a lease",
+   "active": [
+    "q",
+    "w1",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "q",
+     "to": "w1",
+     "label": "run 7 · lease 30 s",
+     "delay": 0
+    },
+    {
+     "from": "w1",
+     "to": "db",
+     "label": "running WHERE queued",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "team",
+    "api",
+    "sched",
+    "w2"
+   ],
+   "caption": "Heartbeats every 10 s keep the lease alive.",
+   "explain": [
+    "The conditional write stops two workers claiming it."
+   ],
+   "counters": {
+    "lag": "0.4 s",
+    "att": "1"
+   }
+  },
+  {
+   "name": "Crash",
+   "icon": "sync_problem",
+   "title": "The worker dies; the lease runs out",
+   "active": [
+    "q",
+    "w2"
+   ],
+   "warn": [
+    "w1"
+   ],
+   "tags": [
+    {
+     "on": "w1",
+     "text": "heartbeats stopped",
+     "kind": "err"
+    }
+   ],
+   "flows": [
+    {
+     "from": "q",
+     "to": "w2",
+     "label": "run 7 again",
+     "delay": 0.8
+    }
+   ],
+   "dim": [
+    "team",
+    "api",
+    "sched",
+    "db"
+   ],
+   "caption": "At least once: the run reappears for another worker.",
+   "explain": [
+    "It may run twice, so side effects use the run id as an idempotency key."
+   ],
+   "counters": {
+    "lag": "31 s",
+    "att": "2"
+   }
+  },
+  {
+   "name": "Retry",
+   "icon": "replay",
+   "title": "A failure retries with backoff",
+   "active": [
+    "w2",
+    "q"
+   ],
+   "flows": [
+    {
+     "from": "w2",
+     "to": "q",
+     "label": "503 · retry in 4 s ± jitter",
+     "delay": 0,
+     "kind": "err"
+    }
+   ],
+   "callouts": [
+    {
+     "on": "w2",
+     "title": "Backoff",
+     "code": "attempt 2  failed  wait 4 s\nattempt 3  failed  wait 8 s\nattempt 5  failed  → DLQ",
+     "width": 250,
+     "dx": -850,
+     "dy": 105
+    }
+   ],
+   "dim": [
+    "team",
+    "api",
+    "sched",
+    "db",
+    "w1"
+   ],
+   "caption": "Jitter keeps 10,000 failures from retrying in the same second.",
+   "explain": [
+    "After 5 attempts: dead-letter queue and an alert."
+   ],
+   "counters": {
+    "lag": "31 s",
+    "att": "3"
+   }
+  },
+  {
+   "name": "Next",
+   "icon": "task_alt",
+   "title": "Success, and tomorrow's run is created",
+   "active": [
+    "w2",
+    "db",
+    "sched"
+   ],
+   "flows": [
+    {
+     "from": "w2",
+     "to": "db",
+     "label": "succeeded · attempt 3",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "sched",
+     "to": "db",
+     "label": "next run tomorrow 09:00",
+     "delay": 0.7
+    }
+   ],
+   "dim": [
+    "team",
+    "api",
+    "q",
+    "w1"
+   ],
+   "caption": "Every attempt is recorded, so the team sees what happened.",
+   "explain": [
+    "Start lag is watched against the 2 s SLO."
+   ],
+   "counters": {
+    "lag": "—",
+    "att": "done"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

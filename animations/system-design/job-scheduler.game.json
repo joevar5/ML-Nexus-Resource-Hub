@@ -1,0 +1,325 @@
+{
+ "title": "Build it: 10,000 jobs a second, on time",
+ "intro": "A cron server runs `SELECT * FROM jobs WHERE run_at <= now()` every minute and executes what it finds. Each stage brings more jobs or a failure. Pick the fix.",
+ "outro": "Executions partitioned by time, a delay queue for the next minutes, leases with heartbeats, sharded schedulers with owners, and retries with backoff into a dead-letter queue.",
+ "start": [
+  "apps",
+  "api",
+  "db"
+ ],
+ "metrics": [
+  {
+   "id": "lag",
+   "label": "Start lag p99"
+  },
+  {
+   "id": "cpu",
+   "label": "DB CPU"
+  },
+  {
+   "id": "stuck",
+   "label": "Stuck runs"
+  },
+  {
+   "id": "storm",
+   "label": "Retries / s"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "apps",
+   "label": "Teams",
+   "icon": "groups",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "api",
+   "label": "Job API",
+   "icon": "api",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "index",
+   "label": "Time-partitioned runs",
+   "icon": "view_column",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "queue",
+   "label": "Delay queue",
+   "icon": "queue",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "backoff",
+   "label": "Backoff + DLQ",
+   "icon": "replay",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "db",
+   "label": "Jobs DB",
+   "icon": "database",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "lease",
+   "label": "Leases + heartbeats",
+   "icon": "timer",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "shards",
+   "label": "Sharded schedulers",
+   "icon": "account_tree",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "apps",
+   "api"
+  ],
+  [
+   "api",
+   "db"
+  ],
+  [
+   "db",
+   "index"
+  ],
+  [
+   "index",
+   "queue"
+  ],
+  [
+   "queue",
+   "lease"
+  ],
+  [
+   "db",
+   "backoff"
+  ],
+  [
+   "queue",
+   "shards"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "The poll scans everything",
+   "fails": "index",
+   "alert": {
+    "name": "DB CPU 95% every minute on the poll query"
+   },
+   "metrics": {
+    "lag": "40 s",
+    "cpu": "95%",
+    "stuck": "0",
+    "storm": "0"
+   },
+   "bad": [
+    "cpu",
+    "lag"
+   ],
+   "after": {
+    "cpu": "20%",
+    "lag": "30 s"
+   },
+   "question": "`WHERE run_at <= now()` scans billions of execution rows each minute. What do you change?",
+   "choices": [
+    {
+     "label": "Partition executions by time (and index run_at), so a poll reads only the next bucket",
+     "sub": "Read only what's due",
+     "why": "The poll touches one small bucket instead of the whole table.",
+     "correct": true
+    },
+    {
+     "label": "Poll less often",
+     "sub": "Every 5 minutes",
+     "why": "Less load, but jobs now start up to 5 minutes late."
+    },
+    {
+     "label": "Add read replicas",
+     "sub": "Spread the reads",
+     "why": "Each replica still scans the whole table."
+    }
+   ],
+   "adds": [
+    "index"
+   ]
+  },
+  {
+   "title": "Jobs start up to a minute late",
+   "fails": "queue",
+   "alert": {
+    "name": "Start lag p99: 30 s (SLO 2 s)"
+   },
+   "metrics": {
+    "lag": "30 s",
+    "cpu": "20%",
+    "stuck": "0",
+    "storm": "0"
+   },
+   "bad": [
+    "lag"
+   ],
+   "after": {
+    "lag": "0.8 s"
+   },
+   "question": "The poller runs once a minute, so a 09:00:01 job waits until 09:01. How do you hit 2 seconds?",
+   "choices": [
+    {
+     "label": "Load runs due in the next 5 minutes into a delay queue that releases each at its time",
+     "sub": "Two layers",
+     "why": "The DB is read once a minute; the queue gives second-level precision and hands jobs to workers.",
+     "correct": true
+    },
+    {
+     "label": "Poll the database every 100 ms",
+     "sub": "Poll faster",
+     "why": "600× the query load, and one poller still can't hand out 10K jobs a second."
+    },
+    {
+     "label": "Ask users to schedule a minute early",
+     "sub": "Push it to users",
+     "why": "Every job then runs early instead."
+    }
+   ],
+   "adds": [
+    "queue"
+   ]
+  },
+  {
+   "title": "Runs stuck in “running”",
+   "fails": "lease",
+   "alert": {
+    "name": "4,100 runs “running” for over 2 hours"
+   },
+   "metrics": {
+    "lag": "0.8 s",
+    "cpu": "20%",
+    "stuck": "4,100",
+    "storm": "0"
+   },
+   "bad": [
+    "stuck"
+   ],
+   "after": {
+    "stuck": "0"
+   },
+   "question": "Workers that crash leave their runs marked running forever. What fixes it?",
+   "choices": [
+    {
+     "label": "A lease (visibility timeout) that workers extend with heartbeats; expired runs return to the queue",
+     "sub": "Self-healing",
+     "why": "A dead worker stops heartbeating, the lease expires and another worker re-runs the job: at least once.",
+     "correct": true
+    },
+    {
+     "label": "A nightly script that resets stuck runs",
+     "sub": "Clean up later",
+     "why": "Jobs are hours late, and the script can't tell slow from dead."
+    },
+    {
+     "label": "Never let workers crash",
+     "sub": "Better servers",
+     "why": "Machines die; the design has to expect it."
+    }
+   ],
+   "adds": [
+    "lease"
+   ]
+  },
+  {
+   "title": "One scheduler can't keep up",
+   "fails": "shards",
+   "alert": {
+    "name": "Scheduler CPU 100%; it restarted and nothing started for 3 min"
+   },
+   "metrics": {
+    "lag": "12 s",
+    "cpu": "20%",
+    "stuck": "0",
+    "storm": "0"
+   },
+   "bad": [
+    "lag"
+   ],
+   "after": {
+    "lag": "0.9 s"
+   },
+   "question": "A single scheduler loads every due run for 10K starts a second, and it's a single point of failure. What now?",
+   "choices": [
+    {
+     "label": "Partition runs by id; each scheduler owns some partitions via leases in a coordination service",
+     "sub": "Many owners, one per partition",
+     "why": "Load spreads across instances, and a dead scheduler's partitions move to another within seconds.",
+     "correct": true
+    },
+    {
+     "label": "Run two schedulers over all runs",
+     "sub": "Active-active",
+     "why": "Both enqueue the same runs, so every job starts twice."
+    },
+    {
+     "label": "A bigger scheduler machine",
+     "sub": "Scale up",
+     "why": "Still a single point of failure, and the ceiling is only higher."
+    }
+   ],
+   "adds": [
+    "shards"
+   ]
+  },
+  {
+   "title": "A retry storm",
+   "fails": "backoff",
+   "alert": {
+    "name": "Payments API down; 10K retries a second keep it down"
+   },
+   "metrics": {
+    "lag": "0.9 s",
+    "cpu": "20%",
+    "stuck": "0",
+    "storm": "10 K"
+   },
+   "bad": [
+    "storm"
+   ],
+   "after": {
+    "storm": "300"
+   },
+   "question": "Failed jobs are retried immediately and forever, hammering a service that's already down. What do you add?",
+   "choices": [
+    {
+     "label": "Exponential backoff with jitter, a max attempt count, then a dead-letter queue and an alert",
+     "sub": "Back off, then give up",
+     "why": "Retries spread out and taper off; hopeless runs are parked for a human.",
+     "correct": true
+    },
+    {
+     "label": "Retry every second until it works",
+     "sub": "Be persistent",
+     "why": "That's the storm."
+    },
+    {
+     "label": "Drop failed jobs",
+     "sub": "Fail fast",
+     "why": "At-least-once is broken; work is silently lost."
+    }
+   ],
+   "adds": [
+    "backoff"
+   ]
+  }
+ ]
+}

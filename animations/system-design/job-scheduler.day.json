@@ -1,0 +1,324 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "Every team in a large company schedules background work on one shared platform: “send this report at 9:00 every weekday”, “expire this trial in 14 days”, “re-index now”. At peak it must start **10,000 jobs a second**, each within **2 seconds** of its scheduled time, and every job must run **at least once** even when machines die. Today you design the scheduler.",
+  "scope": [
+   [
+    "What schedules?",
+    "Run **now**, run **at** a time, or **recurring** (cron, e.g. `0 9 * * 1-5`)."
+   ],
+   [
+    "How late may a job start?",
+    "At most **2 s** after its scheduled time."
+   ],
+   [
+    "Exactly once?",
+    "**At least once**; job code is told to be idempotent."
+   ],
+   [
+    "How long do jobs run?",
+    "Usually seconds; **30 s** on average, at most 15 minutes."
+   ],
+   [
+    "Status?",
+    "Users can see each run: queued, running, succeeded, failed, with retries."
+   ]
+  ],
+  "requirements": [
+   "Schedule jobs now, at a time, or on a cron schedule",
+   "Start each run within 2 s of its time, at 10K a second",
+   "Never lose a run: if a worker dies, the job runs again",
+   "Retry failures with backoff; park hopeless ones",
+   "Let users see the status and history of every run"
+  ],
+  "given": [
+   [
+    "Job starts / s (peak)",
+    "10 K"
+   ],
+   [
+    "Average run time",
+    "30 s"
+   ],
+   [
+    "Jobs running at once",
+    "~300 K",
+    0
+   ],
+   [
+    "Start deadline",
+    "2 s"
+   ],
+   [
+    "Execution record",
+    "~1 KB"
+   ],
+   [
+    "Records / day (avg 3K/s)",
+    "~260 M"
+   ]
+  ]
+ },
+ "learn": {
+  "sections": [
+   {
+    "title": "Tasks, jobs and executions",
+    "table": [
+     [
+      "Thing",
+      "Example",
+      "Stored as"
+     ],
+     [
+      "Task",
+      "“send an email”: the code",
+      "Deployed in the worker"
+     ],
+     [
+      "Job",
+      "“email John's report every weekday at 9:00”",
+      "`jobs` row: task, params, schedule, owner"
+     ],
+     [
+      "Execution",
+      "Monday 9:00 run of that job",
+      "`executions` row: job_id, run_at, status, attempt, worker, lease_until"
+     ]
+    ],
+    "after": "A recurring job has many executions, so they're separate tables ([[databases-indexes]]). The API is small: `POST /v1/jobs {task, params, schedule}`, `GET /v1/jobs/{id}/executions`, `DELETE /v1/jobs/{id}`. Everything else happens inside.",
+    "check": [
+     "Why not put status and attempt count on the jobs table?",
+     "A recurring job runs many times. Each run has its own status, attempts and timing, so each run gets its own execution row."
+    ]
+   },
+   {
+    "title": "Estimates",
+    "steps": [
+     "**Starts:** 10K a second at peak; about 3K a second averaged over the day, so ~260M executions a day.",
+     "**Running at once** (Little's law: rate × time in system): 10K/s × 30 s = **300K jobs in flight**. At ~100 concurrent jobs per worker machine that's ~3,000 workers.",
+     "**Storage:** 260M × 1 KB ≈ 260 GB of execution records a day. Keep ~30 days hot, then archive.",
+     "**Scheduler reads:** every few seconds it must find the jobs due next. A full-table scan of billions of rows is out."
+    ],
+    "check": [
+     "Average run time doubles to 60 s at the same start rate. How many jobs are running at once?",
+     "10K/s × 60 s = 600K. Twice the workers, though the scheduler's own work doesn't change."
+    ]
+   },
+   {
+    "title": "Finding the jobs that are due",
+    "table": [
+     [
+      "Approach",
+      "What happens"
+     ],
+     [
+      "`SELECT … WHERE run_at <= now()` every second",
+      "A big scan each second; one poller is a bottleneck and a single point of failure"
+     ],
+     [
+      "Index or partition executions by time (one bucket per hour)",
+      "The poll reads only the next bucket: cheap"
+     ],
+     [
+      "Two layers: the DB holds the future, a delay queue holds the next few minutes",
+      "A scheduler moves runs due in the next 5 minutes into a **delay queue** that releases each one at its time"
+     ]
+    ],
+    "after": "The delay queue can be SQS message delays, a Redis sorted set scored by run time, or a Kafka topic per time slot ([[queues-streams]]). The database answers “what's due in this window?” once every minute or so; the queue handles the second-level precision.",
+    "check": [
+     "Why not poll the database every 100 ms to hit the 2 s deadline?",
+     "10 polls a second against a huge table is heavy, and one poller can't hand out 10K jobs a second alone. Load the next few minutes into a queue that releases each job on time."
+    ]
+   },
+   {
+    "title": "Recurring jobs",
+    "steps": [
+     "Store the cron expression on the job, not thousands of future rows.",
+     "Keep **one future execution** per recurring job. When it's created (or finishes), compute the next time from the cron and insert the next execution.",
+     "Compute times in the job's **time zone**: “9:00 every day” shifts by an hour across daylight-saving changes, and 2:30 may not exist that night.",
+     "Pausing or deleting a job just stops creating the next execution."
+    ],
+    "check": [
+     "Why create only the next execution instead of a year of them up front?",
+     "A year of every-minute jobs is 525,600 rows per job, and editing the schedule would mean deleting them all. One next row is enough."
+    ]
+   },
+   {
+    "title": "Claiming work: leases",
+    "steps": [
+     "Workers **pull** from the queue; they aren't pushed work they can't handle.",
+     "Taking a job starts a **lease**: the message turns invisible for, say, 30 s (SQS calls it a visibility timeout).",
+     "Mark the run as yours with a conditional write: `UPDATE executions SET status='running', worker='w7', lease_until=now()+30s WHERE id=… AND status='queued'` ([[concurrency-transactions]]).",
+     "Long jobs **heartbeat** every ~10 s to extend the lease.",
+     "If a worker dies, the heartbeats stop, the lease expires, and the job becomes visible for another worker. That's what makes it **at least once**."
+    ],
+    "check": [
+     "A worker crashes 5 s into a 2-minute job. What happens?",
+     "No more heartbeats, so the lease runs out about 30 s later and the job reappears in the queue for another worker. Nothing is lost; the job just starts again."
+    ]
+   },
+   {
+    "title": "At least once means jobs must be idempotent",
+    "body": [
+     "Leases can't give exactly once. A worker can freeze for 40 s (a long GC pause, a VM migration), its 30 s lease expires, another worker starts the same run, and then the first one wakes up and finishes too. Two emails go out."
+    ],
+    "steps": [
+     "Pass every job its **execution id** and use it as an **idempotency key** for side effects: the email service drops a second send with the same key ([[retries-idempotency]]).",
+     "Give each attempt an increasing **fencing token** (the attempt number). Writes check it, so a stale attempt can't overwrite a newer one ([[coordination]]).",
+     "Before finishing, a worker checks it still holds the lease; if not, it discards its result."
+    ],
+    "check": [
+     "Why can't a longer lease alone stop duplicate runs?",
+     "Any pause can outlast any lease. Only idempotent side effects (or fencing tokens) make a second run harmless."
+    ]
+   },
+   {
+    "title": "Retries and backoff",
+    "steps": [
+     "A transient failure (a timeout, a 503) goes back on the queue with **exponential backoff and jitter**: 2 s, 4 s, 8 s… plus a random spread, so 10,000 failed jobs don't all retry in the same second.",
+     "Permanent errors (bad parameters) skip the retries.",
+     "After a maximum number of attempts (say 5), move the run to a **dead-letter queue**, mark it `failed` and alert the owner.",
+     "Each attempt is recorded on the execution, so users see why and when it failed."
+    ],
+    "check": [
+     "A downstream API is down and 10K jobs fail at 9:00:00. What goes wrong if they all retry after exactly 5 s?",
+     "They all hit the API together at 9:00:05, and again at every retry: a retry storm that keeps it down. Jitter spreads them out."
+    ]
+   },
+   {
+    "title": "Scaling the scheduler",
+    "steps": [
+     "Split executions into many partitions by a hash of the execution id ([[sharding]]).",
+     "Each scheduler instance **owns** some partitions, using leases in ZooKeeper or etcd, so exactly one scheduler loads each partition's due runs ([[coordination]]).",
+     "If a scheduler dies, its lease expires and another takes over its partitions within seconds.",
+     "Workers autoscale on **queue depth** and on **start lag** (now minus run_at)."
+    ],
+    "check": [
+     "Two scheduler instances both think they own partition 12. What happens, and what prevents it?",
+     "Both enqueue the same due runs, so jobs start twice. Ownership through a lease in a coordination service (plus idempotent enqueue by execution id) prevents it."
+    ]
+   },
+   {
+    "title": "The midnight spike",
+    "body": [
+     "Humans love round times: a huge share of cron jobs say `0 0 * * *` or `0 * * * *`. At 00:00:00 starts jump 10× for a few seconds."
+    ],
+    "steps": [
+     "Let jobs declare a **window** (“any time between 00:00 and 00:30”) and spread them with jitter.",
+     "Keep **per-tenant queues and quotas**, so one team scheduling a million jobs at midnight can't delay everyone else ([[rate-limiter]]).",
+     "Use priority lanes: user-facing jobs ahead of nightly batch jobs."
+    ]
+   },
+   {
+    "title": "Status and monitoring",
+    "body": [
+     "Each state change updates the execution row; index `(job_id, run_at)` so “show the last 50 runs of my job” is one range read. The platform's own health is watched through a few numbers: **start lag** (the 2 s SLO), **queue depth**, failure rate per task and dead-letter count ([[monitoring-alerting]])."
+    ]
+   },
+   {
+    "title": "Pieces and numbers",
+    "table": [
+     [
+      "Piece",
+      "Job",
+      "Built on"
+     ],
+     [
+      "Jobs + executions DB",
+      "Schedules and every run, ~260 GB a day, partitioned by time and id",
+      "[[databases-indexes]], [[sharding]]"
+     ],
+     [
+      "Schedulers",
+      "Each owns partitions; moves runs due in 5 min into the queue",
+      "[[coordination]]"
+     ],
+     [
+      "Delay queue",
+      "Releases each run at its time, 10K a second",
+      "[[queues-streams]]"
+     ],
+     [
+      "Workers",
+      "~3,000 machines, 300K jobs in flight, leases + heartbeats",
+      "[[concurrency-transactions]]"
+     ],
+     [
+      "Retries + DLQ",
+      "Backoff with jitter; idempotency keys make reruns safe",
+      "[[retries-idempotency]]"
+     ]
+    ]
+   }
+  ],
+  "scenes": "system-design/job-scheduler.scenes.json"
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "Jobs start at 10,000 a second and run 30 seconds on average. Roughly how many are running at any moment?",
+   "ctx": "",
+   "choices": [
+    "About 3,000",
+    "About 30,000",
+    "About 300,000",
+    "About 3 million"
+   ],
+   "answer": 2,
+   "why": "Little's law: `10,000/s × 30 s = 300,000` in flight. That sizes the worker fleet, not the scheduler."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A worker takes a job, marks it running, and its machine dies. Hours later the job still says “running” and never re-ran. What was missing?",
+   "ctx": "",
+   "choices": [
+    "A faster database",
+    "A lease that expires unless the worker heartbeats, so the job returns to the queue",
+    "More workers",
+    "A longer cron interval"
+   ],
+   "answer": 1,
+   "why": "With a lease (visibility timeout) and heartbeats, a dead worker's job reappears automatically. That gives at-least-once execution."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Why move runs due in the next few minutes into a delay queue instead of polling the database every 100 ms?",
+   "ctx": "",
+   "choices": [
+    "The queue releases each job on time and spreads jobs to workers; the DB is read once a minute per partition",
+    "Queues are cheaper than databases",
+    "Databases can't store timestamps",
+    "So jobs never fail"
+   ],
+   "answer": 0,
+   "why": "The DB is good at “what's due in this window?”; the queue is good at second-level release and fan-out to thousands of workers."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A worker freezes for 40 s in a GC pause. Its 30 s lease expires, another worker runs the job, then the first wakes up and finishes too. The customer gets two emails. What's the real fix?",
+   "ctx": "",
+   "choices": [
+    "Make leases 10 minutes long",
+    "Disable garbage collection",
+    "Run jobs only on one worker",
+    "Use the execution id as an idempotency key for the email send"
+   ],
+   "answer": 3,
+   "why": "No lease length beats every pause. Idempotent side effects (or fencing tokens) make the duplicate run harmless."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "Starts jump 10× at exactly midnight because thousands of teams wrote `0 0 * * *`. What helps most?",
+   "ctx": "",
+   "choices": [
+    "Let jobs run in a window and spread them with jitter, plus per-tenant quotas",
+    "Buy 10× the workers for those few seconds",
+    "Reject jobs scheduled at midnight",
+    "Retry the late jobs immediately"
+   ],
+   "answer": 0,
+   "why": "Most nightly jobs don't care about the exact second. Spreading them flattens the spike; quotas stop one tenant from starving the rest."
+  }
+ ],
+ "build": "system-design/job-scheduler.game.json"
+}
