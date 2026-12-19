@@ -1784,6 +1784,14 @@ html.dark .nav-link { color: #a3a3a3; }
 .header-cta { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 6px; background: var(--color-primary); color: var(--color-on-primary); font: 500 14px 'Inter', sans-serif; white-space: nowrap; }
 .header-cta:hover { opacity: .88; }
 
+/* Buy me a coffee: About hero button + floating widget (hidden on lessons) */
+body.on-lesson #bmc-wbtn { display: none !important; }
+/* where the cup shows (quizzes, arenas), lift the Study FAB clear of it; not when it's docked under Design-it */
+body:not(.on-lesson) .study-fab:not(#design-it-slot + *) { bottom: 102px; }
+@media (max-width: 768px) { body:not(.on-lesson) .study-fab:not(#design-it-slot + *) { bottom: 96px; } } /* BMC floating widget: everywhere but reading lessons; its inline style needs !important */
+.bmc-cta { display: inline-flex; transition: transform .2s; }
+.bmc-cta img { height: 48px; width: auto; }
+.bmc-cta:hover { transform: translateY(-2px); }
 /* AI Skills button + install popover (next to Star on GitHub). Tabs + copy: js/app.js */
 .skills-btn { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--color-surface-container-lowest); color: var(--color-on-surface); font: 500 14px 'Inter', sans-serif; white-space: nowrap; cursor: pointer; transition: border-color .15s; }
 .skills-btn:hover, .skills-menu:focus-within .skills-btn { border-color: var(--color-on-surface); }
@@ -2428,13 +2436,13 @@ html.dark .dojo-pillars li > .material-symbols-outlined { color: var(--color-acc
 html.dark .path-card { background: #111; border-color: #262626; }
 html.dark .path-card-icon, html.dark .path-meta { color: var(--color-accent); }
 /* featured first step */
-.path-step.is-featured .path-card { background: #0a0a0a; border-color: #0a0a0a; color: #f5f5f5; }
-.path-step.is-featured .path-card-body { color: #d4d4d4; }
-.path-step.is-featured .path-meta { color: var(--color-accent); }
-.path-step.is-featured .path-card-icon { background: rgba(198,244,50,.12); border-color: rgba(198,244,50,.35); color: var(--color-accent); }
-.path-step.is-featured .path-card > .material-symbols-outlined:last-child { border-color: #404040; color: #f5f5f5; }
-.path-step.is-featured .path-card:hover > .material-symbols-outlined:last-child { background: var(--color-accent); color: #0a0a0a; border-color: var(--color-accent); }
-html.dark .path-step.is-featured .path-card { background: #1a1a1a; border-color: #333; }
+.path-step.is-featured .path-card:first-of-type { background: #0a0a0a; border-color: #0a0a0a; color: #f5f5f5; }
+.path-step.is-featured .path-card:first-of-type .path-card-body { color: #d4d4d4; }
+.path-step.is-featured .path-card:first-of-type .path-meta { color: var(--color-accent); }
+.path-step.is-featured .path-card:first-of-type .path-card-icon { background: rgba(198,244,50,.12); border-color: rgba(198,244,50,.35); color: var(--color-accent); }
+.path-step.is-featured .path-card:first-of-type > .material-symbols-outlined:last-child { border-color: #404040; color: #f5f5f5; }
+.path-step.is-featured .path-card:first-of-type:hover > .material-symbols-outlined:last-child { background: var(--color-accent); color: #0a0a0a; border-color: var(--color-accent); }
+html.dark .path-step.is-featured .path-card:first-of-type { background: #1a1a1a; border-color: #333; }
 @media (max-width: 640px) { .path-step { padding-left: 56px; padding-bottom: 48px; } .path-card { padding: 18px; gap: 14px; } .path-card-icon { width: 38px; height: 38px; } .path-card > .material-symbols-outlined:last-child { display: none; } }
 
 /* Guided: an on/off switch */
@@ -3053,7 +3061,7 @@ html.dark :is(.eyebrow, .hero-status-line) { color: var(--lime-text) !important;
 .hcard.photo .cap::after { color: var(--acc-deep); }
 .ct-flap-label::before, .ct-status.is-live::before { background: var(--acc-deep); }
 .ct-flap-label::before { box-shadow: 0 0 0 3px rgba(var(--acc-rgb),.18); }
-.path-step.is-featured .path-card-icon { background: rgba(var(--acc-rgb),.12); border-color: rgba(var(--acc-rgb),.35); color: var(--color-accent); }
+.path-step.is-featured .path-card:first-of-type .path-card-icon { background: rgba(var(--acc-rgb),.12); border-color: rgba(var(--acc-rgb),.35); color: var(--color-accent); }
 .ct-featured .ct-icon, .ct-featured .ct-status.is-live { background: rgba(var(--acc-rgb),.1); border-color: rgba(var(--acc-rgb),.3); }
 .ct-glow { background: radial-gradient(circle, rgba(var(--acc-rgb),.2), transparent 60%); }
 .ct-featured .ct-glow { background: radial-gradient(circle, rgba(var(--acc-rgb),.22), rgba(120,200,255,.12) 30%, rgba(255,120,220,.08) 45%, transparent 62%); }
@@ -3247,6 +3255,7 @@ html.dark .cp-formula { background: #141414; border: 1px solid #262626; }
 .pp-links .ct-learn { padding: 3px 10px; border-radius: 999px; font: 600 12px/18px 'JetBrains Mono', monospace; cursor: pointer; }
 .pp-row.is-done .pp-num::after { content: ' ✓'; color: var(--ok); }
 .pp-row.is-flash { animation: pp-flash 2.6s ease-out; border-radius: 12px; }
+.ct-card.is-flash { animation: pp-flash 2.6s ease-out; animation-delay: .35s !important; } /* overrides the card's fade-in delay so the flash starts as the scroll lands */
 @keyframes pp-flash { 0%, 55% { background: rgba(var(--acc-rgb),.16); box-shadow: inset 0 0 0 2px rgb(var(--acc-rgb)); } 100% { background: transparent; box-shadow: inset 0 0 0 2px transparent; } }
 /* ---------- phones & tablets ---------- */
 @media (max-width: 1023px) {

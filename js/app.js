@@ -857,26 +857,39 @@ function cardSectionHtml(i, title, blurb, count, inner) {
         </header>${inner}</section>`;
 }
 
-// "Your call" decision replays (js/decision-replay.js): posts whose core.json has `decisions`
-const DISSECTION_CALLS = ['spotify-wrapped-2025', 'character-ai-inference', 'openai-kubernetes-7500'];
-const dissectionCallPosts = () => DISSECTION_CALLS.map(id => dissectionSections.flatMap(d => d.posts).find(p => p.core === `dissections/${id}`)).filter(Boolean);
-function decisionRailHtml() {
-    return `<section class="psr projects-fade-item" aria-label="Your call: replay the decisions">
-        <header class="psr-head"><h3><span class="material-symbols-outlined">alt_route</span>Play the write-up</h3>
-            <p><b>Your call:</b> pick what you'd do, then see what they did. <b>Break it:</b> push the load until a part fails, then apply their fix.</p></header>
-        <div class="drr-row">${dissectionCallPosts().map((p, i) => `<div class="drr-b">
-            <small>${escapeHtml(p.team)}</small><strong>${escapeHtml(p.title)}</strong>
-            <div class="drr-go"><button type="button" data-call="${i}"><span class="material-symbols-outlined">alt_route</span>Your call</button>
-                <button type="button" data-break="${i}"><span class="material-symbols-outlined">speed</span>Break it</button></div>
-            <span></span></div>`).join('')}</div></section>`;
+// Companies as 60-second stories (js/paper-stories.js with its DISSECTIONS settings): one bubble per team,
+// six slides per write-up from its core.json. #dissections/<post-slug> opens that write-up's story.
+const dissectionStoryPaths = () => {
+    const teams = new Map();
+    dissectionSections.flatMap(d => d.posts).filter(p => p.core).forEach(p => {
+        if (!teams.has(p.team)) teams.set(p.team, []);
+        teams.get(p.team).push({ id: p.core.split('/').pop(), core: p.core, title: p.title, link: p.link, icon: p.icon });
+    });
+    return [...teams].map(([name, papers], i) => ({ name, papers, icon: papers[0].icon, color: PAPER_STORY_LOOK[i % PAPER_STORY_LOOK.length][1] }));
+};
+function openDissectionStoryLink(slug) {
+    if (!slug || /^\d+$/.test(slug) || !window.PaperStories) return;
+    dissectionStoryPaths().forEach((t, i) => {
+        const k = t.papers.findIndex(x => x.id === slug);
+        if (k >= 0) PaperStories.open(dissectionStoryPaths(), i, k, PaperStories.DISSECTIONS);
+    });
 }
-function updateDecisionRail(view) {
-    const r = window.DecisionReplay?.results() || {}, broke = window.BreakIt?.done() || new Set();
-    view.querySelectorAll('.drr-b').forEach((b, i) => {
-        const id = dissectionCallPosts()[i].core.split('/').pop(), res = r[id];
-        b.querySelector('[data-call]').classList.toggle('is-done', !!res);
-        b.querySelector('[data-break]').classList.toggle('is-done', broke.has(id));
-        b.querySelector(':scope > span').textContent = [res ? `Matched ${res[0]} of ${res[1]}` : '', broke.has(id) ? 'Held the full load' : ''].filter(Boolean).join(' · ') || 'Not played yet';
+function dissectionStoriesHtml() {
+    return `<section class="psr projects-fade-item" aria-label="Write-ups as stories">
+        <header class="psr-head"><h3><span class="material-symbols-outlined">auto_stories</span>Teams · 60 seconds a write-up</h3>
+            <p>Tap a team: the problem, how they fixed it, a quick call and the numbers, one write-up at a time.</p></header>
+        <div class="psr-row">${dissectionStoryPaths().map((p, i) => `<button type="button" class="psr-b" data-story="${i}" style="--c:${p.color};--i:${i};--p:0">
+            <span class="psr-ring"><span class="psr-face"><span class="material-symbols-outlined">${p.icon}</span></span><span class="psr-n">${p.papers.length}</span></span>
+            <span class="psr-name">${escapeHtml(p.name)}</span><small></small></button>`).join('')}</div></section>`;
+}
+function updateDissectionStories(view) {
+    const seen = window.PaperStories?.seen(PaperStories.DISSECTIONS.seenKey) || new Set(), paths = dissectionStoryPaths();
+    view.querySelectorAll('.psr-b').forEach((b, i) => { // ring fills green as the team's stories are finished
+        const ps = paths[i].papers, n = ps.filter(p => seen.has(p.id)).length;
+        b.style.setProperty('--p', Math.round(n / ps.length * 100));
+        b.classList.toggle('is-done', n === ps.length);
+        b.querySelector('small').textContent = n === ps.length ? 'Done' : n ? `${n} / ${ps.length} seen` : `~${ps.length} min`;
+        b.setAttribute('aria-label', `${paths[i].name}: ${ps.length} write-ups, ${n} seen`);
     });
 }
 
@@ -885,21 +898,27 @@ function renderDissectionsView() {
     if (view.dataset.rendered) return;
     view.dataset.rendered = '1';
     const posts = dissectionSections.flatMap(d => d.posts);
-    document.getElementById('dissections-sections').innerHTML = decisionRailHtml() + dissectionSections.map((d, i) =>
+    document.getElementById('dissections-sections').innerHTML = dissectionStoriesHtml() + dissectionSections.map((d, i) =>
         cardSectionHtml(i, d.title, d.blurb, d.posts.length, `<div class="ct-grid"></div>`)).join('');
     view.querySelectorAll('.ct-grid').forEach((grid, i) =>
         renderCodingToolGrid(grid, dissectionSections[i].posts.map(p => ({ ...p, cta: 'Read' }))));
     document.getElementById('dissections-count-total').textContent = posts.length;
     document.getElementById('dissections-count-teams').textContent = new Set(posts.map(p => p.team)).size;
     document.getElementById('dissections-count-sections').textContent = dissectionSections.length;
-    view.querySelector('.drr-row').addEventListener('click', e => {
-        const b = e.target.closest('[data-call]'), k = e.target.closest('[data-break]');
-        if (b && window.DecisionReplay) DecisionReplay.open(dissectionCallPosts()[b.dataset.call]);
-        if (k && window.BreakIt) BreakIt.open(dissectionCallPosts()[k.dataset.break]);
+    view.querySelector('.psr-row').addEventListener('click', e => { // open a team's story at its first unseen write-up
+        const b = e.target.closest('[data-story]');
+        if (!b || !window.PaperStories) return;
+        const paths = dissectionStoryPaths(), t = paths[b.dataset.story], seen = PaperStories.seen(PaperStories.DISSECTIONS.seenKey);
+        PaperStories.open(paths, +b.dataset.story, Math.max(0, t.papers.findIndex(p => !seen.has(p.id))), PaperStories.DISSECTIONS);
     });
-    updateDecisionRail(view);
-    document.addEventListener('call-done', () => updateDecisionRail(view));
-    document.addEventListener('break-done', () => updateDecisionRail(view));
+    updateDissectionStories(view);
+    document.addEventListener('story-seen', () => updateDissectionStories(view));
+    document.addEventListener('click', e => { // [data-dd-jump] (story "Read the post") scrolls to that post's card and highlights it
+        const core = e.target.closest('[data-dd-jump]')?.dataset.ddJump, card = core && view.querySelector(`.ct-card[data-card-core="${CSS.escape(core)}"]`);
+        if (!card) return;
+        card.scrollIntoView({ behavior: scrollMotion(), block: 'center' });
+        card.classList.remove('is-flash'); void card.offsetWidth; card.classList.add('is-flash');
+    });
     initCardFx(view);
 }
 
@@ -1246,7 +1265,7 @@ async function showCardView(viewId, catName, render, section) {
 // Every card view, keyed by its hash (#coding, #dissections/2 …). The element id is `<key>-view`.
 const CARD_VIEWS = {
     coding: { cat: 'Coding', render: () => renderCodingView() },
-    dissections: { cat: 'Engineering Blog Dissections', render: () => renderDissectionsView() },
+    dissections: { cat: 'Engineering Blog Dissections', render: section => { renderDissectionsView(); openDissectionStoryLink(section); } },
     papers: { cat: 'Research Papers', render: section => { renderPapersView(); openPaperStoryLink(section); } },
     ...Object.fromEntries(Object.entries(SECTION_VIEWS).map(([k, v]) => [k, { cat: v.cat, render: () => renderSectionView(k) }])),
     // #system-design = 28-day calendar, #system-design/7 = day 7, #system-design/w2 = week 2 of the calendar
@@ -2063,6 +2082,7 @@ function renderSidebar(nodes, container, parentPath = '') {
 function handleRouting() {
     const hash = window.location.hash.substring(1);
     const searchInput = document.getElementById('search-input');
+    document.body.classList.remove('on-lesson');
 
     if (hash && searchInput.value) {
         searchInput.value = '';
@@ -2100,7 +2120,7 @@ function handleRouting() {
 
     const [cardPath, cardSection] = decodedPath.split('/');
     const cv = CARD_VIEWS[cardPath];
-    if (cv && (!cardSection || /^w?\d+$/.test(cardSection) || (/^(deep-dives|papers)$/.test(cardPath) && /^[a-z0-9-]+$/.test(cardSection)) || (cardPath === 'system-design' && /^boss-[1-4]$/.test(cardSection)))) {
+    if (cv && (!cardSection || /^w?\d+$/.test(cardSection) || (/^(deep-dives|papers|dissections)$/.test(cardPath) && /^[a-z0-9-]+$/.test(cardSection)) || (cardPath === 'system-design' && /^boss-[1-4]$/.test(cardSection)))) {
         showCardView(cardPath + '-view', cv.cat, cv.render, cardSection);
         return;
     }
@@ -2111,6 +2131,8 @@ function handleRouting() {
         return;
     }
 
+    // BMC floating cup hides on reading lessons only; Build Labs, arenas and quizzes keep it.
+    document.body.classList.toggle('on-lesson', !isBuildPath(decodedPath) && !/\/(quizzes|assessments)\//.test(decodedPath));
     loadFile(decodedPath);
 }
 

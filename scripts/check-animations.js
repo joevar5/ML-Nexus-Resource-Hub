@@ -269,25 +269,13 @@ function checkCore(file, d) {
         if (!q.q || !(q.options?.length >= 2) || !q.why) say(file, `predict ${i + 1}: needs q, options and why`);
         if (!(q.answer >= 0 && q.answer < (q.options || []).length)) say(file, `predict ${i + 1}: answer index out of range`);
     });
-    (d.decisions || []).forEach((x, i) => { // "Your call" replay (js/decision-replay.js)
+    (d.decisions || []).forEach((x, i) => { // decisions[0] is the "Your call" slide of the write-up's story (js/paper-stories.js)
         if (!x.label || !x.situation || !x.did) say(file, `decision ${i + 1}: needs label, situation and did`);
         if ((x.options || []).length !== 3 || x.options.some(o => !o.text)) say(file, `decision ${i + 1}: needs exactly 3 options with text`);
         if (!(x.pick >= 0 && x.pick < 3)) say(file, `decision ${i + 1}: pick index out of range`);
         else if ((x.options || []).some((o, k) => k !== x.pick && !o.why)) say(file, `decision ${i + 1}: every option the team didn't pick needs a why`);
         if (x.proof && (x.proof.length !== 2 || !x.proof[0] || !x.proof[1])) say(file, `decision ${i + 1}: proof must be [number, label]`);
     });
-    if (d.breakit) { // "Break it" load slider (js/break-it.js)
-        const { load, nodes = [], breaks = [] } = d.breakit, ids = new Set(nodes.map(n => n.id)), max = (load?.stops?.length || 0) - 1;
-        if (!load?.label || max < 1) say(file, 'breakit.load needs a label and at least 2 stops');
-        if (nodes.some(n => !n.id || !n.label || !n.sub) || ids.size !== nodes.length) say(file, 'breakit.nodes need unique id, label and sub');
-        if (!breaks.length) say(file, 'breakit.breaks must be a non-empty list');
-        breaks.forEach((b, i) => {
-            if (!ids.has(b.node)) say(file, `breakit break ${i + 1}: node "${b.node}" is not in nodes`);
-            if (!(b.at >= 1 && b.at <= max) || (i && b.at < breaks[i - 1].at)) say(file, `breakit break ${i + 1}: at must be 1..${max} and in order`);
-            for (const k of ['symptom', 'fix', 'after', 'afterSub', 'did']) if (!b[k]) say(file, `breakit break ${i + 1}: missing "${k}"`);
-        });
-        if (new Set(breaks.map(b => b.node)).size !== breaks.length) say(file, 'breakit: each node can break only once');
-    }
     const today = d.production?.today;
     if (today && (!today.where || !today.rows?.length || today.rows.some(r => !r.what || !r.paper || !r.now))) say(file, 'production.today needs "where" and rows of { what, paper, now }');
     if (d.math) checkCoreMath(file, d.math);

@@ -1,8 +1,15 @@
-// 60-second paper stories (#papers): one story per reading path, six tap-through slides per paper,
-// built from the paper's existing Learn the core file (animations/<core>.core.json). The real paper is the
-// optional last link. Finishing a paper's last slide marks it in localStorage `papers_story_seen`.
+// 60-second stories: six tap-through slides per item, built from its Learn the core file (animations/<core>.core.json).
+// #papers: one story per reading path, the real paper is the optional last link (localStorage `papers_story_seen`).
+// #dissections: one story per company, the last button jumps to the post's card (cfg DISSECTIONS, `dissections_story_seen`).
 (() => {
     const SEEN_KEY = 'papers_story_seen';
+    const ico0 = n => `<span class="material-symbols-outlined" aria-hidden="true">${n}</span>`;
+    // Per-section settings: address base, seen key, what the items are called, the guess slide and the last link
+    const PAPERS = { base: 'papers', seenKey: SEEN_KEY, noun: 'papers', guess: d => d.predict?.[0],
+        read: p => `<button type="button" class="ps-btn ghost" data-pp-jump="${esc(p.id)}">${ico0('article')}Read the paper</button>` };
+    const DISSECTIONS = { base: 'dissections', seenKey: 'dissections_story_seen', noun: 'write-ups',
+        guess: d => { const x = d.decisions?.[0]; return x ? { q: x.situation, options: x.options.map(o => o.text), answer: x.pick, why: x.did } : d.quiz?.[0]; },
+        read: p => `<button type="button" class="ps-btn ghost" data-dd-jump="${esc(p.core)}">${ico0('article')}Read the post</button>` };
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>').replace(/`(.+?)`/g, '<code>$1</code>');
     const ico = n => `<span class="material-symbols-outlined" aria-hidden="true">${n}</span>`;
@@ -13,18 +20,18 @@
         if (!cache.has(core)) cache.set(core, fetch(`animations/${core}.core.json`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }));
         return cache.get(core);
     };
-    const seen = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY)) || []); } catch (e) { return new Set(); } };
+    const seen = (key = SEEN_KEY) => { try { return new Set(JSON.parse(localStorage.getItem(key)) || []); } catch (e) { return new Set(); } };
     const markSeen = id => {
-        const s = seen();
+        const key = st.cfg.seenKey, s = seen(key);
         if (s.has(id)) return;
         s.add(id);
-        try { localStorage.setItem(SEEN_KEY, JSON.stringify([...s])); } catch (e) { /* storage blocked: progress just won't persist */ }
+        try { localStorage.setItem(key, JSON.stringify([...s])); } catch (e) { /* storage blocked: progress just won't persist */ }
         document.dispatchEvent(new CustomEvent('story-seen', { detail: id }));
     };
 
     // The six slides of one paper, from its core file
     function slides(p, d) {
-        const pn = d.problem?.numbers?.[0], q = d.predict?.[0], nums = (d.numbers || []).slice(0, 3);
+        const pn = d.problem?.numbers?.[0], q = st.cfg.guess(d), nums = (d.numbers || []).slice(0, 3);
         return [
             `<p class="ps-eyebrow">${esc(d.team)} · ${esc(d.date)}</p>
              <h2 class="ps-title">${esc(p.title)}</h2>
@@ -46,7 +53,7 @@
              ${d.takeaways?.[0] ? `<p class="ps-take">${md(d.takeaways[0])}</p>` : ''}
              <div class="ps-actions">
                 <button type="button" class="ps-btn" data-core="${esc(p.core)}">${ico('school')}Full lesson</button>
-                <button type="button" class="ps-btn ghost" data-pp-jump="${esc(p.id)}">${ico('article')}Read the paper</button>
+                ${st.cfg.read(p)}
              </div>`
         ].filter(Boolean);
     }
@@ -74,7 +81,7 @@
             if (e.target === el || e.target.closest('.ps-x')) return close();
             if (e.target.closest('.ps-share')) return share();
             if (e.target.closest('[data-core]')) return close(false); // core-panel.js opens the full lesson
-            if (e.target.closest('[data-pp-jump]')) return close(false); // app.js scrolls to the paper's row and highlights it
+            if (e.target.closest('[data-pp-jump], [data-dd-jump]')) return close(false); // app.js scrolls to the paper's row / post's card and highlights it
             const opt = e.target.closest('.ps-opt');
             if (opt) return guess(opt);
             if (e.target.closest('a, button:not(.ps-nav), .ps-opts')) return;
@@ -116,7 +123,7 @@
         el.setAttribute('aria-label', `${path.name} story`);
         el.querySelector('.ps-path').textContent = path.name;
         el.querySelector('.ps-pos').textContent = `${ki + 1} / ${path.papers.length}`;
-        history.replaceState(null, '', `#papers/${paperSlug(p)}`); // the address bar is always this paper's share link
+        history.replaceState(null, '', `#${st.cfg.base}/${paperSlug(p)}`); // the address bar is always this paper's share link
         const slot = el.querySelector('.ps-slide'), token = st.token = {};
         let ss;
         try { ss = slides(p, await load(p.core)); } catch (e) { ss = [`<p class="ps-label">Could not load this story</p><p class="ps-sub">Check your connection and try again.</p>`]; }
@@ -134,11 +141,11 @@
         const { paths, pi } = st, next = paths[pi + 1];
         el.querySelector('.ps-bars').innerHTML = '';
         el.querySelector('.ps-pos').textContent = 'Done';
-        history.replaceState(null, '', `#papers/${slug(paths[pi].name)}`);
+        history.replaceState(null, '', `#${st.cfg.base}/${slug(paths[pi].name)}`);
         el.querySelector('.ps-slide').innerHTML = `<div class="ps-in ps-end">
             <p class="ps-done">${ico('check')}</p>
             <h2 class="ps-title">${esc(paths[pi].name)}: done</h2>
-            <p class="ps-sub">${paths[pi].papers.length} papers in about ${paths[pi].papers.length} minutes. Every full lesson and quiz is still a tap away.</p>
+            <p class="ps-sub">${paths[pi].papers.length} ${st.cfg.noun} in about ${paths[pi].papers.length} minutes. Every full lesson and quiz is still a tap away.</p>
             <div class="ps-actions">${next ? `<button type="button" class="ps-btn" data-next-path>Next: ${esc(next.name)} ${ico('arrow_forward')}</button>` : ''}
                 <button type="button" class="ps-btn ghost" data-close>Close</button></div></div>`;
         el.querySelector('[data-next-path]')?.addEventListener('click', () => { Object.assign(st, { pi: pi + 1, ki: 0, si: 0, end: false }); render(); });
@@ -164,8 +171,8 @@
     // Share the current paper (or the whole path on its done screen): the phone share sheet, else copy the link
     async function share() {
         const path = st.paths[st.pi], p = path.papers[st.ki];
-        const url = `${location.origin}${location.pathname}#papers/${st.end ? slug(path.name) : paperSlug(p)}`;
-        const title = st.end ? `${path.name}: ${path.papers.length} papers, 60 seconds each` : `${p.title} in 60 seconds`;
+        const url = `${location.origin}${location.pathname}#${st.cfg.base}/${st.end ? slug(path.name) : paperSlug(p)}`;
+        const title = st.end ? `${path.name}: ${path.papers.length} ${st.cfg.noun}, 60 seconds each` : `${p.title} in 60 seconds`;
         if (navigator.share && matchMedia('(pointer: coarse)').matches) {
             try { await navigator.share({ title, text: `${title} · InfraDojo`, url }); } catch (e) { /* closed the sheet */ }
             return;
@@ -179,10 +186,10 @@
         t._h = setTimeout(() => { t.hidden = true; }, ok ? 1800 : 6000);
     }
 
-    function open(paths, pi = 0, ki = 0) {
+    function open(paths, pi = 0, ki = 0, cfg = PAPERS) {
         if (!el) build();
         lastFocus = document.activeElement;
-        st = { paths, pi, ki, si: 0, n: 1, end: false };
+        st = { paths, pi, ki, si: 0, n: 1, end: false, cfg };
         el.hidden = false;
         document.documentElement.classList.add('ps-open');
         el.querySelector('.ps-card').focus();
@@ -191,8 +198,9 @@
     function close(restore = true) {
         if (!el || el.hidden) return;
         el.hidden = true;
+        const base = st.cfg.base;
         st = null;
-        if (restore !== 'nav') history.replaceState(null, '', '#papers');
+        if (restore !== 'nav') history.replaceState(null, '', `#${base}`);
         document.documentElement.classList.remove('ps-open');
         if (restore) lastFocus?.focus?.();
     }
@@ -201,5 +209,5 @@
     // close and leave the new address alone; app.js reopens a story if the new address is a story link.
     window.addEventListener('hashchange', () => close('nav'));
 
-    window.PaperStories = { open, close, seen, slug };
+    window.PaperStories = { open, close, seen, slug, DISSECTIONS };
 })();
