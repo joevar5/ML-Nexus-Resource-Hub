@@ -349,9 +349,18 @@ function checkTrace(file, d) {
     if (logic.done({ 0: 1, _n: 2 }) || !logic.done({ 0: 1, 1: 0, _n: 2 }) || logic.visible({ a: { z: 0 }, b: { z: 2 } }, 1).join() !== 'a') problems.push('deep-dives.js: logic is wrong');
 }
 
-// System Design calendar (js/sd-days.js): days.json lists 28 days; each written day is a *.day.json with 5 questions.
+// System Design calendar (js/sd-days.js): days.json lists 40 days in 5 weeks; each written day is a *.day.json with 5 questions.
+// Day text links other days as [[id]], and a day's "uses" lists the Basics days it builds on.
 function checkDays(file, d) {
-    if (d.days?.length !== 28 || d.weeks?.length !== 4) say(file, 'needs 28 days and 4 weeks');
+    if (d.days?.length !== 40 || d.weeks?.length !== 5) say(file, 'needs 40 days and 5 weeks');
+    const ids = new Set((d.days || []).map(x => x.id));
+    if (ids.size !== (d.days || []).length) say(file, 'day ids must be unique');
+    (d.days || []).forEach((day, i) => {
+        if (!/^[a-z0-9-]+$/.test(day.id || '')) say(file, `day ${i + 1}: needs an id of a-z, 0-9 and -`);
+        if (day.file && day.file !== day.id + '.day.json') say(file, `day ${i + 1}: file should be ${day.id}.day.json`);
+        for (const u of day.uses || []) if (!ids.has(u) || d.days.findIndex(x => x.id === u) >= i) say(file, `day ${i + 1}: uses "${u}", which isn't an earlier day`);
+        if (day.file && fs.existsSync(path.join(path.dirname(file), day.file))) for (const [, r] of fs.readFileSync(path.join(path.dirname(file), day.file), 'utf8').matchAll(/\[\[([^\]]+)\]\]/g)) if (!ids.has(r)) say(day.file, `links [[${r}]], which is not a day id`);
+    });
     const icons = fs.readFileSync(path.join(ROOT, 'js/sd-days.js'), 'utf8');
     (d.days || []).forEach((day, i) => {
         const at = `day ${i + 1} (${day.title})`;
@@ -382,6 +391,8 @@ function checkDay(file, d) {
     if (k.now !== 2 || k.best !== 3) problems.push(`sd-days.js: streak() is wrong (${JSON.stringify(k)})`);
     if (S.streak(['2026-12-14'], '2026-12-17').now !== 0 || S.streak(['2026-12-17'], '2026-12-17').now !== 1 || S.streak(['2026-12-31', '2027-01-01'], '2027-01-01').now !== 2) problems.push('sd-days.js: streak() edge cases are wrong');
     const wq = [{ answer: 0 }, { answer: 1 }, { answer: 2 }];
+    { const m = S.migrate({ 1: { stars: 3 }, 4: { built: true }, _log: ['x'], _boss: { 1: 5, 2: 6 } }, ['zero', 'a', 'b', 'hash']);
+      if (m.zero?.stars !== 3 || !m.hash?.built || m[1] || m._log?.[0] !== 'x' || m._boss[3] !== 6 || m._boss[1] !== 5 || S.migrate({ zero: {} }, []).zero == null) problems.push('sd-days.js: migrate() is wrong'); }
     if (S.warmPick(wq, { 0: 0, 1: 3, 2: 2 }, 5) !== 1 || S.warmPick(wq, { 0: 0 }, 4) !== 1) problems.push('sd-days.js: warmPick() is wrong');
     // Shown answer slots must be spread out, or guessing one letter scores well
     const slots = [0, 0, 0, 0];

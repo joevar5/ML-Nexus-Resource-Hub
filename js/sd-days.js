@@ -1,9 +1,10 @@
-// System Design calendar (#system-design) and day pages (#system-design/07-url-shortener).
-// Data: animations/system-design/days.json (28 days) + one <day>.day.json per written day, which links a
-// Watch it scenes file (Learn) and a Design it game (Build). Progress: localStorage['sd-days'].
+// System Design calendar (#system-design) and day pages (#system-design/19-url-shortener).
+// Data: animations/system-design/days.json (40 days, 5 weeks of 8) + one <id>.day.json per written day, which links a
+// Watch it scenes file (Learn) and a Design it game (Build). Progress: localStorage['sd-days'], keyed by day id.
+// Day text can link another day with [[id]]; it renders as "Day NN · Title", so renumbering never breaks it.
 // Note: the Tailwind CDN rescans the page on DOM changes, so this re-renders only on clicks, never per frame.
 (function () {
-    const QUESTIONS = 5, BOSS_WIN = 5; // weekly boss: 7 questions, 5 right beats it
+    const QUESTIONS = 5, WEEK = 8, BOSS_WIN = 6; // weekly boss: 8 questions (one per day), 6 right beats it
     // Pure helpers, checked by scripts/check-animations.js.
     const logic = {
         // Stars for a day = first-try answers that were right (answers lock once picked).
@@ -35,6 +36,18 @@
             const pool = wrong.length ? wrong : quiz.map((_, i) => i);
             return pool[seed % pool.length];
         },
+        // Progress used to be keyed by day number (28-day calendar). Move those entries to day ids once;
+        // old weekly bosses 2–4 are now weeks 3–5 (week 1 keeps its score).
+        migrate: (prog, oldIds) => {
+            if (!Object.keys(prog).some(k => /^\d+$/.test(k))) return prog;
+            const out = {};
+            for (const [k, v] of Object.entries(prog)) {
+                if (!/^\d+$/.test(k)) out[k] = v;
+                else if (oldIds[k - 1] && !prog[oldIds[k - 1]]) out[oldIds[k - 1]] = v;
+            }
+            if (prog._boss) out._boss = Object.fromEntries(Object.entries(prog._boss).map(([w, v]) => [w > 1 ? +w + 1 : w, v]));
+            return out;
+        },
     };
     if (typeof module !== 'undefined') { module.exports = logic; return; }
 
@@ -42,10 +55,13 @@
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const fmt = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
         // unicode superscripts render too small in our fonts: use real <sup> with normal digits
-        .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, m => `<sup>${[...m].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)).join('')}</sup>`);
+        .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, m => `<sup>${[...m].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)).join('')}</sup>`)
+        .replace(/\[\[([a-z0-9-]+)\]\]/g, (m, id) => { const n = num(id); return n ? `<a class="sdd-ref" href="${dayHref(n)}">Day ${pad(n)} · ${esc(index.days[n - 1].title)}</a>` : m; });
     const ico = n => `<span class="material-symbols-outlined" aria-hidden="true">${n}</span>`;
     const pad = n => String(n).padStart(2, '0');
-    const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
+    // the old 28-day order, to carry saved progress over to day ids (logic.migrate)
+    const OLD_IDS = 'zero-to-millions back-of-the-envelope interview-framework consistent-hashing key-value-store unique-id-generator url-shortener rate-limiter web-crawler notifications news-feed chat-system search-autocomplete video-streaming file-sync-storage proximity-service nearby-friends maps-navigation message-queue monitoring-alerting ad-click-aggregation hotel-reservation email-service object-storage game-leaderboard payment-system digital-wallet stock-exchange'.split(' ');
+    const load = () => { try { return logic.migrate(JSON.parse(localStorage.getItem(KEY)) || {}, OLD_IDS); } catch (e) { return {}; } };
     const save = v => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { /* private mode: progress isn't kept */ } };
     const today = () => { const t = new Date(); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; };
     const seedOf = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -61,6 +77,18 @@
         math: '<rect x="20" y="4" width="46" height="42" rx="3"/><rect x="26" y="10" width="34" height="9" rx="1"/><path d="M28 27h4M38 27h4M48 27h4M28 34h4M38 34h4M48 34h4M28 41h4M38 41h4M48 41h4M58 26v16"/>',
         method: '<rect x="6" y="8" width="16" height="10" rx="2"/><rect x="34" y="8" width="16" height="10" rx="2"/><rect x="62" y="8" width="16" height="10" rx="2"/><path d="M22 13h12M50 13h12M14 18v14h28v10M70 18v14H42"/><circle cx="42" cy="44" r="3"/>',
         ring: '<circle cx="43" cy="25" r="18"/><circle class="b" cx="43" cy="7" r="3"/><circle class="b" cx="59" cy="33" r="3"/><circle class="b" cx="27" cy="33" r="3"/><path d="M65 12l6-4M71 8l-1 5"/><circle cx="54" cy="10" r="1.5"/><circle cx="30" cy="12" r="1.5"/><circle cx="46" cy="43" r="1.5"/>',
+        edge: '<rect x="4" y="19" width="12" height="12" rx="2"/><path d="M16 25h10M26 15h14v20H26zM40 25h6M46 11v28M46 11h8M46 25h8M46 39h8"/><rect x="54" y="6" width="22" height="10" rx="2"/><rect x="54" y="20" width="22" height="10" rx="2"/><rect x="54" y="34" width="22" height="10" rx="2"/>',
+        lock: '<rect x="6" y="12" width="40" height="26" rx="3"/><path d="M12 20h16M12 26h22M12 32h10"/><rect x="56" y="24" width="22" height="18" rx="2"/><path d="M60 24v-6a7 7 0 0 1 14 0v6"/><circle class="f" cx="67" cy="33" r="2.5"/>',
+        wave: '<rect x="6" y="8" width="18" height="34" rx="3"/><rect x="62" y="8" width="18" height="34" rx="3"/><path d="M24 18h38M56 14l6 4-6 4M62 32H24M30 28l-6 4 6 4"/><circle class="f" cx="43" cy="18" r="2.5"/>',
+        layers: '<rect x="10" y="4" width="66" height="8" rx="2"/><rect x="16" y="15" width="54" height="8" rx="2"/><rect x="22" y="26" width="42" height="8" rx="2"/><ellipse cx="43" cy="40" rx="14" ry="4"/><path d="M29 40v4c0 2 6 4 14 4s14-2 14-4v-4"/>',
+        redis: '<rect x="4" y="18" width="20" height="14" rx="2"/><path d="M24 25h8M32 9v32M32 9h6M32 25h6M32 41h6M38 5h40v8H38zM46 5v8M54 5v8M62 5v8M70 5v8M38 37h12v8H38zM50 39h14v6H50zM64 41h14v4H64z"/><circle cx="44" cy="25" r="3"/><circle cx="54" cy="25" r="3"/><circle cx="64" cy="25" r="3"/>',
+        db: '<ellipse cx="20" cy="10" rx="14" ry="5"/><path d="M6 10v28c0 3 6 5 14 5s14-2 14-5V10M6 24c0 3 6 5 14 5s14-2 14-5"/><rect x="54" y="4" width="14" height="8" rx="1"/><rect x="44" y="24" width="12" height="8" rx="1"/><rect x="66" y="24" width="12" height="8" rx="1"/><path d="M61 12l-11 12M61 12l11 12M50 32v8M72 32v8"/><circle cx="50" cy="43" r="2"/><circle cx="72" cy="43" r="2"/>',
+        replica: '<ellipse cx="43" cy="8" rx="12" ry="4"/><path d="M31 8v10c0 2 5 4 12 4s12-2 12-4V8M36 24l-14 8M50 24l14 8"/><ellipse cx="20" cy="36" rx="12" ry="4"/><path d="M8 36v8c0 2 5 4 12 4s12-2 12-4v-8"/><ellipse cx="66" cy="36" rx="12" ry="4"/><path d="M54 36v8c0 2 5 4 12 4s12-2 12-4v-8"/><circle class="f" cx="43" cy="14" r="2"/>',
+        shard: '<rect x="4" y="8" width="22" height="34" rx="2"/><path d="M4 16h22M4 24h22M4 32h22M30 25h8M38 9v32M38 9h6M38 25h6M38 41h6"/><rect x="46" y="4" width="32" height="10" rx="2"/><rect x="46" y="20" width="32" height="10" rx="2"/><rect x="46" y="36" width="32" height="10" rx="2"/><path d="M52 9h10M52 25h14M52 41h8"/>',
+        pipe: '<rect x="4" y="18" width="12" height="14" rx="2"/><path d="M16 25h6M22 16h42v18H22zM30 16v18M38 16v18M46 16v18M54 16v18M64 25h4M68 11v28M68 11h6M68 39h6"/><circle cx="78" cy="11" r="3"/><circle cx="78" cy="39" r="3"/><circle class="f" cx="58" cy="25" r="2"/>',
+        retry: '<rect x="4" y="16" width="16" height="18" rx="2"/><rect x="66" y="16" width="16" height="18" rx="2"/><path d="M20 21h6M32 21h6M46 21h20M60 17l6 4-6 4M66 30H20M26 26l-6 4 6 4M27 8l4 4M31 8l-4 4M33 8l4 4M37 8l-4 4"/><circle class="f" cx="56" cy="10" r="2.5"/>',
+        tx: '<rect x="4" y="8" width="26" height="34" rx="2"/><path d="M4 16h26M10 24h14M10 32h10"/><rect x="56" y="8" width="26" height="34" rx="2"/><path d="M56 16h26M62 24h14M62 32h10"/><rect x="36" y="24" width="14" height="12" rx="2"/><path d="M39 24v-4a4 4 0 0 1 8 0v4M30 30h6M50 30h6"/>',
+        beat: '<circle cx="43" cy="10" r="6"/><circle cx="18" cy="40" r="6"/><circle cx="68" cy="40" r="6"/><path d="M39 15L22 35M47 15l17 20M24 40h38" stroke-dasharray="3 3"/><path d="M4 26h6l3-6 4 12 3-6h6"/><circle class="f" cx="43" cy="10" r="2.5"/>',
         kv: '<rect x="6" y="10" width="30" height="30" rx="2"/><path d="M6 20h30M6 30h30M18 10v30M40 25h10"/><ellipse cx="66" cy="12" rx="10" ry="4"/><path d="M56 12v8c0 2 4 4 10 4s10-2 10-4v-8"/><ellipse cx="66" cy="34" rx="10" ry="4"/><path d="M56 34v8c0 2 4 4 10 4s10-2 10-4v-8"/>',
         ids: '<rect x="4" y="18" width="78" height="14" rx="2"/><path d="M14 18v14M44 18v14M54 18v14M64 18v14"/><path d="M18 25h22M68 25h10" stroke-dasharray="2 2"/><path d="M24 40h8M48 40h4M68 40h6"/>',
         url: '<rect x="4" y="18" width="26" height="14" rx="2"/><path d="M9 25h16M30 25h8"/><circle cx="45" cy="25" r="7"/><path d="M42 25h6M52 25h8"/><rect x="60" y="18" width="20" height="14" rx="2"/>',
@@ -93,8 +121,9 @@
     let index = null;
     const dayCache = {};
     const getIndex = async () => index || (index = await (await fetch(DIR + 'days.json')).json());
-    // a day's URL is its file name: #system-design/01-zero-to-millions (bare #system-design/1 still works)
-    const daySlug = n => index?.days[n - 1]?.file?.replace(/^day-|\.day\.json$/g, '') || String(n);
+    // a day's URL is its number and id: #system-design/01-zero-to-millions (bare #system-design/1 still works)
+    const num = id => (index?.days.findIndex(d => d.id === id) ?? -1) + 1;
+    const daySlug = n => index?.days[n - 1] ? pad(n) + '-' + index.days[n - 1].id : String(n);
     const dayHref = n => '#system-design/' + daySlug(n);
     async function getDay(d) {
         if (!d.file) return null;
@@ -107,15 +136,15 @@
     }
     const realDone = d => (d.real || []).some(r => window.CorePanel?.isDone?.(r.core));
 
-    // ---------- skyline: the 28 days as a city, one district per week ----------
+    // ---------- skyline: the days as a city, one district per week ----------
     // A day's building rises when the day is done, its windows light amber for the gold star, and today's site blinks.
-    const DISTRICT = ['#64748b', '#0e7490', '#7c3aed', '#be185d'];
+    const DISTRICT = ['#64748b', '#475569', '#0e7490', '#7c3aed', '#be185d'];
     function skyline(ix, p, next) {
         const days = ix.days, G = 262, GAP = 6, DGAP = 30;
         let x = 16;
         const parts = days.map((d, i) => {
-            if (i && i % 7 === 0) x += DGAP;
-            const w = [30, 38, 34, 42][i % 4], h = Math.round(40 + i * 6.2 + [0, 14, 6, 20][(i * 3) % 4]);
+            if (i && i % WEEK === 0) x += DGAP;
+            const w = [30, 38, 34, 42][i % 4], h = Math.round(40 + i * 4.4 + [0, 14, 6, 20][(i * 3) % 4]);
             const b = { d, i, x, w, h, y: G - h };
             x += w + GAP;
             return b;
@@ -134,17 +163,17 @@
             if (done) for (let yy = y + 8, r = 0; yy < G - 10; yy += 12, r++) for (let xx = x + 6, c = 0; xx < x + w - 8; xx += 9, c++)
                 win += `<rect class="sk-win${(r * 7 + c * 3 + i) % 5 === 0 ? ' off' : ''}" x="${xx}" y="${yy}" width="4" height="5" style="--w:${(r + c) % 7}"/>`;
             const info = `Day ${pad(n)} · ${d.title}${done ? ` · built${pr.doneAt ? ' ' + niceDate(pr.doneAt) : ''}${gold ? ' · ◆ gold' : ''}` : part ? ' · in progress' : n === next ? ' · up next' : ''}`;
-            return `<a class="sk-b ${cls}${gold ? ' is-gold' : ''}${n === next ? ' is-next' : ''}" href="${dayHref(n)}" style="--c:${DISTRICT[Math.floor(i / 7)]};--i:${i}" data-info="${esc(info)}" aria-label="${esc(info)}">
+            return `<a class="sk-b ${cls}${gold ? ' is-gold' : ''}${n === next ? ' is-next' : ''}" href="${dayHref(n)}" style="--c:${DISTRICT[Math.floor(i / WEEK)]};--i:${i}" data-info="${esc(info)}" aria-label="${esc(info)}">
                 <g class="sk-rise"><rect class="sk-body" x="${x}" y="${y}" width="${w}" height="${h}"/>${roof}${win}</g>
                 ${n === next ? `<circle class="sk-beacon" cx="${x + w / 2}" cy="${y - (i % 4 === 1 ? 15 : i % 4 ? 20 : 8)}" r="4"/>` : ''}
                 <text class="sk-n" x="${x + w / 2}" y="${G + 16}" text-anchor="middle">${pad(n)}</text></a>`;
         };
         const boss = prog => prog._boss || {};
         const districts = ix.weeks.map((wk, k) => {
-            const a = parts[k * 7], z = parts[k * 7 + 6], cx = (a.x + z.x + z.w) / 2, beaten = (boss(load())[k + 1] || 0) >= BOSS_WIN;
+            const a = parts[k * WEEK], z = parts[Math.min(k * WEEK + WEEK, parts.length) - 1], cx = (a.x + z.x + z.w) / 2, beaten = (boss(load())[k + 1] || 0) >= BOSS_WIN;
             return `<text class="sk-d${beaten ? ' won' : ''}" x="${cx}" y="${G + 36}" text-anchor="middle">${beaten ? '★ ' : ''}${esc(wk.name)}</text>`;
         }).join('');
-        return `<section class="sk" aria-label="Your 28 days as a city">
+        return `<section class="sk" aria-label="Your ${days.length} days as a city">
             <div class="sk-weeks">${ix.weeks.map((w, k) => `<button type="button" data-sk-week="${k}">W${k + 1} · ${esc(w.name)}</button>`).join('')}</div>
             <div class="sk-scroll"><svg class="sk-map" viewBox="0 0 ${W} 306" role="group" aria-label="Skyline: one building per day">
                 <circle class="sk-moon" cx="${Math.round(W * .36)}" cy="46" r="16"/>
@@ -158,14 +187,14 @@
     // ---------- calendar ----------
     function calendar(view, ix) {
         const prog = load(), days = ix.days;
-        const p = n => prog[n] || {};
+        const p = n => prog[days[n - 1].id] || {};
         const starsOf = n => p(n).stars || 0;
         const streak = logic.streak(prog._log || [], today());
         const bossCard = (w, wk) => {
             const best = (prog._boss || {})[w], won = best >= BOSS_WIN;
             return `<a class="sdd-boss${won ? ' won' : ''}" href="#system-design/boss-${w}">
-                <span><b>Week ${w} boss · ${esc(wk.name)}</b><small>7 questions, one from each day. Get ${BOSS_WIN} right to light the district.</small></span>
-                <em>${best == null ? 'Fight' : won ? `Beaten · ${best} / 7` : `Best ${best} / 7 · Retry`} ${ico('arrow_forward')}</em></a>`;
+                <span><b>Week ${w} boss · ${esc(wk.name)}</b><small>${WEEK} questions, one from each day. Get ${BOSS_WIN} right to light the district.</small></span>
+                <em>${best == null ? 'Fight' : won ? `Beaten · ${best} / ${WEEK}` : `Best ${best} / ${WEEK} · Retry`} ${ico('arrow_forward')}</em></a>`;
         };
         const totals = {
             stars: days.reduce((s, _, i) => s + starsOf(i + 1), 0), maxStars: days.length * QUESTIONS,
@@ -192,7 +221,7 @@
         view.innerHTML = `<div class="sdd">
             <header class="sdd-head">
                 <div><h1 class="sdd-h1">System Design, one system a day</h1>
-                    <p class="sdd-lede">28 designs, from one server to a stock exchange. Each day: read the brief, learn the design, answer five questions for stars, then build the architecture for a gold star.</p></div>
+                    <p class="sdd-lede">${days.length} days, from one server to a stock exchange. Weeks 1–2 teach the building blocks every system reuses; weeks 3–5 put them to work, one system a day. Each day: read the brief, learn it, answer five questions for stars, and on system days build the architecture for a gold star.</p></div>
                 <div class="sdd-stats"><div><b>${totals.stars}<small> / ${totals.maxStars}</small></b><span>Stars</span></div>
                     <div><b class="g">${totals.gold}<small> / ${totals.maxGold}</small></b><span>Gold</span></div>
                     <div><b>${totals.done}<small> / ${days.length}</small></b><span>Days done</span></div></div>
@@ -203,10 +232,10 @@
                 <span class="sdd-lbl">${totals.done} / ${days.length} built</span>
                 ${next ? `<a class="sdd-btn acc sdd-go" href="${dayHref(next)}">${totals.stars || totals.done ? 'Continue' : 'Start'} · Day ${next} ${ico('arrow_forward')}</a>` : `<span class="sdd-lbl">Every day is built</span>`}</div>
             ${ix.weeks.map((w, wi) => {
-                const ds = days.slice(wi * 7, wi * 7 + 7);
+                const ds = days.slice(wi * WEEK, wi * WEEK + WEEK);
                 return `<section class="sdd-week ct-section"><div class="sdd-wk"><span class="n">Week ${wi + 1}</span><h3 class="ct-title">${esc(w.name)}</h3><p>${esc(w.blurb)}</p>
-                    <span class="c">${ds.filter((d, k) => logic.done(d, p(wi * 7 + k + 1))).length} / 7 done</span></div>
-                    <div class="sdd-grid">${ds.map((d, k) => card(d, wi * 7 + k)).join('')}</div>
+                    <span class="c">${ds.filter((d, k) => logic.done(d, p(wi * WEEK + k + 1))).length} / ${ds.length} done</span></div>
+                    <div class="sdd-grid">${ds.map((d, k) => card(d, wi * WEEK + k)).join('')}</div>
                     ${bossCard(wi + 1, w)}</section>`;
             }).join('')}
             <p class="sdd-note">Every day is open. Progress is saved in this browser.</p></div>`;
@@ -216,13 +245,13 @@
         sk.addEventListener('pointerover', say);
         sk.addEventListener('focusin', say);
         const toWeek = (k, smooth) => {
-            const first = sk.querySelectorAll('.sk-b')[k * 7], svgEl = sk.querySelector('.sk-map');
+            const first = sk.querySelectorAll('.sk-b')[k * WEEK], svgEl = sk.querySelector('.sk-map');
             if (!first) return;
             const r = first.getBoundingClientRect(), s0 = svgEl.getBoundingClientRect();
             scroller.scrollTo({ left: r.left - s0.left - 12, behavior: smooth ? 'smooth' : 'auto' });
         };
         sk.querySelector('.sk-weeks').addEventListener('click', e => { const b = e.target.closest('[data-sk-week]'); if (b) toWeek(+b.dataset.skWeek, true); });
-        if (next) requestAnimationFrame(() => toWeek(Math.floor((next - 1) / 7), false));
+        if (next) requestAnimationFrame(() => toWeek(Math.floor((next - 1) / WEEK), false));
         // Card glow follows the cursor, same as the #deep-dives cards: one update per frame, transform only.
         if (!view.dataset.sddfx) {
             view.dataset.sddfx = '1';
@@ -249,14 +278,14 @@
         const d = ix.days[n - 1];
         let c = null;
         try { c = await getDay(d); } catch (e) { console.warn('System Design: could not load day', n, e); }
-        const prog = load(), pr = prog[n] = prog[n] || {};
+        const id = d.id, prog = load(), pr = prog[id] = prog[id] || {};
         const st = { tab: c ? 'brief' : 'real', q: null };
-        const week = ix.weeks[Math.floor((n - 1) / 7)];
+        const week = ix.weeks[Math.floor((n - 1) / WEEK)];
         const tabs = TABS.filter(([id]) => c ? (id !== 'build' || !d.quizOnly) && (id !== 'real' || d.real) : id === 'real' && d.real);
 
         const persist = () => {
             if (!pr.doneAt && logic.done(d, pr)) pr.doneAt = today(); // the day's building shows this date
-            prog[n] = pr; logActivity(prog); save(prog);
+            prog[id] = pr; logActivity(prog); save(prog);
         };
         const nav = `<nav class="sdd-pn">${n > 1 ? `<a href="${dayHref(n - 1)}">${ico('arrow_back')} Day ${pad(n - 1)} · ${esc(ix.days[n - 2].title)}</a>` : '<span></span>'}
             ${n < ix.days.length ? `<a href="${dayHref(n + 1)}">Day ${pad(n + 1)} · ${esc(ix.days[n].title)} ${ico('arrow_forward')}</a>` : ''}</nav>`;
@@ -272,10 +301,11 @@
 
         function shell() {
             view.innerHTML = `<div class="sdd sdd-day">
-                <div class="sdd-crumb"><a href="#system-design">System Design</a> / Week ${Math.ceil(n / 7)} · ${esc(week.name)} / Day ${pad(n)}</div>
+                <div class="sdd-crumb"><a href="#system-design">System Design</a> / Week ${Math.ceil(n / WEEK)} · ${esc(week.name)} / Day ${pad(n)}</div>
                 <header class="sdd-dayhead"><div class="sdd-big">${pad(n)}</div>
                     <div><span class="sdd-eyebrow">${esc(d.tag)}</span><h2 class="sdd-h1">${esc(d.title)}</h2>
-                    <div class="sdd-meta">${c ? `<span>~${c.minutes} min</span><span>${c.quiz.length} questions</span>${d.quizOnly ? '' : '<span>1 build</span>'}` : '<span>Coming soon</span>'}${d.real ? `<span>Real world: ${esc(d.real.map(r => r.team).join(', '))}</span>` : ''}</div></div>
+                    <div class="sdd-meta">${c ? `<span>~${c.minutes} min</span><span>${c.quiz.length} questions</span>${d.quizOnly ? '' : '<span>1 build</span>'}` : '<span>Coming soon</span>'}${d.real ? `<span>Real world: ${esc(d.real.map(r => r.team).join(', '))}</span>` : ''}</div>
+                    ${d.uses?.length ? `<div class="sdd-uses"><span>Builds on</span>${d.uses.map(u => num(u) ? `<a href="${dayHref(num(u))}">${pad(num(u))} · ${esc(ix.days[num(u) - 1].title)}</a>` : '').join('')}</div>` : ''}</div>
                     <div class="sdd-partslot">${parts()}</div></header>
                 <div class="sdd-tabs" role="tablist">${tabs.map(([id, label], i) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === st.tab}">${label}<em>${pad(i + 1)}</em></button>`).join('')}</div>
                 <div class="sdd-body"><div class="sdd-main"></div><aside class="sdd-side"></aside></div>${nav}</div>`;
@@ -329,13 +359,13 @@
             if (st.warm !== undefined) return;
             st.warm = null;
             const t = today(), seed = seedOf(t + n);
-            const earlier = ix.days.map((x, k) => [x, k + 1]).filter(([x, k]) => k < n && x.file && prog[k]?.quizDone);
+            const earlier = ix.days.map((x, k) => [x, k + 1]).filter(([x, k]) => k < n && x.file && prog[x.id]?.quizDone);
             if (!earlier.length || pr.warmOn === t) return;
-            earlier.sort((A, B) => (prog[A[1]].stars || 0) - (prog[B[1]].stars || 0)); // weakest days first
+            earlier.sort((A, B) => (prog[A[0].id].stars || 0) - (prog[B[0].id].stars || 0)); // weakest days first
             const [wd, wn] = earlier[seed % Math.min(3, earlier.length)];
             let wc;
             try { wc = await getDay(wd); } catch (e) { return; }
-            const qi = logic.warmPick(wc.quiz, prog[wn].a, seed);
+            const qi = logic.warmPick(wc.quiz, prog[wd.id].a, seed);
             st.warm = { n: wn, title: wd.title, q: wc.quiz[qi], picked: null };
             if (st.tab === 'brief') brief();
         }
@@ -461,7 +491,7 @@
     // ---------- weekly boss: one question from each day of the week ----------
     async function bossPage(view, ix, w) {
         const wk = ix.weeks[w - 1], prog = load();
-        const ds = ix.days.slice((w - 1) * 7, w * 7).map((d, k) => [d, (w - 1) * 7 + k + 1]).filter(([d]) => d.file);
+        const ds = ix.days.slice((w - 1) * WEEK, w * WEEK).map((d, k) => [d, (w - 1) * WEEK + k + 1]).filter(([d]) => d.file);
         let qs;
         try { qs = await Promise.all(ds.map(async ([d, n]) => { const c = await getDay(d); return { n, title: d.title, q: c.quiz[Math.floor(Math.random() * c.quiz.length)] }; })); }
         catch (e) { view.innerHTML = '<p class="sdd-note">The boss did not load. Refresh to try again.</p>'; return; }
@@ -524,8 +554,10 @@
         let ix;
         try { ix = await getIndex(); } catch (e) { view.innerHTML = '<p class="sdd-note">The System Design calendar did not load. Refresh to try again.</p>'; return; }
         window.LessonUI?.stopScenes?.();
-        const n = parseInt(/^\d+(-|$)/.test(section || '') ? section : '', 10), boss = /^boss-([1-4])$/.exec(section || '');
-        if (boss) await bossPage(view, ix, +boss[1]);
+        // the id wins over the number, so old links (#system-design/07-url-shortener) still open the right day
+        const m = /^(\d+)(?:-(.+))?$/.exec(section || ''), boss = /^boss-(\d+)$/.exec(section || '');
+        const n = m ? (m[2] && num(m[2])) || +m[1] : 0;
+        if (boss && +boss[1] >= 1 && +boss[1] <= ix.weeks.length) await bossPage(view, ix, +boss[1]);
         else if (n >= 1 && n <= ix.days.length) {
             if (section !== daySlug(n)) history.replaceState(null, '', dayHref(n)); // canonical name in the address bar
             await dayPage(view, ix, n);
