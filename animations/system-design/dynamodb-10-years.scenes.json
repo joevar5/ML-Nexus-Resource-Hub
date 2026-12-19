@@ -1,0 +1,249 @@
+{
+ "title": "Inside a DynamoDB partition",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "client",
+   "label": "Client",
+   "sub": "GetItem / PutItem",
+   "icon": "devices",
+   "x": 120,
+   "y": 250,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "router",
+   "label": "Request router",
+   "sub": "token bucket",
+   "icon": "call_split",
+   "x": 400,
+   "y": 130,
+   "color": "violet",
+   "kind": "tool"
+  },
+  {
+   "id": "memds",
+   "label": "MemDS",
+   "sub": "routing metadata",
+   "icon": "memory",
+   "x": 400,
+   "y": 370,
+   "color": "teal",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "leader",
+   "label": "Leader replica",
+   "sub": "zone A",
+   "icon": "database",
+   "x": 760,
+   "y": 130,
+   "color": "sky",
+   "kind": "db"
+  },
+  {
+   "id": "peers",
+   "label": "Two replicas",
+   "sub": "zones B, C",
+   "icon": "storage",
+   "x": 760,
+   "y": 370,
+   "color": "sky",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "client",
+   "router"
+  ],
+  [
+   "router",
+   "memds"
+  ],
+  [
+   "router",
+   "leader"
+  ],
+  [
+   "leader",
+   "peers"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "quorum",
+   "label": "Write quorum"
+  },
+  {
+   "id": "risk",
+   "label": "Cache cliff"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Route",
+   "icon": "call_split",
+   "title": "The router finds the partition",
+   "active": [
+    "client",
+    "router",
+    "leader"
+   ],
+   "flows": [
+    {
+     "from": "client",
+     "to": "router",
+     "label": "PutItem",
+     "delay": 0
+    },
+    {
+     "from": "router",
+     "to": "leader",
+     "label": "to partition 7",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Tables are split into partitions spread over storage nodes.",
+   "explain": [
+    "Each partition has a leader that orders writes.",
+    "Routers cache where partitions live."
+   ],
+   "counters": {
+    "quorum": "—",
+    "risk": "high"
+   }
+  },
+  {
+   "name": "Cliff",
+   "icon": "warning",
+   "title": "A 99.75% cache hides a cliff",
+   "active": [
+    "router"
+   ],
+   "flows": [
+    {
+     "from": "router",
+     "to": "router",
+     "label": "cache fails",
+     "delay": 0,
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "router"
+   ],
+   "caption": "If the cache fails, the metadata table must go from 0.25% to 100% of load.",
+   "explain": [
+    "A sudden jump like that can cascade.",
+    "Fast in normal times, fragile in bad ones."
+   ],
+   "counters": {
+    "quorum": "—",
+    "risk": "high"
+   }
+  },
+  {
+   "name": "Constant",
+   "icon": "memory",
+   "title": "MemDS: the same load, hit or miss",
+   "show": [
+    "memds"
+   ],
+   "active": [
+    "router",
+    "memds"
+   ],
+   "flows": [
+    {
+     "from": "router",
+     "to": "memds",
+     "label": "every request (async)",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Routers always send lookups to MemDS, so it's provisioned for real load.",
+   "explain": [
+    "No bimodal behaviour to surprise anyone.",
+    "The fallback path runs all the time."
+   ],
+   "counters": {
+    "quorum": "—",
+    "risk": "low"
+   }
+  },
+  {
+   "name": "Replicate",
+   "icon": "content_copy",
+   "title": "Three copies in three zones",
+   "show": [
+    "memds",
+    "peers"
+   ],
+   "active": [
+    "leader",
+    "peers"
+   ],
+   "flows": [
+    {
+     "from": "leader",
+     "to": "peers",
+     "label": "replicate",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "A write commits once 2 of the 3 replicas have it.",
+   "explain": [
+    "Write-ahead logs are archived to S3.",
+    "Token buckets limit hot partitions."
+   ],
+   "counters": {
+    "quorum": "2 of 3",
+    "risk": "low"
+   }
+  },
+  {
+   "name": "Heal",
+   "icon": "healing",
+   "title": "A replica dies: add a log replica in seconds",
+   "show": [
+    "memds",
+    "peers"
+   ],
+   "active": [
+    "leader",
+    "peers"
+   ],
+   "flows": [
+    {
+     "from": "leader",
+     "to": "peers",
+     "label": "copy recent logs",
+     "delay": 0,
+     "kind": "obs"
+    }
+   ],
+   "tags": [
+    {
+     "on": "peers",
+     "text": "log replica added"
+    }
+   ],
+   "caption": "Copying recent logs is fast; rebuilding the full B-tree can wait.",
+   "explain": [
+    "Scrubbers checksum replicas continuously.",
+    "Availability is measured by client canaries."
+   ],
+   "counters": {
+    "quorum": "2 of 3 kept",
+    "risk": "low"
+   }
+  }
+ ]
+}

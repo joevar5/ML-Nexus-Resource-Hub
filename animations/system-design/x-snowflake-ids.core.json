@@ -1,0 +1,120 @@
+{
+ "title": "Announcing Snowflake",
+ "team": "Twitter (X)",
+ "date": "Jun 2010",
+ "link": "https://blog.x.com/engineering/en_us/a/2010/announcing-snowflake",
+ "hook": "How do you generate tens of thousands of unique, roughly time-ordered ids a second without a central counter?",
+ "learn": [
+  "Why **MySQL auto-increment** stops working once you shard",
+  "Why Twitter rejected **ticket servers, UUIDs and ZooKeeper** sequences",
+  "The **timestamp + worker + sequence** layout in 64 bits",
+  "What **roughly sortable** (k-sorted) means"
+ ],
+ "about": [
+  "When Twitter moved tweets from one MySQL database to Cassandra and sharded MySQL, it lost the database's built-in id counter.",
+  "Snowflake was the service built to replace it, and its id layout is now copied by systems everywhere. This short post explains the requirements and the design."
+ ],
+ "problem": {
+  "text": [
+   "**No built-in ids:** Cassandra and sharded MySQL can't hand out one global sequence.",
+   "**High rate:** tens of thousands of ids a second, highly available.",
+   "**Order matters:** tweets posted close together should have close ids, because clients sort by id.",
+   "**64 bits only:** growing the id size had already been painful across 100,000+ codebases."
+  ],
+  "numbers": [
+   [
+    "10,000s",
+    "ids per second"
+   ],
+   [
+    "64 bits",
+    "hard limit"
+   ],
+   [
+    "100,000+",
+    "codebases using tweet ids"
+   ]
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Rule out ticket servers.** A MySQL ticket server (like Flickr's) didn't give the ordering guarantees without a re-syncing routine.",
+   "**Rule out UUIDs.** Every scheme they found needed 128 bits.",
+   "**Rule out ZooKeeper sequences.** They couldn't get the performance, and coordination would lower availability.",
+   "**Compose the id.** A timestamp, a worker number and a sequence number, packed into 64 bits.",
+   "**Pick workers at startup.** Worker numbers come from ZooKeeper (or a config file); sequences are per thread.",
+   "**Aim for k-sorted.** Ids from tweets within a second of each other stay within a second in id space."
+  ],
+  "scenes": "system-design/x-snowflake-ids.scenes.json"
+ },
+ "takeaways": [
+  "**Uncoordinated beats coordinated for ids:** no central counter means no bottleneck or single point of failure.",
+  "**Put time first:** a leading timestamp makes ids roughly sortable for free.",
+  "**Respect the id size:** changing it later breaks every client.",
+  "**Coordinate once, at startup:** assign worker numbers, then never talk again."
+ ],
+ "numbers": [
+  [
+   "3",
+   "parts: timestamp, worker, sequence"
+  ],
+  [
+   "64",
+   "bits per id"
+  ],
+  [
+   "< 1 s",
+   "target k for ordering"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Use a **time-prefixed 64-bit id** when you need ids across shards that sort roughly by time.",
+   "Assign **worker ids** at deploy or startup, and make sure no two workers share one.",
+   "Decide what happens if the **clock goes backwards**: wait, or refuse to issue ids.",
+   "Hash ids before using them as a **shard key**, or new rows all land on one shard."
+  ],
+  "tradeoffs": [
+   "Ids leak creation time.",
+   "Ordering is only approximate across workers."
+  ],
+  "avoid": [
+   "Cases needing strictly gapless or strictly ordered numbers, like invoice numbers."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why did Twitter reject UUIDs?",
+   "options": [
+    "They aren't unique",
+    "The schemes needed 128 bits, and ids had to fit in 64",
+    "They are too slow to generate",
+    "They can't be stored in Cassandra"
+   ],
+   "answer": 1,
+   "why": "Growing the id size had already been painful across a huge number of clients."
+  },
+  {
+   "q": "Why does the timestamp come first in the id?",
+   "options": [
+    "For security",
+    "So ids sort roughly by creation time",
+    "To save space",
+    "Because ZooKeeper requires it"
+   ],
+   "answer": 1,
+   "why": "Clients sort tweets by id, so time-ordered ids give time-ordered timelines."
+  },
+  {
+   "q": "Why not hand out ids from ZooKeeper sequential nodes?",
+   "options": [
+    "ZooKeeper is deprecated",
+    "Too slow, and coordinating every id would hurt availability",
+    "It only supports 32 bits",
+    "It loses ids"
+   ],
+   "answer": 1,
+   "why": "Coordination per id puts a central dependency in the write path."
+  }
+ ]
+}

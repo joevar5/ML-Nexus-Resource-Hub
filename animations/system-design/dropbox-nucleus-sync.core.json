@@ -1,0 +1,124 @@
+{
+ "title": "Rewriting the heart of our sync engine",
+ "team": "Dropbox",
+ "date": "Mar 2020",
+ "link": "https://dropbox.tech/infrastructure/rewriting-the-heart-of-our-sync-engine",
+ "hook": "What makes file sync hard at scale, and when is a full rewrite the right call?",
+ "learn": [
+  "Why sync is a distributed system where **offline is normal**",
+  "How a weak **data model** (no stable file ids) caused bugs",
+  "A **single control thread** made deterministic for testing",
+  "A **strongly consistent** client-server protocol with atomic moves"
+ ],
+ "about": [
+  "Dropbox spent four years rebuilding its desktop sync engine, codenamed Nucleus, and shipped it to all users in 2020. Dropbox holds hundreds of billions of files across hundreds of millions of devices.",
+  "The post explains why sync is hard, why incremental fixes ran out, a rewrite checklist, and what Nucleus does differently."
+ ],
+ "problem": {
+  "text": [
+   "**Offline is normal:** clients go offline for long periods and reconcile later; partitions are routine.",
+   "**Moves as delete + add:** if the delete synced but the add didn't, a moved file looked lost.",
+   "**No stable ids:** files lacked an identifier preserved across moves, so conflicts were hard to reason about.",
+   "**Untestable concurrency:** a threaded design made integration tests non-reproducible."
+  ],
+  "numbers": [
+   [
+    "100s of billions",
+    "files"
+   ],
+   [
+    "trillions",
+    "file revisions"
+   ],
+   [
+    "exabytes",
+    "of data"
+   ]
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Check the rewrite checklist.** Refactoring, profiling and incremental work had been exhausted, and the data model couldn't be changed in small pieces.",
+   "**Write it in Rust.** The type system encodes invariants the compiler checks.",
+   "**Run almost everything on one control thread.** Futures schedule concurrent work there; network, hashing and file I/O go to helpers.",
+   "**Make it deterministic and fuzz it.** With a random seed, simulated file states and schedules run to completion; any failure replays from its seed.",
+   "**Make the protocol strongly consistent.** Client and server agree on the remote view before any change.",
+   "**Give everything a global id.** Shared folders and files have unique ids and support atomic moves of any size."
+  ],
+  "scenes": "system-design/dropbox-nucleus-sync.scenes.json"
+ },
+ "takeaways": [
+  "**The data model is the foundation:** stable ids and tight invariants make correctness checkable.",
+  "**Determinism makes concurrency testable:** a seed reproduces any bug.",
+  "**Rewrite only after incremental options run out,** and respect the old system's lessons.",
+  "**Offline-first systems must treat partitions as normal.**"
+ ],
+ "numbers": [
+  [
+   "4 years",
+   "to rebuild"
+  ],
+  [
+   "millions",
+   "simulated scenarios a day"
+  ],
+  [
+   "1",
+   "main control thread"
+  ],
+  [
+   "100s of millions",
+   "devices"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Give every synced object a **stable id** that survives renames and moves.",
+   "Represent a move as **one atomic operation**, not delete plus add.",
+   "Make core logic **deterministic** so randomized simulation tests can replay failures.",
+   "Before a rewrite, run the **checklist**: refactor, profile, and deliver incremental value first."
+  ],
+  "tradeoffs": [
+   "Years of slower feature work while rewriting.",
+   "A strongly consistent protocol needs the server's view before acting."
+  ],
+  "avoid": [
+   "Rewriting for code quality alone: refactoring can fix that incrementally."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why did representing a move as delete + add cause data-loss scares?",
+   "options": [
+    "Deletes are slow",
+    "If only the delete synced, the file vanished elsewhere even though the user only moved it",
+    "Adds use more storage",
+    "Servers reject adds"
+   ],
+   "answer": 1,
+   "why": "Two separate operations can be split by a network hiccup; an atomic move can't."
+  },
+  {
+   "q": "Why run nearly all sync logic on one deterministic thread?",
+   "options": [
+    "To save memory",
+    "So random simulations can reproduce any bug from a seed",
+    "Rust requires it",
+    "To avoid using the network"
+   ],
+   "answer": 1,
+   "why": "Fixed inputs and scheduling give the same result every time, which makes concurrency bugs debuggable."
+  },
+  {
+   "q": "What was the main reason incremental fixes ran out?",
+   "options": [
+    "The code was in Python",
+    "The data model itself (no stable ids, weak guarantees) couldn't change in small steps",
+    "Too few engineers",
+    "Servers were too slow"
+   ],
+   "answer": 1,
+   "why": "Changing the foundational nouns of a system usually can't be done piece by piece."
+  }
+ ]
+}

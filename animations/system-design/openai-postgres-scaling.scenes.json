@@ -1,0 +1,283 @@
+{
+ "title": "One primary, fifty replicas",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "app",
+   "label": "ChatGPT + API",
+   "sub": "millions of QPS",
+   "icon": "smart_toy",
+   "x": 120,
+   "y": 130,
+   "color": "slate"
+  },
+  {
+   "id": "cache",
+   "label": "Cache",
+   "sub": "lock on miss",
+   "icon": "memory",
+   "x": 120,
+   "y": 370,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "pool",
+   "label": "PgBouncer",
+   "sub": "connection pool",
+   "icon": "device_hub",
+   "x": 420,
+   "y": 250,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "pri",
+   "label": "Primary",
+   "sub": "all writes",
+   "icon": "database",
+   "x": 720,
+   "y": 130,
+   "color": "violet",
+   "kind": "db"
+  },
+  {
+   "id": "rep",
+   "label": "Read replicas",
+   "sub": "~50, many regions",
+   "icon": "storage",
+   "x": 720,
+   "y": 370,
+   "color": "sky",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "app",
+   "pri"
+  ],
+  [
+   "app",
+   "cache"
+  ],
+  [
+   "app",
+   "pool"
+  ],
+  [
+   "pool",
+   "pri"
+  ],
+  [
+   "pool",
+   "rep"
+  ],
+  [
+   "pri",
+   "rep"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "reads",
+   "label": "Reads on primary"
+  },
+  {
+   "id": "lag",
+   "label": "Replica lag"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Everything leans on one primary",
+   "active": [
+    "app",
+    "pri"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "pri",
+     "label": "reads + writes",
+     "delay": 0,
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "pri"
+   ],
+   "caption": "Spikes from cache misses, big joins or launches overload the only writer.",
+   "explain": [
+    "Retries then add even more load.",
+    "Load grew more than 10× in a year."
+   ],
+   "counters": {
+    "reads": "most",
+    "lag": "—"
+   }
+  },
+  {
+   "name": "Replicas",
+   "icon": "storage",
+   "title": "Reads move to ~50 replicas",
+   "show": [
+    "pool",
+    "rep"
+   ],
+   "active": [
+    "app",
+    "pool",
+    "pri",
+    "rep"
+   ],
+   "flows": [
+    {
+     "from": "pri",
+     "to": "rep",
+     "label": "WAL stream",
+     "delay": 0
+    },
+    {
+     "from": "app",
+     "to": "pool",
+     "label": "read",
+     "delay": 0.6
+    },
+    {
+     "from": "pool",
+     "to": "rep",
+     "label": "read",
+     "delay": 1.0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Replicas in many regions serve reads close to users.",
+   "explain": [
+    "Only reads inside write transactions stay on the primary.",
+    "Lag is kept near zero."
+   ],
+   "counters": {
+    "reads": "few",
+    "lag": "~0"
+   }
+  },
+  {
+   "name": "Pool",
+   "icon": "device_hub",
+   "title": "Pool connections",
+   "show": [
+    "pool",
+    "rep"
+   ],
+   "active": [
+    "app",
+    "pool",
+    "rep"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "pool",
+     "label": "many clients",
+     "delay": 0
+    },
+    {
+     "from": "pool",
+     "to": "rep",
+     "label": "few connections",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "PgBouncer reuses connections; connect time fell from 50 ms to 5 ms.",
+   "explain": [
+    "Each instance allows 5,000 connections at most.",
+    "Pooler, clients and replicas sit in the same region."
+   ],
+   "counters": {
+    "reads": "few",
+    "lag": "~0"
+   }
+  },
+  {
+   "name": "Storms",
+   "icon": "shield",
+   "title": "Lock cache fills and rate-limit",
+   "show": [
+    "cache",
+    "pool",
+    "rep"
+   ],
+   "active": [
+    "app",
+    "cache",
+    "pool"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "cache",
+     "label": "miss ×1,000",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "cache",
+     "to": "pool",
+     "label": "one refill",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Only one request per key refills the cache; others wait.",
+   "explain": [
+    "Rate limits at app, pooler, proxy and query level.",
+    "A bad query digest can be blocked outright."
+   ],
+   "counters": {
+    "reads": "few",
+    "lag": "~0"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "verified",
+   "title": "Five nines on one primary",
+   "show": [
+    "cache",
+    "pool",
+    "rep"
+   ],
+   "active": [
+    "app",
+    "pool",
+    "pri",
+    "rep"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "pool",
+     "label": "millions of QPS",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Low double-digit ms p99 and one SEV-0 in 12 months.",
+   "explain": [
+    "Write-heavy, shardable work moved to sharded stores.",
+    "Next: cascading replication for 100+ replicas."
+   ],
+   "counters": {
+    "reads": "few",
+    "lag": "~0"
+   }
+  }
+ ]
+}

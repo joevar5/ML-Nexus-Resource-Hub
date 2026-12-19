@@ -1,0 +1,248 @@
+{
+ "title": "From distributed steps to one process",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "streams",
+   "label": "Streams",
+   "sub": "thousands at once",
+   "icon": "live_tv",
+   "x": 120,
+   "y": 250,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "sf",
+   "label": "Step Functions",
+   "sub": "per transition",
+   "icon": "account_tree",
+   "x": 400,
+   "y": 130,
+   "color": "peach",
+   "kind": "tool"
+  },
+  {
+   "id": "s3",
+   "label": "S3 handoff",
+   "sub": "video frames",
+   "icon": "inventory_2",
+   "x": 400,
+   "y": 370,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "lam",
+   "label": "Detectors",
+   "sub": "Lambda",
+   "icon": "functions",
+   "x": 720,
+   "y": 130,
+   "color": "violet"
+  },
+  {
+   "id": "mono",
+   "label": "One process",
+   "sub": "detectors + conversion",
+   "icon": "deployed_code",
+   "x": 720,
+   "y": 370,
+   "color": "lime",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "streams",
+   "sf"
+  ],
+  [
+   "sf",
+   "lam"
+  ],
+  [
+   "lam",
+   "s3"
+  ],
+  [
+   "sf",
+   "s3"
+  ],
+  [
+   "streams",
+   "mono"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "cost",
+   "label": "Infrastructure cost"
+  },
+  {
+   "id": "hops",
+   "label": "Network hops per frame"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Distributed steps for every second of video",
+   "active": [
+    "streams",
+    "sf",
+    "lam",
+    "s3"
+   ],
+   "flows": [
+    {
+     "from": "streams",
+     "to": "sf",
+     "label": "each second",
+     "delay": 0
+    },
+    {
+     "from": "sf",
+     "to": "lam",
+     "label": "transition",
+     "delay": 0.5,
+     "kind": "obs"
+    },
+    {
+     "from": "lam",
+     "to": "s3",
+     "label": "frames",
+     "delay": 1.0,
+     "kind": "obs"
+    }
+   ],
+   "warn": [
+    "sf"
+   ],
+   "caption": "Several state transitions per second, per stream.",
+   "explain": [
+    "Account limits came quickly.",
+    "Every transition was billed."
+   ],
+   "counters": {
+    "cost": "100%",
+    "hops": "many"
+   }
+  },
+  {
+   "name": "Handoff",
+   "icon": "inventory_2",
+   "title": "Frames passed through S3",
+   "active": [
+    "lam",
+    "s3",
+    "sf"
+   ],
+   "flows": [
+    {
+     "from": "lam",
+     "to": "s3",
+     "label": "write frames",
+     "delay": 0,
+     "kind": "err"
+    },
+    {
+     "from": "sf",
+     "to": "s3",
+     "label": "read frames",
+     "delay": 0.6,
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "s3"
+   ],
+   "caption": "A high number of S3 calls just to move data between steps.",
+   "explain": [
+    "Storage used as a message bus.",
+    "Cost grew with every stream."
+   ],
+   "counters": {
+    "cost": "100%",
+    "hops": "many"
+   }
+  },
+  {
+   "name": "Merge",
+   "icon": "deployed_code",
+   "title": "Pack everything into one process",
+   "show": [
+    "mono"
+   ],
+   "active": [
+    "streams",
+    "mono"
+   ],
+   "flows": [
+    {
+     "from": "streams",
+     "to": "mono",
+     "label": "frames in memory",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "sf",
+    "s3",
+    "lam"
+   ],
+   "caption": "Components share memory; orchestration runs inside the instance.",
+   "explain": [
+    "No S3 handoff, no per-transition billing.",
+    "Runs on EC2 and ECS."
+   ],
+   "counters": {
+    "cost": "< 10%",
+    "hops": "0"
+   }
+  },
+  {
+   "name": "Scale",
+   "icon": "add_circle",
+   "title": "Scale the whole unit",
+   "show": [
+    "mono"
+   ],
+   "active": [
+    "streams",
+    "mono"
+   ],
+   "flows": [
+    {
+     "from": "streams",
+     "to": "mono",
+     "label": "spread requests",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "sf",
+    "s3",
+    "lam"
+   ],
+   "tags": [
+    {
+     "on": "mono",
+     "text": "copies × N"
+    }
+   ],
+   "caption": "A thin layer spreads customer requests across copies.",
+   "explain": [
+    "Cost fell by more than 90%.",
+    "Scaling capacity went up, not down."
+   ],
+   "counters": {
+    "cost": "< 10%",
+    "hops": "0"
+   }
+  }
+ ]
+}

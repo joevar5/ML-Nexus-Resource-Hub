@@ -1,0 +1,132 @@
+{
+ "title": "Building and operating a pretty big storage system called S3",
+ "team": "AWS",
+ "date": "Jul 2023",
+ "link": "https://www.allthingsdistributed.com/2023/07/building-and-operating-a-pretty-big-storage-system.html",
+ "hook": "How do you serve bursty workloads from millions of hard disks that each do about 120 I/Os a second?",
+ "learn": [
+  "Why **hard-disk physics** shapes S3's design",
+  "**Heat management**: spreading load so no disk is a hotspot",
+  "**Replication vs erasure coding** for durability and load",
+  "**Durability reviews** and **lightweight formal verification**"
+ ],
+ "about": [
+  "Andy Warfield, an S3 distinguished engineer, wrote this from his FAST '23 keynote. S3 is hundreds of microservices on millions of hard drives.",
+  "The post covers the physics of disks, placing data to avoid hotspots, redundancy, and the people side: durability reviews and verifying the ShardStore storage layer."
+ ],
+ "problem": {
+  "text": [
+   "**Disks got bigger, not faster:** capacity grew 7.2 million times since 1956, but random reads only ~150×; a drive does about 120 I/Os a second.",
+   "**Hotspots cause tail latency:** a few overloaded disks queue requests, and stalls amplify up the stack.",
+   "**Unknown access at write time:** data is placed when written, before anyone knows how often it will be read.",
+   "**Bit errors happen:** about 1 in 10¹⁵, often enough to matter at S3's scale."
+  ],
+  "numbers": [
+   [
+    "~120",
+    "random I/Os/s per hard disk"
+   ],
+   [
+    "26 TB",
+    "largest drive (2023)"
+   ],
+   [
+    "millions",
+    "of drives"
+   ]
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Split the system by job.** A REST front end, a namespace service, a storage fleet and background services, each owned by its own teams.",
+   "**Rely on aggregation.** Each workload is bursty, but millions of them together smooth into predictable demand.",
+   "**Spread every bucket widely.** Objects from one customer land on different sets of drives, so a burst can use over a million disks and can't overheat one.",
+   "**Use redundancy for load, too.** Replication lets reads pick any copy; erasure coding (k data + m parity shards) protects data with less capacity.",
+   "**Review durability like security.** Changes that touch durability get a threat-model style review with broad guardrails.",
+   "**Verify the storage layer.** ShardStore is written in Rust with an executable model about 1% of its size, checked on every commit."
+  ],
+  "scenes": "system-design/aws-s3-at-scale.scenes.json"
+ },
+ "takeaways": [
+  "**Scale changes the problem:** aggregated demand is smoother than any single workload.",
+  "**Spread data to spread heat:** placement is a performance tool, not just a capacity one.",
+  "**Redundancy serves reads as well as durability.**",
+  "**Treat the organisation as part of the system:** reviews and ownership keep it durable."
+ ],
+ "numbers": [
+  [
+   "7.2M×",
+   "capacity growth since 1956"
+  ],
+  [
+   "~150×",
+   "seek-time improvement since 1956"
+  ],
+  [
+   "1 in 10¹⁵",
+   "bit error rate"
+  ],
+  [
+   "1M+",
+   "disks one burst can use"
+  ],
+  [
+   "~1%",
+   "size of ShardStore's model vs real code"
+  ],
+  [
+   "11 nines",
+   "durability design"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Separate **metadata (namespace)** from **bytes (storage)** so each scales on its own.",
+   "Spread one tenant's data across **many disks or nodes** so bursts can't create hotspots.",
+   "Use **erasure coding** for cold data and replication where read load is high.",
+   "Add a **durability review** for changes that could lose data."
+  ],
+  "tradeoffs": [
+   "Erasure coding costs CPU and repair traffic when a disk dies.",
+   "Wide spreading means many disks are touched by each customer."
+  ],
+  "avoid": [
+   "Low-latency random small writes, like a database's pages: object storage is built for whole objects."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why can S3 spread one customer's burst over a million disks?",
+   "options": [
+    "Each customer gets dedicated disks",
+    "Objects from each bucket are placed on different sets of drives across the fleet",
+    "It caches everything in RAM",
+    "It uses SSDs only"
+   ],
+   "answer": 1,
+   "why": "Wide placement means a burst draws on a huge pool, and no single disk becomes hot."
+  },
+  {
+   "q": "What is S3's 'heat' problem?",
+   "options": [
+    "Data centre temperature",
+    "Too many requests landing on a few disks, creating tail latency",
+    "Encryption cost",
+    "Network congestion"
+   ],
+   "answer": 1,
+   "why": "Each disk does about 120 I/Os a second, so uneven load queues requests."
+  },
+  {
+   "q": "Why use erasure coding instead of only replication?",
+   "options": [
+    "It's faster to read",
+    "It survives the same failures with less capacity overhead",
+    "It needs fewer disks to read",
+    "It removes the need for backups"
+   ],
+   "answer": 1,
+   "why": "k data plus m parity shards cost less space than full copies for the same protection."
+  }
+ ]
+}

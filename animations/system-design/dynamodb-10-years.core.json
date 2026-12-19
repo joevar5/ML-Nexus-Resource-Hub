@@ -1,0 +1,124 @@
+{
+ "title": "Lessons learned from 10 years of DynamoDB",
+ "team": "Amazon",
+ "date": "Oct 2022",
+ "link": "https://www.amazon.science/blog/lessons-learned-from-10-years-of-dynamodb",
+ "hook": "What does it take to keep a key-value store predictable for hundreds of thousands of customers?",
+ "learn": [
+  "**Predictability over efficiency**: caches without bimodal behaviour",
+  "Partitions with **three replicas** in three zones and Paxos leaders",
+  "**Global admission control** with token buckets for hot partitions",
+  "**Continuous verification** of data at rest"
+ ],
+ "about": [
+  "DynamoDB is AWS's managed NoSQL key-value store. For its 10th anniversary the team published a USENIX ATC paper on what they learned; this post summarises it.",
+  "It covers routing caches, partitioning that adapts to traffic, durability through constant checking, and how availability is measured."
+ ],
+ "problem": {
+  "text": [
+   "**A cache with a cliff:** routers' metadata cache hit 99.75%, but if it failed the metadata table had to jump from 0.25% to 100% of traffic.",
+   "**Hot partitions:** customer traffic isn't uniform, so some partitions are hammered while others idle.",
+   "**Throughput dilution:** splitting a busy partition left pieces with too little allocated capacity.",
+   "**Silent corruption:** disks degrade and software has bugs, and nobody notices until data is read."
+  ],
+  "numbers": [
+   [
+    "99.75%",
+    "original routing cache hit rate"
+   ],
+   [
+    "0.25% → 100%",
+    "load jump on a cache failure"
+   ]
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Partition and replicate.** Each table is split into partitions; each partition has three copies in three availability zones, with a leader that orders writes and serves strong reads.",
+   "**Avoid bimodal caches.** MemDS holds routing metadata in memory across a fleet; routers send every request to it asynchronously, so it sees constant load whether caches hit or miss.",
+   "**Admit traffic globally.** Global admission control gives each request router a token bucket refilled every few seconds, with token buckets per partition too.",
+   "**Write a log first.** Write-ahead logs live on all three replicas and are archived to S3.",
+   "**Heal fast with log replicas.** When a replica fails, the leader adds a log-only replica in seconds to keep the write quorum (2 of 3).",
+   "**Scrub continuously.** Checksums compare live replicas with each other and with a reference rebuilt from archived logs."
+  ],
+  "scenes": "system-design/dynamodb-10-years.scenes.json"
+ },
+ "takeaways": [
+  "**Prefer predictable to fast:** a cache that changes the load shape on failure is a hidden outage.",
+  "**Do constant work:** exercising the fallback path all the time removes surprises.",
+  "**Partition by traffic, not just size:** hot keys need capacity where they are.",
+  "**Verify data at rest:** continuous checks catch bit rot and bugs before customers do."
+ ],
+ "numbers": [
+  [
+   "3",
+   "replicas per partition, one per zone"
+  ],
+  [
+   "2 of 3",
+   "write quorum"
+  ],
+  [
+   "99.999%",
+   "availability target, global tables"
+  ],
+  [
+   "99.99%",
+   "availability target, regional tables"
+  ],
+  [
+   "seconds",
+   "to add a log replica"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Ask of every cache: **what happens to the backend if hit rate goes to zero?**",
+   "Rate-limit with **token buckets** at the front door and per partition.",
+   "Run a **scrubber** that checksums replicas against each other.",
+   "Measure availability **from the client side** with canaries in every zone."
+  ],
+  "tradeoffs": [
+   "Constant work costs capacity even when caches are hitting.",
+   "Three replicas in three zones triple storage."
+  ],
+  "avoid": [
+   "Workloads needing complex queries and joins: a key-value store answers only the access patterns its keys allow."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why was a 99.75% cache hit rate a risk?",
+   "options": [
+    "It wasted memory",
+    "If the cache failed, the metadata table had to absorb 400× more load instantly",
+    "It returned stale data",
+    "It was too slow"
+   ],
+   "answer": 1,
+   "why": "Going from 0.25% to 100% of traffic at once can cascade into an outage."
+  },
+  {
+   "q": "How does MemDS avoid that cliff?",
+   "options": [
+    "It caches less",
+    "Routers send every request to it, so its load is the same on hit or miss",
+    "It restarts often",
+    "It uses SSDs"
+   ],
+   "answer": 1,
+   "why": "Constant work means the fallback path is always exercised and provisioned."
+  },
+  {
+   "q": "A storage replica dies. What keeps writes available while the full replica rebuilds?",
+   "options": [
+    "Writes pause",
+    "A log-only replica is added in seconds to restore the 2-of-3 quorum",
+    "The table becomes read-only",
+    "Data moves to S3"
+   ],
+   "answer": 1,
+   "why": "Copying only recent logs is fast; the B-tree can be rebuilt later."
+  }
+ ]
+}

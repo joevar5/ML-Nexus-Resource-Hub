@@ -1,0 +1,133 @@
+{
+ "title": "Scaling PostgreSQL to power 800 million ChatGPT users",
+ "team": "OpenAI",
+ "date": "Jan 2026",
+ "link": "https://openai.com/index/scaling-postgresql/",
+ "hook": "How far can one Postgres primary and its read replicas go before you have to shard?",
+ "learn": [
+  "One **primary** plus **~50 read replicas** across regions",
+  "Keeping the primary light so it can absorb **write spikes**",
+  "**Cache locking**, connection pooling and **rate limits** against storms",
+  "**Cascading replication** to grow past the WAL-shipping limit"
+ ],
+ "about": [
+  "OpenAI serves ChatGPT and its API from a single Azure PostgreSQL primary and nearly 50 read replicas, handling millions of queries a second for 800 million users. Load grew more than 10× in a year.",
+  "The post explains what broke, the optimisations that keep it working, and why they haven't sharded Postgres."
+ ],
+ "problem": {
+  "text": [
+   "**One writer:** a single primary can't scale writes, and write spikes overload it.",
+   "**Spikes cascade:** cache-miss storms, 12-table joins or a launch's writes push latency up, retries add more load.",
+   "**MVCC write cost:** every update copies the row, causing write and read amplification and bloat.",
+   "**Replicas cost the primary:** it ships WAL to every replica, so more replicas mean more lag and CPU."
+  ],
+  "numbers": [
+   [
+    "800M",
+    "users"
+   ],
+   [
+    "10×+",
+    "load growth in a year"
+   ],
+   [
+    "5,000",
+    "connection limit per instance"
+   ]
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Read from replicas.** Nearly 50 replicas in several regions take the reads; only reads inside write transactions stay on the primary.",
+   "**Move write-heavy work out.** Shardable, write-heavy workloads moved to sharded systems such as Cosmos DB; new tables aren't allowed in Postgres.",
+   "**Fix expensive queries.** Break up many-way joins, review ORM-generated SQL, set idle-in-transaction timeouts.",
+   "**Survive the primary failing.** A hot standby in HA mode can be promoted; critical reads keep working from replicas even if writes fail.",
+   "**Pool connections and lock cache fills.** PgBouncer cut connection time from 50 ms to 5 ms; on a cache miss only one request refills a key.",
+   "**Rate-limit at every layer.** App, pooler, proxy and query digests can be throttled or blocked during a surge.",
+   "**Plan cascading replication.** Replicas relaying WAL to other replicas would allow 100+ replicas without overloading the primary."
+  ],
+  "scenes": "system-design/openai-postgres-scaling.scenes.json"
+ },
+ "takeaways": [
+  "**A read-heavy app goes far on one primary:** replicas, caching and discipline delay sharding.",
+  "**Protect the primary's headroom:** offload reads and move write-heavy work elsewhere.",
+  "**Stop storms at the source:** cache locks, pooling and rate limits break retry spirals.",
+  "**Isolate noisy neighbours:** high- and low-priority traffic on separate instances."
+ ],
+ "numbers": [
+  [
+   "~50",
+   "read replicas across regions"
+  ],
+  [
+   "millions",
+   "queries per second"
+  ],
+  [
+   "50 → 5 ms",
+   "connection time with PgBouncer"
+  ],
+  [
+   "5 s",
+   "timeout on schema changes"
+  ],
+  [
+   "five nines",
+   "availability"
+  ],
+  [
+   "1",
+   "SEV-0 in 12 months"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Route **reads to replicas** by default and keep the primary for writes and transactional reads.",
+   "Add a **cache lock or lease** so only one request refills a missed key.",
+   "Put **PgBouncer** (or similar) in front and set idle timeouts.",
+   "Rate-limit **per query digest** so one bad query can be blocked during an incident."
+  ],
+  "tradeoffs": [
+   "Replica reads can be slightly stale; replication lag must be watched.",
+   "Every replica adds WAL shipping work on the primary until cascading replication."
+  ],
+  "avoid": [
+   "Write-heavy, shardable workloads: they belong in a sharded store from the start."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why hasn't OpenAI sharded its PostgreSQL?",
+   "options": [
+    "Postgres can't be sharded",
+    "Sharding would touch hundreds of endpoints, and the read-heavy load still has headroom",
+    "Sharding is slower",
+    "Azure forbids it"
+   ],
+   "answer": 1,
+   "why": "The cost of sharding existing workloads is high, and replicas plus optimisation still give runway."
+  },
+  {
+   "q": "A caching layer fails and misses spike. What stops every request hitting Postgres?",
+   "options": [
+    "More replicas",
+    "A cache lock so one request per key refills it while others wait",
+    "Longer TTLs",
+    "Bigger instances"
+   ],
+   "answer": 1,
+   "why": "Coalescing misses protects the database from a thundering herd."
+  },
+  {
+   "q": "What limits adding more read replicas forever?",
+   "options": [
+    "Disk space on replicas",
+    "The primary must stream WAL to every replica, costing CPU and bandwidth",
+    "Replicas can't be in other regions",
+    "Licensing"
+   ],
+   "answer": 1,
+   "why": "Cascading replication lets replicas relay WAL instead."
+  }
+ ]
+}

@@ -1,0 +1,247 @@
+{
+ "title": "Syncing files with a clean data model",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "a",
+   "label": "Laptop A",
+   "sub": "offline edits",
+   "icon": "laptop_mac",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "b",
+   "label": "Laptop B",
+   "sub": "shared folder",
+   "icon": "laptop_mac",
+   "x": 120,
+   "y": 370,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "engine",
+   "label": "Nucleus",
+   "sub": "one control thread",
+   "icon": "sync",
+   "x": 450,
+   "y": 250,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "srv",
+   "label": "Dropbox servers",
+   "sub": "remote filesystem",
+   "icon": "cloud",
+   "x": 780,
+   "y": 250,
+   "color": "sky",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "a",
+   "srv"
+  ],
+  [
+   "b",
+   "srv"
+  ],
+  [
+   "a",
+   "engine"
+  ],
+  [
+   "engine",
+   "srv"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "model",
+   "label": "Data model"
+  },
+  {
+   "id": "bugs",
+   "label": "Reproducible bugs"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "A move synced as delete + add",
+   "active": [
+    "a",
+    "srv",
+    "b"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "srv",
+     "label": "delete old path",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "a",
+     "to": "srv",
+     "label": "add new path",
+     "delay": 0.6,
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "b"
+   ],
+   "caption": "A network hiccup lets the delete through but not the add: the file looks lost.",
+   "explain": [
+    "Files had no stable id across moves.",
+    "Offline clients reconcile later, so this happens."
+   ],
+   "counters": {
+    "model": "paths only",
+    "bugs": "rare"
+   }
+  },
+  {
+   "name": "Ids",
+   "icon": "fingerprint",
+   "title": "Every file gets a global id",
+   "active": [
+    "a",
+    "srv"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "srv",
+     "label": "move id 77 → /Archive",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Moves are atomic, whatever the size of the folder.",
+   "explain": [
+    "Files are never transiently missing or duplicated.",
+    "Any disagreement between views is a bug."
+   ],
+   "counters": {
+    "model": "stable ids",
+    "bugs": "rare"
+   }
+  },
+  {
+   "name": "Thread",
+   "icon": "sync",
+   "title": "One control thread, deterministic",
+   "show": [
+    "engine"
+   ],
+   "active": [
+    "a",
+    "engine",
+    "srv"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "engine",
+     "label": "file events",
+     "delay": 0
+    },
+    {
+     "from": "engine",
+     "to": "srv",
+     "label": "agreed changes",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Concurrency is scheduled with futures on one thread; heavy work goes to helpers.",
+   "explain": [
+    "Network, hashing and disk I/O run elsewhere.",
+    "Written in Rust, with invariants in types."
+   ],
+   "counters": {
+    "model": "stable ids",
+    "bugs": "from a seed"
+   }
+  },
+  {
+   "name": "Fuzz",
+   "icon": "casino",
+   "title": "Millions of simulated scenarios a day",
+   "show": [
+    "engine"
+   ],
+   "active": [
+    "engine"
+   ],
+   "flows": [
+    {
+     "from": "engine",
+     "to": "srv",
+     "label": "random seed 4711",
+     "delay": 0,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Random file states and schedules run to completion; failures replay from the seed.",
+   "explain": [
+    "Bugs are found before users see them.",
+    "The old engine relied on slow rollouts instead."
+   ],
+   "counters": {
+    "model": "stable ids",
+    "bugs": "from a seed"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "verified",
+   "title": "Strongly consistent sync for everyone",
+   "show": [
+    "engine"
+   ],
+   "active": [
+    "a",
+    "b",
+    "engine",
+    "srv"
+   ],
+   "flows": [
+    {
+     "from": "engine",
+     "to": "srv",
+     "label": "same view first",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "srv",
+     "to": "b",
+     "label": "consistent update",
+     "delay": 0.7,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Client and server agree on the remote filesystem before any change.",
+   "explain": [
+    "Shipped to all users in 2020.",
+    "Four years of work, with a clear checklist."
+   ],
+   "counters": {
+    "model": "stable ids",
+    "bugs": "from a seed"
+   }
+  }
+ ]
+}

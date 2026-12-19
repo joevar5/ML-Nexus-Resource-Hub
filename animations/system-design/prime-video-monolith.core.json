@@ -1,0 +1,106 @@
+{
+ "title": "Prime Video: scaling up the audio/video monitoring service and reducing costs by 90%",
+ "team": "Amazon Prime Video",
+ "date": "May 2023",
+ "link": "https://www.devclass.com/ci-cd/2023/05/05/reduce-costs-by-90-by-moving-from-microservices-to-monolith-amazon-internal-case-study-raises-eyebrows/1621790",
+ "sourceNote": "Prime Video's original post is no longer online. This panel uses DevClass's report on it, which quotes the original.",
+ "hook": "When is splitting a service into distributed parts the wrong call?",
+ "learn": [
+  "A **serverless, distributed** monitoring design and where it hurt",
+  "Per-transition pricing and **account limits** in Step Functions",
+  "Why **S3 as a handoff** between steps was costly",
+  "Packing components into **one process** and scaling the whole"
+ ],
+ "about": [
+  "Prime Video built a tool that checks the quality of every stream viewed by customers, across thousands of concurrent streams. The first version used distributed components orchestrated by AWS Step Functions and Lambda.",
+  "The team moved it to a single process on EC2 and ECS and cut infrastructure cost by more than 90%. The story set off a wide debate about microservices."
+ ],
+ "problem": {
+  "text": [
+   "**Too many state transitions:** the service performed several state transitions for every second of every stream.",
+   "**Limits and per-step pricing:** it hit account limits quickly, and Step Functions charges per transition.",
+   "**Expensive handoffs:** passing captured video frames between components through S3 caused a high number of costly calls.",
+   "**No real benefit:** the distributed design wasn't buying anything for this workload."
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Look at where the work and data actually flow.** Frames moved between components every second, so every boundary was paid for many times.",
+   "**Pack the components into one process.** Detectors and media conversion now share memory, so no S3 handoff is needed.",
+   "**Orchestrate inside the instance.** A lightweight in-process orchestration replaced Step Functions.",
+   "**Scale the whole unit.** Run copies on EC2 and ECS with a thin layer that spreads customer requests across them.",
+   "**Use cheaper long-running compute.** EC2 savings plans lowered cost further."
+  ],
+  "scenes": "system-design/prime-video-monolith.scenes.json"
+ },
+ "takeaways": [
+  "**Boundaries cost money and latency:** split where data rarely crosses, not where it flows every second.",
+  "**Pricing models shape architecture:** per-transition and per-call billing punished a chatty design.",
+  "**Decide case by case:** microservices and serverless work at scale, but not for every workload.",
+  "**Changing your mind is fine:** reverting a split is a valid engineering result."
+ ],
+ "numbers": [
+  [
+   "90%+",
+   "lower infrastructure cost"
+  ],
+  [
+   "1",
+   "process instead of distributed steps"
+  ],
+  [
+   "1000s",
+   "concurrent streams monitored"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Before splitting, estimate **how much data crosses each boundary** per second and what each crossing costs.",
+   "Check the **billing unit** of managed services against your call volume.",
+   "Keep chatty components that share data **in one process**, and split along quiet seams.",
+   "Scale a monolith **horizontally** behind a thin router before reaching for distribution."
+  ],
+  "tradeoffs": [
+   "One process means components scale together, not separately.",
+   "A single deployable couples their releases."
+  ],
+  "avoid": [
+   "Parts with very different scaling or team ownership: those can still be worth splitting."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "What made the distributed design so expensive?",
+   "options": [
+    "Too many engineers",
+    "Several state transitions per second per stream, billed per transition, plus S3 handoffs",
+    "Large databases",
+    "Slow networks"
+   ],
+   "answer": 1,
+   "why": "The architecture turned a high-frequency internal data flow into billable network events."
+  },
+  {
+   "q": "What did moving into one process remove?",
+   "options": [
+    "The need for monitoring",
+    "The S3 handoff between components, since they now share memory",
+    "All servers",
+    "The CDN"
+   ],
+   "answer": 1,
+   "why": "In-process calls cost nothing per call; network and storage hops do."
+  },
+  {
+   "q": "What is the general lesson?",
+   "options": [
+    "Never use microservices",
+    "Choose monolith or microservices case by case, based on how data flows and what it costs",
+    "Always use serverless",
+    "Monoliths can't scale"
+   ],
+   "answer": 1,
+   "why": "The team's own conclusion: both are tools; the workload decides."
+  }
+ ]
+}

@@ -1,0 +1,244 @@
+{
+ "title": "Placing data across millions of disks",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "client",
+   "label": "Clients",
+   "sub": "bursty workloads",
+   "icon": "groups",
+   "x": 120,
+   "y": 250,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "fe",
+   "label": "Front end",
+   "sub": "REST API",
+   "icon": "api",
+   "x": 400,
+   "y": 130,
+   "color": "violet"
+  },
+  {
+   "id": "ns",
+   "label": "Namespace",
+   "sub": "bucket + key → shards",
+   "icon": "account_tree",
+   "x": 400,
+   "y": 370,
+   "color": "teal",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "disks",
+   "label": "Storage fleet",
+   "sub": "millions of HDDs",
+   "icon": "storage",
+   "x": 760,
+   "y": 250,
+   "color": "sky",
+   "kind": "db"
+  },
+  {
+   "id": "hot",
+   "label": "One disk",
+   "sub": "~120 IOPS",
+   "icon": "album",
+   "x": 760,
+   "y": 410,
+   "color": "peach",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "client",
+   "fe"
+  ],
+  [
+   "fe",
+   "ns"
+  ],
+  [
+   "fe",
+   "disks"
+  ],
+  [
+   "fe",
+   "hot"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "spread",
+   "label": "Disks a burst can use"
+  },
+  {
+   "id": "tail",
+   "label": "Tail latency"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Physics",
+   "icon": "album",
+   "title": "Disks grew, but not faster",
+   "show": [
+    "hot"
+   ],
+   "active": [
+    "fe",
+    "hot"
+   ],
+   "flows": [
+    {
+     "from": "fe",
+     "to": "hot",
+     "label": "random reads",
+     "delay": 0,
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "hot"
+   ],
+   "caption": "About 120 random I/Os a second per disk, roughly the same as in 2006.",
+   "explain": [
+    "Capacity grew 7.2 million times since 1956.",
+    "So hotspots, not space, limit performance."
+   ],
+   "counters": {
+    "spread": "1",
+    "tail": "high"
+   }
+  },
+  {
+   "name": "Smooth",
+   "icon": "stacked_line_chart",
+   "title": "Millions of bursty workloads add up smooth",
+   "active": [
+    "client",
+    "fe"
+   ],
+   "flows": [
+    {
+     "from": "client",
+     "to": "fe",
+     "label": "bursts",
+     "delay": 0,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Each workload is spiky; together they are predictable.",
+   "explain": [
+    "No single workload moves the aggregate peak.",
+    "That's what makes wide spreading work."
+   ],
+   "counters": {
+    "spread": "—",
+    "tail": "—"
+   }
+  },
+  {
+   "name": "Spread",
+   "icon": "scatter_plot",
+   "title": "Spread each bucket over many disks",
+   "show": [
+    "ns"
+   ],
+   "active": [
+    "fe",
+    "ns",
+    "disks"
+   ],
+   "flows": [
+    {
+     "from": "fe",
+     "to": "ns",
+     "label": "where are the shards?",
+     "delay": 0
+    },
+    {
+     "from": "fe",
+     "to": "disks",
+     "label": "read shards from many disks",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "A burst can draw on over a million disks; no single disk gets hot.",
+   "explain": [
+    "A customer's data is a tiny part of any disk.",
+    "That isolates workloads from each other."
+   ],
+   "counters": {
+    "spread": "1M+",
+    "tail": "low"
+   }
+  },
+  {
+   "name": "Redundancy",
+   "icon": "content_copy",
+   "title": "Copies and parity, for durability and load",
+   "show": [
+    "ns"
+   ],
+   "active": [
+    "ns",
+    "disks"
+   ],
+   "flows": [
+    {
+     "from": "ns",
+     "to": "disks",
+     "label": "k data + m parity",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Erasure coding survives failures with less space; replicas give read choice.",
+   "explain": [
+    "Reads can avoid busy disks.",
+    "Bit errors (1 in 10¹⁵) are expected and handled."
+   ],
+   "counters": {
+    "spread": "1M+",
+    "tail": "low"
+   }
+  },
+  {
+   "name": "People",
+   "icon": "verified_user",
+   "title": "Durability reviews and a verified store",
+   "show": [
+    "ns"
+   ],
+   "active": [
+    "fe",
+    "disks"
+   ],
+   "flows": [
+    {
+     "from": "fe",
+     "to": "disks",
+     "label": "ShardStore (Rust)",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Changes get threat-model style reviews; ShardStore is checked against a 1% model.",
+   "explain": [
+    "The model is tested on every commit.",
+    "Ownership keeps 11 nines of durability."
+   ],
+   "counters": {
+    "spread": "1M+",
+    "tail": "low"
+   }
+  }
+ ]
+}

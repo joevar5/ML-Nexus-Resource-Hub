@@ -1,0 +1,243 @@
+{
+ "title": "Snowflake ids, no central counter",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "svc",
+   "label": "Tweet service",
+   "sub": "needs an id",
+   "icon": "chat",
+   "x": 120,
+   "y": 250,
+   "color": "slate"
+  },
+  {
+   "id": "db",
+   "label": "MySQL counter",
+   "sub": "one database",
+   "icon": "database",
+   "x": 420,
+   "y": 130,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "zk",
+   "label": "ZooKeeper",
+   "sub": "assigns worker ids",
+   "icon": "hub",
+   "x": 420,
+   "y": 370,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "w1",
+   "label": "Snowflake worker 3",
+   "sub": "time · 3 · seq",
+   "icon": "tag",
+   "x": 760,
+   "y": 130,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "w2",
+   "label": "Snowflake worker 4",
+   "sub": "time · 4 · seq",
+   "icon": "tag",
+   "x": 760,
+   "y": 370,
+   "color": "violet",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "svc",
+   "db"
+  ],
+  [
+   "zk",
+   "w1"
+  ],
+  [
+   "zk",
+   "w2"
+  ],
+  [
+   "svc",
+   "w1"
+  ],
+  [
+   "svc",
+   "w2"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "rate",
+   "label": "Ids per second"
+  },
+  {
+   "id": "coord",
+   "label": "Coordination per id"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "One database hands out ids",
+   "active": [
+    "svc",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "svc",
+     "to": "db",
+     "label": "next id?",
+     "delay": 0,
+     "kind": "obs"
+    }
+   ],
+   "warn": [
+    "db"
+   ],
+   "caption": "Fine on one MySQL; gone once data moves to Cassandra and shards.",
+   "explain": [
+    "Every id needs a trip to one place.",
+    "That place is a bottleneck and a single point of failure."
+   ],
+   "counters": {
+    "rate": "limited",
+    "coord": "every id"
+   }
+  },
+  {
+   "name": "Options",
+   "icon": "rule",
+   "title": "Ticket servers, UUIDs, ZooKeeper: all rejected",
+   "active": [
+    "svc",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "svc",
+     "to": "db",
+     "label": "ticket server?",
+     "delay": 0,
+     "kind": "err"
+    }
+   ],
+   "caption": "Ticket servers lacked ordering, UUIDs needed 128 bits, ZooKeeper was too slow.",
+   "explain": [
+    "The ids had to stay 64 bits.",
+    "And be roughly sortable by time."
+   ],
+   "counters": {
+    "rate": "limited",
+    "coord": "every id"
+   }
+  },
+  {
+   "name": "Workers",
+   "icon": "hub",
+   "title": "Assign worker numbers once",
+   "show": [
+    "zk",
+    "w1",
+    "w2"
+   ],
+   "active": [
+    "zk",
+    "w1",
+    "w2"
+   ],
+   "flows": [
+    {
+     "from": "zk",
+     "to": "w1",
+     "label": "you are 3",
+     "delay": 0
+    },
+    {
+     "from": "zk",
+     "to": "w2",
+     "label": "you are 4",
+     "delay": 0.3
+    }
+   ],
+   "dim": [
+    "db"
+   ],
+   "caption": "Workers get their number at startup, then never coordinate again.",
+   "explain": [
+    "A config file can set it instead.",
+    "Sequences are per thread."
+   ],
+   "counters": {
+    "rate": "—",
+    "coord": "startup only"
+   }
+  },
+  {
+   "name": "Ids",
+   "icon": "tag",
+   "title": "timestamp · worker · sequence",
+   "show": [
+    "zk",
+    "w1",
+    "w2"
+   ],
+   "active": [
+    "svc",
+    "w1",
+    "w2"
+   ],
+   "flows": [
+    {
+     "from": "svc",
+     "to": "w1",
+     "label": "id?",
+     "delay": 0
+    },
+    {
+     "from": "w1",
+     "to": "svc",
+     "label": "1287…·3·0",
+     "delay": 0.5,
+     "kind": "ok"
+    },
+    {
+     "from": "svc",
+     "to": "w2",
+     "label": "id?",
+     "delay": 0.9
+    },
+    {
+     "from": "w2",
+     "to": "svc",
+     "label": "1287…·4·0",
+     "delay": 1.4,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "db"
+   ],
+   "caption": "Different workers can never collide; each issues tens of thousands a second.",
+   "explain": [
+    "Time first, so ids sort roughly by creation.",
+    "k-sorted: within about a second."
+   ],
+   "counters": {
+    "rate": "10,000s",
+    "coord": "none"
+   }
+  }
+ ]
+}
