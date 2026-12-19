@@ -1,0 +1,276 @@
+{
+ "title": "Co-editing one Figma file",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "a",
+   "label": "Client A",
+   "sub": "browser",
+   "icon": "person",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "b",
+   "label": "Client B",
+   "sub": "browser",
+   "icon": "person",
+   "x": 120,
+   "y": 370,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "srv",
+   "label": "Multiplayer server",
+   "sub": "one process per file",
+   "icon": "dns",
+   "x": 480,
+   "y": 250,
+   "color": "violet"
+  },
+  {
+   "id": "doc",
+   "label": "Document",
+   "sub": "object → property → value",
+   "icon": "account_tree",
+   "x": 820,
+   "y": 250,
+   "color": "lime",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "a",
+   "srv"
+  ],
+  [
+   "b",
+   "srv"
+  ],
+  [
+   "srv",
+   "doc"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "conflicts",
+   "label": "Conflicts"
+  },
+  {
+   "id": "order",
+   "label": "Who orders edits"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Connect",
+   "icon": "login",
+   "title": "Download the file, then sync over WebSockets",
+   "active": [
+    "a",
+    "b",
+    "srv",
+    "doc"
+   ],
+   "flows": [
+    {
+     "from": "doc",
+     "to": "srv",
+     "label": "load file",
+     "delay": 0
+    },
+    {
+     "from": "srv",
+     "to": "a",
+     "label": "full copy",
+     "delay": 0.6
+    },
+    {
+     "from": "srv",
+     "to": "b",
+     "label": "full copy",
+     "delay": 0.8
+    }
+   ],
+   "caption": "After loading, every change flows both ways over the socket.",
+   "explain": [
+    "Offline edits are reapplied on top of a fresh copy.",
+    "One server process per open document."
+   ],
+   "counters": {
+    "conflicts": "—",
+    "order": "server"
+   }
+  },
+  {
+   "name": "No clash",
+   "icon": "done_all",
+   "title": "Different properties never conflict",
+   "active": [
+    "a",
+    "b",
+    "srv"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "srv",
+     "label": "rect.color = red",
+     "delay": 0
+    },
+    {
+     "from": "b",
+     "to": "srv",
+     "label": "rect.width = 200",
+     "delay": 0.2
+    },
+    {
+     "from": "srv",
+     "to": "doc",
+     "label": "both kept",
+     "delay": 0.9,
+     "kind": "ok"
+    }
+   ],
+   "caption": "The document is a map of objects to properties to values.",
+   "explain": [
+    "Changes to different fields both survive.",
+    "Most real edits are like this."
+   ],
+   "counters": {
+    "conflicts": "0",
+    "order": "server"
+   }
+  },
+  {
+   "name": "Same field",
+   "icon": "compare_arrows",
+   "title": "Same property: the last one to the server wins",
+   "active": [
+    "a",
+    "b",
+    "srv"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "srv",
+     "label": "color = red",
+     "delay": 0
+    },
+    {
+     "from": "b",
+     "to": "srv",
+     "label": "color = blue",
+     "delay": 0.3
+    },
+    {
+     "from": "srv",
+     "to": "doc",
+     "label": "blue",
+     "delay": 1.0,
+     "kind": "obs"
+    }
+   ],
+   "tags": [
+    {
+     "on": "doc",
+     "text": "color = blue"
+    }
+   ],
+   "caption": "Like a last-writer-wins register, with the server defining order.",
+   "explain": [
+    "No timestamps are needed.",
+    "Text in one field is replaced, never merged."
+   ],
+   "counters": {
+    "conflicts": "1",
+    "order": "server"
+   }
+  },
+  {
+   "name": "Flicker",
+   "icon": "visibility",
+   "title": "Keep showing your own pending edit",
+   "active": [
+    "a",
+    "srv"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "srv",
+     "label": "x = 40 (pending)",
+     "delay": 0
+    },
+    {
+     "from": "srv",
+     "to": "a",
+     "label": "x = 10 (older)",
+     "delay": 0.7,
+     "kind": "err"
+    }
+   ],
+   "tags": [
+    {
+     "on": "a",
+     "text": "ignores stale echo"
+    }
+   ],
+   "caption": "A drops the older server value that conflicts with its unacknowledged change.",
+   "explain": [
+    "Its own edit is the best guess of the final value.",
+    "No jumping back and forth on screen."
+   ],
+   "counters": {
+    "conflicts": "1",
+    "order": "server"
+   }
+  },
+  {
+   "name": "Tree",
+   "icon": "account_tree",
+   "title": "Server rejects moves that would make a cycle",
+   "active": [
+    "a",
+    "b",
+    "srv"
+   ],
+   "flows": [
+    {
+     "from": "a",
+     "to": "srv",
+     "label": "A under B",
+     "delay": 0
+    },
+    {
+     "from": "b",
+     "to": "srv",
+     "label": "B under A",
+     "delay": 0.3
+    },
+    {
+     "from": "srv",
+     "to": "b",
+     "label": "rejected",
+     "delay": 1.0,
+     "kind": "err"
+    }
+   ],
+   "caption": "Parent is a property on the child; cycles are refused.",
+   "explain": [
+    "Children are ordered by fractional positions between 0 and 1.",
+    "Insert between two siblings by averaging their positions."
+   ],
+   "counters": {
+    "conflicts": "1",
+    "order": "server"
+   }
+  }
+ ]
+}

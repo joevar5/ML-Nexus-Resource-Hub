@@ -1,0 +1,318 @@
+{
+ "title": "Live from venue to viewer",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "venue",
+   "label": "Venue",
+   "sub": "contribution encoder",
+   "icon": "videocam",
+   "x": 110,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "hub",
+   "label": "Broadcast hub",
+   "sub": "aggregates feeds",
+   "icon": "hub",
+   "x": 330,
+   "y": 130,
+   "color": "teal",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "enc1",
+   "label": "Pipeline A",
+   "sub": "region 1 encode",
+   "icon": "memory",
+   "x": 570,
+   "y": 130,
+   "color": "violet"
+  },
+  {
+   "id": "enc2",
+   "label": "Pipeline B",
+   "sub": "region 2 encode",
+   "icon": "memory",
+   "x": 570,
+   "y": 370,
+   "color": "violet",
+   "hidden": true
+  },
+  {
+   "id": "origin",
+   "label": "Live origin",
+   "sub": "media-aware",
+   "icon": "dns",
+   "x": 800,
+   "y": 250,
+   "color": "sky",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "ops",
+   "label": "Control Room",
+   "sub": "operators",
+   "icon": "monitor_heart",
+   "x": 330,
+   "y": 370,
+   "color": "peach",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "venue",
+   "hub"
+  ],
+  [
+   "venue",
+   "enc1"
+  ],
+  [
+   "hub",
+   "enc1"
+  ],
+  [
+   "hub",
+   "enc2"
+  ],
+  [
+   "enc1",
+   "origin"
+  ],
+  [
+   "enc2",
+   "origin"
+  ],
+  [
+   "ops",
+   "enc1"
+  ],
+  [
+   "ops",
+   "enc2"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "paths",
+   "label": "Ingest paths"
+  },
+  {
+   "id": "spof",
+   "label": "Single points of failure"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Venue straight to one encoder",
+   "active": [
+    "venue",
+    "enc1"
+   ],
+   "flows": [
+    {
+     "from": "venue",
+     "to": "enc1",
+     "label": "one feed",
+     "delay": 0,
+     "kind": "obs"
+    }
+   ],
+   "warn": [
+    "enc1"
+   ],
+   "caption": "The first shows used direct venue-to-cloud circuits.",
+   "explain": [
+    "It worked, but every venue was different.",
+    "One path down meant the stream was down."
+   ],
+   "counters": {
+    "paths": "1–2",
+    "spof": "many"
+   }
+  },
+  {
+   "name": "Hub",
+   "icon": "hub",
+   "title": "Gather feeds at a broadcast hub",
+   "show": [
+    "hub",
+    "enc2"
+   ],
+   "active": [
+    "venue",
+    "hub",
+    "enc1",
+    "enc2"
+   ],
+   "flows": [
+    {
+     "from": "venue",
+     "to": "hub",
+     "label": "production feed",
+     "delay": 0
+    },
+    {
+     "from": "hub",
+     "to": "enc1",
+     "label": "path ×2",
+     "delay": 0.6,
+     "kind": "ok"
+    },
+    {
+     "from": "hub",
+     "to": "enc2",
+     "label": "path ×2",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Two regions each get the feed over two managed paths: four streams.",
+   "explain": [
+    "SMPTE 2022-7 keeps the best packet from either path.",
+    "A failed path doesn't reach the encoders."
+   ],
+   "counters": {
+    "paths": "4",
+    "spof": "fewer"
+   }
+  },
+  {
+   "name": "Dual encode",
+   "icon": "content_copy",
+   "title": "Two pipelines, interchangeable segments",
+   "show": [
+    "hub",
+    "enc2"
+   ],
+   "active": [
+    "enc1",
+    "enc2"
+   ],
+   "flows": [
+    {
+     "from": "hub",
+     "to": "enc1",
+     "label": "timecoded frames",
+     "delay": 0
+    },
+    {
+     "from": "hub",
+     "to": "enc2",
+     "label": "timecoded frames",
+     "delay": 0.2
+    }
+   ],
+   "tags": [
+    {
+     "on": "enc1",
+     "text": "epoch locked"
+    }
+   ],
+   "caption": "Fixed 2-second segments and timecodes make A's and B's segments swappable.",
+   "explain": [
+    "Each builds AVC and HEVC bitrate ladders.",
+    "The packager reuses on-demand DRM and device formats."
+   ],
+   "counters": {
+    "paths": "4",
+    "spof": "fewer"
+   }
+  },
+  {
+   "name": "Origin",
+   "icon": "dns",
+   "title": "The origin picks the healthy copy",
+   "show": [
+    "hub",
+    "enc2",
+    "origin"
+   ],
+   "active": [
+    "enc1",
+    "enc2",
+    "origin"
+   ],
+   "flows": [
+    {
+     "from": "enc1",
+     "to": "origin",
+     "label": "segment 812",
+     "delay": 0,
+     "kind": "err"
+    },
+    {
+     "from": "enc2",
+     "to": "origin",
+     "label": "segment 812",
+     "delay": 0.4,
+     "kind": "ok"
+    }
+   ],
+   "caption": "A media-aware origin serves the good candidate of each segment.",
+   "explain": [
+    "Static buckets throttled above 100 RPS and couldn't tell copies apart.",
+    "It's built on Netflix's key-value store."
+   ],
+   "counters": {
+    "paths": "4",
+    "spof": "none on the path"
+   }
+  },
+  {
+   "name": "Operate",
+   "icon": "monitor_heart",
+   "title": "Orchestrated, with a failover button",
+   "show": [
+    "hub",
+    "enc2",
+    "origin",
+    "ops"
+   ],
+   "active": [
+    "ops",
+    "enc1",
+    "enc2"
+   ],
+   "flows": [
+    {
+     "from": "ops",
+     "to": "enc1",
+     "label": "provision",
+     "delay": 0
+    },
+    {
+     "from": "ops",
+     "to": "enc2",
+     "label": "provision",
+     "delay": 0.2
+    },
+    {
+     "from": "ops",
+     "to": "enc2",
+     "label": "fail over",
+     "delay": 1.0,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Identical pipelines per event; operators move traffic between regions in seconds.",
+   "explain": [
+    "Setup is automated to avoid human error.",
+    "The Control Room shows both regions side by side."
+   ],
+   "counters": {
+    "paths": "4",
+    "spof": "none on the path"
+   }
+  }
+ ]
+}

@@ -1,0 +1,232 @@
+{
+ "title": "A big on-sale, admitted in turns",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "fans",
+   "label": "Fans + bots",
+   "sub": "millions arrive",
+   "icon": "groups",
+   "x": 120,
+   "y": 250,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "wait",
+   "label": "Waiting room",
+   "sub": "opens 15–30 min early",
+   "icon": "hourglass_top",
+   "x": 420,
+   "y": 130,
+   "color": "teal",
+   "kind": "tool"
+  },
+  {
+   "id": "queue",
+   "label": "Queue",
+   "sub": "place in line",
+   "icon": "format_list_numbered",
+   "x": 420,
+   "y": 370,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "shop",
+   "label": "Store",
+   "sub": "a few hundred at once",
+   "icon": "shopping_cart",
+   "x": 780,
+   "y": 250,
+   "color": "sky",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "fans",
+   "wait"
+  ],
+  [
+   "wait",
+   "queue"
+  ],
+  [
+   "queue",
+   "shop"
+  ],
+  [
+   "fans",
+   "shop"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "inside",
+   "label": "Shopping now"
+  },
+  {
+   "id": "waiting",
+   "label": "Waiting"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Spike",
+   "icon": "flag",
+   "title": "Everyone arrives at once",
+   "active": [
+    "fans",
+    "wait"
+   ],
+   "flows": [
+    {
+     "from": "fans",
+     "to": "wait",
+     "label": "millions",
+     "delay": 0,
+     "kind": "obs"
+    }
+   ],
+   "warn": [
+    "fans"
+   ],
+   "caption": "Far more fans than seats, all at the same moment.",
+   "explain": [
+    "First-come order would favour bots.",
+    "The store can't serve everyone at once."
+   ],
+   "counters": {
+    "inside": "0",
+    "waiting": "millions"
+   }
+  },
+  {
+   "name": "Wait",
+   "icon": "hourglass_top",
+   "title": "Waiting room before the sale",
+   "active": [
+    "fans",
+    "wait"
+   ],
+   "flows": [
+    {
+     "from": "fans",
+     "to": "wait",
+     "label": "join early",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Joining 15–30 minutes early gives everyone a fair chance at a place.",
+   "explain": [
+    "Joining after the start means the back of the line.",
+    "The page refreshes itself; refreshing by hand can flag you."
+   ],
+   "counters": {
+    "inside": "0",
+    "waiting": "millions"
+   }
+  },
+  {
+   "name": "Queue",
+   "icon": "format_list_numbered",
+   "title": "Places assigned when the sale starts",
+   "show": [
+    "queue"
+   ],
+   "active": [
+    "wait",
+    "queue"
+   ],
+   "flows": [
+    {
+     "from": "wait",
+     "to": "queue",
+     "label": "everyone in line",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Each fan sees their place and gets an alert when it's their turn.",
+   "explain": [
+    "One queue entry per event per fan.",
+    "Suspicious activity is paused at this point."
+   ],
+   "counters": {
+    "inside": "0",
+    "waiting": "in line"
+   }
+  },
+  {
+   "name": "Admit",
+   "icon": "login",
+   "title": "Let a few hundred shop at a time",
+   "show": [
+    "queue",
+    "shop"
+   ],
+   "active": [
+    "queue",
+    "shop"
+   ],
+   "flows": [
+    {
+     "from": "queue",
+     "to": "shop",
+     "label": "next few hundred",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "tags": [
+    {
+     "on": "shop",
+     "text": "10-min hold"
+    }
+   ],
+   "caption": "More are let in only as space opens.",
+   "explain": [
+    "Shoppers can browse the whole venue map calmly.",
+    "Your turn is held for 10 minutes."
+   ],
+   "counters": {
+    "inside": "few hundred",
+    "waiting": "in line"
+   }
+  },
+  {
+   "name": "Bots",
+   "icon": "block",
+   "title": "Bots stopped at the door",
+   "show": [
+    "queue",
+    "shop"
+   ],
+   "active": [
+    "fans",
+    "queue"
+   ],
+   "flows": [
+    {
+     "from": "fans",
+     "to": "shop",
+     "label": "skip the queue?",
+     "delay": 0,
+     "kind": "err"
+    }
+   ],
+   "caption": "The queue can't be skipped, and suspicious accounts are paused.",
+   "explain": [
+    "Tickets are still first come, first served once inside.",
+    "The store only sees paced, human traffic."
+   ],
+   "counters": {
+    "inside": "few hundred",
+    "waiting": "in line"
+   }
+  }
+ ]
+}

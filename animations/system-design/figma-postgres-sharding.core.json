@@ -1,0 +1,130 @@
+{
+ "title": "How Figma's databases team lived to tell the scale",
+ "team": "Figma",
+ "date": "Mar 2024",
+ "link": "https://www.figma.com/blog/how-figmas-databases-team-lived-to-tell-the-scale/",
+ "hook": "How do you horizontally shard Postgres without rewriting the app or taking downtime?",
+ "learn": [
+  "Why vertical partitioning ran out",
+  "**Colos**: groups of tables that share a shard key",
+  "**Logical sharding with views** before any physical move",
+  "**DBProxy**: a query engine that routes and scatter-gathers"
+ ],
+ "about": [
+  "Figma's database stack grew almost 100× from 2020. After caching, read replicas and a dozen vertically partitioned databases, its biggest tables still outgrew a single Postgres instance.",
+  "This post explains the nine-month project to horizontally shard RDS Postgres in-house, and the choices that kept it incremental and reversible."
+ ],
+ "problem": {
+  "text": [
+   "**Tables too big:** several terabytes and billions of rows, causing trouble during Postgres vacuums.",
+   "**IOPS limits:** the highest-write tables would soon exceed what RDS supports.",
+   "**Vertical partitioning stops at one table:** a single table can't be split that way.",
+   "**Little runway:** only months left, so a full move to another database was too risky."
+  ],
+  "numbers": [
+   [
+    "~100×",
+    "growth since 2020"
+   ],
+   [
+    "TBs",
+    "per large table"
+   ],
+   [
+    "months",
+    "of runway left"
+   ]
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Choose a few shard keys.** UserID, FileID or OrgID; almost every table fits one, avoiding a costly new composite key.",
+   "**Group tables into colos.** Tables sharing a key and layout support joins and transactions within one key.",
+   "**Hash the key for routing.** Ids were auto-increment or timestamp-prefixed, so hashing spreads them evenly, at the cost of range scans.",
+   "**Shard logically with views.** Each shard is a Postgres view over the unsharded table; reads and writes route through views, and rollback is a config change.",
+   "**Route with DBProxy.** A Go service parses SQL, finds the shard key, rewrites the query per physical shard, and scatter-gathers when the key is missing.",
+   "**Support the common 90%.** Shadow planning on live traffic picked which queries to allow; joins only within a colo on the shard key.",
+   "**Split physically last.** Copy the data, then fail over from one database to many."
+  ],
+  "scenes": "system-design/figma-postgres-sharding.scenes.json"
+ },
+ "takeaways": [
+  "**Separate logical from physical sharding:** prove routing safely before moving any data.",
+  "**Support a subset of SQL:** the common 90% kept the proxy simple.",
+  "**Hash keys that are sequential:** otherwise new rows pile onto one shard.",
+  "**Keep every step reversible:** rollback cost seconds, not weeks.",
+  "**Scatter-gather doesn't scale:** each one loads every shard like an unsharded query."
+ ],
+ "numbers": [
+  [
+   "9 months",
+   "to shard the first table"
+  ],
+  [
+   "Sep 2023",
+   "first sharded table shipped"
+  ],
+  [
+   "10 s",
+   "partial availability during failover"
+  ],
+  [
+   "< 10%",
+   "worst-case overhead of views"
+  ],
+  [
+   "90%",
+   "of queries supported"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Measure each database's limits (CPU, IO, table size, rows written) to know **runway per shard**.",
+   "Pick shard keys most queries already include, and group related tables into **colocations**.",
+   "Roll out sharded routing **logically first**, behind a percentage flag.",
+   "Shadow-run the query planner on production traffic to find queries that won't work sharded."
+  ],
+  "tradeoffs": [
+   "No atomic cross-shard transactions; product code must handle partial commits.",
+   "Foreign keys and global unique indexes are only enforced within the shard key."
+  ],
+  "avoid": [
+   "Sharding before you've used replicas, caching and vertical partitioning: it's the most complex lever."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why did Figma hash the shard key instead of routing on it directly?",
+   "options": [
+    "Hashing is required by Postgres",
+    "Keys were sequential, so raw ranges would put most new data on one shard",
+    "To encrypt user ids",
+    "To make range scans faster"
+   ],
+   "answer": 1,
+   "why": "Auto-increment and timestamp-prefixed ids cluster; hashing spreads them evenly."
+  },
+  {
+   "q": "What did logical sharding with views buy them?",
+   "options": [
+    "Faster queries",
+    "A low-risk rollout of sharded routing, reversible in seconds, before moving data",
+    "Smaller tables on disk",
+    "Cross-shard transactions"
+   ],
+   "answer": 1,
+   "why": "The app behaves as if sharded while the data still sits in one database."
+  },
+  {
+   "q": "Why not move to CockroachDB, Spanner or Vitess?",
+   "options": [
+    "They don't support SQL",
+    "A full data migration and rebuilding expertise was too risky with months of runway",
+    "They are too slow",
+    "Figma uses MySQL"
+   ],
+   "answer": 1,
+   "why": "They favoured a known, incremental path on RDS Postgres under deadline pressure."
+  }
+ ]
+}

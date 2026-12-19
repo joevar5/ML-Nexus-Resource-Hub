@@ -1,0 +1,118 @@
+{
+ "title": "H3: Uber's Hexagonal Hierarchical Spatial Index",
+ "team": "Uber",
+ "date": "Jun 2018",
+ "link": "https://www.uber.com/blog/h3/",
+ "hook": "How do you bucket millions of moving riders and drivers into areas you can price and dispatch on?",
+ "learn": [
+  "Why Uber analyses **cells**, not exact points or zip codes",
+  "Why **hexagons** beat squares for things that move",
+  "How **16 resolutions** and 64-bit ids make zooming a bit operation",
+  "**kRing** neighbours and **compaction** for fast area queries"
+ ],
+ "about": [
+  "H3 is the grid system Uber built and open-sourced for pricing, dispatch and spatial analysis. It covers the Earth in hexagonal cells at sixteen sizes, each with a 64-bit id.",
+  "The post explains why a grid, why hexagons, how the grid is laid out on an icosahedron, and the main functions: index a point, find neighbours, compact sets of cells."
+ ],
+ "problem": {
+  "text": [
+   "**Points are too fine:** analysing every exact event location across a city is very difficult and expensive.",
+   "**Zones are messy:** zip codes have odd shapes and change for unrelated reasons; hand-drawn zones need constant upkeep.",
+   "**Squares are uneven:** a square has edge neighbours and corner neighbours at two different distances.",
+   "**Map projections distort:** a Mercator grid gives cells of very different areas."
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Bucket every event into a cell.** Requests, trips and drivers are counted per hexagon, and surge pricing compares supply and demand per hexagon.",
+   "**Use hexagons.** Every neighbour is the same distance from the centre, which cuts error when people move and makes radius queries easy.",
+   "**Lay the grid on an icosahedron.** 122 base cells, with 12 pentagons placed in the oceans, avoid the worst projection distortion.",
+   "**Nest 16 resolutions.** Each finer level has cells one seventh the area; truncating a 64-bit id gives its parent cell.",
+   "**Query areas by rings.** kRing returns every cell within k steps, an approximation of a circle around a point.",
+   "**Compact big areas.** A region of 10,633 cells at resolution 6 compacts to 901 mixed-size cells."
+  ],
+  "scenes": "system-design/uber-h3.scenes.json"
+ },
+ "takeaways": [
+  "**Analyse areas, not points:** a grid turns \"near\" into a cheap set lookup.",
+  "**Hexagons suit motion:** one neighbour distance means less error as things move between cells.",
+  "**Hierarchical ids make zoom cheap:** a parent is a bit operation away.",
+  "**Pick a stable grid over human zones:** it doesn't change when cities redraw borders."
+ ],
+ "numbers": [
+  [
+   "16",
+   "resolutions"
+  ],
+  [
+   "1/7",
+   "area of each finer cell"
+  ],
+  [
+   "122",
+   "base cells"
+  ],
+  [
+   "12",
+   "pentagons, all at sea"
+  ],
+  [
+   "10,633 → 901",
+   "cells after compaction"
+  ],
+  [
+   "64-bit",
+   "cell id"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Index live locations by **cell id** and look up neighbours with a ring, instead of scanning distances.",
+   "Choose a **resolution per job**: coarse for city pricing, fine for pickup matching.",
+   "Store aggregates (supply, demand) **per cell** so maps and pricing read precomputed counts.",
+   "Shard location data **by coarse cell** so a city's traffic spreads but neighbours stay close."
+  ],
+  "tradeoffs": [
+   "Cells don't follow streets or neighbourhoods; you cluster cells to approximate them.",
+   "Children only approximately nest inside parents, so truncation adds small shape error."
+  ],
+  "avoid": [
+   "Exact geometry jobs, like whether a point is inside a legal boundary: use the real polygon."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why did Uber choose hexagons over squares?",
+   "options": [
+    "Hexagons use less storage",
+    "Every neighbour is the same distance away, which reduces error as people move",
+    "Squares can't cover the Earth",
+    "Hexagons are faster to draw"
+   ],
+   "answer": 1,
+   "why": "Squares have edge and corner neighbours at two distances; hexagons have one, which makes movement and smoothing simpler."
+  },
+  {
+   "q": "How do you get a cell's coarser parent in H3?",
+   "options": [
+    "Query a lookup service",
+    "Truncate the 64-bit id",
+    "Recompute from latitude and longitude only",
+    "You can't; resolutions are independent"
+   ],
+   "answer": 1,
+   "why": "The id encodes the hierarchy, so zooming out is a cheap bit operation."
+  },
+  {
+   "q": "Why not use zip codes for surge pricing?",
+   "options": [
+    "They are too small",
+    "Their shapes and sizes vary and change for reasons unrelated to rides",
+    "They don't exist outside the US only",
+    "They can't be stored in a database"
+   ],
+   "answer": 1,
+   "why": "Analysis needs comparable, stable areas; postal zones are neither."
+  }
+ ]
+}

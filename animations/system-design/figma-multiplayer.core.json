@@ -1,0 +1,107 @@
+{
+ "title": "How Figma's multiplayer technology works",
+ "team": "Figma",
+ "date": "Oct 2019",
+ "link": "https://www.figma.com/blog/how-figmas-multiplayer-technology-works/",
+ "hook": "Do you need operational transforms for real-time co-editing, or is something simpler enough?",
+ "learn": [
+  "Why Figma skipped **operational transforms (OT)**",
+  "A document as **(object, property, value)** with last-writer-wins per property",
+  "Avoiding **flicker** for your own unacknowledged edits",
+  "Trees, **fractional indexing** and multiplayer **undo**"
+ ],
+ "about": [
+  "Figma's co-founder explains the system behind live collaborative editing in Figma. Clients talk to a server over WebSockets, with one server process per open document.",
+  "Instead of OT, Figma borrowed ideas from CRDTs and simplified them, because a central server can decide the order of edits."
+ ],
+ "problem": {
+  "text": [
+   "**OT is complex:** the standard algorithm behind Google Docs explodes into hard-to-reason-about cases.",
+   "**A design tool isn't a text editor:** Figma edits objects and properties, not long runs of characters.",
+   "**Edits must feel instant:** changes apply locally before the server confirms them.",
+   "**Trees can break:** two people moving objects at once can create cycles in the layer tree."
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Load, then sync.** A client downloads the file, then sends and receives changes over a WebSocket; offline edits are reapplied on reconnect.",
+   "**Model the document as a two-level map.** `Map<ObjectID, Map<Property, Value>>`: changes to different properties or objects never conflict.",
+   "**Last writer wins, ordered by the server.** For the same property on the same object, the last value the server receives wins, with no timestamps needed.",
+   "**Hide your own pending edits from flicker.** A client ignores incoming server values that conflict with its own unacknowledged change.",
+   "**Make ids unique offline.** Each client's id is part of every new object id.",
+   "**Keep the tree valid.** The parent link is a property on the child; the server rejects moves that would form a cycle.",
+   "**Order children by fractions.** A position between 0 and 1 lets you insert between two siblings by averaging their positions."
+  ],
+  "scenes": "system-design/figma-multiplayer.scenes.json"
+ },
+ "takeaways": [
+  "**Use the simplest model that fits:** a design tool didn't need OT's power.",
+  "**A central server simplifies CRDT ideas:** it defines order, so no clocks or extra metadata.",
+  "**Conflicts only where they must happen:** per-property last-writer-wins avoids most clashes.",
+  "**Prototype first:** a simulator with three clients made the hard cases visible early."
+ ],
+ "numbers": [
+  [
+   "1",
+   "server process per document"
+  ],
+  [
+   "2-level",
+   "map: object → property → value"
+  ],
+  [
+   "0–1",
+   "fractional index for order"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Model shared state as **small independent fields**, so most concurrent edits don't touch the same one.",
+   "If you have a server, let it **order** operations instead of building a fully decentralised CRDT.",
+   "Apply edits **optimistically** on the client and drop server echoes that conflict with pending ones.",
+   "Use **fractional indexing** for ordered lists that many people reorder."
+  ],
+  "tradeoffs": [
+   "Two people typing in the same text field get one value or the other, never a merge.",
+   "A temporary reparenting cycle can make an object vanish until the server answers."
+  ],
+  "avoid": [
+   "Long collaborative text, like documents: there OT or a text CRDT is the right tool."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why could Figma skip operational transforms?",
+   "options": [
+    "OT is patented",
+    "It edits object properties, not long text, and a server orders edits",
+    "Browsers don't support OT",
+    "It doesn't allow offline editing"
+   ],
+   "answer": 1,
+   "why": "OT shines for character-level text merging; Figma's property edits only need ordering."
+  },
+  {
+   "q": "Two people change the same object's colour at once. What does Figma keep?",
+   "options": [
+    "Both colours, blended",
+    "The value the server receives last",
+    "The older value",
+    "It asks the users"
+   ],
+   "answer": 1,
+   "why": "Per-property last-writer-wins, with the server deciding the order."
+  },
+  {
+   "q": "How does a client avoid flicker when the server sends an older conflicting value?",
+   "options": [
+    "It locks the property",
+    "It ignores incoming values that conflict with its own unacknowledged change",
+    "It waits for every ack before showing edits",
+    "It reloads the document"
+   ],
+   "answer": 1,
+   "why": "Its own pending edit is the best guess of the final value, so it keeps showing that."
+  }
+ ]
+}

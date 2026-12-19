@@ -1,0 +1,280 @@
+{
+ "title": "Finding stale cache entries",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "client",
+   "label": "Writer",
+   "sub": "updates x",
+   "icon": "edit",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "db",
+   "label": "Database",
+   "sub": "source of truth",
+   "icon": "database",
+   "x": 450,
+   "y": 130,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "cache",
+   "label": "Cache host",
+   "sub": "TAO / Memcache",
+   "icon": "memory",
+   "x": 450,
+   "y": 370,
+   "color": "lime",
+   "kind": "db"
+  },
+  {
+   "id": "pol",
+   "label": "Polaris",
+   "sub": "checks invariants",
+   "icon": "policy",
+   "x": 800,
+   "y": 370,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "trace",
+   "label": "Consistency tracing",
+   "sub": "risky window only",
+   "icon": "timeline",
+   "x": 800,
+   "y": 130,
+   "color": "sky",
+   "kind": "tool",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "client",
+   "db"
+  ],
+  [
+   "db",
+   "cache"
+  ],
+  [
+   "pol",
+   "cache"
+  ],
+  [
+   "pol",
+   "db"
+  ],
+  [
+   "trace",
+   "cache"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "nines",
+   "label": "Consistent in 5 min"
+  },
+  {
+   "id": "debug",
+   "label": "Time to find a bug"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Race",
+   "icon": "sync_problem",
+   "title": "A late fill overwrites a newer value",
+   "active": [
+    "client",
+    "db",
+    "cache"
+   ],
+   "flows": [
+    {
+     "from": "db",
+     "to": "cache",
+     "label": "fill: x = 42 (slow)",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "client",
+     "to": "db",
+     "label": "x = 43",
+     "delay": 0.4
+    },
+    {
+     "from": "db",
+     "to": "cache",
+     "label": "invalidate: 43",
+     "delay": 0.9,
+     "kind": "ok"
+    },
+    {
+     "from": "db",
+     "to": "cache",
+     "label": "late fill: 42",
+     "delay": 1.6,
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "cache"
+   ],
+   "caption": "The cache ends with 42 while the database has 43, indefinitely.",
+   "explain": [
+    "Fills and invalidations both mutate the cache.",
+    "Versions help, unless the newer version is evicted."
+   ],
+   "counters": {
+    "nines": "99.9999%",
+    "debug": "weeks"
+   }
+  },
+  {
+   "name": "Measure",
+   "icon": "policy",
+   "title": "Polaris checks what clients would see",
+   "show": [
+    "pol"
+   ],
+   "active": [
+    "pol",
+    "cache"
+   ],
+   "flows": [
+    {
+     "from": "pol",
+     "to": "cache",
+     "label": "x @ v4?",
+     "delay": 0,
+     "kind": "obs"
+    }
+   ],
+   "caption": "It receives invalidations and queries every replica as a client.",
+   "explain": [
+    "\"Cache is eventually consistent with the database\" is the invariant.",
+    "No knowledge of cache internals needed."
+   ],
+   "counters": {
+    "nines": "measured",
+    "debug": "weeks"
+   }
+  },
+  {
+   "name": "Timescales",
+   "icon": "schedule",
+   "title": "Report only what stays wrong",
+   "show": [
+    "pol"
+   ],
+   "active": [
+    "pol",
+    "cache",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "pol",
+     "to": "cache",
+     "label": "still v3 after 5 min?",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "pol",
+     "to": "db",
+     "label": "bypass check (rare)",
+     "delay": 0.8
+    }
+   ],
+   "caption": "Checks at 1, 5 and 10 minutes remove false alarms from normal lag.",
+   "explain": [
+    "Database bypass only for samples that persist.",
+    "That protects the database the cache exists for."
+   ],
+   "counters": {
+    "nines": "measured",
+    "debug": "weeks"
+   }
+  },
+  {
+   "name": "Trace",
+   "icon": "timeline",
+   "title": "Log only the window around writes",
+   "show": [
+    "pol",
+    "trace"
+   ],
+   "active": [
+    "trace",
+    "cache"
+   ],
+   "flows": [
+    {
+     "from": "trace",
+     "to": "cache",
+     "label": "record mutations",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "caption": "Races happen right after writes, so that's all tracing records.",
+   "explain": [
+    "It even shows when an invalidation never arrived.",
+    "Logging every fill would be impossible."
+   ],
+   "counters": {
+    "nines": "measured",
+    "debug": "hours"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "verified",
+   "title": "Ten nines, bugs found in minutes",
+   "show": [
+    "pol",
+    "trace"
+   ],
+   "active": [
+    "pol",
+    "trace",
+    "cache"
+   ],
+   "flows": [
+    {
+     "from": "pol",
+     "to": "cache",
+     "label": "alert",
+     "delay": 0,
+     "kind": "err"
+    },
+    {
+     "from": "trace",
+     "to": "cache",
+     "label": "full timeline",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "A rare error path left stale data; the timeline found it in under 30 minutes.",
+   "explain": [
+    "Less than 1 in 10 billion writes inconsistent after 5 minutes.",
+    "Up from six nines to ten."
+   ],
+   "counters": {
+    "nines": "99.99999999%",
+    "debug": "< 30 min"
+   }
+  }
+ ]
+}

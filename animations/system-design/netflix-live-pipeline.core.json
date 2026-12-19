@@ -1,0 +1,128 @@
+{
+ "title": "Behind the Streams: Building a Reliable Cloud Live Streaming Pipeline for Netflix (Part 2)",
+ "team": "Netflix",
+ "date": "Sep 2025",
+ "link": "https://netflixtechblog.com/behind-the-streams-building-a-reliable-cloud-live-streaming-pipeline-for-netflix-part-2-8627c608c967",
+ "hook": "How do you stream a live event to millions of devices with no single point of failure?",
+ "learn": [
+  "Getting a venue feed into the cloud over **four redundant paths**",
+  "**Dual encoding pipelines** whose segments are interchangeable",
+  "A **media-aware origin** that picks the good copy of each segment",
+  "Orchestration and a **Control Room** for live operations"
+ ],
+ "about": [
+  "Netflix built its live pipeline in the cloud, without existing broadcast infrastructure, for events from comedy specials to NFL games.",
+  "This post walks the path from venue to viewer: contribution, cloud encoding into bitrate ladders, packaging with DRM, the live origin, orchestration and operations."
+ ],
+ "problem": {
+  "text": [
+   "**No broadcast gear:** Netflix had no existing way to bring live signals from venues into its systems.",
+   "**Venues vary:** direct venue-to-cloud links worked for the first shows but didn't scale.",
+   "**Storage wasn't built for live:** static buckets had uneven publish latency against 2-second segments and throttled above 100 requests a second.",
+   "**Bad copies looked identical:** with two pipelines, the CDN couldn't tell a defective segment from a good one."
+  ],
+  "numbers": [
+   [
+    "2 s",
+    "segment length"
+   ],
+   [
+    "100+",
+    "requests/s per event at the origin"
+   ],
+   [
+    "50 Mb/s",
+    "venue feed (HEVC)"
+   ]
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Gather feeds at a hub.** Productions send feeds to a well-connected broadcast facility before cloud ingest (hub and spoke).",
+   "**Ingest four ways.** Two cloud regions each receive the feed over two managed paths; SMPTE 2022-7 merges paths packet by packet and keeps the best.",
+   "**Encode twice, interchangeably.** Two pipelines in two regions build adaptive bitrate ladders (AVC and HEVC); timecodes and fixed segment lengths make their segments swappable (epoch locking).",
+   "**Package with the existing formula.** An in-house live packager reuses the on-demand packager's device compatibility and DRM.",
+   "**Serve from a media-aware origin.** Built on Netflix's key-value store, it picks the healthy candidate for each segment and controls cache TTLs.",
+   "**Orchestrate and operate.** An orchestrator provisions identical pipelines per event; the Control Room lets operators fail over between regions in seconds."
+  ],
+  "scenes": "system-design/netflix-live-pipeline.scenes.json"
+ },
+ "takeaways": [
+  "**Redundancy at every stage:** paths, regions and pipelines, each able to replace the other.",
+  "**Make copies interchangeable:** deterministic segment timing lets any component pick either pipeline.",
+  "**Generic storage can be the bottleneck:** live needed an origin that understands media.",
+  "**Automate setup, give humans control:** orchestration removes setup errors; operators keep a fast failover button."
+ ],
+ "numbers": [
+  [
+   "4",
+   "independent ingest streams"
+  ],
+  [
+   "2",
+   "regions, each a full pipeline"
+  ],
+  [
+   "2 s",
+   "segment duration"
+  ],
+  [
+   "100+ RPS",
+   "origin load per event"
+  ],
+  [
+   "seconds",
+   "manual region failover"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "List every **single point of failure** from source to user, and give each a second path.",
+   "Make redundant outputs **deterministic** so a downstream picker can swap them freely.",
+   "Put **health awareness** where copies are chosen (the origin), not only at the source.",
+   "Script event setup with an **orchestrator**, and give operators one clear failover control."
+  ],
+  "tradeoffs": [
+   "Running everything twice roughly doubles encoding cost.",
+   "A custom packager and origin are more to own than off-the-shelf services."
+  ],
+  "avoid": [
+   "On-demand video, where files can be prepared and checked ahead of time; a simpler pipeline is enough."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why do both encoding pipelines use fixed segment lengths and embedded timecodes?",
+   "options": [
+    "To save bandwidth",
+    "So their segments are interchangeable and the origin can pick either",
+    "To support older codecs",
+    "Because CDNs require it"
+   ],
+   "answer": 1,
+   "why": "Deterministic segment boundaries mean a segment from either pipeline fits the same slot."
+  },
+  {
+   "q": "What was wrong with static storage buckets as the live origin?",
+   "options": [
+    "They were too expensive",
+    "Uneven publish latency and throttling, and no way to tell a bad copy from a good one",
+    "They couldn't store video",
+    "They were in one region only"
+   ],
+   "answer": 1,
+   "why": "With 2-second segments, seconds of jitter hurt playback, and media-blind storage couldn't choose between copies."
+  },
+  {
+   "q": "What does SMPTE 2022-7 do at ingest?",
+   "options": [
+    "Encrypts the feed",
+    "Merges two network paths packet by packet, keeping the best packets",
+    "Compresses the video",
+    "Adds captions"
+   ],
+   "answer": 1,
+   "why": "Seamless switching hides packet loss or a dead path from the encoders."
+  }
+ ]
+}

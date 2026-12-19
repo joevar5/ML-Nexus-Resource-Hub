@@ -1,0 +1,281 @@
+{
+ "title": "Horizontally sharding Postgres",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "app",
+   "label": "Application",
+   "sub": "unchanged SQL",
+   "icon": "code",
+   "x": 120,
+   "y": 130,
+   "color": "slate"
+  },
+  {
+   "id": "db",
+   "label": "One Postgres",
+   "sub": "TBs, billions of rows",
+   "icon": "database",
+   "x": 450,
+   "y": 130,
+   "color": "peach",
+   "kind": "db"
+  },
+  {
+   "id": "proxy",
+   "label": "DBProxy",
+   "sub": "parse · plan · route",
+   "icon": "call_split",
+   "x": 450,
+   "y": 370,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "s1",
+   "label": "Shard 1",
+   "sub": "hash range A",
+   "icon": "database",
+   "x": 800,
+   "y": 130,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "s2",
+   "label": "Shard 2",
+   "sub": "hash range B",
+   "icon": "database",
+   "x": 800,
+   "y": 370,
+   "color": "lime",
+   "kind": "db",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "app",
+   "db"
+  ],
+  [
+   "app",
+   "proxy"
+  ],
+  [
+   "proxy",
+   "db"
+  ],
+  [
+   "proxy",
+   "s1"
+  ],
+  [
+   "proxy",
+   "s2"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "dbs",
+   "label": "Physical databases"
+  },
+  {
+   "id": "risk",
+   "label": "Rollback"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "One table outgrows its database",
+   "active": [
+    "app",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "db",
+     "label": "reads + writes",
+     "delay": 0,
+     "kind": "err"
+    }
+   ],
+   "warn": [
+    "db"
+   ],
+   "caption": "Vacuums and IOPS limits threaten the busiest tables.",
+   "explain": [
+    "Vertical partitioning can't split one table.",
+    "Only months of runway were left."
+   ],
+   "counters": {
+    "dbs": "1 per table",
+    "risk": "—"
+   }
+  },
+  {
+   "name": "Proxy",
+   "icon": "call_split",
+   "title": "Put a query engine in front",
+   "show": [
+    "proxy"
+   ],
+   "active": [
+    "app",
+    "proxy",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "app",
+     "to": "proxy",
+     "label": "SQL",
+     "delay": 0
+    },
+    {
+     "from": "proxy",
+     "to": "db",
+     "label": "routed query",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "caption": "DBProxy parses SQL, finds the shard key and plans where it goes.",
+   "explain": [
+    "It also adds load shedding and observability.",
+    "The app keeps writing ordinary SQL."
+   ],
+   "counters": {
+    "dbs": "1",
+    "risk": "config flag"
+   }
+  },
+  {
+   "name": "Logical",
+   "icon": "view_list",
+   "title": "Shard logically with views",
+   "show": [
+    "proxy"
+   ],
+   "active": [
+    "proxy",
+    "db"
+   ],
+   "flows": [
+    {
+     "from": "proxy",
+     "to": "db",
+     "label": "via shard views",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "tags": [
+    {
+     "on": "db",
+     "text": "hash(key) ranges"
+    }
+   ],
+   "caption": "Each shard is a view over a hash range of the same table.",
+   "explain": [
+    "Behaves as if sharded; data hasn't moved.",
+    "Views cost under 10% in the worst case."
+   ],
+   "counters": {
+    "dbs": "1 (looks like many)",
+    "risk": "seconds"
+   }
+  },
+  {
+   "name": "Physical",
+   "icon": "call_split",
+   "title": "Copy the data, then fail over",
+   "show": [
+    "proxy",
+    "s1",
+    "s2"
+   ],
+   "active": [
+    "proxy",
+    "s1",
+    "s2"
+   ],
+   "flows": [
+    {
+     "from": "proxy",
+     "to": "s1",
+     "label": "user 42",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "proxy",
+     "to": "s2",
+     "label": "user 77",
+     "delay": 0.4,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "db"
+   ],
+   "caption": "The first table shipped in Sep 2023 with 10 s of partial availability.",
+   "explain": [
+    "No regressions in latency or availability.",
+    "Shard splits now happen in the background."
+   ],
+   "counters": {
+    "dbs": "N",
+    "risk": "coordinated"
+   }
+  },
+  {
+   "name": "Scatter",
+   "icon": "scatter_plot",
+   "title": "Queries without the key fan out",
+   "show": [
+    "proxy",
+    "s1",
+    "s2"
+   ],
+   "active": [
+    "proxy",
+    "s1",
+    "s2"
+   ],
+   "flows": [
+    {
+     "from": "proxy",
+     "to": "s1",
+     "label": "no shard key",
+     "delay": 0,
+     "kind": "obs"
+    },
+    {
+     "from": "proxy",
+     "to": "s2",
+     "label": "no shard key",
+     "delay": 0.2,
+     "kind": "obs"
+    }
+   ],
+   "dim": [
+    "db"
+   ],
+   "caption": "Scatter-gather loads every shard, so it's limited to the cases that need it.",
+   "explain": [
+    "Shadow planning found the 90% of queries to support.",
+    "Joins only within a colo, on the shard key."
+   ],
+   "counters": {
+    "dbs": "N",
+    "risk": "coordinated"
+   }
+  }
+ ]
+}

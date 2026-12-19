@@ -1,0 +1,124 @@
+{
+ "title": "Cache made consistent",
+ "team": "Meta",
+ "date": "Jun 2022",
+ "link": "https://engineering.fb.com/2022/06/08/core-infra/cache-made-consistent/",
+ "hook": "How do you find and fix stale cache entries when a cache serves a quadrillion queries a day?",
+ "learn": [
+  "The **fill vs invalidation race** that leaves a cache stale forever",
+  "Why you must **measure** consistency before fixing it",
+  "**Polaris**: checking client-visible invariants without false alarms",
+  "**Consistency tracing**: logging only the risky window"
+ ],
+ "about": [
+  "Meta runs some of the world's largest caches, including TAO and Memcache. This post explains how it raised TAO's consistency, by one measure, from six nines to ten nines.",
+  "It covers why invalidation is hard, the Polaris monitoring service, targeted tracing, and a real bug that took 30 minutes to find instead of weeks."
+ ],
+ "problem": {
+  "text": [
+   "**A classic race:** a slow cache fill of an old value arrives after the invalidation for a new one, and the cache keeps the old value forever.",
+   "**Versions get evicted:** the newer version can be evicted before the older fill lands.",
+   "**Too big to log:** TAO serves over a quadrillion queries a day; even at 99% hits that's 10+ trillion fills to trace.",
+   "**Stale can mean lost:** a wrong user-to-region mapping split one person's messages across two regions."
+  ],
+  "numbers": [
+   [
+    "1 quadrillion+",
+    "TAO queries a day"
+   ],
+   [
+    "10 trillion+",
+    "cache fills a day"
+   ],
+   [
+    "99.9999%",
+    "consistency before"
+   ]
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Version the data.** Older data must never overwrite newer data in the cache.",
+   "**Measure what clients can see.** Polaris acts as a cache server receiving invalidations, then queries every cache replica like a client.",
+   "**Check at timescales.** Flag an entry only if it's still inconsistent after 1, 5 or 10 minutes, which removes false alarms from normal lag.",
+   "**Query the database rarely.** Only samples that stay inconsistent past a timescale bypass the cache, protecting the database.",
+   "**Trace only the risky window.** A library logs cache changes just around writes, where fills and invalidations race.",
+   "**Fix with the full timeline.** A rare error path dropped an item only if its version was older, leaving stale data; tracing showed it in under 30 minutes."
+  ],
+  "scenes": "system-design/meta-cache-made-consistent.scenes.json"
+ },
+ "takeaways": [
+  "**Measure before you fix:** a trusted metric with no false positives comes first.",
+  "**Monitor invariants, not internals:** check what clients would actually see.",
+  "**Log the dangerous window only:** full tracing of a read-heavy cache is impossible.",
+  "**Error-handling code hides the worst bugs:** test the rare paths."
+ ],
+ "numbers": [
+  [
+   "99.9999 → 99.99999999%",
+   "TAO consistency within 5 min"
+  ],
+  [
+   "< 1 in 10B",
+   "cache writes inconsistent after 5 min"
+  ],
+  [
+   "< 30 min",
+   "to find a real bug"
+  ],
+  [
+   "1, 5, 10 min",
+   "Polaris timescales"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Add a **version** to cached values and refuse writes that are older than what's cached.",
+   "Build a **checker** that samples invalidations and compares cache replicas with the source after a delay.",
+   "Alert on **\"N nines consistent within M minutes\"**, not on every transient mismatch.",
+   "Log cache state changes in the **short window after writes**, where races happen."
+  ],
+  "tradeoffs": [
+   "A separate checker service and tracing pipeline to run.",
+   "Bypass-cache checks still cost database load, so they must be rate-limited."
+  ],
+  "avoid": [
+   "TTL-only caches with no invalidation: staleness there is bounded by the TTL by design."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "A cache fill reads x=42, then x is updated to 43 and invalidated, then the fill lands. What happens without versions?",
+   "options": [
+    "The cache ends with 43",
+    "The cache keeps 42 indefinitely",
+    "The fill is rejected automatically",
+    "The database rolls back"
+   ],
+   "answer": 1,
+   "why": "The late fill overwrites the newer value, and no further invalidation is coming."
+  },
+  {
+   "q": "Why does Polaris wait 1, 5 or 10 minutes before reporting?",
+   "options": [
+    "To save money",
+    "To tell normal replication lag from real, lasting inconsistency",
+    "Because caches restart every minute",
+    "To batch emails"
+   ],
+   "answer": 1,
+   "why": "Short-lived mismatches are expected; only ones that persist are real bugs, so false alarms vanish."
+  },
+  {
+   "q": "Why not log every cache change to debug consistency?",
+   "options": [
+    "Logs are insecure",
+    "A read-heavy cache would turn into a write-heavy logging system",
+    "Caches don't change",
+    "It's illegal"
+   ],
+   "answer": 1,
+   "why": "With trillions of fills a day, logging only the window around writes is the practical option."
+  }
+ ]
+}

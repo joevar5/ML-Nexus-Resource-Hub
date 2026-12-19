@@ -1,0 +1,107 @@
+{
+ "title": "How the Ticketmaster Queue Works",
+ "team": "Ticketmaster",
+ "date": "Oct 2025",
+ "link": "https://blog.ticketmaster.com/how-ticketmaster-queue-works/",
+ "sourceNote": "This is Ticketmaster's explainer for fans, not an engineering post. The panel only uses what it states and labels the system design ideas behind it.",
+ "hook": "How does a ticket site survive millions of fans arriving for a few thousand seats at once?",
+ "learn": [
+  "A **waiting room** before the sale removes the race to be first",
+  "A **queue** that admits a few hundred shoppers at a time",
+  "A **10-minute hold** when your turn comes",
+  "Why refreshing can get you **flagged as a bot**"
+ ],
+ "about": [
+  "Ticketmaster puts big on-sales behind a waiting room and a virtual queue. This explainer tells fans how it works and why.",
+  "Read as a system design, it's admission control: absorb the spike outside the store, let shoppers in at a rate the store can serve, and filter bots at the door."
+ ],
+ "problem": {
+  "text": [
+   "**A huge spike:** the biggest on-sales bring far more fans than seats, all at the same moment.",
+   "**Bots are faster:** if order were simply first-come, bots would always beat humans.",
+   "**The store can't serve everyone at once:** picking seats from a venue map takes time per shopper.",
+   "**Refreshes add load:** fans reloading pages multiply traffic."
+  ]
+ },
+ "how": {
+  "steps": [
+   "**Open a waiting room 15–30 minutes early.** Fans who join before the sale all get a fair chance at a place in line, instead of racing at the start.",
+   "**Assign places when the sale starts.** Everyone in the waiting room enters the queue; joining after the start puts you at the back.",
+   "**Admit a few hundred at a time.** Only a few hundred people shop at once (fewer for small venues); more are let in as space opens.",
+   "**Hold your turn for 10 minutes.** When you're called you have 10 minutes to start shopping.",
+   "**Filter bots at the door.** Suspicious activity, like repeated refreshes or many tabs for one event, can pause or block an account.",
+   "**Seats stay first come, first served.** The queue controls who can shop, not who gets which seat."
+  ],
+  "scenes": "system-design/ticketmaster-queue.scenes.json"
+ },
+ "takeaways": [
+  "**Absorb the spike outside the store:** a cheap waiting page takes the load, not checkout.",
+  "**Admit at the rate you can serve:** a few hundred shoppers at a time keeps the store responsive.",
+  "**Fairness beats raw speed:** a waiting room removes the advantage of being fastest.",
+  "**Holds need a timeout:** a 10-minute turn keeps idle shoppers from blocking others."
+ ],
+ "numbers": [
+  [
+   "15–30 min",
+   "waiting room opens before the sale"
+  ],
+  [
+   "few hundred",
+   "shopping at once"
+  ],
+  [
+   "10 min",
+   "turn held when called"
+  ]
+ ],
+ "production": {
+  "apply": [
+   "Put a **static, cacheable waiting page** in front of any sale that can spike, served from the CDN.",
+   "Admit users with a **token** at a fixed rate the checkout path is load-tested for.",
+   "Give every hold or reservation an **expiry**, and release it automatically.",
+   "Rate-limit and fingerprint at the queue, so **bots** are stopped before they reach inventory."
+  ],
+  "tradeoffs": [
+   "Fans wait longer and may still find seats sold out.",
+   "Bot detection can pause genuine fans, who then need a recovery path."
+  ],
+  "avoid": [
+   "Everyday traffic: a queue only adds friction when the store can serve everyone."
+  ]
+ },
+ "quiz": [
+  {
+   "q": "Why open a waiting room before the sale instead of a first-come queue at the start?",
+   "options": [
+    "To sell more tickets",
+    "So fast bots don't win a race at the starting moment",
+    "To collect payment details",
+    "Because queues need warm-up"
+   ],
+   "answer": 1,
+   "why": "Everyone already waiting gets a fair shot at a place in line."
+  },
+  {
+   "q": "Why let only a few hundred people shop at once?",
+   "options": [
+    "Venues are small",
+    "So the store stays fast while each shopper picks seats",
+    "To create urgency",
+    "Payment providers require it"
+   ],
+   "answer": 1,
+   "why": "Admission control matches the inflow to what the shopping path can serve."
+  },
+  {
+   "q": "What design idea is the 10-minute turn?",
+   "options": [
+    "Caching",
+    "A hold with an expiry, so idle users don't block others",
+    "Sharding",
+    "Encryption"
+   ],
+   "answer": 1,
+   "why": "Holds must time out, or abandoned sessions lock capacity forever."
+  }
+ ]
+}

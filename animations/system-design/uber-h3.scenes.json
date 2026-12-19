@@ -1,0 +1,253 @@
+{
+ "title": "Bucketing a city into hexagons",
+ "note": "Simplified from the post's description.",
+ "parts": [
+  {
+   "id": "events",
+   "label": "Ride events",
+   "sub": "requests, drivers",
+   "icon": "local_taxi",
+   "x": 120,
+   "y": 130,
+   "color": "slate",
+   "kind": "chip"
+  },
+  {
+   "id": "pts",
+   "label": "Exact points",
+   "sub": "lat, lng",
+   "icon": "my_location",
+   "x": 420,
+   "y": 130,
+   "color": "peach"
+  },
+  {
+   "id": "h3",
+   "label": "H3 index",
+   "sub": "64-bit cell id",
+   "icon": "hexagon",
+   "x": 420,
+   "y": 370,
+   "color": "violet",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "cells",
+   "label": "Per-cell counts",
+   "sub": "supply · demand",
+   "icon": "grid_view",
+   "x": 760,
+   "y": 370,
+   "color": "sky",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "price",
+   "label": "Pricing + dispatch",
+   "sub": "per hexagon",
+   "icon": "payments",
+   "x": 760,
+   "y": 130,
+   "color": "lime",
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "events",
+   "pts"
+  ],
+  [
+   "events",
+   "h3"
+  ],
+  [
+   "h3",
+   "cells"
+  ],
+  [
+   "cells",
+   "price"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "unit",
+   "label": "Unit of analysis"
+  },
+  {
+   "id": "query",
+   "label": "Nearby query"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Before",
+   "icon": "flag",
+   "title": "Every event at an exact point",
+   "active": [
+    "events",
+    "pts"
+   ],
+   "flows": [
+    {
+     "from": "events",
+     "to": "pts",
+     "label": "millions a day",
+     "delay": 0,
+     "kind": "obs"
+    }
+   ],
+   "warn": [
+    "pts"
+   ],
+   "caption": "Analysing exact locations across a whole city is slow and costly.",
+   "explain": [
+    "Zip codes and hand-drawn zones are uneven and change.",
+    "Uber needed comparable areas everywhere it runs."
+   ],
+   "counters": {
+    "unit": "points",
+    "query": "scan distances"
+   }
+  },
+  {
+   "name": "Hexagons",
+   "icon": "hexagon",
+   "title": "Bucket each event into a hexagon",
+   "show": [
+    "h3"
+   ],
+   "active": [
+    "events",
+    "h3"
+   ],
+   "flows": [
+    {
+     "from": "events",
+     "to": "h3",
+     "label": "lat, lng → cell",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "pts"
+   ],
+   "caption": "One neighbour distance means less error as riders and drivers move.",
+   "explain": [
+    "16 resolutions; each finer cell is 1/7 the area.",
+    "Truncating the id gives the parent cell."
+   ],
+   "counters": {
+    "unit": "cells",
+    "query": "—"
+   }
+  },
+  {
+   "name": "Count",
+   "icon": "grid_view",
+   "title": "Keep supply and demand per cell",
+   "show": [
+    "h3",
+    "cells"
+   ],
+   "active": [
+    "h3",
+    "cells"
+   ],
+   "flows": [
+    {
+     "from": "h3",
+     "to": "cells",
+     "label": "count per cell",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "pts"
+   ],
+   "caption": "Counts per hexagon replace millions of raw points.",
+   "explain": [
+    "Membership of a cluster of cells is a set lookup.",
+    "Big regions compact: 10,633 cells → 901."
+   ],
+   "counters": {
+    "unit": "cells",
+    "query": "set lookup"
+   }
+  },
+  {
+   "name": "Rings",
+   "icon": "radio_button_checked",
+   "title": "Nearby = the cells within k rings",
+   "show": [
+    "h3",
+    "cells"
+   ],
+   "active": [
+    "h3",
+    "cells"
+   ],
+   "flows": [
+    {
+     "from": "h3",
+     "to": "cells",
+     "label": "kRing(cell, 1)",
+     "delay": 0,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "pts"
+   ],
+   "caption": "kRing returns every cell within k steps: an approximate circle.",
+   "explain": [
+    "No distance math over every driver.",
+    "Neighbours are known from the id alone."
+   ],
+   "counters": {
+    "unit": "cells",
+    "query": "ring of cells"
+   }
+  },
+  {
+   "name": "Result",
+   "icon": "payments",
+   "title": "Price and dispatch per hexagon",
+   "show": [
+    "h3",
+    "cells",
+    "price"
+   ],
+   "active": [
+    "cells",
+    "price"
+   ],
+   "flows": [
+    {
+     "from": "cells",
+     "to": "price",
+     "label": "demand > supply",
+     "delay": 0,
+     "kind": "obs"
+    }
+   ],
+   "dim": [
+    "pts"
+   ],
+   "caption": "Surge is set per hexagon where demand outruns supply.",
+   "explain": [
+    "The same grid serves analysis, pricing and dispatch.",
+    "Uber open-sourced H3 in 2018."
+   ],
+   "counters": {
+    "unit": "cells",
+    "query": "ring of cells"
+   }
+  }
+ ]
+}
