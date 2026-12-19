@@ -1,0 +1,408 @@
+{
+ "title": "Matching a rider with a driver",
+ "note": "Numbers are for the evening peak.",
+ "parts": [
+  {
+   "id": "driver",
+   "label": "Driver app",
+   "sub": "pings every 4 s",
+   "icon": "local_taxi",
+   "x": 110,
+   "y": 140,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "rider",
+   "label": "Rider app",
+   "sub": "taps Request",
+   "icon": "smartphone",
+   "x": 110,
+   "y": 425,
+   "color": "slate",
+   "kind": "person"
+  },
+  {
+   "id": "loc",
+   "label": "Location service",
+   "sub": "500K pings/s",
+   "icon": "my_location",
+   "x": 350,
+   "y": 140,
+   "color": "sky"
+  },
+  {
+   "id": "ride",
+   "label": "Ride service",
+   "sub": "fares and rides",
+   "icon": "route",
+   "x": 350,
+   "y": 425,
+   "color": "violet"
+  },
+  {
+   "id": "geo",
+   "label": "Redis GEO",
+   "sub": "shard per city",
+   "icon": "hexagon",
+   "x": 620,
+   "y": 140,
+   "color": "lime",
+   "kind": "db"
+  },
+  {
+   "id": "lock",
+   "label": "Driver locks",
+   "sub": "SET NX, 10 s TTL",
+   "icon": "lock",
+   "x": 620,
+   "y": 285,
+   "color": "teal"
+  },
+  {
+   "id": "q",
+   "label": "Match queue",
+   "sub": "by region",
+   "icon": "queue",
+   "x": 620,
+   "y": 425,
+   "color": "peach"
+  },
+  {
+   "id": "match",
+   "label": "Matcher",
+   "sub": "search, rank, offer",
+   "icon": "hub",
+   "x": 880,
+   "y": 285,
+   "color": "violet"
+  },
+  {
+   "id": "db",
+   "label": "Rides DB",
+   "sub": "ride state",
+   "icon": "database",
+   "x": 380,
+   "y": 285,
+   "color": "peach",
+   "kind": "db"
+  }
+ ],
+ "links": [
+  [
+   "driver",
+   "loc"
+  ],
+  [
+   "loc",
+   "geo"
+  ],
+  [
+   "rider",
+   "ride"
+  ],
+  [
+   "ride",
+   "q"
+  ],
+  [
+   "q",
+   "match"
+  ],
+  [
+   "match",
+   "geo"
+  ],
+  [
+   "match",
+   "lock"
+  ],
+  [
+   "ride",
+   "db"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "cand",
+   "label": "Candidates"
+  },
+  {
+   "id": "t",
+   "label": "Time to offer"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Ping",
+   "icon": "my_location",
+   "title": "Drivers stream their location into memory",
+   "active": [
+    "driver",
+    "loc",
+    "geo"
+   ],
+   "flows": [
+    {
+     "from": "driver",
+     "to": "loc",
+     "label": "lat, lng",
+     "delay": 0
+    },
+    {
+     "from": "loc",
+     "to": "geo",
+     "label": "GEOADD (overwrite)",
+     "delay": 0.6,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "rider",
+    "ride",
+    "q",
+    "match",
+    "lock",
+    "db"
+   ],
+   "caption": "Only the latest position matters, so nothing goes to the database.",
+   "explain": [
+    "2M drivers ÷ 4 s ≈ 500K writes a second, sharded by city."
+   ],
+   "counters": {
+    "cand": "—",
+    "t": "—"
+   }
+  },
+  {
+   "name": "Request",
+   "icon": "send",
+   "title": "The rider requests; the ride is saved and queued",
+   "active": [
+    "rider",
+    "ride",
+    "db",
+    "q"
+   ],
+   "flows": [
+    {
+     "from": "rider",
+     "to": "ride",
+     "label": "POST /rides",
+     "delay": 0
+    },
+    {
+     "from": "ride",
+     "to": "db",
+     "label": "status = requested",
+     "delay": 0.5,
+     "kind": "obs"
+    },
+    {
+     "from": "ride",
+     "to": "q",
+     "label": "match ride 42",
+     "delay": 0.9
+    }
+   ],
+   "dim": [
+    "driver",
+    "loc",
+    "lock"
+   ],
+   "caption": "The ride is durable before anyone starts matching.",
+   "explain": [
+    "The queue is partitioned by region, like the location shards."
+   ],
+   "counters": {
+    "cand": "—",
+    "t": "0 ms"
+   }
+  },
+  {
+   "name": "Search",
+   "icon": "travel_explore",
+   "title": "Find nearby free drivers, rank by ETA",
+   "active": [
+    "q",
+    "match",
+    "geo"
+   ],
+   "flows": [
+    {
+     "from": "q",
+     "to": "match",
+     "label": "ride 42",
+     "delay": 0
+    },
+    {
+     "from": "match",
+     "to": "geo",
+     "label": "GEOSEARCH 2 km",
+     "delay": 0.5
+    },
+    {
+     "from": "geo",
+     "to": "match",
+     "label": "12 drivers",
+     "delay": 1.0,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "driver",
+    "rider",
+    "lock"
+   ],
+   "caption": "One shard answers, because the search is local.",
+   "explain": [
+    "Rank by ETA: the nearest car may be across a river."
+   ],
+   "counters": {
+    "cand": "12",
+    "t": "40 ms"
+   }
+  },
+  {
+   "name": "Lock",
+   "icon": "lock",
+   "title": "Lock the best driver, then offer",
+   "active": [
+    "match",
+    "lock",
+    "driver"
+   ],
+   "flows": [
+    {
+     "from": "match",
+     "to": "lock",
+     "label": "SET lock:driver:77 NX",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "match",
+     "to": "driver",
+     "label": "offer · 10 s",
+     "delay": 0.7
+    }
+   ],
+   "tags": [
+    {
+     "on": "match",
+     "text": "2nd matcher: refused",
+     "kind": "err"
+    }
+   ],
+   "dim": [
+    "rider",
+    "loc",
+    "q"
+   ],
+   "caption": "Only one matcher can hold a driver, so no double-booking.",
+   "explain": [
+    "The TTL frees the driver if nobody answers."
+   ],
+   "counters": {
+    "cand": "12",
+    "t": "60 ms"
+   }
+  },
+  {
+   "name": "Accept",
+   "icon": "check_circle",
+   "title": "Accept is a conditional write",
+   "active": [
+    "driver",
+    "ride",
+    "db",
+    "rider"
+   ],
+   "flows": [
+    {
+     "from": "driver",
+     "to": "ride",
+     "label": "accept",
+     "delay": 0
+    },
+    {
+     "from": "ride",
+     "to": "db",
+     "label": "UPDATE … WHERE status = requested",
+     "delay": 0.5,
+     "kind": "ok"
+    },
+    {
+     "from": "ride",
+     "to": "rider",
+     "label": "car on the way",
+     "delay": 1.0,
+     "kind": "ok"
+    }
+   ],
+   "dim": [
+    "loc",
+    "geo",
+    "q",
+    "match"
+   ],
+   "caption": "If 0 rows change, someone else already took the ride.",
+   "explain": [
+    "Then the rider's WebSocket shows the car live."
+   ],
+   "counters": {
+    "cand": "—",
+    "t": "3.2 s"
+   }
+  },
+  {
+   "name": "Timeout",
+   "icon": "timer",
+   "title": "No answer? The lock expires; try the next driver",
+   "active": [
+    "lock",
+    "match",
+    "q"
+   ],
+   "warn": [
+    "driver"
+   ],
+   "flows": [
+    {
+     "from": "match",
+     "to": "lock",
+     "label": "lock:driver:31",
+     "delay": 0.4,
+     "kind": "obs"
+    }
+   ],
+   "callouts": [
+    {
+     "on": "driver",
+     "title": "No answer",
+     "code": "lock:driver:77  expired 10 s\nnext offer      driver 31",
+     "width": 240,
+     "dx": -95,
+     "dy": 290
+    }
+   ],
+   "dim": [
+    "rider",
+    "loc",
+    "geo",
+    "db"
+   ],
+   "caption": "The request stays on the queue until a match, so a crash can't drop it.",
+   "explain": [
+    "After 1 minute with no driver: tell the rider."
+   ],
+   "counters": {
+    "cand": "11",
+    "t": "10.1 s"
+   }
+  }
+ ],
+ "kind": "Flow",
+ "width": 1000,
+ "height": 540
+}

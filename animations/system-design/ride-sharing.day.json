@@ -1,0 +1,376 @@
+{
+ "minutes": 30,
+ "brief": {
+  "scenario": "A ride-hailing app runs in **600 cities**. At the evening peak **2 million** drivers are online, each phone sends its GPS position every few seconds, and riders book **30 million** trips a day. A rider taps “Request” and expects a driver within seconds, and no driver may ever be sent to two riders at once. Today you design the matching backend.",
+  "scope": [
+   [
+    "Which ride types?",
+    "One type (like UberX). Pools, scheduled rides and ratings are out of scope."
+   ],
+   [
+    "How fast must matching be?",
+    "An offer on a driver's phone within **a few seconds**; give up after **1 minute**."
+   ],
+   [
+    "How fresh are driver positions?",
+    "A few seconds old at most."
+   ],
+   [
+    "Can a driver get two offers at once?",
+    "**Never.** One open offer per driver, **10 s** to accept."
+   ],
+   [
+    "Fares and maps?",
+    "Fare estimates call a routing/ETA service; treat it as given."
+   ]
+  ],
+  "requirements": [
+   "Riders get a fare estimate and request a ride",
+   "Drivers stream their location; riders see nearby cars",
+   "Match each request to a nearby, available driver",
+   "Drivers accept or decline; the trip is tracked live",
+   "No driver double-booked; no request silently dropped"
+  ],
+  "given": [
+   [
+    "Online drivers (peak)",
+    "2 M"
+   ],
+   [
+    "Location ping",
+    "every 4 s"
+   ],
+   [
+    "Location writes / s",
+    "~500 K",
+    0
+   ],
+   [
+    "Trips / day",
+    "30 M"
+   ],
+   [
+    "Ride requests / s (peak)",
+    "~1,000"
+   ],
+   [
+    "Live driver index",
+    "~200 MB",
+    4
+   ]
+  ]
+ },
+ "learn": {
+  "scenes": "system-design/ride-sharing.scenes.json",
+  "sections": [
+   {
+    "title": "APIs and data",
+    "table": [
+     [
+      "API",
+      "Notes"
+     ],
+     [
+      "POST /v1/fares {pickup, dropoff}",
+      "Calls the routing service; stores a Fare with price and ETA"
+     ],
+     [
+      "POST /v1/rides {fareId}",
+      "Creates a Ride in state `requested` and starts matching"
+     ],
+     [
+      "POST /v1/drivers/location {lat, lng}",
+      "Every few seconds; the driver id comes from the auth token, never the body"
+     ],
+     [
+      "PATCH /v1/rides/{id} {accept | decline}",
+      "The driver's answer to an offer"
+     ],
+     [
+      "WebSocket /v1/trips/{id}",
+      "Live driver position and status for the rider"
+     ]
+    ],
+    "after": "There are two very different kinds of data. **Rides and fares** are few, must never be lost, and change state step by step: keep them in a relational database ([[databases-indexes]]). **Driver positions** are huge in volume, only the latest one matters, and losing a few seconds of them is harmless: keep them in memory.",
+    "check": [
+     "Why must the driver id come from the token and not the request body?",
+     "Anything in the body can be forged. A driver could post a location, or accept a ride, as someone else."
+    ]
+   },
+   {
+    "title": "Estimates",
+    "steps": [
+     "**Location writes:** 2M drivers ÷ 4 s = **~500K writes a second**, all day long at peak.",
+     "**Ride requests:** 30M ÷ 86,400 s ≈ 350 a second on average; the evening peak is about 3×, so **~1,000 a second**.",
+     "**Live index size:** 2M drivers × ~100 B (id, lat, lng, status, timestamp) ≈ **200 MB**. It fits in RAM easily; the write rate, not the size, is the hard part.",
+     "**Ride records:** 30M a day × ~1 KB ≈ 30 GB a day, a normal database workload."
+    ],
+    "check": [
+     "The live index is only 200 MB. Why can't one server hold it?",
+     "Size is fine, but 500K writes a second plus search traffic is more than one in-memory node should take, and one node is a single point of failure."
+    ]
+   },
+   {
+    "title": "Where driver locations live",
+    "table": [
+     [
+      "Option",
+      "How",
+      "Verdict"
+     ],
+     [
+      "Write every ping to the ride DB",
+      "UPDATE drivers SET lat, lng",
+      "500K writes/s melts PostgreSQL or DynamoDB, and lat/lng B-trees can't answer “near me” well"
+     ],
+     [
+      "Batch pings into PostGIS",
+      "Flush every 30 s",
+      "Writes drop, but matches use 30-second-old positions"
+     ],
+     [
+      "An in-memory geo index",
+      "Redis `GEOADD drivers lng lat id`",
+      "Each ping overwrites the last one; `GEOSEARCH … BYRADIUS 2 km` answers in about a millisecond"
+     ]
+    ],
+    "after": "Redis GEO stores each driver in a sorted set whose score is a 52-bit geohash ([[redis]], [[proximity-service]]). Drivers who go offline must drop out: keep a second sorted set of last-seen times and remove anyone silent for 30 s. If a node crashes you lose almost nothing; the next round of pings rebuilds it within seconds.",
+    "check": [
+     "A Redis node holding driver positions crashes and restarts empty. How bad is it?",
+     "Not very. Every online driver pings again within ~4 s, so the index refills itself. Ride records, which must not be lost, live in the database."
+    ]
+   },
+   {
+    "title": "Moving points, not shops",
+    "body": [
+     "Day [[proximity-service]] indexed businesses that almost never move, so a nightly rebuild was fine. Drivers move every second, so the index is updated in place on every ping, and a driver who crosses a cell edge simply gets a new key.",
+     "Uber built **H3**, a grid of **hexagons**, for this. Every neighbour of a hexagon is the same distance from its centre (a square's corner neighbours are 1.4× further), so “the ring of cells around me” is a fair circle. Supply, demand and surge prices are counted per hexagon."
+    ],
+    "check": [
+     "Why does a hexagon grid make a fairer “search the cells around me” than squares?",
+     "All six neighbours of a hexagon share an edge and sit at the same distance. With squares, the four corner cells are further away than the four edge cells."
+    ]
+   },
+   {
+    "title": "Sharding the location store",
+    "steps": [
+     "A rider is only ever matched with drivers in the same city, so **shard by region**: each city (or a group of H3 cells) lives on one Redis shard ([[sharding]]).",
+     "A search then hits **one shard**. Sharding by driver id would spread every city across all shards, so each search would have to ask all of them.",
+     "Big cities get their own shards and are split further by cell; small cities share one.",
+     "A driver crossing a region border is written to the new shard and removed from the old one, a rare event."
+    ],
+    "check": [
+     "Why not shard driver locations by driver id, like most user data?",
+     "“Near me” searches are local. By driver id, every search would fan out to every shard; by region, it touches one."
+    ]
+   },
+   {
+    "title": "A match, end to end",
+    "steps": [
+     "The rider confirms a fare. The Ride service writes the ride as `requested` and puts a match request on a **queue partitioned by region** ([[queues-streams]]).",
+     "A matcher takes the request and runs `GEOSEARCH` on that region's shard: available drivers within 2 km, nearest first.",
+     "It **ranks by ETA, not straight-line distance**: a driver 300 m away across a river can be 10 minutes out. The routing service gives the ETAs.",
+     "It offers the ride to the best driver (a push notification, plus the driver app's open connection, as in [[real-time-connections]]) and waits up to 10 s.",
+     "Accept: the ride becomes `accepted` and the rider's WebSocket starts showing the car. Decline or silence: offer the next driver. No one left after 1 minute: tell the rider no cars are available."
+    ],
+    "check": [
+     "Why rank candidates by ETA instead of distance?",
+     "Roads, rivers, one-way streets and traffic make straight-line distance a poor guess at pickup time. Riders care about the wait."
+    ]
+   },
+   {
+    "title": "Never double-book a driver",
+    "body": [
+     "Two matchers handling two nearby riders can both pick the same closest driver at the same instant. Checking “is the driver free?” and then sending the offer is a check-then-act race ([[concurrency-transactions]])."
+    ],
+    "steps": [
+     "Before offering, take a lock on the driver: `SET lock:driver:77 ride42 NX PX 10000`. Only one matcher can win; the loser moves to its next candidate.",
+     "The **10 s TTL** releases the lock by itself if the driver never answers or the matcher crashes, so no driver gets stuck “busy” forever.",
+     "On accept, make the write conditional: `UPDATE rides SET driver_id = 77, status = 'accepted' WHERE id = 42 AND status = 'requested'`. If 0 rows change, someone else already took the ride.",
+     "Make accept **idempotent**: a driver tapping twice, or a retried request, must not create two assignments ([[retries-idempotency]])."
+    ],
+    "check": [
+     "The lock expires at 10.0 s and the driver taps Accept at 10.3 s, just as another matcher locks them for a new rider. What stops a double booking?",
+     "The accept checks that its lock is still held (or that the ride is still `requested`) before writing. It fails, so the driver is told the request expired."
+    ]
+   },
+   {
+    "title": "Timeouts that survive crashes",
+    "body": [
+     "“Wait 10 s, then try the next driver” is a timer. If it lives in a matcher's memory and the matcher restarts, the ride waits forever."
+    ],
+    "table": [
+     [
+      "Approach",
+      "Survives a crash?",
+      "Notes"
+     ],
+     [
+      "In-memory timer",
+      "No",
+      "The ride is silently stuck"
+     ],
+     [
+      "Commit the queue offset only after a match",
+      "Yes",
+      "A new matcher re-reads the request; the conditional accept stops double work"
+     ],
+     [
+      "A delay queue (“check ride 42 in 10 s”)",
+      "Yes",
+      "Must ignore checks for rides that were already accepted"
+     ],
+     [
+      "A durable workflow (Cadence / Temporal)",
+      "Yes",
+      "Steps, timers and retries are saved; Uber created Cadence for flows like this"
+     ]
+    ],
+    "check": [
+     "A matcher crashes 3 s into a 10 s offer window. With offsets committed only after a match, what happens next?",
+     "Another matcher re-reads the request from the queue, sees the ride is still `requested`, and continues offering. The rider waits a little longer but isn't dropped."
+    ]
+   },
+   {
+    "title": "During the trip",
+    "steps": [
+     "Once a ride is accepted, the driver's pings also go to a **channel for that trip**, and the rider's WebSocket server is subscribed to it, the same fan-out idea as [[nearby-friends]].",
+     "Ride states move in one direction: `requested → accepted → arrived → in_trip → completed` (or `cancelled`). Each step is a conditional update, so two events can't both win.",
+     "At drop-off, the ride's route and time go to fares and payments ([[payment-system]] covers charging the card exactly once)."
+    ]
+   },
+   {
+    "title": "Cutting the ping load",
+    "body": [
+     "Not every driver needs to ping every 4 s. The **app decides**: a parked driver with no offers pings every 30 s, a driver moving fast or on a trip pings every few seconds. Most drivers are waiting most of the time, so total writes fall a lot, and so does battery and data use.",
+     "Don't forget the client: smart client logic is often the cheapest scaling move in the whole design."
+    ],
+    "check": [
+     "Half the online drivers are parked and switch from 4 s to 30 s pings. Roughly how many writes a second remain, from 500K?",
+     "Moving: 1M ÷ 4 s = 250K. Parked: 1M ÷ 30 s ≈ 33K. About 280K a second, almost half."
+    ]
+   },
+   {
+    "title": "Surges and hot spots",
+    "steps": [
+     "A stadium empties and **100,000** people request rides from a few cells within minutes. The regional queue absorbs the spike: requests wait in line instead of being dropped.",
+     "**Batch matching:** rather than greedily grabbing the closest driver for each request, collect requests for a second or two and assign drivers to the whole batch, so the total wait is lower.",
+     "**Surge pricing** per hexagon raises the price where demand far exceeds supply. Fewer people request, and more drivers head there.",
+     "Rate-limit per rider, so an app stuck retrying can't flood the matcher ([[rate-limiter]])."
+    ],
+    "check": [
+     "Why can greedy “closest driver first” matching be worse overall than batching for two seconds?",
+     "The closest driver for rider A might be the only nearby driver for rider B. Looking at both together can give A a slightly further car and B a car at all, lowering the total wait."
+    ]
+   },
+   {
+    "title": "Pieces and numbers",
+    "table": [
+     [
+      "Piece",
+      "Job",
+      "Built on"
+     ],
+     [
+      "Location service",
+      "Takes ~500K pings/s, writes the live geo index",
+      "[[redis]], [[sharding]]"
+     ],
+     [
+      "Live geo index",
+      "Redis GEO per region, ~200 MB in total",
+      "[[proximity-service]]"
+     ],
+     [
+      "Ride service + DB",
+      "Fares, rides and their state machine",
+      "[[databases-indexes]]"
+     ],
+     [
+      "Match queue",
+      "Requests partitioned by region, offset committed after a match",
+      "[[queues-streams]]"
+     ],
+     [
+      "Matcher",
+      "GEOSEARCH, rank by ETA, offer, lock with a 10 s TTL",
+      "[[concurrency-transactions]]"
+     ],
+     [
+      "Trip channel",
+      "Live driver position pushed to the rider",
+      "[[real-time-connections]]"
+     ]
+    ]
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "kind": "Estimate",
+   "q": "2 million online drivers each send a location every 4 seconds. Roughly how many writes a second hit the location store?",
+   "ctx": "",
+   "choices": [
+    "About 5,000",
+    "About 50,000",
+    "About 500,000",
+    "About 5 million"
+   ],
+   "answer": 2,
+   "why": "`2,000,000 ÷ 4 = 500,000` writes a second. That rate, not the data size, is why positions live in memory."
+  },
+  {
+   "kind": "What breaks",
+   "q": "Two matchers serve two riders on the same street. Both see driver 77 as free and both send the offer. What fixes it?",
+   "ctx": "",
+   "choices": [
+    "Ping driver locations more often",
+    "Take a lock on the driver with SET NX and a 10 s TTL before offering",
+    "Give each matcher its own copy of the driver list",
+    "Let the driver choose which offer to accept"
+   ],
+   "answer": 1,
+   "why": "`SET NX` lets exactly one matcher win the driver. The TTL frees the driver automatically if nobody answers or the matcher crashes."
+  },
+  {
+   "kind": "Trade-off",
+   "q": "How should the in-memory driver location store be sharded?",
+   "ctx": "",
+   "choices": [
+    "By region or city, so a nearby search hits one shard",
+    "By driver id, for an even spread",
+    "Randomly, then search every shard",
+    "Don't shard; one node is enough"
+   ],
+   "answer": 0,
+   "why": "Matching is always local. By region, a search touches one shard; by driver id, every search would fan out to all shards."
+  },
+  {
+   "kind": "What breaks",
+   "q": "A matcher crashes while waiting for a driver to answer. The rider's request is never retried. What design prevents that?",
+   "ctx": "",
+   "choices": [
+    "A longer offer timeout",
+    "Bigger matcher servers",
+    "Commit the queue offset only after a match (or run the flow as a durable workflow)",
+    "Store the timer in the matcher's memory"
+   ],
+   "answer": 2,
+   "why": "If the request stays on the queue until it's matched, another matcher picks it up after a crash. A durable workflow keeps the timer and the step too."
+  },
+  {
+   "kind": "Estimate",
+   "q": "Each online driver needs about 100 bytes in the live index (id, lat, lng, status, last seen). With 2 million online, how big is it?",
+   "ctx": "",
+   "choices": [
+    "About 2 MB",
+    "About 20 MB",
+    "About 2 GB",
+    "About 200 MB"
+   ],
+   "answer": 3,
+   "why": "`2×10⁶ × 100 B = 2×10⁸ B ≈ 200 MB`: small. You shard for the write rate and for failure isolation, not for space."
+  }
+ ],
+ "build": "system-design/ride-sharing.game.json"
+}

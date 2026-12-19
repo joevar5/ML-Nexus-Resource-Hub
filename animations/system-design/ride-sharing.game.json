@@ -1,0 +1,323 @@
+{
+ "title": "Build it: matching 2 million drivers",
+ "intro": "Every driver ping is an UPDATE in the rides database, and matching runs in a request handler. Each stage brings more drivers or a nasty race. Pick the fix.",
+ "outro": "Driver positions in sharded Redis GEO, a region-partitioned match queue, driver locks with a TTL, conditional accepts, and adaptive pings.",
+ "start": [
+  "apps",
+  "rides",
+  "db"
+ ],
+ "metrics": [
+  {
+   "id": "writes",
+   "label": "Location writes / s"
+  },
+  {
+   "id": "match",
+   "label": "Time to offer"
+  },
+  {
+   "id": "double",
+   "label": "Double-booked"
+  },
+  {
+   "id": "lost",
+   "label": "Requests lost"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "apps",
+   "label": "Driver + rider apps",
+   "icon": "smartphone",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": "rides",
+   "label": "Ride service",
+   "icon": "route",
+   "x": 1,
+   "y": 0
+  },
+  {
+   "id": "geo",
+   "label": "Redis GEO",
+   "icon": "hexagon",
+   "x": 2,
+   "y": 0
+  },
+  {
+   "id": "shards",
+   "label": "Shard by city",
+   "icon": "grid_view",
+   "x": 3,
+   "y": 0
+  },
+  {
+   "id": "adaptive",
+   "label": "Adaptive pings",
+   "icon": "tune",
+   "x": 0,
+   "y": 1
+  },
+  {
+   "id": "db",
+   "label": "Rides DB",
+   "icon": "database",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "lock",
+   "label": "Driver lock (TTL)",
+   "icon": "lock",
+   "x": 2,
+   "y": 1
+  },
+  {
+   "id": "queue",
+   "label": "Match queue",
+   "icon": "queue",
+   "x": 3,
+   "y": 1
+  }
+ ],
+ "edges": [
+  [
+   "apps",
+   "rides"
+  ],
+  [
+   "rides",
+   "geo"
+  ],
+  [
+   "geo",
+   "shards"
+  ],
+  [
+   "adaptive",
+   "apps"
+  ],
+  [
+   "rides",
+   "db"
+  ],
+  [
+   "rides",
+   "lock"
+  ],
+  [
+   "rides",
+   "queue"
+  ]
+ ],
+ "steps": [
+  {
+   "title": "Pings melt the database",
+   "fails": "geo",
+   "alert": {
+    "name": "Rides DB: 140K writes/s, p99 2.3 s"
+   },
+   "metrics": {
+    "writes": "140 K",
+    "match": "9 s",
+    "double": "0",
+    "lost": "0"
+   },
+   "bad": [
+    "match"
+   ],
+   "after": {
+    "match": "80 ms"
+   },
+   "question": "Every ping is an `UPDATE drivers SET lat, lng`, and “nearby” is a lat/lng range scan. Where should live positions go?",
+   "choices": [
+    {
+     "label": "An in-memory geo index: Redis GEOADD / GEOSEARCH",
+     "sub": "Latest position only",
+     "why": "Each ping overwrites the last one in RAM, and a radius search takes about a millisecond. Losing a few seconds of pings is harmless.",
+     "correct": true
+    },
+    {
+     "label": "A bigger database instance",
+     "sub": "Scale up",
+     "why": "It buys a few months; the write rate keeps growing with drivers, and range scans stay slow."
+    },
+    {
+     "label": "A composite (lat, lng) index",
+     "sub": "Index both",
+     "why": "The B-tree orders by lat first, so the lng range still scans widely, and every ping now updates an index too."
+    }
+   ],
+   "adds": [
+    "geo"
+   ]
+  },
+  {
+   "title": "One Redis can't take it",
+   "fails": "shards",
+   "alert": {
+    "name": "Redis CPU 100%: 500K GEOADD/s at peak"
+   },
+   "metrics": {
+    "writes": "500 K",
+    "match": "900 ms",
+    "double": "0",
+    "lost": "0"
+   },
+   "bad": [
+    "match"
+   ],
+   "after": {
+    "match": "40 ms"
+   },
+   "question": "600 cities now ping one Redis node. How do you split it?",
+   "choices": [
+    {
+     "label": "Shard by region: each city's drivers on one shard",
+     "sub": "Searches stay local",
+     "why": "A rider only matches drivers in their own city, so every search touches exactly one shard.",
+     "correct": true
+    },
+    {
+     "label": "Shard by driver id",
+     "sub": "Even spread",
+     "why": "Each city is spread over every shard, so every search must ask all of them."
+    },
+    {
+     "label": "Add read replicas",
+     "sub": "More copies",
+     "why": "The bottleneck is writes, and every replica must apply all of them."
+    }
+   ],
+   "adds": [
+    "shards"
+   ]
+  },
+  {
+   "title": "Two riders, one driver",
+   "fails": "lock",
+   "alert": {
+    "name": "Support: driver got 2 offers at once (31 today)"
+   },
+   "metrics": {
+    "writes": "500 K",
+    "match": "40 ms",
+    "double": "31/day",
+    "lost": "0"
+   },
+   "bad": [
+    "double"
+   ],
+   "after": {
+    "double": "0"
+   },
+   "question": "Two matchers pick the same nearest driver for two riders in the same instant. What stops it?",
+   "choices": [
+    {
+     "label": "Lock the driver first: SET NX with a 10 s TTL",
+     "sub": "One winner, self-expiring",
+     "why": "Only one matcher can win the driver; the TTL frees them if nobody answers. Accept is also a conditional UPDATE.",
+     "correct": true
+    },
+    {
+     "label": "Check the driver's status before offering",
+     "sub": "Read, then act",
+     "why": "Both matchers read “free” before either writes: the race is still there."
+    },
+    {
+     "label": "Let the driver pick one offer",
+     "sub": "Push it to the user",
+     "why": "The other rider waits on a driver who was never theirs."
+    }
+   ],
+   "adds": [
+    "lock"
+   ]
+  },
+  {
+   "title": "Requests vanish on deploys",
+   "fails": "queue",
+   "alert": {
+    "name": "Riders stuck “Finding your driver” after a deploy"
+   },
+   "metrics": {
+    "writes": "500 K",
+    "match": "40 ms",
+    "double": "0",
+    "lost": "1,800"
+   },
+   "bad": [
+    "lost"
+   ],
+   "after": {
+    "lost": "0"
+   },
+   "question": "Matching runs inside the request handler with a 10 s timer in memory. A restart drops every ride in progress. What's the fix?",
+   "choices": [
+    {
+     "label": "A match queue partitioned by region; commit only after a match",
+     "sub": "Durable until matched",
+     "why": "A restarted or new matcher re-reads unmatched requests; the conditional accept stops double work. A durable workflow (Cadence/Temporal) works too.",
+     "correct": true
+    },
+    {
+     "label": "Drain traffic before every deploy",
+     "sub": "Be careful",
+     "why": "Crashes don't wait for a drain, and the timers are still in memory."
+    },
+    {
+     "label": "Ask the rider to retry",
+     "sub": "Push it to the user",
+     "why": "The rider sees a hang, then has to start again."
+    }
+   ],
+   "adds": [
+    "queue"
+   ]
+  },
+  {
+   "title": "Drivers complain about battery",
+   "fails": "adaptive",
+   "alert": {
+    "name": "App reviews: “drains my battery while I wait”"
+   },
+   "metrics": {
+    "writes": "500 K",
+    "match": "40 ms",
+    "double": "0",
+    "lost": "0"
+   },
+   "bad": [
+    "writes"
+   ],
+   "after": {
+    "writes": "280 K"
+   },
+   "question": "Half the online drivers are parked and waiting, yet every phone pings every 4 s. What changes?",
+   "choices": [
+    {
+     "label": "Adaptive pings: the app pings slower when parked, faster on a trip",
+     "sub": "Client decides",
+     "why": "Parked drivers at 30 s cut total writes nearly in half and save battery and data.",
+     "correct": true
+    },
+    {
+     "label": "Ping every 30 s for everyone",
+     "sub": "Fewer writes",
+     "why": "Moving drivers and live trips would show positions 30 s old."
+    },
+    {
+     "label": "Drop every other ping on the server",
+     "sub": "Throttle",
+     "why": "The phone still spends the battery, and the positions you keep are random."
+    }
+   ],
+   "adds": [
+    "adaptive"
+   ]
+  }
+ ]
+}

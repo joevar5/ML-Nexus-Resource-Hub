@@ -705,13 +705,17 @@
    "tag": "Geo",
    "title": "Ride sharing",
    "icon": "ride",
-   "blurb": "Uber-style: drivers stream locations into an in-memory geo index, and a matcher pairs riders with nearby drivers without double-booking.",
+   "blurb": "Drivers stream locations into a sharded in-memory geo index; a matcher locks one driver per ride and survives crashes.",
    "uses": [
+    "databases-indexes",
     "real-time-connections",
     "redis",
+    "rate-limiter",
     "sharding",
+    "queues-streams",
+    "retries-idempotency",
     "concurrency-transactions",
-    "queues-streams"
+    "proximity-service"
    ],
    "real": [
     {
@@ -720,7 +724,8 @@
      "team": "Uber",
      "link": "https://www.uber.com/blog/h3/"
     }
-   ]
+   ],
+   "file": "ride-sharing.day.json"
   },
   {
    "id": "ad-click-aggregation",
