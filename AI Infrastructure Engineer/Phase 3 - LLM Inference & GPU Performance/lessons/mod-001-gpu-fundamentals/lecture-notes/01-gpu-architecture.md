@@ -523,7 +523,7 @@ your workload may or may not support.
 
 ---
 
-*End of Lecture 1.1. Next: Lecture 1.2 — CUDA Programming Model.*
+*End of Lecture 1.1. Next: Lecture 1.2 — Async Execution.*
 
 ---
 

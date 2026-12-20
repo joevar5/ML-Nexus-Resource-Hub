@@ -437,7 +437,7 @@ Each heading is a folder; each line is `file | title | page`.
 
 ## AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-001-gpu-fundamentals/lecture-notes
 - 01-gpu-architecture.md | Lecture 01: GPU Architecture Deep Dive | infra/p3/mod-001-gpu-fundamentals/01-gpu-architecture
-- 02-cuda-programming-model.md | Lecture 02: CUDA Programming Model | infra/p3/mod-001-gpu-fundamentals/02-cuda-programming-model
+- 02-async-execution.md | Lecture 02: Async Execution, Waves and Cross-Block Cooperation | infra/p3/mod-001-gpu-fundamentals/02-async-execution
 - 03-cuda-memory-hierarchy.md | Lecture 03: CUDA Memory Hierarchy | infra/p3/mod-001-gpu-fundamentals/03-cuda-memory-hierarchy
 - 04-warps-and-occupancy.md | Lecture 04: Warps and Occupancy | infra/p3/mod-001-gpu-fundamentals/04-warps-and-occupancy
 - 05-roofline-model.md | Lecture 05: The Roofline Performance Model | infra/p3/mod-001-gpu-fundamentals/05-roofline-model
@@ -455,9 +455,11 @@ Each heading is a folder; each line is `file | title | page`.
 - p3-cuda-build-lab.md | CUDA Build Lab: From First Kernel to PyTorch Op | infra/p3/mod-002-cuda-programming/build-lab/p3-cuda-build-lab
 
 ## AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-002-cuda-programming/lecture-notes
-- 01-kernels-and-launch-config.md | Lecture 01: Kernels + Launch Configuration | infra/p3/mod-002-cuda-programming/01-kernels-and-launch-config
+- 01-compiler-and-kernel-tooling.md | Lecture 01: Compiler and Kernel Tooling | infra/p3/mod-002-cuda-programming/01-compiler-and-kernel-tooling
 - 02-memory-coalescing-shared-memory.md | Lecture 02: Memory Coalescing + Shared Memory | infra/p3/mod-002-cuda-programming/02-memory-coalescing-shared-memory
-- 03-pytorch-c-extension.md | Lecture 03: PyTorch C++ Extensions | infra/p3/mod-002-cuda-programming/03-pytorch-c-extension
+- 03-async-copy-pipelines.md | Lecture 03: Async Copy Pipelines: cp.async, TMA and Warp Specialization | infra/p3/mod-002-cuda-programming/03-async-copy-pipelines
+- 04-tensor-cores-triton-cutlass.md | Lecture 04: Tensor Core Programming: MMA, WGMMA, Triton and CUTLASS | infra/p3/mod-002-cuda-programming/04-tensor-cores-triton-cutlass
+- 05-pytorch-c-extension.md | Lecture 05: Shipping a Kernel as a PyTorch Op | infra/p3/mod-002-cuda-programming/05-pytorch-c-extension
 
 ## AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-002-cuda-programming/quizzes
 - module-002-quiz.md | Module 002 Quiz: CUDA programming | infra/p3/mod-002-cuda-programming/quizzes/module-002-quiz

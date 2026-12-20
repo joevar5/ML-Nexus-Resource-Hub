@@ -471,6 +471,15 @@ const sideProjects = [
         tags: ['tools'],
         link: 'https://json-trace.joel-varghese.top/',
         external: true
+    },
+    {
+        title: 'Timebox',
+        description: 'A day planner that puts your tasks on an hourly timetable and tells you honestly whether they fit. Auto-schedules, learns how long tasks really take, and flags the ones you keep pushing back. No sign-up; tasks stay in your browser.',
+        icon: 'timer',
+        status: 'Live',
+        tags: ['tools'],
+        link: 'https://timebox.joel-varghese.top/',
+        external: true
     }
 ];
 
@@ -1301,7 +1310,7 @@ function setupTheme() {
         document.documentElement.classList.toggle('light', newTheme !== 'dark');
         try { localStorage.setItem('theme', newTheme); } catch (e) { }
         if (window.mermaid) {
-            mermaid.initialize({ theme: newTheme === 'dark' ? 'dark' : 'default' });
+            mermaid.initialize(window.mmCfg ? mmCfg(newTheme === 'dark') : { theme: newTheme === 'dark' ? 'dark' : 'default' });
         }
         updateThemeToggleButton();
     };
@@ -1426,12 +1435,10 @@ function setupEventListeners() {
 
         // Handle local page anchor links (prevent changing SPA route hash)
         if (href.startsWith('#')) {
+            const targetElement = document.getElementById(decodeURIComponent(href.substring(1)));
+            if (!targetElement) return; // not an in-page anchor: an SPA route (lesson nav, Next button), let the hash change
             e.preventDefault();
-            const targetId = decodeURIComponent(href.substring(1));
-            const targetElement = document.getElementById(targetId);
-            if (targetElement) {
-                targetElement.scrollIntoView({ behavior: 'smooth' });
-            }
+            targetElement.scrollIntoView({ behavior: 'smooth' });
             return;
         }
 
@@ -2125,8 +2132,11 @@ function handleRouting() {
         return;
     }
 
-    if (decodedPath === 'projects') {
+    const PROJECT_SECTIONS = { builds: 'projects-builds', 'side-experiments': 'projects-side' };
+    if (decodedPath === 'projects' || (decodedPath.startsWith('projects/') && PROJECT_SECTIONS[decodedPath.slice(9)])) {
         showProjectsView();
+        const sec = PROJECT_SECTIONS[decodedPath.slice(9)];
+        if (sec) requestAnimationFrame(() => document.getElementById(sec).scrollIntoView({ behavior: scrollMotion() }));
         return;
     }
 

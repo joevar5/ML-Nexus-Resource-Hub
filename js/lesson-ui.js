@@ -167,6 +167,7 @@
         document.querySelector('.lesson-nav')?.remove();
         document.getElementById('reader-done-actions')?.insertAdjacentHTML('afterend', prevNext(filePath));
         courseNav(filePath, head);
+        window.MemCalc?.mountAll(content); // <div data-memcalc> widgets (mem-calc.js)
         // Step lists on module/project pages: tick the items already marked complete
         if (typeof completedFiles !== 'undefined' && typeof resolveRelativePath === 'function')
             content.querySelectorAll('.step-list a[href]').forEach(a => a.classList.toggle('is-done', completedFiles.has(resolveRelativePath(filePath, a.getAttribute('href')))));
@@ -296,17 +297,7 @@
         });
         // A written "Table of Contents" repeats the stepper and the "On this page" list, so drop it
         secs = secs.filter(s => !/^(table of )?contents$/i.test(s.title) || (s.nodes.forEach(n => n.remove()), false));
-        // Very long parts (some Phase 2 lessons have 6 parts of 1,500+ words) split at their H3s
-        const wc = nodes => nodes.reduce((w, n) => w + n.textContent.split(/\s+/).length, 0);
-        secs = secs.flatMap(s => {
-            if (wc(s.nodes) < 1200 || s.nodes.filter(n => n.tagName === 'H3').length < 2) return [s];
-            const out = [{ title: s.title, nodes: [] }];
-            s.nodes.forEach(n => {
-                if (n.tagName === 'H3' && out[out.length - 1].nodes.length > 1) out.push({ title: n.textContent.trim(), nodes: [] });
-                out[out.length - 1].nodes.push(n);
-            });
-            return out;
-        });
+        // One part per H2: its H3 subsections stay inside it, never split into parts of their own
         if (secs.length < 3) return;
         const key = 'ms:' + filePath, gkey = 'goals:' + filePath;
         const load = k => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } };
@@ -330,7 +321,8 @@
             s.mins = Math.max(1, Math.round(s.nodes.reduce((w, node) => w + node.textContent.split(/\s+/).length, 0) / 220));
             s.nodes.forEach(node => text.append(node));
             box.append(text);
-            const vis = text.querySelector('pre.mermaid');
+            // wide (left-to-right) Mermaid diagrams are unreadable squeezed into the side panel, so they stay inline at full width
+            const vis = [...text.querySelectorAll('pre.mermaid, figure.viz')].find(e => e.tagName !== 'PRE' || !/^\s*(%%.*\n\s*)?(flowchart|graph)\s+(LR|RL)/i.test(e.textContent));
             if (vis) { const v = document.createElement('div'); v.className = 'ms-visual'; v.append(vis); box.append(v); box.classList.add('has-visual'); }
             s.box = box;
         });
@@ -386,11 +378,12 @@
             if (!seen.includes(cur)) seen.push(cur);
             save(key, seen);
             secs.forEach((s, j) => s.box.classList.toggle('ms-off', j !== cur));
+            card.hidden = cur !== 0; // the intro card (goals, resume button) belongs to the first part only
             progress();
             const done = j => seen.includes(j) && j !== cur;
             // where you are, in words: this part, what's next, how much is read (jumping lives in "On this page")
             const nextUp = cur < n - 1 ? `<button type="button" class="ms-next" data-i="${cur + 1}">Next up: ${esc(label(secs[cur + 1]))} →</button>` : `<span class="ms-next">Last part, then finish the lesson</span>`;
-            bar.innerHTML = `<span class="ms-badge">Part ${cur + 1}<small>of ${n}</small></span><div class="ms-now"><b>${esc(label(secs[cur]))}</b>${nextUp}</div><span class="ms-read">✓ ${seen.length} of ${n} read</span>`;
+            bar.innerHTML = `<span class="ms-part">Part ${cur + 1} of ${n}</span><span class="ms-segs">${secs.map((x, j) => `<button type="button" data-i="${j}" class="${j === cur ? 'on' : done(j) ? 'seen' : ''}" aria-label="Part ${j + 1}: ${esc(label(x))}" title="${esc(label(x))}"></button>`).join('')}</span>`;
             const last = cur === n - 1;
             foot.innerHTML = `<button data-i="${cur - 1}" ${cur ? '' : 'disabled'}>← Previous part</button><span class="ms-of">Part ${cur + 1} of ${n}</span>`
                 + (last ? `<button data-act="end" class="primary">Finish lesson ↓</button>` : `<button data-i="${cur + 1}" class="primary">Next: ${esc(label(secs[cur + 1]))} →</button>`);

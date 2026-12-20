@@ -15,742 +15,588 @@ By the end of this lesson, you will be able to:
 
 PyTorch provides a high-level, Pythonic interface to GPU computing. While it abstracts away most CUDA complexity, understanding how PyTorch uses GPUs is essential for building efficient ML infrastructure.
 
+- **What it is:** you write `x.to('cuda')`, and PyTorch runs the CUDA code for you.
+- **Why it matters:** one line can make training many times faster, but copies, memory and precision decide whether you really get that speed.
+- **How it came about:** PyTorch (from Facebook AI Research, around 2016-17) wraps NVIDIA's own GPU libraries (cuBLAS, cuDNN), so you get tuned kernels without writing CUDA.
+- **What it can't do:** it can't hide the cost of copying data, running out of GPU memory, or a slow data pipeline. Those are what this lesson teaches you to find and fix.
+
+**The big picture** (what we do in this lesson):
+
+1. Put your data and model on the GPU.
+2. Use 16-bit numbers where safe, to go faster and use less memory.
+3. Watch GPU memory so you don't run out.
+4. Profile to find what is really slow.
+5. Feed the GPU fast enough that it never waits.
+
 ## Moving Data to GPU
+
+A **tensor** is PyTorch's array of numbers. It lives in either CPU memory or GPU memory, and the GPU can only work on tensors that are already in GPU memory.
+
+<figure class="viz">
+<svg viewBox="0 0 340 190" role="img" aria-hidden="true"><rect class="g" x="10" y="10" width="160" height="28" rx="14"/><text class="t" x="90" y="28" text-anchor="middle">x = randn(...)</text><text class="s" x="182" y="28">tensor sits in CPU memory</text><line class="gl" x1="90" y1="38" x2="90" y2="46"/><rect class="g" x="10" y="46" width="160" height="28" rx="14"/><text class="t" x="90" y="64" text-anchor="middle">x = x.to('cuda')</text><text class="s" x="182" y="64">copy over to the GPU</text><line class="gl" x1="90" y1="74" x2="90" y2="82"/><rect class="g" x="10" y="82" width="160" height="28" rx="14"/><text class="t" x="90" y="100" text-anchor="middle">z = x @ x</text><text class="s" x="182" y="100">runs on GPU, no copy</text><line class="gl" x1="90" y1="110" x2="90" y2="118"/><rect class="g" x="10" y="118" width="160" height="28" rx="14"/><text class="t" x="90" y="136" text-anchor="middle">z.cpu()</text><text class="s" x="182" y="136">copy result back</text><line class="gl" x1="90" y1="146" x2="90" y2="154"/><rect class="g" x="10" y="154" width="160" height="28" rx="14"/><text class="t" x="90" y="172" text-anchor="middle">print / save</text><text class="s" x="182" y="172">needs CPU memory</text><g class="vs vs5" style="--T:8s;--d:0s"><rect class="a" x="10" y="10" width="160" height="28" rx="14"/><text class="ta" x="90" y="28" text-anchor="middle">x = randn(...)</text></g><g class="vs vs5 k" style="--T:8s;--d:1.6s"><rect class="a" x="10" y="46" width="160" height="28" rx="14"/><text class="ta" x="90" y="64" text-anchor="middle">x = x.to('cuda')</text></g><g class="vs vs5" style="--T:8s;--d:3.2s"><rect class="a" x="10" y="82" width="160" height="28" rx="14"/><text class="ta" x="90" y="100" text-anchor="middle">z = x @ x</text></g><g class="vs vs5" style="--T:8s;--d:4.8s"><rect class="a" x="10" y="118" width="160" height="28" rx="14"/><text class="ta" x="90" y="136" text-anchor="middle">z.cpu()</text></g><g class="vs vs5" style="--T:8s;--d:6.4s"><rect class="a" x="10" y="154" width="160" height="28" rx="14"/><text class="ta" x="90" y="172" text-anchor="middle">print / save</text></g></svg>
+<figcaption>Every .to() or .cpu() is a copy between CPU and GPU. Copy once, then keep working on the GPU.</figcaption>
+</figure>
+
+Three ways to put a tensor on the GPU:
+
+| Way | Who decides the device | Copies data? | Use it when |
+|---|---|---|---|
+| `x.cuda()` | the word `cuda`, fixed in the code | yes, from CPU | quick scripts |
+| `x.to(device)` | one `device` variable you pass in | yes (does nothing if already there) | real code, runs on CPU too |
+| `torch.randn(..., device=device)` | the same `device` variable | no, built in place | creating new tensors |
+
+Example: `torch.randn(1000, 1000, device=device)` builds on the GPU directly. `torch.randn(1000, 1000).cuda()` builds on the CPU first, then copies.
+
+**Why this matters to you**
+
+- Create tensors on the GPU directly. Every copy between CPU and GPU costs time.
+- Set `device` once and pass it around, so the same code runs with or without a GPU.
+- Keep results on the GPU until you really need them on the CPU (printing, saving).
 
 ### Basic Tensor Operations
 
 ```python
-import torch
-
-# Create tensor on CPU (default)
-x_cpu = torch.randn(1000, 1000)
-print(f"Device: {x_cpu.device}")  # cpu
-
-# Move to GPU
-x_gpu = x_cpu.cuda()  # Method 1
-x_gpu = x_cpu.to('cuda')  # Method 2
-x_gpu = x_cpu.to(device='cuda:0')  # Method 3: Specific GPU
-
-# Check device
-print(f"Device: {x_gpu.device}")  # cuda:0
-print(f"Is CUDA: {x_gpu.is_cuda}")  # True
-
-# Create directly on GPU
-y_gpu = torch.randn(1000, 1000, device='cuda')
-z_gpu = torch.randn(1000, 1000).cuda()
-
-# Move back to CPU
-result_cpu = x_gpu.cpu()
-result_cpu = x_gpu.to('cpu')
+x = torch.randn(1000, 1000)                 # starts on the CPU
+x = x.to('cuda')                            # copy to the GPU
+y = torch.randn(1000, 1000, device='cuda')  # create on the GPU (no copy)
+result = (x @ y).cpu()                      # back to the CPU only when needed
 ```
 
 ### Device-Agnostic Code
 
 ```python
-# Best practice: Write device-agnostic code
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-print(f"Using device: {device}")
-
-# Create tensors on specified device
-x = torch.randn(1000, 1000, device=device)
-y = torch.randn(1000, 1000, device=device)
-
-# Operations work regardless of device
-z = x + y
-result = torch.mm(x, y)
+x = torch.randn(1000, 1000, device=device)  # same code runs with or without a GPU
 ```
 
 ### Multi-GPU Selection
 
 ```python
-# Check number of GPUs
-n_gpus = torch.cuda.device_count()
-print(f"Number of GPUs: {n_gpus}")
-
-# Get GPU names
-for i in range(n_gpus):
-    print(f"GPU {i}: {torch.cuda.get_device_name(i)}")
-
-# Specify which GPU to use
-x = torch.randn(1000, device='cuda:0')  # First GPU
-y = torch.randn(1000, device='cuda:1')  # Second GPU
-
-# Set default GPU
-torch.cuda.set_device(0)
-x = torch.randn(1000).cuda()  # Uses cuda:0
-
-# Context manager for temporary device change
-with torch.cuda.device(1):
-    y = torch.randn(1000).cuda()  # Uses cuda:1
+print(torch.cuda.device_count())            # how many GPUs
+x = torch.randn(1000, device='cuda:1')      # put this tensor on GPU 1
 ```
 
 ## Moving Models to GPU
 
+A **model** is a stack of layers that hold **parameters** (the weights it learns). Moving a model moves all of them at once. Training then repeats the same five steps for every batch.
+
+<figure class="viz">
+<svg viewBox="0 0 340 190" role="img" aria-hidden="true"><rect class="g" x="10" y="10" width="160" height="28" rx="14"/><text class="t" x="90" y="28" text-anchor="middle">data.to(device)</text><text class="s" x="182" y="28">batch copied to GPU</text><line class="gl" x1="90" y1="38" x2="90" y2="46"/><rect class="g" x="10" y="46" width="160" height="28" rx="14"/><text class="t" x="90" y="64" text-anchor="middle">model(data)</text><text class="s" x="182" y="64">forward pass on GPU</text><line class="gl" x1="90" y1="74" x2="90" y2="82"/><rect class="g" x="10" y="82" width="160" height="28" rx="14"/><text class="t" x="90" y="100" text-anchor="middle">criterion(out, y)</text><text class="s" x="182" y="100">how wrong the output is</text><line class="gl" x1="90" y1="110" x2="90" y2="118"/><rect class="g" x="10" y="118" width="160" height="28" rx="14"/><text class="t" x="90" y="136" text-anchor="middle">loss.backward()</text><text class="s" x="182" y="136">gradients, on GPU</text><line class="gl" x1="90" y1="146" x2="90" y2="154"/><rect class="g" x="10" y="154" width="160" height="28" rx="14"/><text class="t" x="90" y="172" text-anchor="middle">optimizer.step()</text><text class="s" x="182" y="172">weights get updated</text><g class="vs vs5" style="--T:8s;--d:0s"><rect class="a" x="10" y="10" width="160" height="28" rx="14"/><text class="ta" x="90" y="28" text-anchor="middle">data.to(device)</text></g><g class="vs vs5" style="--T:8s;--d:1.6s"><rect class="a" x="10" y="46" width="160" height="28" rx="14"/><text class="ta" x="90" y="64" text-anchor="middle">model(data)</text></g><g class="vs vs5" style="--T:8s;--d:3.2s"><rect class="a" x="10" y="82" width="160" height="28" rx="14"/><text class="ta" x="90" y="100" text-anchor="middle">criterion(out, y)</text></g><g class="vs vs5 k" style="--T:8s;--d:4.8s"><rect class="a" x="10" y="118" width="160" height="28" rx="14"/><text class="ta" x="90" y="136" text-anchor="middle">loss.backward()</text></g><g class="vs vs5" style="--T:8s;--d:6.4s"><rect class="a" x="10" y="154" width="160" height="28" rx="14"/><text class="ta" x="90" y="172" text-anchor="middle">optimizer.step()</text></g></svg>
+<figcaption>One training step. Only the first line copies data; the rest stays on the GPU.</figcaption>
+</figure>
+
+A tensor and a model behave differently when you move them:
+
+| | `tensor.to(device)` | `model.to(device)` |
+|---|---|---|
+| What it moves | one tensor | every parameter and buffer in the model |
+| Changes the original? | no, returns a new tensor | yes, moves it in place |
+| What you write | `x = x.to(device)` | `model.to(device)` is enough |
+
+Example: forgetting `x = ` leaves `x` on the CPU, and the next line fails with a "same device" error.
+
+**Why this matters to you**
+
+- Move the model once, before training. Move each batch inside the loop.
+- Model and data must be on the same device, or PyTorch raises a device-mismatch error.
+- Build the optimizer after moving the model, as a safe habit.
+
 ### Basic Model Transfer
 
 ```python
-import torch.nn as nn
-
-# Define model
-class MyModel(nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.fc1 = nn.Linear(1000, 500)
-        self.fc2 = nn.Linear(500, 10)
-        self.relu = nn.ReLU()
-
-    def forward(self, x):
-        x = self.relu(self.fc1(x))
-        x = self.fc2(x)
-        return x
-
-# Create model
-model = MyModel()
-
-# Move to GPU
-device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-model = model.to(device)
-
-# Now all model parameters and buffers are on GPU
-for param in model.parameters():
-    print(param.device)  # cuda:0
+model = nn.Sequential(nn.Linear(1000, 500), nn.ReLU(), nn.Linear(500, 10))
+model = model.to(device)    # every weight is now on the GPU
 ```
 
 ### Training Loop with GPU
 
 ```python
-# Complete training loop
-def train_epoch(model, dataloader, optimizer, criterion, device):
-    model.train()
-    total_loss = 0
-
-    for batch_idx, (data, target) in enumerate(dataloader):
-        # Move data to GPU
-        data = data.to(device, non_blocking=True)
-        target = target.to(device, non_blocking=True)
-
-        # Forward pass
-        optimizer.zero_grad()
-        output = model(data)
-        loss = criterion(output, target)
-
-        # Backward pass
-        loss.backward()
-        optimizer.step()
-
-        total_loss += loss.item()
-
-    return total_loss / len(dataloader)
-
-# Usage
-model = MyModel().to(device)
-optimizer = torch.optim.Adam(model.parameters())
-criterion = nn.CrossEntropyLoss()
-
-for epoch in range(num_epochs):
-    loss = train_epoch(model, train_loader, optimizer, criterion, device)
-    print(f"Epoch {epoch}: Loss = {loss:.4f}")
+for data, target in loader:
+    data, target = data.to(device), target.to(device)  # 1. batch to the GPU
+    optimizer.zero_grad()
+    loss = criterion(model(data), target)              # 2. forward pass + loss
+    loss.backward()                                    # 3. gradients
+    optimizer.step()                                   # 4. update the weights
 ```
 
 ### Non-Blocking Transfers
 
 ```python
-# Use non_blocking=True for faster transfers with pinned memory
-for data, target in train_loader:
-    data = data.to(device, non_blocking=True)
-    target = target.to(device, non_blocking=True)
-
-    # This allows the transfer to happen asynchronously
-    # CPU can prepare next batch while GPU processes current
-
-# Requires pinned memory in DataLoader
-train_loader = DataLoader(
-    dataset,
-    batch_size=32,
-    pin_memory=True,  # Enable pinned memory
-    num_workers=4
-)
+loader = DataLoader(dataset, batch_size=32, pin_memory=True, num_workers=4)
+data = data.to(device, non_blocking=True)   # copy overlaps with CPU work
 ```
 
 ## Mixed Precision Training
+
+**Precision** is how many bits store each number. Fewer bits means less memory and faster maths, but a smaller range and fewer digits. **Mixed precision** uses 16-bit numbers where that is safe and 32-bit where it is not. **Tensor Cores** are the special matrix-multiply units on NVIDIA GPUs that make 16-bit maths fast.
+
+<figure class="viz">
+<svg viewBox="0 0 340 314" role="img" aria-hidden="true"><text class="s" x="80" y="16" text-anchor="middle">FP32: exact, slower</text><text class="s" x="260" y="16" text-anchor="middle">FP16: fast, small range</text><rect class="g" x="190" y="36" width="140" height="28" rx="14"/><text class="t" x="260.0" y="54" text-anchor="middle">1  forward</text><text class="s" x="260.0" y="81" text-anchor="middle">matmuls on an FP16 copy</text><path class="gl" fill="none" d="M190,50 H170 V106 H150"/><rect class="g" x="10" y="92" width="140" height="28" rx="14"/><text class="t" x="80.0" y="110" text-anchor="middle">2  loss</text><text class="s" x="80.0" y="137" text-anchor="middle">back to FP32, accurate</text><path class="gl" fill="none" d="M150,106 H170 V162 H190"/><rect class="g" x="190" y="148" width="140" height="28" rx="14"/><text class="t" x="260.0" y="166" text-anchor="middle">3  backward</text><text class="s" x="260.0" y="193" text-anchor="middle">loss x 65536 first</text><path class="gl" fill="none" d="M190,162 H170 V218 H150"/><rect class="g" x="10" y="204" width="140" height="28" rx="14"/><text class="t" x="80.0" y="222" text-anchor="middle">4  unscale grads</text><text class="s" x="80.0" y="249" text-anchor="middle">grads / 65536, true size</text><path class="gl" fill="none" d="M150,218 H164 V274 H150"/><rect class="g" x="10" y="260" width="140" height="28" rx="14"/><text class="t" x="80.0" y="278" text-anchor="middle">5  update weights</text><text class="s" x="80.0" y="305" text-anchor="middle">FP32 master copy changes</text><g class="vs vs5" style="--T:10s;--d:0s"><rect class="a" x="190" y="36" width="140" height="28" rx="14"/><text class="ta" x="260.0" y="54" text-anchor="middle">1  forward</text></g><g class="vs vs5" style="--T:10s;--d:2s"><path fill="none" stroke="#f0a020" stroke-width="2" d="M190,50 H170 V106 H150"/><rect class="a" x="10" y="92" width="140" height="28" rx="14"/><text class="ta" x="80.0" y="110" text-anchor="middle">2  loss</text></g><g class="vs vs5 k" style="--T:10s;--d:4s"><path fill="none" stroke="#f0a020" stroke-width="2" d="M150,106 H170 V162 H190"/><rect class="a" x="190" y="148" width="140" height="28" rx="14"/><text class="ta" x="260.0" y="166" text-anchor="middle">3  backward</text></g><g class="vs vs5" style="--T:10s;--d:6s"><path fill="none" stroke="#f0a020" stroke-width="2" d="M190,162 H170 V218 H150"/><rect class="a" x="10" y="204" width="140" height="28" rx="14"/><text class="ta" x="80.0" y="222" text-anchor="middle">4  unscale grads</text></g><g class="vs vs5" style="--T:10s;--d:8s"><path fill="none" stroke="#f0a020" stroke-width="2" d="M150,218 H164 V274 H150"/><rect class="a" x="10" y="260" width="140" height="28" rx="14"/><text class="ta" x="80.0" y="278" text-anchor="middle">5  update weights</text></g></svg>
+<figcaption>Fast FP16 does the heavy maths. FP32 keeps the loss and weights exact. Scaling stops tiny gradients rounding to zero.</figcaption>
+</figure>
+
+The three formats people confuse:
+
+| Format | Bits | Largest value | Needs GradScaler? | Fast on |
+|---|---|---|---|---|
+| FP32 | 32 | about 3.4e38 | no | any GPU (baseline) |
+| FP16 | 16 | 65,504 | yes | Volta and newer |
+| BF16 | 16 | about 3.4e38 (same as FP32) | no | Ampere and newer |
+
+Example: FP16 cannot store 70,000 (it overflows). BF16 can, but keeps fewer digits.
+
+**Why this matters to you**
+
+- On Ampere or newer, try BF16 autocast first. It needs no scaler.
+- On older Tensor Core GPUs, use FP16 with `GradScaler`.
+- The 2-3x speedup is a best case. Check it with a benchmark on your own model.
 
 ### What is Mixed Precision?
 
 Mixed precision uses both FP16 (16-bit floating point) and FP32 (32-bit floating point):
 
 ```
-┌─────────────────────────────────────────────────────┐
-│           Mixed Precision Training                  │
-│                                                     │
-│  FP16 (half precision):                            │
-│  - Forward pass computations                       │
-│  - Backward pass gradient computation              │
-│  - 2x memory reduction                             │
-│  - 2-3x speed improvement (with Tensor Cores)     │
-│                                                     │
-│  FP32 (full precision):                            │
-│  - Master weights                                  │
-│  - Loss scaling (prevent underflow)                │
-│  - Optimizer updates                               │
-│                                                     │
-│  Benefits:                                         │
-│  ✓ Faster training (Tensor Cores)                 │
-│  ✓ Lower memory usage                             │
-│  ✓ Larger batch sizes possible                    │
-│  ✓ Minimal accuracy loss                          │
-└─────────────────────────────────────────────────────┘
+FP16 (half precision): forward and backward maths. Half the memory, faster on Tensor Cores.
+FP32 (full precision): master weights, loss scaling, optimizer updates.
 ```
 
 ### Automatic Mixed Precision (AMP)
 
+**Automatic Mixed Precision (AMP) in plain words:** you do not pick FP16 or FP32 for each operation yourself. You wrap the forward pass in `autocast`, and PyTorch chooses for every operation from a built-in list.
+
+- **Runs in FP16:** the heavy, safe work: matrix multiplies, linear layers, convolutions.
+- **Stays in FP32:** the sensitive work: softmax, loss functions, normalization layers, big sums.
+- **`GradScaler`:** only needed for FP16. It scales the loss up so tiny gradients do not round to zero, then scales them back down before the weight update.
+- **What you add to a normal loop:** the `autocast` block and the three `scaler` lines. Nothing else changes.
+
+Without AMP you would call `model.half()` and hope nothing overflows. AMP is the safe version of that.
+
 PyTorch provides `torch.cuda.amp` for easy mixed precision training:
 
 ```python
-from torch.cuda.amp import autocast, GradScaler
-
-# Create gradient scaler (handles loss scaling)
 scaler = GradScaler()
-
-model = MyModel().to(device)
-optimizer = torch.optim.Adam(model.parameters())
-
-for epoch in range(num_epochs):
-    for batch_idx, (data, target) in enumerate(train_loader):
-        data, target = data.to(device), target.to(device)
-
-        optimizer.zero_grad()
-
-        # Forward pass with autocast
-        with autocast():
-            output = model(data)
-            loss = criterion(output, target)
-
-        # Backward pass with gradient scaling
-        scaler.scale(loss).backward()
-
-        # Optimizer step with unscaling
-        scaler.step(optimizer)
-        scaler.update()
-
-        if batch_idx % 100 == 0:
-            print(f"Loss: {loss.item():.4f}")
+for data, target in loader:
+    optimizer.zero_grad()
+    with autocast():                                   # FP16 where it is safe
+        loss = criterion(model(data.to(device)), target.to(device))
+    scaler.scale(loss).backward()                      # scale loss, then gradients
+    scaler.step(optimizer)                             # unscale, then update weights
+    scaler.update()                                    # adjust the scale
 ```
 
 ### How AMP Works
 
 ```python
-# What happens under the hood:
-
-# 1. autocast() automatically casts operations
 with autocast():
-    # This operation uses FP16
-    z = torch.mm(x, y)  # FP16 matrix multiplication
-
-    # This operation stays in FP32 (for numerical stability)
-    loss = F.cross_entropy(z, target)  # FP32 loss
-
-# 2. GradScaler prevents gradient underflow
-scaler = GradScaler()
-
-# Scale loss to prevent gradient underflow in FP16
-scaled_loss = loss * scale_factor  # e.g., scale_factor = 65536
-scaled_loss.backward()  # Compute scaled gradients
-
-# Unscale gradients before optimizer step
-unscaled_grads = grads / scale_factor
-optimizer.step()
-
-# Adjust scale factor for next iteration
-scaler.update()  # Increase if no overflow, decrease if overflow
+    z = torch.mm(x, y)                  # matrix multiply runs in FP16
+    loss = F.cross_entropy(z, target)   # stays FP32 (needs the precision)
+# GradScaler: loss * 65536 before backward, gradients / 65536 before the update
 ```
 
 ### BFloat16 (Brain Floating Point)
 
 ```python
-# BFloat16 (BF16): Alternative to FP16
-# - Same range as FP32
-# - Lower precision than FP16
-# - No gradient scaling needed
-# - Supported on Ampere+ GPUs
-
-# Enable BF16
-torch.set_float32_matmul_precision('medium')  # or 'high'
-
-# Use BF16 autocast
 with torch.autocast(device_type='cuda', dtype=torch.bfloat16):
-    output = model(data)
-    loss = criterion(output, target)
-
-# No scaler needed!
-loss.backward()
+    loss = criterion(model(data), target)
+loss.backward()      # no scaler needed: BF16 has FP32's range
 optimizer.step()
 ```
 
 ### Comparing Precision Types
 
 ```python
-import time
+def timeit(fn, n=100):
+    torch.cuda.synchronize(); t = time.time()
+    for _ in range(n): fn()
+    torch.cuda.synchronize(); return time.time() - t
 
-def benchmark_precision(model, data, iterations=100):
-    """Compare FP32, FP16, and BF16 performance"""
+with torch.no_grad():
+    fp32 = timeit(lambda: model(data))
+    with torch.autocast('cuda', dtype=torch.float16):  fp16 = timeit(lambda: model(data))
+    with torch.autocast('cuda', dtype=torch.bfloat16): bf16 = timeit(lambda: model(data))
+print(f"FP16 {fp32/fp16:.1f}x, BF16 {fp32/bf16:.1f}x faster than FP32")
+```
 
-    # FP32 (baseline)
-    model_fp32 = model.float()
-    data_fp32 = data.float()
+### Which Precision Should I Use?
 
-    start = time.time()
-    for _ in range(iterations):
-        with torch.no_grad():
-            _ = model_fp32(data_fp32)
-    torch.cuda.synchronize()
-    fp32_time = time.time() - start
+| Format | Use it for | Avoid it for |
+|---|---|---|
+| **FP32** | The safe default. Master weights, the loss and optimizer updates always stay FP32. Also debugging NaNs, small models, and GPUs without Tensor Cores. | Nothing is wrong with it, it is just slower and uses 2x the memory. |
+| **FP16** | Training on Volta or Turing GPUs (V100, T4) with `autocast` + `GradScaler`. Also inference of a finished model, where `model.half()` is common. | Training without `GradScaler`. Values above 65,504 overflow. |
+| **BF16** | Training on Ampere or newer (A100, H100, RTX 30 and 40 series), especially large models and LLMs where FP16 overflows. | Older GPUs (V100, T4 have no native BF16). Work that needs fine detail, since BF16 keeps only about 3 digits. |
 
-    # FP16 with AMP
-    model_amp = model.half()
-    data_amp = data.half()
+Pick in this order:
 
-    start = time.time()
-    for _ in range(iterations):
-        with torch.no_grad(), autocast():
-            _ = model_amp(data_amp)
-    torch.cuda.synchronize()
-    fp16_time = time.time() - start
+1. Ampere or newer GPU? Use **BF16** autocast. No scaler.
+2. Volta or Turing GPU? Use **FP16** autocast with `GradScaler`.
+3. Older GPU, or running on CPU? Stay in **FP32**.
+4. Loss turns into NaN with FP16? Try BF16 or FP32 to see if precision is the cause.
 
-    # BF16
-    model_bf16 = model.bfloat16()
-    data_bf16 = data.bfloat16()
-
-    start = time.time()
-    for _ in range(iterations):
-        with torch.no_grad():
-            _ = model_bf16(data_bf16)
-    torch.cuda.synchronize()
-    bf16_time = time.time() - start
-
-    print(f"FP32: {fp32_time:.3f}s (baseline)")
-    print(f"FP16: {fp16_time:.3f}s ({fp32_time/fp16_time:.2f}x speedup)")
-    print(f"BF16: {bf16_time:.3f}s ({fp32_time/bf16_time:.2f}x speedup)")
-
-# Test
-model = MyModel().cuda()
-data = torch.randn(128, 1000).cuda()
-benchmark_precision(model, data)
+```python
+if torch.cuda.is_bf16_supported():
+    dtype = torch.bfloat16     # Ampere or newer: no scaler needed
+else:
+    dtype = torch.float16      # also create a GradScaler
+with torch.autocast('cuda', dtype=dtype):
+    loss = criterion(model(data), target)
 ```
 
 ## GPU Memory Management
 
+Memory management is one of the core GPU skills, next to speed and data feeding. A speed problem makes training slow. A memory problem stops it. GPU memory is small and fixed, and training fills it in stages. When it runs out you get an **OOM** (out of memory) error. Training fills it with weights, gradients, optimizer state and activations; inference with weights and the KV cache. Plan by sizing each piece.
+
+<figure class="viz">
+<svg viewBox="0 0 340 134" role="img" aria-hidden="true"><text class="s" x="125" y="26" text-anchor="middle">fixed: 16 bytes x 8B parameters = 128 GB</text><rect class="g" x="10" y="40" width="57.6" height="40"/><text class="t" x="38.8" y="64" text-anchor="middle">Weights</text><text class="s" x="38.8" y="96" text-anchor="middle">32 GB</text><rect class="g" x="67.6" y="40" width="57.6" height="40"/><text class="t" x="96.4" y="64" text-anchor="middle">Grads</text><text class="s" x="96.4" y="96" text-anchor="middle">32 GB</text><rect class="g" x="125.2" y="40" width="115.2" height="40"/><text class="t" x="182.8" y="64" text-anchor="middle">Optimizer (Adam)</text><text class="s" x="182.8" y="96" text-anchor="middle">64 GB</text><rect class="g" x="240.4" y="40" width="84" height="40" stroke-dasharray="4 3"/><text class="t" x="282.4" y="64" text-anchor="middle">Activations</text><text class="s" x="282.4" y="96" text-anchor="middle">varies</text><line class="gl" x1="154" y1="32" x2="154" y2="92" stroke-dasharray="3 3"/><text class="s" x="154" y="108" text-anchor="middle">one 80 GB GPU ends here</text><g class="vs vs5" style="--T:8s;--d:0s"><rect class="a" x="10" y="40" width="57.6" height="40"/><text class="ta" x="38.8" y="64" text-anchor="middle">Weights</text></g><g class="vs vs5" style="--T:8s;--d:1.6s"><rect class="a" x="67.6" y="40" width="57.6" height="40"/><text class="ta" x="96.4" y="64" text-anchor="middle">Grads</text></g><g class="vs vs5 k" style="--T:8s;--d:3.2s"><rect class="a" x="125.2" y="40" width="115.2" height="40"/><text class="ta" x="182.8" y="64" text-anchor="middle">Optimizer (Adam)</text></g><g class="vs vs5" style="--T:8s;--d:4.8s"><rect class="a" x="240.4" y="40" width="84" height="40" stroke-dasharray="4 3"/><text class="ta" x="282.4" y="64" text-anchor="middle">Activations</text></g><g class="vs vs5" style="--T:8s;--d:6.4s"><line x1="154" y1="32" x2="154" y2="92" stroke="#f0a020" stroke-width="2.5"/><text class="ta" x="154" y="126" text-anchor="middle" style="font-size:11px">128 GB does not fit in 80 GB</text></g></svg>
+<figcaption>Training an 8B-parameter model with Adam: weights, gradients and optimizer state alone are 128 GB, before activations.</figcaption>
+</figure>
+
+- **What it is:** knowing what fills GPU memory (VRAM) and what to shrink, move or split when it doesn't fit.
+- **Why it matters:** compute sets how *fast* you train; memory sets *whether* you can, and caps model size, batch and sequence length.
+- **How it came about:** models grew from 110M parameters (BERT, 2018) to billions, while GPUs went from 32 GB (V100) to only 80 GB (H100). Hence checkpointing (2016), mixed precision (2017), ZeRO (2019) and LoRA (2021).
+- **What it can't do:** no trick adds memory. Each fix costs speed (checkpointing), some accuracy (quantization) or more GPUs (sharding).
+
+**1. What fills GPU memory** (N = number of parameters)
+
+| # | Piece | Bytes | Used in |
+|---|---|---|---|
+| 1 | **Weights** | N x 4 (FP32), 2 (BF16), 1 (INT8), 0.5 (INT4) | training, inference |
+| 2 | **Gradients** | N x 4 (FP32) or 2 (BF16) | training |
+| 3 | **Optimizer state** | Adam: N x 8 (two FP32 moments), plus N x 4 FP32 master weights in mixed precision | training |
+| 4 | **Activations** | about 34 x tokens x hidden size x layers (BF16) | training |
+| 5 | **KV cache** | 2 (K and V) x layers x KV heads x head dim x tokens x 2 bytes | inference |
+| 6 | **Allocator cache + CUDA context** | +10-20% | always |
+
+Rows 1-3 are fixed by model size. Rows 4-5 grow with batch x sequence length, so they are the ones you tune. Row 6 is PyTorch's caching allocator, not the KV cache.
+
+**2. Two rules of thumb**
+
+1. **Train with Adam: 16 bytes per parameter**, before activations. FP32: 4 + 4 + 8. Mixed precision: 2 + 2 + 4 + 8.
+2. **Serve in BF16: 2 bytes per parameter**, plus the KV cache.
+
+**3. Worked example: Llama 3 8B** (32 layers, hidden 4,096, 8 KV heads of dim 128)
+
+| Piece | Math | Memory |
+|---|---|---|
+| Train: weights + gradients + Adam | 8B x 16 bytes | **128 GB** |
+| Train: activations (batch 1, 2K tokens) | 34 x 2,048 x 4,096 x 32 | ~9 GB |
+| Serve: weights (BF16) | 8B x 2 bytes | **16 GB** |
+| Serve: KV cache per token | 2 x 32 x 8 x 128 x 2 bytes | 128 KB |
+| Serve: KV cache, 32 users x 8K tokens | 128 KB x 262,144 tokens | ~34 GB |
+
+Training does not fit on one 80 GB GPU. Mixed precision does not lower the 128 GB (it swaps FP32 weights for an FP32 master copy); it shrinks activations and runs faster. In serving, the KV cache, not the weights, often limits how many users fit.
+
+**4. Ways to make it fit** (biggest savings first)
+
+| # | Fix | Shrinks | 8B example | Cost |
+|---|---|---|---|---|
+| 1 | Shard over GPUs (FSDP, ZeRO-3) | weights, gradients, optimizer | 128 GB -> 16 GB per GPU on 8 GPUs | network traffic |
+| 2 | LoRA / QLoRA | gradients, optimizer (train ~0.5% of weights) | weights 16 GB (BF16) or ~5 GB (4-bit) | slightly below full fine-tune |
+| 3 | 8-bit optimizer | optimizer | 64 GB -> 16 GB | minor |
+| 4 | Gradient checkpointing | activations | ~9 GB -> ~1 GB | ~33% more compute |
+| 5 | Smaller batch + gradient accumulation | activations | scales with batch | more steps |
+| 6 | Quantize weights (INT8, INT4) | serving weights | 16 -> 8 -> 4 GB | small accuracy loss |
+| 7 | FP8 KV cache, PagedAttention (vLLM) | KV cache | 34 GB -> 17 GB with FP8 | small accuracy loss |
+
+**Try it: memory calculator.** Pick a model, task and GPU to see where the memory goes and whether it fits.
+
+<div data-memcalc></div>
+
+**5. Plan your memory**
+
+1. Count the parameters (N).
+2. Fixed cost: 16 x N bytes to train with Adam, 2 x N to serve in BF16.
+3. Add activations (training) or KV cache (serving): measure one batch with `max_memory_allocated()`, or use the calculator.
+4. Add 10-20% headroom.
+5. Over budget? Apply the fixes above, in order.
+
+**6. Read PyTorch's numbers**
+
+| Number | What it counts | Who sees it | Example |
+|---|---|---|---|
+| `memory_allocated()` | tensors alive right now | PyTorch | drops when you `del` a tensor |
+| `memory_reserved()` | memory PyTorch took from the GPU and keeps for reuse | PyTorch | stays high after the `del` |
+| `nvidia-smi` "used" | reserved memory plus CUDA's own overhead | the whole machine | always a bit above reserved |
+
+**Why this matters to you**
+
+1. Do the arithmetic before you rent GPUs: 16 bytes per parameter tells you in seconds whether a model trains on one card.
+2. Watch the **peak** (`max_memory_allocated`), not the current value. The peak causes OOM.
+3. `empty_cache()` returns unused memory to the GPU. It does not make a model fit.
+4. Run validation under `torch.no_grad()` so activations are not stored.
+
 ### Monitoring Memory Usage
 
 ```python
-# Check GPU memory
-if torch.cuda.is_available():
-    # Current memory allocated
-    allocated = torch.cuda.memory_allocated() / 1024**3  # GB
-    print(f"Allocated: {allocated:.2f} GB")
-
-    # Peak memory allocated
-    peak = torch.cuda.max_memory_allocated() / 1024**3
-    print(f"Peak: {peak:.2f} GB")
-
-    # Memory reserved by PyTorch
-    reserved = torch.cuda.memory_reserved() / 1024**3
-    print(f"Reserved: {reserved:.2f} GB")
-
-    # Total GPU memory
-    total = torch.cuda.get_device_properties(0).total_memory / 1024**3
-    print(f"Total: {total:.2f} GB")
-
-    # Reset peak stats
-    torch.cuda.reset_peak_memory_stats()
+torch.cuda.memory_allocated() / 1024**3      # GB used by tensors right now
+torch.cuda.max_memory_allocated() / 1024**3  # peak (this is what causes OOM)
+torch.cuda.memory_reserved() / 1024**3       # GB PyTorch holds in its cache
+torch.cuda.reset_peak_memory_stats()         # start measuring the peak again
 ```
 
 ### Memory Profiling During Training
 
 ```python
-def train_with_memory_tracking(model, dataloader, optimizer, criterion, device):
-    """Training loop with memory tracking"""
-    model.train()
-
-    for batch_idx, (data, target) in enumerate(dataloader):
-        # Track memory before batch
-        mem_before = torch.cuda.memory_allocated() / 1024**2  # MB
-
-        data, target = data.to(device), target.to(device)
-
-        optimizer.zero_grad()
-        output = model(data)
-        loss = criterion(output, target)
-        loss.backward()
-        optimizer.step()
-
-        # Track memory after batch
-        mem_after = torch.cuda.memory_allocated() / 1024**2
-        mem_peak = torch.cuda.max_memory_allocated() / 1024**2
-
-        if batch_idx % 10 == 0:
-            print(f"Batch {batch_idx}:")
-            print(f"  Memory: {mem_after:.0f} MB")
-            print(f"  Peak: {mem_peak:.0f} MB")
-            print(f"  Delta: {mem_after - mem_before:.0f} MB")
-
-        # Clear cache periodically (caution: can slow training)
-        if batch_idx % 100 == 0:
-            torch.cuda.empty_cache()
+torch.cuda.reset_peak_memory_stats()
+for step, (data, target) in enumerate(loader):
+    ...  # normal training step
+    if step % 10 == 0:
+        print(f"peak so far: {torch.cuda.max_memory_allocated() / 1024**2:.0f} MB")
 ```
 
 ### Handling Out of Memory (OOM) Errors
 
+Step by step, try these in order and stop when it fits:
+
+1. Lower the batch size, or keep it with gradient accumulation (below).
+2. Turn on mixed precision to shrink activations.
+3. Use gradient checkpointing: recompute activations instead of storing them.
+4. Drop references you no longer need, then clear the cache between phases.
+
 ```python
-# Common OOM scenarios and solutions
-
-# Problem 1: Batch size too large
-# Solution: Reduce batch size or use gradient accumulation
-
-# Gradient accumulation
-accumulation_steps = 4
-effective_batch_size = batch_size * accumulation_steps
-
-for i, (data, target) in enumerate(train_loader):
-    data, target = data.to(device), target.to(device)
-
-    output = model(data)
-    loss = criterion(output, target) / accumulation_steps
+# Fix 1: gradient accumulation (small batches, big effective batch)
+for i, (data, target) in enumerate(loader):
+    loss = criterion(model(data.to(device)), target.to(device)) / 4
     loss.backward()
+    if (i + 1) % 4 == 0:
+        optimizer.step(); optimizer.zero_grad()
 
-    if (i + 1) % accumulation_steps == 0:
-        optimizer.step()
-        optimizer.zero_grad()
-
-# Problem 2: Large model doesn't fit
-# Solution: Gradient checkpointing
-
+# Fix 2: gradient checkpointing (recompute activations instead of storing them)
 from torch.utils.checkpoint import checkpoint
+x = checkpoint(layer, x)
 
-class CheckpointedModel(nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.layers = nn.ModuleList([
-            nn.Linear(1000, 1000) for _ in range(10)
-        ])
-
-    def forward(self, x):
-        # Use checkpointing for layers
-        for layer in self.layers:
-            x = checkpoint(layer, x)
-        return x
-
-# Trade-off: Recompute activations during backward pass
-# Memory: ↓ (don't store all activations)
-# Speed: ↓ (recompute during backward)
-
-# Problem 3: Memory leak
-# Solution: Clear cache and check for references
-
-torch.cuda.empty_cache()  # Free unused memory
-
-# Check for lingering tensors
-import gc
-gc.collect()
+# Fix 3: free what you no longer use
+del output
 torch.cuda.empty_cache()
 ```
 
 ### Memory-Efficient Training Techniques
 
 ```python
-# Technique 1: Delete unnecessary variables
-def train_step(data, target):
-    output = model(data)
-    loss = criterion(output, target)
-    loss.backward()
-
-    # Delete tensors explicitly
-    del output
-    del loss
-    torch.cuda.empty_cache()
-
-# Technique 2: Use torch.no_grad() for validation
-@torch.no_grad()
-def validate(model, val_loader, criterion, device):
+@torch.no_grad()      # validation: do not store activations
+def validate(model, loader, criterion, device):
     model.eval()
-    val_loss = 0
+    return sum(criterion(model(x.to(device)), y.to(device)).item() for x, y in loader) / len(loader)
 
-    for data, target in val_loader:
-        data, target = data.to(device), target.to(device)
-        output = model(data)
-        val_loss += criterion(output, target).item()
-
-    return val_loss / len(val_loader)
-
-# Technique 3: Set zero_grad(set_to_none=True)
-# Faster and more memory-efficient than zero_grad()
-optimizer.zero_grad(set_to_none=True)
-
-# Technique 4: Use empty_cache() strategically
-# Don't use too frequently (overhead), but helps between phases
-torch.cuda.empty_cache()  # After validation, before training
+optimizer.zero_grad(set_to_none=True)   # faster and uses less memory
 ```
 
 ## Performance Profiling
 
+A **profiler** records how long each operation takes on the CPU and the GPU. You fix the slowest part instead of guessing.
+
+<figure class="viz">
+<svg viewBox="0 0 340 152" role="img" aria-hidden="true"><text class="s" x="10" y="40">CPU</text><text class="s" x="10" y="86">GPU</text><rect class="g" x="44" y="24" width="110" height="24"/><text class="t" x="99" y="40" text-anchor="middle">load batch</text><rect class="g" x="194" y="24" width="136" height="24"/><text class="t" x="262" y="40" text-anchor="middle">load next batch</text><rect class="g" x="44" y="70" width="110" height="24" stroke-dasharray="4 3" style="fill:none"/><text class="s" x="99" y="86" text-anchor="middle">idle</text><rect class="g" x="154" y="70" width="40" height="24"/><text class="t" x="174" y="86" text-anchor="middle">copy</text><rect class="g" x="194" y="70" width="136" height="24"/><text class="t" x="262" y="86" text-anchor="middle">compute</text><line class="gl" x1="44" y1="108" x2="330" y2="108"/><text class="s" x="330" y="122" text-anchor="end">time</text><g class="vs vs5" style="--T:8s;--d:0s"><rect class="a" x="44" y="24" width="110" height="24"/><text class="ta" x="99" y="40" text-anchor="middle">load batch</text><text class="ta" x="170" y="144" text-anchor="middle">1. CPU loads the batch</text></g><g class="vs vs5" style="--T:8s;--d:1.6s"><rect class="a" x="154" y="70" width="40" height="24"/><text class="ta" x="174" y="86" text-anchor="middle">copy</text><text class="ta" x="170" y="144" text-anchor="middle">2. Copy it to the GPU</text></g><g class="vs vs5" style="--T:8s;--d:3.2s"><rect class="a" x="194" y="70" width="136" height="24"/><text class="ta" x="262" y="86" text-anchor="middle">compute</text><text class="ta" x="170" y="144" text-anchor="middle">3. GPU computes</text></g><g class="vs vs5 k" style="--T:8s;--d:4.8s"><rect class="a" x="44" y="70" width="110" height="24" stroke-dasharray="4 3"/><text class="ta" x="99" y="86" text-anchor="middle">idle</text><text class="ta" x="170" y="144" text-anchor="middle">4. GPU idle: waiting for data</text></g><g class="vs vs5" style="--T:8s;--d:6.4s"><rect class="a" x="194" y="24" width="136" height="24"/><text class="ta" x="262" y="40" text-anchor="middle">load next batch</text><text class="ta" x="170" y="144" text-anchor="middle">5. Fix: load the next batch during compute</text></g></svg>
+<figcaption>A trace is a timeline. Gaps on the GPU row are wasted time: here the GPU waits while the CPU loads data.</figcaption>
+</figure>
+
+- **What it is:** a recorder that times every operation (matrix multiply, copy, data loading) on the CPU and the GPU.
+- **Why it matters:** GPU hours are expensive. A GPU that is busy 40% of the time wastes 60% of the bill, and the profiler shows where that time goes.
+- **How it came about:** `torch.profiler` arrived in PyTorch 1.8.1 (2021), built with Microsoft, replacing `torch.autograd.profiler`. It reads GPU timings through NVIDIA's CUPTI library.
+- **What it can't do:** it shows *where* time goes, not *why* one kernel is slow (use Nsight Compute for that), and it slows the run while recording.
+
+**Which tool when**
+
+| Tool | Answers | Overhead |
+|---|---|---|
+| `nvidia-smi` | Is the GPU busy? Memory used? | none |
+| `torch.profiler` | Which PyTorch ops are slow | medium |
+| Nsight Systems | Full CPU/GPU timeline, gaps, multi-GPU | low |
+| Nsight Compute | Why one kernel is slow | high |
+
+`nvidia-smi` "GPU-Util" is the share of time *any* kernel was running, not how much of the GPU it used. 100% can still be slow.
+
+**Read the profiler table, step by step**
+
+1. Sort by `cuda_time_total` (or `self_cuda_time_total` to leave out time spent in child ops).
+2. Look at the top 3-5 rows and their `# of Calls`.
+3. Match the pattern:
+
+| You see | Means | Try |
+|---|---|---|
+| `aten::copy_` | CPU-GPU copies | keep data on GPU, pinned memory |
+| 1000s of tiny kernels | launch overhead | bigger batch, `torch.compile` |
+| GPU gaps in trace | waiting for data | more workers (next section) |
+| long sync waits | `.item()` makes the CPU wait | drop it in the loop |
+| `matmul`, `conv` | compute-bound: good | mixed precision |
+
+
+**Why this matters to you**
+
+- Measure before you change anything. The slow part is often not where you expect.
+- Profile a few steps, not the whole run. The trace files get large.
+- Change one thing at a time, then profile again to confirm it helped.
+
 ### Using PyTorch Profiler
 
 ```python
-from torch.profiler import profile, record_function, ProfilerActivity
+from torch.profiler import (
+    profile, ProfilerActivity)
 
-# Basic profiling
-with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA]) as prof:
-    for i in range(10):
-        data, target = next(iter(train_loader))
-        data, target = data.to(device), target.to(device)
+acts = [ProfilerActivity.CPU,
+        ProfilerActivity.CUDA]
+with profile(activities=acts) as prof:
+    for _ in range(10):
+        ...  # one training step
 
-        output = model(data)
-        loss = criterion(output, target)
-        loss.backward()
-        optimizer.step()
-        optimizer.zero_grad()
-
-# Print results
 print(prof.key_averages().table(
     sort_by="cuda_time_total",
-    row_limit=10
-))
-
-# Export for TensorBoard
+    row_limit=10))
+# open at ui.perfetto.dev
 prof.export_chrome_trace("trace.json")
-
-# Detailed profiling with record_function
-with profile(activities=[ProfilerActivity.CUDA]) as prof:
-    with record_function("data_loading"):
-        data, target = next(iter(train_loader))
-        data, target = data.to(device), target.to(device)
-
-    with record_function("forward"):
-        output = model(data)
-
-    with record_function("loss"):
-        loss = criterion(output, target)
-
-    with record_function("backward"):
-        loss.backward()
-
-    with record_function("optimizer"):
-        optimizer.step()
-
-print(prof.key_averages().table(sort_by="cuda_time_total"))
 ```
 
 ### Advanced Profiling
 
+The schedule below, in plain words (the first batches are often slow, so they are skipped):
+
+| Setting | Value | What the profiler does |
+|---|---|---|
+| `skip_first` | 5 | ignores the first 5 batches, once |
+| `wait` | 1 | idle for 1 batch |
+| `warmup` | 2 | starts recording but throws the data away |
+| `active` | 3 | records 3 batches and keeps them |
+| `repeat` | 2 | does wait, warmup, active two times |
+
 ```python
-# Profile with scheduling (warmup, active, skip)
-from torch.profiler import schedule
+from torch.profiler import (
+    profile, schedule,
+    tensorboard_trace_handler)
 
-# Skip first 5 batches, warmup 2 batches, profile 3 batches, repeat
-my_schedule = schedule(
-    skip_first=5,
-    wait=1,
-    warmup=2,
-    active=3,
-    repeat=2
-)
-
-with profile(
-    activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA],
-    schedule=my_schedule,
-    on_trace_ready=torch.profiler.tensorboard_trace_handler('./log'),
-    record_shapes=True,
-    profile_memory=True,
-    with_stack=True
-) as prof:
-    for step, (data, target) in enumerate(train_loader):
-        data, target = data.to(device), target.to(device)
-
-        output = model(data)
-        loss = criterion(output, target)
-        loss.backward()
-        optimizer.step()
-        optimizer.zero_grad()
-
-        prof.step()  # Signal end of step
-
-# View in TensorBoard
-# tensorboard --logdir=./log
+sched = schedule(skip_first=5, wait=1,
+                 warmup=2, active=3,
+                 repeat=2)
+handler = tensorboard_trace_handler('./log')
+with profile(schedule=sched,
+             on_trace_ready=handler,
+             profile_memory=True) as prof:
+    for data, target in loader:
+        ...  # one training step
+        prof.step()  # a step ended
+# traces land in ./log as .json files
 ```
 
 ### Memory Profiling
 
 ```python
-# Profile memory usage
 with profile(
-    activities=[ProfilerActivity.CUDA],
-    profile_memory=True,
-    record_shapes=True
-) as prof:
-    for _ in range(10):
-        data, target = next(iter(train_loader))
-        data, target = data.to(device), target.to(device)
+        activities=[ProfilerActivity.CUDA],
+        profile_memory=True) as prof:
+    ...  # a few training steps
 
-        output = model(data)
-        loss = criterion(output, target)
-        loss.backward()
-        optimizer.step()
-        optimizer.zero_grad()
-
-# Show memory usage
 print(prof.key_averages().table(
     sort_by="self_cuda_memory_usage",
-    row_limit=10
-))
-
-# Find memory bottlenecks
-memory_events = [
-    event for event in prof.key_averages()
-    if event.self_cuda_memory_usage > 0
-]
-memory_events.sort(key=lambda x: x.self_cuda_memory_usage, reverse=True)
-
-for event in memory_events[:5]:
-    print(f"{event.key}: {event.self_cuda_memory_usage / 1024**2:.2f} MB")
+    row_limit=5))
 ```
 
 ## Optimizing Data Loading
 
+The GPU is only fast if it always has a batch ready. The **DataLoader** prepares batches on the CPU, and if it is slow the GPU sits idle.
+
+<figure class="viz">
+<svg viewBox="0 0 340 176" role="img" aria-hidden="true"><text class="s" x="10" y="14">num_workers=0</text><text class="s" x="10" y="38">CPU</text><text class="s" x="10" y="64">GPU</text><rect class="g" x="50" y="24" width="70" height="20"/><text class="t" x="85" y="38" text-anchor="middle">load 1</text><rect class="g" x="120" y="24" width="70" height="20" stroke-dasharray="4 3" style="fill:none"/><text class="s" x="155" y="38" text-anchor="middle">idle</text><rect class="g" x="190" y="24" width="70" height="20"/><text class="t" x="225" y="38" text-anchor="middle">load 2</text><rect class="g" x="260" y="24" width="70" height="20" stroke-dasharray="4 3" style="fill:none"/><text class="s" x="295" y="38" text-anchor="middle">idle</text><rect class="g" x="50" y="50" width="70" height="20" stroke-dasharray="4 3" style="fill:none"/><text class="s" x="85" y="64" text-anchor="middle">idle</text><rect class="g" x="120" y="50" width="70" height="20"/><text class="t" x="155" y="64" text-anchor="middle">compute</text><rect class="g" x="190" y="50" width="70" height="20" stroke-dasharray="4 3" style="fill:none"/><text class="s" x="225" y="64" text-anchor="middle">idle</text><rect class="g" x="260" y="50" width="70" height="20"/><text class="t" x="295" y="64" text-anchor="middle">compute</text><line class="gl" x1="10" y1="82" x2="330" y2="82"/><text class="s" x="10" y="96">num_workers=4</text><text class="s" x="10" y="116">CPU</text><text class="s" x="10" y="142">GPU</text><rect class="g" x="50" y="102" width="70" height="20"/><text class="t" x="85" y="116" text-anchor="middle">load 1</text><rect class="g" x="120" y="102" width="70" height="20"/><text class="t" x="155" y="116" text-anchor="middle">load 2</text><rect class="g" x="190" y="102" width="70" height="20"/><text class="t" x="225" y="116" text-anchor="middle">load 3</text><rect class="g" x="260" y="102" width="70" height="20"/><text class="t" x="295" y="116" text-anchor="middle">load 4</text><rect class="g" x="50" y="128" width="70" height="20" stroke-dasharray="4 3" style="fill:none"/><text class="s" x="85" y="142" text-anchor="middle">idle</text><rect class="g" x="120" y="128" width="70" height="20"/><text class="t" x="155" y="142" text-anchor="middle">compute</text><rect class="g" x="190" y="128" width="70" height="20"/><text class="t" x="225" y="142" text-anchor="middle">compute</text><rect class="g" x="260" y="128" width="70" height="20"/><text class="t" x="295" y="142" text-anchor="middle">compute</text><g class="vs vs5" style="--T:8s;--d:0.0s"><rect class="a" x="50" y="24" width="70" height="20"/><text class="ta" x="85" y="38" text-anchor="middle">load 1</text><rect class="a" x="50" y="50" width="70" height="20" stroke-dasharray="4 3"/><text class="ta" x="85" y="64" text-anchor="middle">idle</text><text class="ta" x="170" y="168" text-anchor="middle">1. One process loads; the GPU waits</text></g><g class="vs vs5" style="--T:8s;--d:1.6s"><rect class="a" x="120" y="50" width="70" height="20"/><text class="ta" x="155" y="64" text-anchor="middle">compute</text><rect class="a" x="120" y="24" width="70" height="20" stroke-dasharray="4 3"/><text class="ta" x="155" y="38" text-anchor="middle">idle</text><text class="ta" x="170" y="168" text-anchor="middle">2. GPU computes; the CPU sits idle</text></g><g class="vs vs5 k" style="--T:8s;--d:3.2s"><rect class="a" x="190" y="50" width="70" height="20" stroke-dasharray="4 3"/><text class="ta" x="225" y="64" text-anchor="middle">idle</text><rect class="a" x="260" y="24" width="70" height="20" stroke-dasharray="4 3"/><text class="ta" x="295" y="38" text-anchor="middle">idle</text><text class="ta" x="170" y="168" text-anchor="middle">3. GPU waits again, every single step</text></g><g class="vs vs5" style="--T:8s;--d:4.8s"><rect class="a" x="120" y="102" width="70" height="20"/><text class="ta" x="155" y="116" text-anchor="middle">load 2</text><rect class="a" x="120" y="128" width="70" height="20"/><text class="ta" x="155" y="142" text-anchor="middle">compute</text><text class="ta" x="170" y="168" text-anchor="middle">4. Workers load ahead during compute</text></g><g class="vs vs5" style="--T:8s;--d:6.4s"><rect class="a" x="120" y="128" width="70" height="20"/><text class="ta" x="155" y="142" text-anchor="middle">compute</text><rect class="a" x="190" y="128" width="70" height="20"/><text class="ta" x="225" y="142" text-anchor="middle">compute</text><rect class="a" x="260" y="128" width="70" height="20"/><text class="ta" x="295" y="142" text-anchor="middle">compute</text><text class="ta" x="170" y="168" text-anchor="middle">5. GPU runs back to back</text></g></svg>
+<figcaption>Top: one process, so the GPU waits every step. Bottom: workers load the next batch during compute, so the GPU never waits.</figcaption>
+</figure>
+
+- **What it is:** `DataLoader` reads, decodes and batches samples on the CPU, then hands each batch to the GPU.
+- **Why it matters:** a GPU with no batch ready does nothing. Many slow jobs are input-bound, not compute-bound.
+- **How it came about:** Python's GIL stops threads from decoding in parallel, so `DataLoader` uses separate worker processes. CUDA can only copy asynchronously from page-locked (pinned) RAM, hence `pin_memory`.
+- **What it can't do:** fix slow storage or heavy per-sample work. Then preprocess offline, use a streaming format (WebDataset), or decode on the GPU (NVIDIA DALI).
+
+**The four settings**
+
+| Setting | What it does | Cost |
+|---|---|---|
+| `num_workers=4` | 4 processes load batches in parallel | CPU, RAM |
+| `pin_memory=True` | pinned RAM: faster, async copy to GPU | RAM that can't swap |
+| `prefetch_factor=2` | each worker keeps 2 batches ready | RAM per worker |
+| `persistent_workers=True` | workers survive between epochs | RAM held |
+
+With `num_workers=0` one process loads every batch while the GPU waits. With 4 workers the next batch is usually ready.
+
+**Tune it, step by step**
+
+1. Profile: gaps on the GPU row mean you are input-bound.
+2. Set `num_workers=4`, `pin_memory=True`, and `non_blocking=True` on `.to()`.
+3. Benchmark 0, 4 and 8 workers (code below); keep the fastest.
+4. Still slow? Move decoding and augmentation offline or onto the GPU.
+
+**Why this matters to you**
+
+- If the GPU is idle between steps, fix data loading before touching the model.
+- Start `num_workers` at 4, then measure. Gains flatten after about 4-8.
+- `non_blocking=True` only helps when `pin_memory=True`.
+
 ### Pin Memory and Num Workers
 
 ```python
-# Optimize DataLoader for GPU training
-train_loader = DataLoader(
-    dataset,
-    batch_size=32,
-    shuffle=True,
-    num_workers=4,      # Parallel data loading (CPU cores)
-    pin_memory=True,    # Faster transfer to GPU
-    prefetch_factor=2,  # Prefetch batches per worker
-    persistent_workers=True  # Keep workers alive
+loader = DataLoader(
+    dataset, batch_size=32, shuffle=True,
+    num_workers=4,      # parallel loading
+    pin_memory=True,    # faster copy to GPU
+    prefetch_factor=2,  # batches ready per worker
+    persistent_workers=True,  # keep alive
 )
-
-# Impact on performance:
-# - num_workers: 0 (slow) → 4 (fast, diminishing returns after ~4-8)
-# - pin_memory: False → True (~2x faster transfers)
-# - prefetch_factor: 2-4 (balance memory vs speed)
 ```
 
 ### Benchmark Data Loading
 
 ```python
-import time
+def batches_per_sec(loader, n=100):
+    t = time.time()
+    for i, (x, y) in enumerate(loader):
+        if i >= n: break
+        x.to(device, non_blocking=True)
+    torch.cuda.synchronize()  # wait for copies
+    return n / (time.time() - t)
 
-def benchmark_dataloader(loader, num_batches=100):
-    """Measure data loading speed"""
-    start = time.time()
-
-    for i, (data, target) in enumerate(loader):
-        if i >= num_batches:
-            break
-
-        # Simulate transfer to GPU
-        data = data.to(device, non_blocking=True)
-        target = target.to(device, non_blocking=True)
-
-    elapsed = time.time() - start
-    batches_per_sec = num_batches / elapsed
-
-    print(f"Batches/sec: {batches_per_sec:.2f}")
-    print(f"Time/batch: {elapsed/num_batches*1000:.2f} ms")
-
-# Test different configurations
-configs = [
-    {'num_workers': 0, 'pin_memory': False},
-    {'num_workers': 0, 'pin_memory': True},
-    {'num_workers': 4, 'pin_memory': True},
-    {'num_workers': 8, 'pin_memory': True},
-]
-
-for config in configs:
-    loader = DataLoader(dataset, batch_size=32, **config)
-    print(f"\nConfig: {config}")
-    benchmark_dataloader(loader)
+for w in [0, 4, 8]:
+    loader = DataLoader(dataset, batch_size=32,
+                        num_workers=w,
+                        pin_memory=True)
+    print(w, "workers:", batches_per_sec(loader))
 ```
 
 ## Common Performance Issues
 
+Most slow training comes from a short list of causes. A **synchronization** is a point where the CPU waits for the GPU to finish, such as `.item()` or `.cpu()`.
+
+<figure class="viz">
+<svg viewBox="0 0 340 190" role="img" aria-hidden="true"><rect class="g" x="10" y="10" width="160" height="28" rx="14"/><text class="t" x="90" y="28" text-anchor="middle">GPU use &lt; 80%?</text><text class="s" x="182" y="28">check nvidia-smi -l 1</text><line class="gl" x1="90" y1="38" x2="90" y2="46"/><rect class="g" x="10" y="46" width="160" height="28" rx="14"/><text class="t" x="90" y="64" text-anchor="middle">Slow data loading?</text><text class="s" x="182" y="64">more workers, pin_memory</text><line class="gl" x1="90" y1="74" x2="90" y2="82"/><rect class="g" x="10" y="82" width="160" height="28" rx="14"/><text class="t" x="90" y="100" text-anchor="middle">Batch too small?</text><text class="s" x="182" y="100">raise it if memory allows</text><line class="gl" x1="90" y1="110" x2="90" y2="118"/><rect class="g" x="10" y="118" width="160" height="28" rx="14"/><text class="t" x="90" y="136" text-anchor="middle">Slow CPU prep?</text><text class="s" x="182" y="136">move to GPU or simplify</text><line class="gl" x1="90" y1="146" x2="90" y2="154"/><rect class="g" x="10" y="154" width="160" height="28" rx="14"/><text class="t" x="90" y="172" text-anchor="middle">Hidden syncs?</text><text class="s" x="182" y="172">drop .item() and .cpu()</text><g class="vs vs5" style="--T:8s;--d:0s"><rect class="a" x="10" y="10" width="160" height="28" rx="14"/><text class="ta" x="90" y="28" text-anchor="middle">GPU use &lt; 80%?</text></g><g class="vs vs5 k" style="--T:8s;--d:1.6s"><rect class="a" x="10" y="46" width="160" height="28" rx="14"/><text class="ta" x="90" y="64" text-anchor="middle">Slow data loading?</text></g><g class="vs vs5" style="--T:8s;--d:3.2s"><rect class="a" x="10" y="82" width="160" height="28" rx="14"/><text class="ta" x="90" y="100" text-anchor="middle">Batch too small?</text></g><g class="vs vs5" style="--T:8s;--d:4.8s"><rect class="a" x="10" y="118" width="160" height="28" rx="14"/><text class="ta" x="90" y="136" text-anchor="middle">Slow CPU prep?</text></g><g class="vs vs5" style="--T:8s;--d:6.4s"><rect class="a" x="10" y="154" width="160" height="28" rx="14"/><text class="ta" x="90" y="172" text-anchor="middle">Hidden syncs?</text></g></svg>
+<figcaption>Check in this order and fix the first thing that applies.</figcaption>
+</figure>
+
+| Symptom | Likely cause | First fix |
+|---|---|---|
+| GPU use under 80% | slow data loading, small batch, or syncs | more workers, bigger batch, no `.item()` in the loop |
+| OOM with memory seemingly free | fragmentation (memory split into small gaps) | reuse buffers, empty the cache |
+| FP16 is not faster | sizes not a multiple of 8, or no Tensor Cores | pad sizes, check the GPU |
+
+**Why this matters to you**
+
+- Run `nvidia-smi -l 1` first. It tells you whether the GPU is actually busy.
+- Fix the first cause that applies, then measure again.
+
 ### Issue 1: Low GPU Utilization
 
 ```python
-# Check GPU utilization
-# nvidia-smi -l 1
-
-# If GPU utilization < 80%:
-
-# Cause 1: Data loading bottleneck
-# Solution: Increase num_workers, use pin_memory
-
-# Cause 2: Small batch size
-# Solution: Increase batch size (if memory allows)
-
-# Cause 3: CPU preprocessing too slow
-# Solution: Move preprocessing to GPU or simplify
-
-# Cause 4: Synchronization points
-# Avoid .item(), .cpu() in training loop
-bad_example = []
-for data, target in train_loader:
-    loss = train_step(data, target)
-    bad_example.append(loss.item())  # Synchronization!
-
-# Better: Accumulate on GPU, sync at end
-good_example = []
-for data, target in train_loader:
-    loss = train_step(data, target)
-    good_example.append(loss.detach())  # No sync
-
-total_loss = torch.stack(good_example).mean().item()  # One sync
+losses.append(loss.item())      # bad: waits for the GPU every step
+losses.append(loss.detach())    # good: stays on the GPU
+mean_loss = torch.stack(losses).mean().item()   # one wait at the end
 ```
 
 ### Issue 2: Memory Fragmentation
 
 ```python
-# Symptom: OOM errors despite low memory usage
-
-# Solution 1: Empty cache periodically
-if batch_idx % 100 == 0:
-    torch.cuda.empty_cache()
-
-# Solution 2: Preallocate tensors
-class PreallocatedBuffer:
-    def __init__(self, shape, device):
-        self.buffer = torch.empty(shape, device=device)
-
-    def get(self):
-        return self.buffer
-
-# Reuse buffer instead of allocating new tensors
-buffer = PreallocatedBuffer((batch_size, *input_shape), device)
-
-# Solution 3: Use memory pools (advanced)
-torch.cuda.memory.set_per_process_memory_fraction(0.8, device=0)
+torch.cuda.empty_cache()                                    # release cached blocks
+buffer = torch.empty(shape, device=device)                  # allocate once, reuse it
+torch.cuda.set_per_process_memory_fraction(0.8, device=0)   # cap memory use
 ```
 
 ### Issue 3: Slow Mixed Precision
 
 ```python
-# Mixed precision should be faster, but sometimes isn't
-
-# Check: Are Tensor Cores being used?
-# Tensor Cores require specific dimensions (multiples of 8)
-
-# Bad: Odd dimensions
-model = nn.Linear(1001, 503)  # Won't use Tensor Cores efficiently
-
-# Good: Multiple of 8
-model = nn.Linear(1024, 512)  # Uses Tensor Cores
-
-# Check hardware support
-props = torch.cuda.get_device_properties(0)
-if props.major >= 7:  # Volta or newer
-    print("Tensor Cores supported")
-else:
-    print("No Tensor Cores - FP16 may not help")
+nn.Linear(1001, 503)   # odd sizes: poor Tensor Core use
+nn.Linear(1024, 512)   # multiples of 8: fast
 ```
 
 ## Practical Exercises
@@ -760,83 +606,30 @@ else:
 Implement a complete training loop with GPU support:
 
 ```python
-import torch
-import torch.nn as nn
-from torch.utils.data import DataLoader, TensorDataset
-
-# TODO: Implement training function
 def train_model(model, train_loader, val_loader, epochs=10):
-    """
-    Train model with:
-    - GPU support
-    - Mixed precision
-    - Memory tracking
-    - Validation
-    """
+    """GPU + mixed precision + memory tracking + validation."""
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     # Your code here
-    pass
-
-# Test
-model = nn.Sequential(
-    nn.Linear(100, 256),
-    nn.ReLU(),
-    nn.Linear(256, 10)
-)
-
-# Create dummy data
-X = torch.randn(1000, 100)
-y = torch.randint(0, 10, (1000,))
-dataset = TensorDataset(X, y)
-train_loader = DataLoader(dataset, batch_size=32, shuffle=True)
-
-train_model(model, train_loader, train_loader)
 ```
 
 ### Exercise 2: Memory Optimization
 
 ```python
-# TODO: Optimize this code to reduce memory usage
-def memory_hungry_training(model, data_loader):
-    optimizer = torch.optim.Adam(model.parameters())
-
-    for data, target in data_loader:
-        output = model(data)
-        loss = F.cross_entropy(output, target)
-        loss.backward()
-        optimizer.step()
-        optimizer.zero_grad()
-
-    # Hints:
-    # - Use gradient accumulation
-    # - Add memory tracking
-    # - Use mixed precision
-    # - Clear cache when needed
+# TODO: reduce the memory this loop uses
+for data, target in data_loader:
+    loss = F.cross_entropy(model(data), target)
+    loss.backward(); optimizer.step(); optimizer.zero_grad()
+# Hints: gradient accumulation, mixed precision, memory tracking
 ```
 
 ### Exercise 3: Profile and Optimize
 
 ```python
-# TODO: Profile this code and identify bottlenecks
-def slow_training_loop(model, data_loader, device):
-    for data, target in data_loader:
-        data = data.to(device)
-        target = target.to(device)
-
-        output = model(data)
-        loss = F.cross_entropy(output, target)
-
-        # Extract loss value (problematic!)
-        loss_value = loss.item()
-
-        loss.backward()
-        optimizer.step()
-        optimizer.zero_grad()
-
-        print(f"Loss: {loss_value}")
-
-# Use PyTorch Profiler to identify issues
-# Then optimize the code
+# TODO: profile this loop, find the problem, fix it
+for data, target in data_loader:
+    loss = F.cross_entropy(model(data.to(device)), target.to(device))
+    print(loss.item())      # problematic: forces a sync every step
+    loss.backward(); optimizer.step(); optimizer.zero_grad()
 ```
 
 ## Summary
@@ -869,7 +662,3 @@ In this lesson, you learned:
 ## Next Steps
 
 In the next lesson, **Distributed Training Fundamentals**, we'll explore how to scale training across multiple GPUs and multiple machines using PyTorch's distributed training capabilities.
-
----
-
-**Ready to scale across multiple GPUs? Let's dive into distributed training!**

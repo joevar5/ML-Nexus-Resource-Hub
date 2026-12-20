@@ -15,34 +15,35 @@
    "hidden": true
   },
   {
-   "id": "host",
-   "label": "Host code",
+   "id": "src",
+   "label": "kernel.cu",
    "x": 140,
    "y": 200,
-   "color": "slate",
-   "icon": "terminal",
-   "sub": "grid = (n+255)/256",
-   "kind": "tool",
+   "color": "sky",
+   "icon": "code",
+   "sub": "168 regs/thread",
+   "kind": "chip",
    "hidden": true
   },
   {
-   "id": "kern",
-   "label": "add kernel",
+   "id": "ptx",
+   "label": "PTX",
    "x": 500,
    "y": 200,
-   "color": "sky",
-   "icon": "functions",
-   "sub": "<<<grid, 256>>>",
+   "color": "violet",
+   "icon": "description",
+   "sub": "virtual ISA",
+   "kind": "chip",
    "hidden": true
   },
   {
-   "id": "warps",
-   "label": "Warps",
+   "id": "sass",
+   "label": "SASS",
    "x": 860,
    "y": 200,
    "color": "lime",
-   "icon": "view_module",
-   "sub": "32 lanes each",
+   "icon": "memory",
+   "sub": "sm_90 machine code",
    "kind": "chip",
    "hidden": true
   },
@@ -91,6 +92,83 @@
    "hidden": true
   },
   {
+   "id": "gmem",
+   "label": "HBM",
+   "x": 120,
+   "y": 200,
+   "color": "peach",
+   "icon": "storage",
+   "sub": "3.35 TB/s",
+   "kind": "db",
+   "hidden": true
+  },
+  {
+   "id": "ring",
+   "label": "Shared-memory ring",
+   "x": 420,
+   "y": 200,
+   "color": "teal",
+   "icon": "grid_on",
+   "sub": "4 stages × 48 KB",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "mma",
+   "label": "Tensor cores",
+   "x": 720,
+   "y": 200,
+   "color": "lime",
+   "icon": "bolt",
+   "sub": "WGMMA · BF16",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "prod",
+   "label": "Producer warp",
+   "x": 420,
+   "y": 420,
+   "color": "sky",
+   "icon": "local_shipping",
+   "sub": "TMA + mbarrier",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "fp32",
+   "label": "CUDA cores",
+   "x": 140,
+   "y": 200,
+   "color": "peach",
+   "icon": "grid_view",
+   "sub": "67 TFLOPS FP32",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "tcb",
+   "label": "Tensor cores",
+   "x": 500,
+   "y": 200,
+   "color": "lime",
+   "icon": "bolt",
+   "sub": "989 TFLOPS BF16",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "tool",
+   "label": "Pick the tool",
+   "x": 860,
+   "y": 200,
+   "color": "violet",
+   "icon": "build",
+   "sub": "cuBLAS · Triton · CUTLASS",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
    "id": "cu",
    "label": "add_kernel.cu",
    "x": 140,
@@ -125,12 +203,12 @@
  ],
  "links": [
   [
-   "host",
-   "kern"
+   "src",
+   "ptx"
   ],
   [
-   "kern",
-   "warps"
+   "ptx",
+   "sass"
   ],
   [
    "coal",
@@ -143,6 +221,30 @@
   [
    "regt",
    "tuned"
+  ],
+  [
+   "gmem",
+   "ring"
+  ],
+  [
+   "ring",
+   "mma"
+  ],
+  [
+   "prod",
+   "ring"
+  ],
+  [
+   "prod",
+   "gmem"
+  ],
+  [
+   "fp32",
+   "tcb"
+  ],
+  [
+   "tcb",
+   "tool"
   ],
   [
    "cu",
@@ -160,7 +262,7 @@
   },
   {
    "id": "pct",
-   "label": "% of cuBLAS"
+   "label": "% of peak"
   },
   {
    "id": "step",
@@ -171,18 +273,18 @@
   {
    "name": "Start",
    "icon": "flag",
-   "title": "Module 002 · CUDA programming: three lessons",
+   "title": "Module 002 · CUDA programming: five lessons",
    "show": [
     "naive"
    ],
    "flows": [],
-   "caption": "Write kernels, climb the matmul ladder, call them from PyTorch.",
+   "caption": "From a correct kernel to tensor-core speed, then ship it.",
    "explain": [
-    "You start with a kernel that adds two vectors, then a matrix multiply that reaches about **1% of cuBLAS**.",
-    "Each lesson is one rung up: launch it right, feed it from fast memory, then ship it as a Python op."
+    "You start with a matrix multiply that reaches about **1% of cuBLAS** and finish with kernels that drive the tensor cores.",
+    "Five rungs: read the compiler, feed from fast memory, hide latency with async copies, use tensor cores, then ship it as a PyTorch op."
    ],
    "counters": {
-    "lesson": "0/3",
+    "lesson": "0/5",
     "pct": "~1%",
     "step": "—"
    },
@@ -192,50 +294,60 @@
   },
   {
    "name": "Lesson 1",
-   "icon": "apps",
-   "title": "Lesson 1 · Kernels + Launch Configuration",
+   "icon": "terminal",
+   "title": "Lesson 1 · Compiler and Kernel Tooling",
    "show": [
-    "host",
-    "kern",
-    "warps"
+    "src",
+    "ptx",
+    "sass"
    ],
    "flows": [
     {
-     "from": "host",
-     "to": "kern",
-     "label": "grid × 256",
+     "from": "src",
+     "to": "ptx",
+     "label": "cicc",
      "delay": 0.0,
      "dur": 3
     },
     {
-     "from": "kern",
-     "to": "warps",
-     "label": "whole warps",
+     "from": "ptx",
+     "to": "sass",
+     "label": "ptxas: registers, spills",
      "delay": 0.7,
      "dur": 3
     }
    ],
-   "caption": "Block size: a multiple of 32, start at 256.",
+   "caption": "ptxas decides registers and spills. PTX never spills.",
    "explain": [
-    "`add<<<grid, 256>>>` launches one thread per element; `if (i < n)` guards the last block.",
-    "A 48-thread block still takes **2 warps**, with 16 lanes idle (25% waste). A grid smaller than the SM count leaves SMs idle."
+    "`-Xptxas -v` says **168 registers/thread**. With 256-thread blocks that is 43,008 per block: **1 block per SM, 12.5% occupancy**.",
+    "`__launch_bounds__(256, 2)` caps it at 128 registers for 2 blocks, but may spill. Read `STL`/`LDL` in the SASS, and run **compute-sanitizer** before you tune."
    ],
    "counters": {
-    "lesson": "1/3",
-    "step": "launch",
-    "pct": "—"
+    "lesson": "1/5",
+    "pct": "—",
+    "step": "compile"
    },
    "tags": [
     {
-     "on": "warps",
-     "text": "48 threads = 2 warps",
+     "on": "sass",
+     "text": "168 regs → 1 block/SM",
      "kind": "err"
     }
    ],
+   "callouts": [
+    {
+     "on": "src",
+     "title": "nvcc -Xptxas -v",
+     "code": "Used 168 registers\n0 bytes spill stores\n# __launch_bounds__(256, 2)\n# -> 128 regs, 96 B spills",
+     "width": 300,
+     "dx": -60,
+     "dy": 297
+    }
+   ],
    "active": [
-    "host",
-    "kern",
-    "warps"
+    "src",
+    "ptx",
+    "sass"
    ]
   },
   {
@@ -273,18 +385,18 @@
    ],
    "caption": "The matmul ladder: each rung moves fewer bytes per FLOP.",
    "explain": [
-    "Coalesced loads, then **32×32 shared-memory tiles**: 12.8% of cuBLAS, because each thread still does one FMA per two shared loads.",
-    "Each thread computing an **8×8 patch** of C reaches ~69%; vector loads, autotuning and warp tiling get ~94%. Pad tiles to `[32][33]` to avoid bank conflicts."
+    "Strided warp loads touch 32 sectors for 4 sectors of data (**12.5% efficiency**). A 32×32 tile has AI 8; a 128×128 tile has AI 32 FLOP/byte.",
+    "An **8×8 register patch** gives 4 FMAs per shared load and reaches ~69% of cuBLAS FP32 at ~128 registers (2 blocks/SM). Column reads of `[32][32]` are 32-way conflicts; `[32][33]` or a swizzle fixes it."
    ],
    "counters": {
-    "lesson": "2/3",
+    "lesson": "2/5",
     "pct": "12.8% → 94%",
     "step": "tile"
    },
    "tags": [
     {
      "on": "tuned",
-     "text": "~94%",
+     "text": "~94% of FP32 cuBLAS",
      "kind": "ok"
     }
    ],
@@ -297,8 +409,113 @@
   },
   {
    "name": "Lesson 3",
+   "icon": "swap_horiz",
+   "title": "Lesson 3 · Async Copy Pipelines",
+   "show": [
+    "gmem",
+    "ring",
+    "mma",
+    "prod"
+   ],
+   "flows": [
+    {
+     "from": "prod",
+     "to": "gmem",
+     "label": "issue TMA",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "gmem",
+     "to": "ring",
+     "label": "tile lands, mbarrier",
+     "delay": 0.7,
+     "dur": 3
+    },
+    {
+     "from": "ring",
+     "to": "mma",
+     "label": "wgmma on stage s",
+     "delay": 1.4,
+     "dur": 3
+    }
+   ],
+   "caption": "Load the next tile while the tensor cores chew the current one.",
+   "explain": [
+    "Math per stage is ~560 ns against ~600 ns of load latency, so **2+ stages must stay in flight**. Four 48 KB stages = 192 KB of the ~227 KB budget.",
+    "One producer warp issues **TMA** and arrives on `full[s]`; consumer warpgroups run WGMMA and arrive on `empty[s]`. `setmaxnreg` moves registers to the consumers. Skipping the pipeline costs about **2×**."
+   ],
+   "counters": {
+    "lesson": "3/5",
+    "pct": "~2× vs no pipeline",
+    "step": "pipeline"
+   },
+   "tags": [
+    {
+     "on": "ring",
+     "text": "4 stages",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "gmem",
+    "ring",
+    "mma",
+    "prod"
+   ]
+  },
+  {
+   "name": "Lesson 4",
+   "icon": "bolt",
+   "title": "Lesson 4 · Tensor Cores, Triton and CUTLASS",
+   "show": [
+    "fp32",
+    "tcb",
+    "tool"
+   ],
+   "flows": [
+    {
+     "from": "fp32",
+     "to": "tcb",
+     "label": "~15× compute",
+     "delay": 0.0,
+     "dur": 3
+    },
+    {
+     "from": "tcb",
+     "to": "tool",
+     "label": "operand supply decides",
+     "delay": 0.7,
+     "dur": 3
+    }
+   ],
+   "caption": "15× more math on the same HBM: it is a data-movement problem.",
+   "explain": [
+    "BF16 tensor cores are ~15× FP32 CUDA cores on an H100, so the BF16 ridge moves to **~295 FLOP/byte**. Big tiles, pipelines and cluster multicast exist to reach it.",
+    "Start high: **cuBLAS**, then **Triton** (a GEMM in ~25 lines), then **CUTLASS/CuTe** for peak and fused epilogues, then PTX. A decode GEMM at `M = 16` is memory-bound anyway: AI ≈ 16."
+   ],
+   "counters": {
+    "lesson": "4/5",
+    "pct": "69% typical Triton",
+    "step": "tool"
+   },
+   "tags": [
+    {
+     "on": "tool",
+     "text": "start one level higher",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "fp32",
+    "tcb",
+    "tool"
+   ]
+  },
+  {
+   "name": "Lesson 5",
    "icon": "extension",
-   "title": "Lesson 3 · PyTorch C++ Extensions",
+   "title": "Lesson 5 · Shipping a Kernel as a PyTorch Op",
    "show": [
     "cu",
     "ext",
@@ -315,25 +532,25 @@
     {
      "from": "ext",
      "to": "py",
-     "label": "import my_ops",
+     "label": "torch.library op",
      "delay": 0.7,
      "dur": 3
     }
    ],
-   "caption": "A kernel nobody can call is a demo. Wrap it.",
+   "caption": "A kernel nobody can call is a demo. Register it, then benchmark honestly.",
    "explain": [
-    "`CUDAExtension(\"my_ops\", [\"my_ops.cpp\", \"add_kernel.cu\"])` builds a module that takes and returns `torch.Tensor`; `TORCH_CHECK` rejects CPU tensors.",
-    "Benchmark it fairly: warm up, `torch.cuda.synchronize()`, report **median and p95**. The first call pays for context creation and JIT."
+    "Register through `torch.library` with a **fake (meta) implementation** so `torch.compile` can trace it; launch on PyTorch's current stream and `TORCH_CHECK` dtype and contiguity.",
+    "Benchmark with events, **warm-up, an L2 flush, median and p95**, and report achieved vs roof. A timing above peak means the harness is wrong."
    ],
    "counters": {
-    "lesson": "3/3",
-    "step": "ship",
-    "pct": "—"
+    "lesson": "5/5",
+    "pct": "—",
+    "step": "ship"
    },
    "tags": [
     {
      "on": "py",
-     "text": "median · p95",
+     "text": "median · p95 · vs roof",
      "kind": "ok"
     }
    ],
@@ -341,7 +558,7 @@
     {
      "on": "ext",
      "title": "my_ops.cpp",
-     "code": "TORCH_CHECK(a.is_cuda(), \"a must be CUDA\");\nauto c = torch::empty_like(a);\nlaunch_add(a.numel(), a.data_ptr<float>(), ...);",
+     "code": "TORCH_CHECK(a.is_cuda(), \"a must be CUDA\");\nauto s = at::cuda::getCurrentCUDAStream();\nkernel<<<G, B, 0, s>>>(...);",
      "width": 470,
      "dx": -235,
      "dy": 297

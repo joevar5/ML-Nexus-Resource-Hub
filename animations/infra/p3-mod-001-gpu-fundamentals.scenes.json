@@ -53,7 +53,7 @@
    "y": 200,
    "color": "sky",
    "icon": "apps",
-   "sub": "39,063 blocks",
+   "sub": "133 blocks",
    "hidden": true
   },
   {
@@ -63,7 +63,7 @@
    "y": 200,
    "color": "violet",
    "icon": "view_module",
-   "sub": "256 threads = 8 warps",
+   "sub": "1 block fills an SM",
    "hidden": true
   },
   {
@@ -73,7 +73,7 @@
    "y": 200,
    "color": "lime",
    "icon": "developer_board",
-   "sub": "runs warps of 32",
+   "sub": "132 on H100",
    "kind": "tool",
    "hidden": true
   },
@@ -344,7 +344,7 @@
   {
    "name": "Lesson 2",
    "icon": "apps",
-   "title": "Lesson 2 · CUDA Programming Model",
+   "title": "Lesson 2 · Async Execution and Cross-Block Cooperation",
    "show": [
     "grid",
     "blk",
@@ -354,41 +354,41 @@
     {
      "from": "grid",
      "to": "blk",
-     "label": "blockIdx.x",
+     "label": "133 blocks",
      "delay": 0.0,
      "dur": 3
     },
     {
      "from": "blk",
      "to": "sm",
-     "label": "8 warps of 32",
+     "label": "2 waves on 132 SMs",
      "delay": 0.7,
      "dur": 3
     }
    ],
-   "caption": "Threads → blocks → grid. The hardware runs them in warps of 32.",
+   "caption": "One extra block costs half the chip. Launches are async; syncs are silent.",
    "explain": [
-    "For N = 10,000,000 and 256 threads per block: ceil(N / 256) = **39,063 blocks**. The last 128 threads hit the `if (i < n)` guard and exit.",
-    "An A100 holds 6,912 warps at once; this grid has 312,500. **45× oversubscribed**: plenty of work to keep every SM busy."
+    "An H100 has **132 SMs**. A grid of 133 one-block-per-SM blocks needs **2 waves**: efficiency 133 / 264 = **50.4%**. 132 or 264 blocks are 100%.",
+    "Launches return before the kernel runs. A decode step with ~960 launches is **CPU-bound**, and a per-token `.item()` adds a full GPU/CPU round trip (about 45% fewer tokens/s in the worked example). CUDA graphs and fusion fix it."
    ],
    "counters": {
     "lesson": "2/6",
-    "gpu": "A100",
-    "num": "39,063 blocks"
+    "gpu": "H100",
+    "num": "133 blocks → 50.4%"
    },
    "tags": [
     {
      "on": "blk",
-     "text": "i = blockIdx.x*256 + threadIdx.x",
-     "kind": "ok"
+     "text": "tail effect",
+     "kind": "err"
     }
    ],
    "callouts": [
     {
      "on": "grid",
-     "title": "vector_add.cu",
-     "code": "int i = blockIdx.x * blockDim.x + threadIdx.x;\nif (i < n) c[i] = a[i] + b[i];\nvector_add<<<39063, 256>>>(a, b, c, n);",
-     "width": 480,
+     "title": "waves",
+     "code": "waves = ceil(blocks / (SMs × b))\neff   = blocks / (waves × SMs × b)\n# 133 / (2 × 132) = 50.4%",
+     "width": 420,
      "dx": -60,
      "dy": 297
     }

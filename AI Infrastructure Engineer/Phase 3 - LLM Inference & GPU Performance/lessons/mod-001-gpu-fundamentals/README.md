@@ -1,10 +1,10 @@
 ---
-level: Intermediate
+level: Advanced
 read: 3
 scenes: infra/p3-mod-001-gpu-fundamentals.scenes.json
 knows:
   - Python and PyTorch basics
-  - what a GPU is for (Phase 2 GPU computing)
+  - what a GPU is for, and a first CUDA kernel (Phase 2 GPU computing)
 ---
 
 # GPU Fundamentals
@@ -14,7 +14,7 @@ knows:
 **By the end you can:**
 
 - Derive peak TFLOPS and bandwidth from a datasheet, and spot sparsity-inflated numbers
-- Plan a kernel launch that fills every SM
+- Count waves and the tail effect for a launch, and overlap copies, kernels and streams without hidden syncs
 - Calculate occupancy and find the resource that limits it
 - Place any kernel on the roofline and say whether it is memory- or compute-bound
 - Explain why LLM decode is memory-bound
@@ -27,7 +27,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 
 <ol class="step-list">
   <li><a href="lecture-notes/01-gpu-architecture.md"><b>GPU architecture deep dive</b><span>SMs, SIMT, tensor cores, and counting FP32 lanes on an H100.</span></a></li>
-  <li><a href="lecture-notes/02-cuda-programming-model.md"><b>CUDA programming model</b><span>Threads, blocks, grids and warps; index math and launch planning.</span></a></li>
+  <li><a href="lecture-notes/02-async-execution.md"><b>Async execution and cross-block cooperation</b><span>Waves and the tail effect, async launches, streams and events, copy/compute overlap, cooperative groups and thread block clusters.</span></a></li>
   <li><a href="lecture-notes/03-cuda-memory-hierarchy.md"><b>CUDA memory hierarchy</b><span>Registers to HBM, coalescing, shared memory and bank conflicts.</span></a></li>
   <li><a href="lecture-notes/04-warps-and-occupancy.md"><b>Warps and occupancy</b><span>Latency hiding, the three occupancy caps, divergence and warp shuffles.</span></a></li>
   <li><a href="lecture-notes/05-roofline-model.md"><b>The roofline model</b><span>Arithmetic intensity, the ridge point and why decode is memory-bound.</span></a></li>

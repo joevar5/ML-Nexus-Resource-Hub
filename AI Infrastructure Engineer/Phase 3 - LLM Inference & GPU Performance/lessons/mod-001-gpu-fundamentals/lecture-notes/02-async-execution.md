@@ -1,623 +1,311 @@
-# Lecture 02: CUDA Programming Model
+# Lecture 02: Async Execution, Waves and Cross-Block Cooperation
 
 ## Learning Objectives
 
 By the end of this lesson, you will be able to:
 
-- Map threads, blocks, grids and warps onto the hardware
-- Write the global index and the boundary check for a 1D kernel
-- Pick a grid size for any N and a block size that is a multiple of 32
-- Move data across the host/device boundary and synchronize at the right level
+- Compute the number of waves a grid needs and the tail-effect efficiency loss
+- Explain why a kernel launch returns before the kernel runs, and where the host really waits
+- Build a stream and event dependency graph, and estimate the gain from copy/compute overlap
+- Find the implicit synchronizations that quietly serialize an inference loop
+- Choose between kernel boundaries, cooperative groups and Hopper thread block clusters for cross-block work
 
-> Lesson 2 of 6. Plan for ~75 minutes of reading. The code in this
-> lecture is meant to be *read*, not *run* — this module is
-> CPU-only, and the CUDA syntax is the focus of Module 2. Your goal
-> here is to be able to look at a CUDA launch and predict what it
-> does on the hardware.
+> Lesson 2 of 6. About 60 minutes. The code is meant to be *read*: this module is
+> CPU-only. Your goal is to look at a launch or a stream program and predict the
+> timeline it produces on the hardware.
+
+## Assumed from Phase 2
+
+You already know this, so it is not re-taught here ([Phase 2 · CUDA fundamentals](../../../../Phase%202%20-%20Advanced%20AI%20Infrastructure/lessons/mod-07-gpu-computing/02-cuda-programming-fundamentals.md)):
+
+- A launch is `kernel<<<grid, block>>>`; the global index is `blockIdx.x * blockDim.x + threadIdx.x` with an `if (i < n)` guard.
+- Block size is a multiple of 32. Threads in a block share shared memory and sync with `__syncthreads()`.
+- Host and device memory are separate pools; `cudaMemcpy` moves data; pinned memory speeds transfers.
+
+If any of that is shaky, go back first. This lesson starts where it ends.
 
 ## Table of Contents
 
-1. [The kernel + launch configuration mental model](#the-kernel--launch-configuration-mental-model)
-2. [Threads, blocks, grids, warps](#threads-blocks-grids-warps)
-3. [Indexing math (the part everyone gets wrong first)](#indexing-math-the-part-everyone-gets-wrong-first)
-4. [The host/device boundary](#the-hostdevice-boundary)
-5. [Synchronization primitives](#synchronization-primitives)
-6. [Streams and concurrency](#streams-and-concurrency)
-7. [Worked example: planning a launch for vector addition](#worked-example-planning-a-launch-for-vector-addition)
+1. [Waves and the tail effect](#waves-and-the-tail-effect)
+2. [Launches are asynchronous](#launches-are-asynchronous)
+3. [Streams, events and dependency graphs](#streams-events-and-dependency-graphs)
+4. [Copy/compute overlap, with numbers](#copycompute-overlap-with-numbers)
+5. [Implicit synchronization: the silent serializers](#implicit-synchronization-the-silent-serializers)
+6. [Cooperating across blocks](#cooperating-across-blocks)
+7. [Worked example: one decode step](#worked-example-one-decode-step)
 8. [Common pitfalls](#common-pitfalls)
 9. [Practice problems](#practice-problems)
 
 ---
 
-## The kernel + launch configuration mental model
+## Waves and the tail effect
 
-A CUDA program has two parts: code that runs on the **host** (the CPU,
-in regular C++ or Python) and code that runs on the **device** (the
-GPU, in a function called a *kernel*). The host launches the kernel;
-the device executes it.
-
-A kernel launch in CUDA C++ looks like this:
-
-```cpp
-vector_add<<<num_blocks, threads_per_block>>>(a_d, b_d, c_d, n);
-```
-
-The `<<< ... >>>` syntax — three angle brackets on each side — is
-not legal C++. It's CUDA's way of saying "this is a kernel launch
-with these execution parameters." It compiles into a runtime call
-that schedules the kernel on the GPU.
-
-The two parameters are the **launch configuration**:
-
-- **`num_blocks`** — how many thread blocks to launch. Can be 1D, 2D,
-  or 3D. Hardware caps the X dimension at 2^31 − 1 and Y/Z at 65,535.
-- **`threads_per_block`** — how many threads in each block. Also up to
-  3D. Total threads per block is capped at 1024.
-
-The total number of threads is `num_blocks * threads_per_block`. For
-an 8M-element problem with 256 threads per block, you'd launch
-`num_blocks = 32,768` and have 8,388,608 threads in flight.
+A grid is a pool of independent blocks. The block scheduler hands them to SMs as resources free up. If each SM can hold `b` blocks at once (set by registers, shared memory, threads and the block limit; Lecture 4), the chip holds `SMs × b` blocks, called one **wave**.
 
 ```
-Launch a kernel:
-    vector_add<<<32768, 256>>>(...);
-                |       |
-                |       +-- 256 threads per block (= 8 warps)
-                +-- 32,768 blocks in the grid
-
-Hardware sees:
-    Total threads          : 32768 * 256 = 8,388,608
-    Total warps in grid    : 8,388,608 / 32 = 262,144
-    Warps the chip will run at any one moment:
-        depends on occupancy + SM count.
-        On an A100 with 50% occupancy: 108 * 32 = 3,456 warps.
-        So the chip cycles through 262,144 / 3,456 = 76 "waves".
+waves        = ceil(grid_blocks / (SMs × b))
+efficiency   = grid_blocks / (waves × SMs × b)
 ```
 
-That last line — *waves* — is a key concept. A wave is one batch of
-blocks the chip can hold at once. The whole grid runs as a series of
-waves; the GPU keeps issuing blocks onto SMs as soon as old blocks
-finish. You'll do this calculation in Exercise 3.
+The last wave is usually partial. When blocks have equal runtime, the SMs without a block in that wave sit idle. This is the **tail effect**.
+
+Take an H100 SXM5 (132 SMs) and a kernel where one block fills an SM (`b = 1`, for example a large-tile GEMM kernel using ~200 KB of shared memory):
+
+| Grid blocks | Waves | Efficiency |
+|---|---|---|
+| 132 | 1 | 100% |
+| 133 | 2 | 133 / 264 = **50.4%** |
+| 264 | 2 | 100% |
+| 200 | 2 | 200 / 264 = 75.8% |
+
+One extra block costs you half the chip. This is why a GEMM with a 128×128 tile on a 1,792 × 1,792 output (14 × 14 = 196 tiles) runs at 196 / 264 = 74% of what the same GEMM would at 264 tiles, and why a tiny change in batch size can move latency in a step, not a smooth line.
+
+Fixes, in the order you meet them in real libraries:
+
+1. **Choose tile sizes so tiles ≈ a multiple of the SM count.** Libraries search tile shapes for exactly this.
+2. **Split-K:** split the reduction dimension so one output tile is computed by several blocks, then reduce. More blocks, smaller tail, an extra reduction pass.
+3. **Stream-K / persistent kernels:** launch exactly `SMs × b` blocks that loop over work items, so no block is left over at the end. CUTLASS and cuBLAS use this on Hopper.
+4. **Overlap the tail with the next kernel** by putting independent work in another stream (below).
+
+Waves also explain a trap in benchmarks: a kernel that is "fast" at one problem size can be much slower at a size with one extra tile. Always sweep sizes.
 
 ---
 
-## Threads, blocks, grids, warps
+## Launches are asynchronous
 
-Four nested concepts, but only three of them are exposed to the
-programmer:
+`kernel<<<...>>>(...)` returns as soon as the launch is **enqueued**. The CPU does not wait for the GPU. Three consequences:
+
+1. **Errors show up late.** A bad index in kernel 3 may be reported by the call to kernel 7, or the next `cudaMemcpy`. Check `cudaGetLastError()` after launches and synchronize while debugging (`CUDA_LAUNCH_BLOCKING=1` makes every launch synchronous).
+2. **Timing with a CPU clock measures the enqueue, not the kernel.** Use CUDA events or synchronize before you stop the clock.
+3. **The CPU can run ahead.** While the GPU works on kernel 1, the CPU is already enqueuing kernels 2 to 100. As long as the queue is never empty, the GPU stays busy.
+
+That last point is the whole game for small kernels. Each launch costs the CPU a few microseconds (framework + driver, typically 2 to 10 µs from PyTorch; measure on your stack). A kernel shorter than the launch cost makes the GPU wait for the CPU:
 
 ```
-+--------------------------------------------+
-| GRID            (you choose)               |
-|                                            |
-|   +------------------+ +------------------+|
-|   | BLOCK            | | BLOCK            ||
-|   |   (you choose)   | |                  ||
-|   |                  | |                  ||
-|   |  +----+ +----+   | |  +----+ +----+   ||
-|   |  |WARP| |WARP|   | |  |WARP| |WARP|   ||
-|   |  |(hw)| |(hw)|   | |  |    | |    |   ||
-|   |  +----+ +----+   | |  +----+ +----+   ||
-|   |  +----+ +----+   | |  +----+ +----+   ||
-|   |  |WARP| |WARP|   | |  |WARP| |WARP|   ||
-|   |  +----+ +----+   | |  +----+ +----+   ||
-|   |                  | |                  ||
-|   |  (each warp =    | |                  ||
-|   |   32 threads,    | |                  ||
-|   |   hw-grouped)    | |                  ||
-|   +------------------+ +------------------+|
-+--------------------------------------------+
+GPU busy fraction ≈ kernel_time / max(kernel_time, launch_cost)
 ```
 
-- **Thread** — the smallest unit of work, what you write code for in
-  the kernel.
-- **Warp** — 32 threads, grouped *by the hardware*. You don't
-  configure this; the hardware groups consecutive thread IDs into
-  warps. Always 32. You can't make it 16 or 64.
-- **Block** — a group of threads (max 1024) that lives entirely on
-  one SM, sharing its shared memory and synchronizing via
-  `__syncthreads()`.
-- **Grid** — the collection of all blocks for one kernel launch.
-
-Threads in different blocks **cannot synchronize within a kernel**
-(except via global atomic operations or kernel-launch boundaries).
-This is a fundamental constraint of the model. If two blocks need
-to exchange data, you split the kernel.
-
-(Hopper introduced "thread block clusters" which relax this for
-neighboring blocks, but that's a Module 2+ topic.)
-
-### Why this hierarchy?
-
-The hierarchy maps to hardware:
-
-- **Threads** → individual lanes in an SM's arithmetic units.
-- **Warps** → the SIMD execution unit; one instruction issued across
-  32 lanes per cycle (per sub-partition).
-- **Blocks** → resident on one SM. Share shared memory and L1.
-  Cooperate via `__syncthreads()`.
-- **Grid** → distributed across SMs. SMs are independent.
-
-When you choose a block size, you're choosing how much state
-(registers, shared memory) lives on one SM and how granularly the
-hardware can move work around. Big blocks = less scheduling
-flexibility, more shared resources within a block. Small blocks =
-more flexibility, less per-block sharing.
+An LLM decode step on a 70B model launches on the order of a thousand small kernels per token. At a 5 µs launch cost that is ~5 ms of CPU work per token; if the GPU work is faster than that, you are **CPU-bound** and a faster GPU buys nothing. The fixes are CUDA graphs (record the launch sequence once, replay it with one launch; Mod 8) and kernel fusion (Mod 4). Both exist because of this section.
 
 ---
 
-## Indexing math (the part everyone gets wrong first)
+## Streams, events and dependency graphs
 
-Inside a kernel, a thread finds itself in the grid using built-in
-variables:
+A **stream** is an in-order queue. Work in one stream runs in order; work in different streams *may* run concurrently, and the hardware decides.
 
-```cpp
-__global__ void k(...) {
-    int tx = threadIdx.x;   // 0 .. blockDim.x - 1
-    int bx = blockIdx.x;    // 0 .. gridDim.x - 1
-    int bw = blockDim.x;    // threads per block (x dim)
-    int gw = gridDim.x;     // blocks in grid     (x dim)
-
-    int linear_id = bx * bw + tx;   // 0 .. (gw*bw - 1)
-    ...
-}
-```
-
-The Python equivalent (just to make the math clear) is:
-
-```python
-def linear_thread_id_1d(block_idx: int, block_dim: int, thread_idx: int) -> int:
-    return block_idx * block_dim + thread_idx
-```
-
-For 2D (the natural fit for image / matrix problems):
+An **event** is a marker in a stream. It gives you two things: a GPU-side timestamp, and a way to make one stream wait for another **without blocking the CPU**.
 
 ```cpp
-int col = blockIdx.x * blockDim.x + threadIdx.x;
-int row = blockIdx.y * blockDim.y + threadIdx.y;
+cudaStream_t copy_s, comp_s;
+cudaStreamCreateWithFlags(&copy_s, cudaStreamNonBlocking);
+cudaStreamCreateWithFlags(&comp_s, cudaStreamNonBlocking);
+cudaEvent_t copied;
+cudaEventCreateWithFlags(&copied, cudaEventDisableTiming);
 
-// For an MxN matrix, the linear element index is:
-int idx = row * N + col;   // row-major order
+cudaMemcpyAsync(x_d, x_h, bytes, cudaMemcpyHostToDevice, copy_s);   // x_h must be pinned
+cudaEventRecord(copied, copy_s);              // marker after the copy
+cudaStreamWaitEvent(comp_s, copied, 0);       // comp_s waits on the GPU, CPU keeps going
+kernel<<<G, B, 0, comp_s>>>(x_d, y_d, n);
 ```
 
-For 3D the same pattern repeats with `z`.
+This builds a small dependency graph: `copy → kernel`. The CPU enqueued everything in microseconds and moved on.
 
-### The boundary check
+Things that decide whether two streams really overlap:
 
-When the array length isn't a clean multiple of the block size, the
-last block has threads that don't have work to do. You handle this
-with a guard:
-
-```cpp
-__global__ void vector_add(const float* a, const float* b, float* c, int n) {
-    int idx = blockIdx.x * blockDim.x + threadIdx.x;
-    if (idx < n) {
-        c[idx] = a[idx] + b[idx];
-    }
-}
-```
-
-That `if (idx < n)` is *not optional*. Without it, the threads with
-`idx >= n` index past the end of the arrays and corrupt memory or
-crash. Forgetting this guard is one of the most common bugs in
-first-week CUDA code.
-
-### Why the guard is cheap
-
-You might worry: doesn't the `if` cause divergence? In the *last*
-block, yes — some threads take it, some don't. But this happens at
-most once per launch (only the last block), so the cost is
-negligible. Don't try to "optimize" by removing the guard.
-
-### Choosing grid dimensions for a given N
-
-The canonical formula:
-
-```cpp
-int threads_per_block = 256;
-int num_blocks = (n + threads_per_block - 1) / threads_per_block;
-```
-
-That ceiling-divide pattern launches *just enough* blocks to cover
-N elements with one thread each. The last block may have some idle
-threads (handled by the guard).
-
-For 2D over an MxN matrix:
-
-```cpp
-dim3 threads(16, 16);             // 256 threads = 8 warps
-dim3 blocks(
-    (N + threads.x - 1) / threads.x,
-    (M + threads.y - 1) / threads.y
-);
-kernel<<<blocks, threads>>>(...);
-```
-
-The `16x16` block has two purposes: (a) it's a multiple of 32
-(8 warps), and (b) it's a natural shape for cache locality in 2D
-problems.
+- **Hardware resources.** Two kernels overlap only if the first leaves SMs free. A kernel that fills all SMs for its whole run leaves nothing for a second one. Overlap helps most when one side is a **copy** (DMA copy engines, not SMs) or a **small kernel** that cannot fill the chip.
+- **Priorities.** `cudaStreamCreateWithPriority` lets a latency-critical stream's blocks be scheduled first when SMs free up. It does not preempt running blocks.
+- **The default stream.** The legacy default stream (stream 0) synchronizes with every other blocking stream. Create non-blocking streams or compile with per-thread default streams (`--default-stream per-thread`). PyTorch uses its own non-default streams, so mixing raw stream 0 code with PyTorch can serialize it.
+- **Pinned memory.** `cudaMemcpyAsync` from pageable memory silently becomes synchronous for the staging step. Overlap needs pinned host memory.
 
 ---
 
-## The host/device boundary
+## Copy/compute overlap, with numbers
 
-CPU memory and GPU memory are separate physical pools. Until very
-recent unified-memory features (and even then, with caveats), data
-moves between them explicitly:
+Split a job into `N` chunks. Each chunk needs a host-to-device copy taking `c` and a kernel taking `k`. In one stream everything serializes. With double buffering over two streams, chunk `i+1` copies while chunk `i` computes.
 
-```cpp
-// Host (CPU) memory.
-float* a_h = (float*) malloc(N * sizeof(float));
-
-// Device (GPU) memory.
-float* a_d;
-cudaMalloc(&a_d, N * sizeof(float));
-
-// Copy host -> device.
-cudaMemcpy(a_d, a_h, N * sizeof(float), cudaMemcpyHostToDevice);
-
-// Launch a kernel that operates on device data.
-my_kernel<<<blocks, threads>>>(a_d, ...);
-
-// Copy device -> host to see the result.
-cudaMemcpy(a_h, a_d, N * sizeof(float), cudaMemcpyDeviceToHost);
-
-// Always free.
-cudaFree(a_d);
-free(a_h);
+```
+serial      = N × (c + k)
+overlapped  = c + (N − 1) × max(c, k) + k
 ```
 
-The Python equivalent in PyTorch (which hides cudaMalloc/cudaMemcpy):
+Example: `N = 8`, `c = 4 ms`, `k = 3 ms`.
 
-```python
-import torch
+- Serial: 8 × 7 = **56 ms**
+- Overlapped: 4 + 7 × 4 + 3 = **35 ms** (1.6× faster)
 
-a_h = torch.zeros(N)             # CPU tensor
-a_d = a_h.cuda()                 # implicit cudaMemcpy host -> device
-result_d = my_function(a_d)      # runs on GPU
-result_h = result_d.cpu()        # implicit cudaMemcpy device -> host
-```
+The overlapped time is limited by the slower side, `max(c, k)`. If `c = 4` and `k = 3`, you are **copy-bound**: making the kernel 2× faster saves nothing. If the copy path is PCIe Gen4 x16 (about 25 GB/s in practice, 32 GB/s peak), a 100 MB chunk takes ~4 ms, which matches `c` above. The fix for a copy-bound pipeline is fewer bytes (keep data on the device, compress, or use a faster link), not a faster kernel.
 
-The transfer cost is real. PCIe Gen4 x16 caps at about 32 GB/s.
-A 4 GB tensor crossing PCIe is ~125 ms — comparable to or longer
-than the actual compute time on many kernels. **Plan kernel
-sequences to keep data on the device** between operations; this is
-the single most important optimization for end-to-end training
-loops.
-
-### Pinned (page-locked) host memory
-
-Standard `malloc`'d host memory can be paged out by the OS, which
-forces the GPU to bounce-buffer through pinned memory anyway. You
-can pre-pin host memory yourself with `cudaMallocHost` (or
-`pin_memory=True` in PyTorch's DataLoader); this is often up to a 2× transfer
-speedup, and it is required for copies that truly overlap with compute, at the cost of using non-pageable RAM.
-
-You'll see this again in Module 8 (streams and overlap). For now, just
-know that "pinned memory" exists and is roughly 2× faster than
-unpinned for host↔device transfer.
+Check yourself against the roofline mindset from Lecture 5: this is the same question, applied to a pipeline. What is the slowest stage, and is it the one you are optimizing?
 
 ---
 
-## Synchronization primitives
+## Implicit synchronization: the silent serializers
 
-The CUDA programming model gives you three levels of synchronization:
+You can write a perfectly overlapped design and lose it to an innocent call. Calls that make the CPU wait for the GPU, or the GPU wait for the CPU:
 
-### 1. Within a warp: implicit
+| Call | What happens |
+|---|---|
+| `cudaDeviceSynchronize()` | CPU waits for all streams |
+| `cudaMemcpy` (not `Async`) | Waits and blocks the legacy stream |
+| `cudaMalloc`, `cudaFree` | `cudaFree` synchronizes the device; `cudaMalloc` can too |
+| `cudaMemcpyAsync` from pageable memory | Staging step is synchronous |
+| PyTorch `.item()`, `.cpu()`, `.tolist()`, `print(tensor)` | CPU blocks until the value exists |
+| PyTorch `if tensor_condition:` | Calls `.item()` under the hood |
+| A kernel launch that needs new CUDA context state or lazy module load | One-time stall on first use |
 
-Threads in a warp always execute the same instruction at the same
-time (modulo divergence — covered in Lecture 4). You don't need to
-synchronize within a warp.
+In an inference loop the usual offender is a **per-token `.item()`** (checking for the end-of-sequence token on the CPU). Every token the CPU waits for the whole GPU queue to drain, the queue is empty, and the next token's launches start from zero. The fix is to keep the stop check on the GPU, or to check every N tokens.
 
-For *explicit* communication within a warp you use **shuffles**:
+A second, subtler issue: PyTorch's **caching allocator** reuses freed memory by stream. If you free a tensor on stream A while stream B is still reading it, the allocator can hand the memory to the next allocation on A and corrupt B's read. Tell it with `tensor.record_stream(B)`, or make A wait on an event from B first. This is the number-one source of "works on one stream, random garbage with two".
+
+---
+
+## Cooperating across blocks
+
+Inside a kernel, blocks are independent: there is no safe general way for block A to wait on block B (a block that spins waiting for one that was never scheduled deadlocks). That restriction is why the model scales. Real kernels still need cross-block cooperation, so there is a ladder:
+
+### 1. Kernel boundary (default)
+
+End the kernel. The boundary is a full grid barrier. Cost: a launch gap and flushing results through global memory/L2. Right choice for most multi-phase algorithms.
+
+### 2. Cooperative groups
+
+`cooperative_groups` gives named groups with explicit sync scopes:
 
 ```cpp
-// Each thread in the warp reads `value` from lane (laneId + offset).
-float partner_value = __shfl_down_sync(0xFFFFFFFF, value, offset);
-```
-
-Shuffles are essentially free (a few cycles) and the right way to do
-warp-level reductions, prefix sums, etc. (Module 2, exercise 3.)
-
-### 2. Within a block: __syncthreads()
-
-```cpp
-__shared__ float tile[256];
+#include <cooperative_groups.h>
+namespace cg = cooperative_groups;
 
 __global__ void k(...) {
-    int tx = threadIdx.x;
-    tile[tx] = ...;        // each thread writes one slot
-    __syncthreads();        // wait for ALL threads in the block
-    // now any thread can safely read any tile[i]
-    ...
+    cg::thread_block blk = cg::this_thread_block();
+    auto warp = cg::tiled_partition<32>(blk);      // 32-thread tile
+    float v = ...;
+    for (int off = 16; off > 0; off >>= 1) v += warp.shfl_down(v, off);   // warp reduce
+    blk.sync();                                     // same as __syncthreads()
+
+    cg::grid_group grid = cg::this_grid();
+    grid.sync();                                    // barrier across ALL blocks
 }
 ```
 
-`__syncthreads()` is a hardware barrier: every thread in the block
-must reach it before any thread can pass it. This is how you
-coordinate the shared-memory writes/reads in tiled kernels.
+`grid.sync()` has a hard condition: **every block must be resident at once**, otherwise the blocks that have not started never reach the barrier. So you must launch with `cudaLaunchCooperativeKernel` and keep `grid_blocks ≤ SMs × blocks_per_SM`. On an H100 with `b = 2` that caps you at 264 blocks. The launch fails if you ask for more. Use it for iterative solvers or persistent kernels where relaunching costs more than the barrier; do not use it as a general tool.
 
-Two failure modes to remember:
+### 3. Thread block clusters (Hopper, sm_90+)
 
-- **Calling `__syncthreads()` inside a divergent branch.** If some
-  threads take the `if` and some don't, the ones in the `if`
-  block hit `__syncthreads()` and wait — for threads that will
-  never arrive. The kernel hangs. (On modern GPUs with independent
-  thread scheduling this is *technically* allowed in narrow
-  cases, but treat it as undefined behavior.)
-- **Forgetting `__syncthreads()` between phases.** "Why is my
-  output wrong?" If two threads write to shared memory and a
-  third reads, you need a sync in between. Race conditions in
-  GPU code are silent and often not reproducible from run to run.
+A **cluster** is a small group of blocks (up to 8 portable, 16 with an opt-in on H100) that the hardware schedules together onto one **GPC** (a group of SMs that share a fast local network). Blocks in a cluster can:
 
-### 3. Across blocks: kernel boundary
-
-There is no `__syncblocks()`. To synchronize all blocks in a grid
-you end the kernel — the kernel boundary is itself a global sync
-point — and launch another one. This is why algorithms like prefix
-sum on large arrays are typically *multiple* kernel launches:
-one per phase.
-
-(Cooperative groups and Hopper's thread block clusters provide
-limited cross-block sync, but treat them as advanced features
-for now.)
-
-### atomicAdd and friends
-
-For irregular cross-block coordination there are atomic operations:
+- **Barrier** with `cluster.sync()`.
+- **Read and write each other's shared memory**, called **distributed shared memory (DSMEM)**.
+- Share a **multicast** load: one TMA load can deliver the same tile to several blocks' shared memory (Module 2, lesson 3).
 
 ```cpp
-__device__ int counter;
-
-__global__ void k() {
-    int my_id = atomicAdd(&counter, 1);
+__global__ void __cluster_dims__(2, 1, 1) k(...) {   // 2 blocks per cluster
+    namespace cg = cooperative_groups;
+    cg::cluster_group cluster = cg::this_cluster();
+    extern __shared__ float smem[];
+    float* peer = cluster.map_shared_rank(smem, cluster.block_rank() ^ 1);  // neighbour's smem
     ...
+    cluster.sync();                                   // everyone's writes now visible
 }
 ```
 
-These work, but they serialize: every concurrent `atomicAdd` to the
-same address has to take a turn. Use them for low-frequency
-coordination (work queues, histograms with many bins), not in the
-inner loop of a high-throughput kernel.
+DSMEM access is slower than local shared memory but much faster than going through L2 or HBM, and it does not use global memory bandwidth. It is why a histogram or a split reduction that used to need atomics in global memory can stay on chip, and why GEMM kernels on Hopper pair blocks to share loaded tiles.
+
+| Mechanism | Scope | Cost | Constraint |
+|---|---|---|---|
+| `__syncthreads()` | one block | tens of cycles | all threads must arrive |
+| `cluster.sync()` | ≤ 8 to 16 blocks | higher than a block barrier | sm_90+, launched as a cluster |
+| `grid.sync()` | whole grid | microseconds | all blocks resident, cooperative launch |
+| Kernel boundary | whole grid | launch gap + L2/HBM round trip | none |
 
 ---
 
-## Streams and concurrency
+## Worked example: one decode step
 
-A **stream** is a queue of operations that execute in order on the
-device. Operations in different streams *can* overlap. By default
-all work goes to the default stream, which forces serialization;
-explicitly creating streams lets you overlap kernel execution with
-host↔device copies.
+A single-token decode step for a transformer on an H100: 80 layers, about 12 kernels per layer, ~960 launches, each GPU kernel averaging 6 µs.
 
-```cpp
-cudaStream_t s1, s2;
-cudaStreamCreate(&s1);
-cudaStreamCreate(&s2);
-
-// These two can overlap on the device.
-cudaMemcpyAsync(a_d, a_h, sz, cudaMemcpyHostToDevice, s1);
-kernel<<<blocks, threads, 0, s2>>>(b_d, ...);
-
-cudaStreamSynchronize(s1);
-cudaStreamSynchronize(s2);
-```
-
-In PyTorch:
-
-```python
-s1 = torch.cuda.Stream()
-s2 = torch.cuda.Stream()
-
-with torch.cuda.stream(s1):
-    a_d = a_h.cuda(non_blocking=True)
-
-with torch.cuda.stream(s2):
-    result_d = my_function(b_d)
-```
-
-Streams matter for end-to-end performance: you can prefetch the next
-batch's data while the current batch is being processed. This is
-Module 8 in depth. For Module 1, just know:
-
-- One stream = sequential execution. Easy to reason about.
-- Multiple streams = potential concurrency. Use when you have
-  independent work (especially HtoD copies) you want to overlap
-  with the main compute.
-
----
-
-## Worked example: planning a launch for vector addition
-
-You want to compute `c = a + b` on FP32 arrays of length N = 10,000,000.
-Walk through every decision:
-
-**1. What's the per-thread work?** One element. Read `a[idx]`, read
-`b[idx]`, compute the sum, write `c[idx]`.
-
-**2. How many threads total?** 10,000,000 — one per element.
-
-**3. Threads per block?** Default 256 (= 8 warps). This is a
-reasonable starting point. Multiples of 32 only; 256 is a sweet
-spot that leaves room for several blocks per SM (occupancy in
-Lecture 4).
-
-**4. Number of blocks?**
-
-```
-num_blocks = ceil(N / 256) = ceil(10000000 / 256) = 39063
-```
-
-**5. Total launched threads?** 39,063 × 256 = 10,000,128. So 128
-threads in the last block will hit the boundary guard and exit.
-
-**6. Will this saturate an A100?** A100 has 108 SMs × 64 max
-warps/SM = 6,912 max concurrent warps. Our grid has 10,000,000 / 32
-= 312,500 warps. We're 45× oversubscribed — plenty of work to keep
-all SMs busy (assuming the kernel achieves any reasonable
-occupancy).
-
-**7. Is this compute-bound or memory-bound?** Vector add has
-AI = 1 / 12 ≈ 0.083 FLOP/byte. A100 ridge point ≈ 9.5 FLOP/byte.
-This is deeply memory-bound; the upper bound is HBM bandwidth ÷ 12
-bytes/element = 2039e9 / 12 = 170 G-elements/sec ≈ 0.06 ms (59 µs) for
-10M elements. Compute is irrelevant; we're moving bytes.
-
-**8. CUDA launch line:**
-
-```cpp
-const int N = 10'000'000;
-const int THREADS_PER_BLOCK = 256;
-const int NUM_BLOCKS = (N + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
-
-vector_add<<<NUM_BLOCKS, THREADS_PER_BLOCK>>>(a_d, b_d, c_d, N);
-```
-
-You'll do this analysis dozens of times in the rest of the course.
-The pattern — *how much work, how many threads, how many blocks,
-which resource is the bottleneck* — generalizes to every kernel you
-will ever write.
+1. **GPU time:** 960 × 6 µs = 5.8 ms.
+2. **CPU launch time** at 5 µs per launch from Python: 960 × 5 µs = 4.8 ms. This runs *ahead of* the GPU, so as long as it is below GPU time the GPU never starves. Here it is close: any extra Python work (sampling logic, a `.item()`) tips the step into CPU-bound.
+3. **With a per-token `.item()`:** the CPU blocks until the GPU finishes (5.8 ms), then spends 4.8 ms refilling the queue while the GPU idles: ~10.6 ms per token instead of ~5.8 ms. Throughput drops 45% from one innocent call.
+4. **With a CUDA graph:** the 960 launches become one launch of a few tens of µs. CPU cost nearly disappears; the step is GPU-bound at ~5.8 ms, and you can add the sampling check on the GPU.
+5. **Tail effect inside the step:** decode kernels with small batch often launch fewer blocks than 132. A kernel with 60 blocks uses 45% of the SMs for its whole duration. This is why small-batch decode leaves compute idle even when it is "busy", and why batching and fusion help twice.
 
 ---
 
 ## Common pitfalls
 
-### 1. Off-by-one in boundary check
+### 1. Timing a launch
 
 ```cpp
-if (idx <= n) { c[idx] = a[idx] + b[idx]; }   // BUG: writes c[n]
-if (idx <  n) { c[idx] = a[idx] + b[idx]; }   // correct
+auto t0 = now(); kernel<<<G,B>>>(...); auto t1 = now();   // measures enqueue, ~5 µs
 ```
+Use events, or synchronize before reading the clock, and warm up first.
 
-### 2. Block dim chosen without a warp multiple
+### 2. Overlap that is not there
 
-```cpp
-kernel<<<blocks, 100>>>(...);   // 100 = 3.125 warps; the 4th warp wastes 28 lanes
-kernel<<<blocks, 128>>>(...);   // 4 full warps, no waste
-```
+Two streams, pageable host memory, and a kernel that fills all SMs: the timeline shows serial execution. Check with Nsight Systems before believing the design.
 
-### 3. Forgetting `__syncthreads()` between shared-memory phases
+### 3. A rogue `cudaMalloc` in the loop
 
-```cpp
-tile[tx] = a[idx];
-// MISSING SYNC HERE
-float other = tile[(tx + 1) % BLOCK_SIZE];  // race
-```
+It can stall the whole device. Allocate once, reuse.
 
-### 4. Treating thread IDs as if they were CPU thread IDs
+### 4. `grid.sync()` with an oversized grid
 
-GPU threads aren't OS threads. There's no separate stack, no `pthread`
-semantics, no preemption. A thread that finishes its work just
-returns; it doesn't pick up new work.
+Deadlock or launch failure. Size the grid from `cudaOccupancyMaxActiveBlocksPerMultiprocessor × SMs`.
 
-### 5. Allocating in the kernel
+### 5. Assuming events measure the CPU
 
-`malloc`/`new` work inside CUDA kernels but they're slow and use a
-small per-device heap. Don't allocate in kernels. Allocate up-front
-on the host and pass pointers in.
+`cudaEventElapsedTime` measures GPU timeline between two markers, in ms with ~0.5 µs resolution. It does not include CPU launch gaps if the queue was empty.
 
-### 6. Calling cudaMalloc inside a hot loop
+### 6. Cross-stream use after free
 
-Allocation is expensive (microseconds to milliseconds), and `cudaFree`
-synchronizes the whole device. Reuse buffers.
-PyTorch's caching allocator does this automatically; raw CUDA C++
-does not — you have to be disciplined.
-
-### 7. Ignoring return codes
-
-```cpp
-cudaError_t err = cudaMalloc(&a_d, sz);
-if (err != cudaSuccess) {
-    fprintf(stderr, "cudaMalloc failed: %s\n", cudaGetErrorString(err));
-    abort();
-}
-```
-
-CUDA errors are *not exceptions*. They have to be checked. The
-`#define CUDA_CHECK(x) do { ... } while(0)` macro is in every
-production CUDA codebase for a reason.
+Fixed with `record_stream` or an event wait. If it only fails under load, suspect this.
 
 ---
 
 ## Practice problems
 
-**P1.** A grid is launched with `<<<dim3(32, 16), dim3(8, 8)>>>`.
-How many total threads? How many warps? Is the block size
-warp-friendly?
+**P1.** A kernel uses one block per SM. On an H100 (132 SMs), a grid has 400 blocks. How many waves, and what is the efficiency? What grid size nearby gives 100%?
 
-**P2.** You have N = 1,000,003 elements and you choose 256 threads
-per block. How many blocks do you launch? How many threads in the
-last block do nothing?
+**P2.** `N = 10` chunks, copy `c = 2 ms`, kernel `k = 5 ms`. Serial time? Overlapped time? Which side should you optimize, and by how much does a 2× faster kernel help?
 
-**P3.** Why can't two threads in different blocks safely write to
-the same shared-memory address?
+**P3.** Decode step: 600 launches, 7 µs of CPU cost each, GPU work 3.0 ms total. Is it CPU- or GPU-bound? What does a per-token `.item()` do to the token rate?
 
-**P4.** A kernel uses `__syncthreads()` inside an `if (tx < 64)`
-branch on a 128-thread block. What happens?
+**P4.** Why can `grid.sync()` deadlock with a grid of 1,000 blocks on a GPU that holds 264 at once?
 
-**P5.** You move a kernel from the default stream onto two named
-streams (one for HtoD copy, one for compute). The total wall-clock
-time goes *up* slightly. Why?
+**P5.** Two streams are used, yet Nsight Systems shows the copy and the kernel back to back. Name three causes you would check.
 
 ---
 
 ### Answers
 
-**A1.** 32 * 16 * 8 * 8 = 32,768 threads. 32,768 / 32 = 1,024 warps.
-Block size = 64; 64 / 32 = 2 warps per block, fully warp-aligned.
+**A1.** `ceil(400/132) = 4` waves; efficiency `400 / (4 × 132) = 400/528 = 75.8%`. A grid of 396 (= 3 × 132) gives 3 full waves; 528 gives 4 full waves.
 
-**A2.** `ceil(1000003 / 256) = 3907` blocks. Last block has
-`3907 * 256 - 1000003 = 253` threads that hit the boundary guard.
+**A2.** Serial: 10 × 7 = 70 ms. Overlapped: 2 + 9 × 5 + 5 = 52 ms. The kernel is the slower side (`k > c`), so optimize it. A 2× faster kernel (`k = 2.5`) gives `2 + 9 × 2.5 + 2.5 = 27 ms`. The kernel is still the slower side (`2.5 > 2`), so you are 2.5 ms per chunk away from the copy floor of 2 ms; past that point only a faster copy helps.
 
-**A3.** Shared memory is per-block. Block A's shared memory lives on
-one SM; Block B's might be on another SM entirely, or in a different
-slot on the same SM. "Shared" means shared *within a block*, not
-across blocks.
+**A3.** CPU launch cost: 600 × 7 µs = 4.2 ms > 3.0 ms GPU time, so **CPU-bound** at 4.2 ms per token. With a per-token `.item()` the CPU waits for the GPU, then refills: ≈ 3.0 + 4.2 = 7.2 ms, instead of 4.2 ms. Token rate drops from ~238 to ~139 per second (−42%). A CUDA graph removes most of the 4.2 ms.
 
-**A4.** Undefined behavior / hang on most architectures. The
-`__syncthreads()` is reached only by the 64 threads in the `if`;
-the other 64 never arrive. Pre-Volta this hangs the kernel; on
-Volta+ with independent thread scheduling it's still technically
-illegal.
+**A4.** `grid.sync()` needs every block to reach the barrier. With 1,000 blocks and room for 264, the first 264 run, wait at the barrier, and never free their SMs, so the other 736 can never start. Deadlock. (Cooperative launch refuses the grid instead.)
 
-**A5.** Stream creation, destruction, and synchronization have
-their own overhead. For a single kernel with no actual overlap
-opportunity, the extra plumbing costs more than the (zero)
-benefit. Streams help when you have *parallelizable* work to
-overlap.
-
----
-
-*End of Lecture 1.2. Next: Lecture 1.3 — CUDA Memory Hierarchy.*
+**A5.** (1) Host memory is pageable, so the copy is staged and serialized. (2) The kernel fills all SMs, or an earlier kernel does, leaving nothing to overlap with (copies do not need SMs, so check the copy's direction and engine too). (3) An implicit sync or the legacy default stream sits between them (`cudaMalloc`, a blocking stream, `.item()`). Also check that both streams are non-blocking and that an event does not force the order.
 
 ---
 
 ## Deep dive: how it works (core logic)
 
-### The whole model in 12 lines
-```cuda
-__global__ void add(const float* a, const float* b, float* c, int n) {
-    int i = blockIdx.x * blockDim.x + threadIdx.x;   // my global index
-    if (i < n) c[i] = a[i] + b[i];                   // guard the tail
-}
-// host: one thread per element
-int B = 256;                       // threads per block (multiple of 32)
-int G = (n + B - 1) / B;           // enough blocks to cover n (ceil-div)
-add<<<G, B>>>(a, b, c, n);
-```
-- **Grid → blocks → threads.** You launch a grid of independent blocks; each block is up to 1,024 threads. The hardware assigns whole blocks to SMs.
-- **Blocks cannot synchronize with each other** (inside one kernel). That restriction is *why* the model scales: a GPU with 10× the SMs just runs more blocks at once, no code change.
-- **Threads in a block can cooperate:** they share fast **shared memory** and can call `__syncthreads()`.
-- **Warps.** Inside a block, threads run in groups of 32 (a warp) in lockstep (*SIMT*). If threads in a warp take different branches, both paths run one after the other with the others masked off (*divergence*).
-- **Memory scopes mirror the hierarchy:** registers (per thread) → shared memory (per block) → global/HBM (whole grid).
+### Where the time goes in one launch
+`cudaLaunchKernel` validates arguments, writes a launch descriptor into a **pushbuffer** the GPU reads, and rings a doorbell. The GPU front end (the "grid management unit") queues grids per stream and hands blocks to SMs. Independent streams map to hardware queues (limited; `CUDA_DEVICE_MAX_CONNECTIONS`, default 8, sets how many connections the driver uses, and more streams than connections can falsely serialize).
 
-### How to learn it
-Write this kernel, then change `B` (32, 128, 256, 1024) and time it. Then read [CUDA C++ basics](https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/intro-to-cuda-cpp.html) (shortest official intro), [CUDA programming model](https://docs.nvidia.com/cuda/cuda-programming-guide/01-introduction/programming-model.html) (formal definitions), and the full [CUDA Programming Guide](https://docs.nvidia.com/cuda/cuda-programming-guide/). Companion lectures: GPU Mode (linked in the Wafer "Start here" section).
+### Why streams alone do not make things faster
+Concurrency needs spare resources. Measure with Nsight Systems: look for gaps between kernels (CPU-bound), kernels that never overlap (resource-bound or a hidden sync), and copies on the timeline running alone (pageable memory).
 
 ### Read the originals
 
-- [CUDA C++ basics](https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/intro-to-cuda-cpp.html)
-- [CUDA programming model](https://docs.nvidia.com/cuda/cuda-programming-guide/01-introduction/programming-model.html)
-- [CUDA Programming Guide](https://docs.nvidia.com/cuda/cuda-programming-guide/)
+- [CUDA C++ Programming Guide · Asynchronous concurrent execution](https://docs.nvidia.com/cuda/cuda-c-programming-guide/index.html#asynchronous-concurrent-execution)
+- [CUDA C++ Programming Guide · Thread block clusters](https://docs.nvidia.com/cuda/cuda-c-programming-guide/index.html#thread-block-clusters)
+- [CUDA C++ Programming Guide · Cooperative groups](https://docs.nvidia.com/cuda/cuda-c-programming-guide/index.html#cooperative-groups)
+- [PyTorch CUDA semantics: streams and the caching allocator](https://pytorch.org/docs/stable/notes/cuda.html)
+- [NVIDIA Hopper architecture in-depth](https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/)
 
-Source list: [wafer-ai/gpu-perf-engineering-resources](https://github.com/wafer-ai/gpu-perf-engineering-resources) (MIT). The explanations above are a study summary; check the papers for exact figures.
+Source list: [wafer-ai/gpu-perf-engineering-resources](https://github.com/wafer-ai/gpu-perf-engineering-resources) (MIT). The explanations above are a study summary; check the official docs for exact limits (cluster sizes, queue counts) on your architecture.
+
+*End of Lecture 1.2. Next: Lecture 1.3 — CUDA Memory Hierarchy.*

@@ -489,8 +489,8 @@ You've now covered:
 
 - **Lecture 1.1** — GPU architecture (SMs, sub-partitions, tensor
   cores, compute capability).
-- **Lecture 1.2** — CUDA programming model (threads, blocks,
-  grids, kernel launches).
+- **Lecture 1.2** — Async execution (waves and the tail effect,
+  streams and events, cooperative groups, thread block clusters).
 - **Lecture 1.3** — Memory hierarchy (registers, shared, L1, L2,
   HBM, coalescing, bank conflicts).
 - **Lecture 1.4** — Warps and occupancy (latency hiding, the

@@ -1,22 +1,27 @@
 ---
 level: Advanced
-read: 2
+read: 5
 scenes: infra/p3-mod-002-cuda-programming.scenes.json
 knows:
   - GPU fundamentals (module 001)
+  - basic CUDA kernels and launches (Phase 2 GPU computing)
   - reading C or C++
 ---
 
 # CUDA Programming
 
-**Why this module.** Libraries cover most of a model, but the hottest op is often the one nobody wrote for your shape. This module is the matmul ladder: write a kernel, feed it from fast memory, and ship it as a PyTorch op.
+**Why this module.** Libraries cover most of a model, but the hottest op is often the one nobody wrote for your shape or your precision. This module is the matmul ladder from a correct kernel to tensor-core speed: understand what the compiler gives you, feed the math units from fast memory, hide latency with async pipelines, drive the tensor cores, pick the right tool (Triton, CUTLASS, cuBLAS), and ship the result as a PyTorch op.
 
 **By the end you can:**
 
-- Write and launch a CUDA kernel with correct index math and error checks
-- Coalesce loads, tile through shared memory and remove bank conflicts
-- Explain each rung from 1% to 94% of cuBLAS
-- Wrap a kernel as a PyTorch extension and benchmark it fairly
+- Read nvcc output and SASS to see registers, spills and instruction choices, and fix them with launch bounds
+- Count memory sectors and bank conflicts, and size tiles from arithmetic intensity
+- Size a multi-stage `cp.async`/TMA pipeline from latency, bandwidth and the shared-memory budget
+- Explain MMA, Hopper WGMMA and Blackwell tensor memory, and read a roofline gap for a GEMM
+- Write a Triton GEMM and justify Triton vs CUTLASS vs cuBLAS for a given op
+- Register a kernel as a `torch.compile`-friendly custom op and benchmark it fairly
+
+New to CUDA? Phase 2's GPU computing module covers threads, blocks, warps and a first kernel. This module assumes it.
 
 ---
 
@@ -25,9 +30,11 @@ knows:
 Read these in order. Each one is split into short sections, so you see one idea at a time.
 
 <ol class="step-list">
-  <li><a href="lecture-notes/01-kernels-and-launch-config.md"><b>Kernels and launch configuration</b><span>The shape of a kernel, block sizes, occupancy limits and common mistakes.</span></a></li>
-  <li><a href="lecture-notes/02-memory-coalescing-shared-memory.md"><b>Memory coalescing and shared memory</b><span>Coalescing, tiled matmul, register tiling and bank-conflict padding.</span></a></li>
-  <li><a href="lecture-notes/03-pytorch-c-extension.md"><b>PyTorch C++ extensions</b><span>Wrap, build and benchmark your kernel from Python.</span></a></li>
+  <li><a href="lecture-notes/01-compiler-and-kernel-tooling.md"><b>Compiler and kernel tooling</b><span>nvcc, PTX and SASS, target architectures, registers and spills, launch bounds, Compute Sanitizer.</span></a></li>
+  <li><a href="lecture-notes/02-memory-coalescing-shared-memory.md"><b>Memory coalescing and shared memory</b><span>Sector counting, tile arithmetic intensity, register tiling, vector loads and bank-conflict math.</span></a></li>
+  <li><a href="lecture-notes/03-async-copy-pipelines.md"><b>Async copy pipelines</b><span>Pipeline sizing, cp.async, TMA, warp specialization, clusters and multicast.</span></a></li>
+  <li><a href="lecture-notes/04-tensor-cores-triton-cutlass.md"><b>Tensor cores, Triton and CUTLASS</b><span>MMA, WGMMA and Blackwell tcgen05, a Triton GEMM, CuTe, and how to choose the tool.</span></a></li>
+  <li><a href="lecture-notes/05-pytorch-c-extension.md"><b>Shipping a kernel as a PyTorch op</b><span>Custom ops for torch.compile, honest benchmarking, numerics tests.</span></a></li>
 </ol>
 
 ---
@@ -45,7 +52,7 @@ One lab, 3 levels, played on a map: **First kernel → Matmul ladder → Ship it
 ## 3. Check yourself
 
 <ol class="step-list">
-  <li><a href="quizzes/module-002-quiz.md"><b>Module quiz</b><span>15 questions on everything above. Pass mark 70%. Already know this? Take it first and skip ahead if you pass.</span><em>Quiz</em></a></li>
+  <li><a href="quizzes/module-002-quiz.md"><b>Module quiz</b><span>20 questions on everything above. Pass mark 70%. Already know this? Take it first and skip ahead if you pass.</span><em>Quiz</em></a></li>
 </ol>
 
 ---

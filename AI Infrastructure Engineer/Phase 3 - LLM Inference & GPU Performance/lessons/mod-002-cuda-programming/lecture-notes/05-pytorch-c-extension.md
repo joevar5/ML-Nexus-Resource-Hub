@@ -1,13 +1,18 @@
-# Lecture 03: PyTorch C++ Extensions
+# Lecture 05: Shipping a Kernel as a PyTorch Op
 
 ## Learning Objectives
 
 By the end of this lesson, you will be able to:
 
-- Wrap a CUDA kernel so Python calls it with `torch.Tensor` arguments
-- Build it with `CUDAExtension` and `pip install -e .`
-- Check inputs with `TORCH_CHECK` before launching
-- Benchmark it fairly against PyTorch: warm up, synchronize, report median and p95
+- Wrap a CUDA kernel so Python calls it with `torch.Tensor` arguments, on PyTorch's current stream
+- Register it as a custom op (`torch.library`) so `torch.compile`, autograd and fake tensors work
+- Check dtype, contiguity and device with `TORCH_CHECK` before launching
+- Benchmark it fairly against PyTorch and cuBLAS: warm-up, L2 flush, events, median and p95, achieved vs peak
+- Test numerics against a reference, knowing why reduction order changes results
+
+## Assumed from earlier
+
+You have a correct kernel (Lesson 1 sanitizer run) with a measured speed against its roofline (Lessons 2 to 4). This lesson is the last mile: making it a safe, composable, honestly benchmarked op.
 
 ## Why
 
@@ -59,11 +64,70 @@ pip install -e .
 python -c "import my_ops, torch; print(my_ops.add(torch.ones(10).cuda(), torch.ones(10).cuda()))"
 ```
 
-## Benchmarking vs torch.add
+## Register it as a custom op (so `torch.compile` can see it)
 
-Use `torch.cuda.synchronize()` between launches. Run inside a warm loop;
-report median + p95. Don't trust single-run numbers — kernel JIT, cuBLAS
-init, and CUDA graph capture all skew the first call.
+A raw pybind function is a black box to `torch.compile`: it causes a graph break. Registering through `torch.library` gives the compiler a schema and a shape rule:
+
+```python
+import torch
+from torch.library import custom_op
+
+@custom_op("my_ops::add", mutates_args=())
+def add(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    return _C.add(a, b)                    # calls the CUDA extension
+
+@add.register_fake
+def _(a, b):                               # shape/dtype rule, no real compute
+    return torch.empty_like(a)
+
+# autograd, if you need it
+def setup_context(ctx, inputs, output): ...
+def backward(ctx, grad): return grad, grad
+add.register_autograd(backward, setup_context=setup_context)
+```
+
+The **fake (meta) implementation** lets the compiler trace through your op without running it. Without it, `torch.compile(fullgraph=True)` fails on your op. Test it: run the op eagerly, under `torch.compile`, and under `torch.library.opcheck`.
+
+## Benchmarking honestly
+
+A benchmark is a controlled experiment. The checklist:
+
+1. **Warm up** (20+ iterations): JIT, cuBLAS handles, clocks, allocator.
+2. **Time on the GPU** with `torch.cuda.Event(enable_timing=True)`, not `time.time()`; synchronize before reading.
+3. **Flush L2** between iterations (write a buffer larger than L2, 50 MB on H100) if production inputs will not be hot in cache. A kernel timed with its inputs resident in L2 reports bandwidth far above HBM peak.
+4. **Many iterations, report median and p95**, not the minimum.
+5. **Fix or record clocks** (`nvidia-smi -lgc`, or just record temperature and clock): thermal throttling produces drift.
+6. **Compare at the shapes you will run**, including the awkward ones (non-multiple-of-tile, small batch).
+7. **Report achieved vs roof**: GB/s as a fraction of HBM peak for memory-bound ops, TFLOPS as a fraction of the dtype's dense peak for compute-bound ones. "1.3× faster than PyTorch" is meaningless if PyTorch was at 40% of roof and you are at 52%.
+
+```python
+def bench(fn, *args, iters=100, warmup=20, flush=None):
+    for _ in range(warmup): fn(*args)
+    torch.cuda.synchronize()
+    starts = [torch.cuda.Event(enable_timing=True) for _ in range(iters)]
+    ends   = [torch.cuda.Event(enable_timing=True) for _ in range(iters)]
+    for i in range(iters):
+        if flush is not None: flush.zero_()         # evict L2
+        starts[i].record(); fn(*args); ends[i].record()
+    torch.cuda.synchronize()
+    ms = sorted(s.elapsed_time(e) for s, e in zip(starts, ends))
+    return ms[len(ms)//2], ms[int(len(ms)*0.95)]    # median, p95
+```
+
+Worked check: elementwise add of two 256 MB FP32 tensors on an H100 reads 512 MB and writes 256 MB = 768 MB. At 90% of 3.35 TB/s (3.0 TB/s) that is 0.25 ms. If your harness reports 0.08 ms, the data was in L2 or the timer is wrong.
+
+## Testing numerics
+
+Compare against a higher-precision reference, not just against PyTorch:
+
+```python
+ref = (a.double() @ b.double())
+out = my_matmul(a.bfloat16(), b.bfloat16()).double()
+rel = ((out - ref).norm() / ref.norm()).item()
+assert rel < 2e-2        # BF16 GEMM, K in the thousands: ~1e-2 is normal; set per dtype
+```
+
+Use a norm-relative error for reductions: element-wise `allclose` with a tight tolerance fails on correct kernels because the sum order differs (see the deep dive below). Also test: shapes that are not tile multiples, K not a multiple of the tile, non-contiguous inputs (you should reject them or handle them), `requires_grad` inputs, and zero-size tensors.
 
 ## Companion
 

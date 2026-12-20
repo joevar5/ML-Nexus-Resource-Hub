@@ -50,11 +50,23 @@
         marked.use({
             breaks: true
         });
-        mermaid.initialize({
-            startOnLoad: false,
-            theme: document.documentElement.classList.contains('dark') ? 'dark' : 'default',
-            securityLevel: 'loose'
+        // Grey shapes, amber accents: same look as the lesson figures
+        window.mmCfg = dark => ({
+            startOnLoad: false, securityLevel: 'loose', theme: 'base',
+            themeVariables: dark ? {
+                fontFamily: 'Inter, system-ui, sans-serif', fontSize: '15px', lineColor: '#7a7a7a', textColor: '#e5e5e5',
+                primaryColor: '#242424', primaryBorderColor: '#4a4a4a', primaryTextColor: '#e5e5e5',
+                secondaryColor: '#4a3510', tertiaryColor: '#1b1b1b', clusterBkg: '#1b1b1b', clusterBorder: '#3d3d3d',
+                edgeLabelBackground: '#1b1b1b', noteBkgColor: '#4a3510', noteTextColor: '#ffc25c'
+            } : {
+                fontFamily: 'Inter, system-ui, sans-serif', fontSize: '15px', lineColor: '#9a9a9a', textColor: '#222',
+                primaryColor: '#f2f2f2', primaryBorderColor: '#cfcfcf', primaryTextColor: '#222',
+                secondaryColor: '#fff1d6', tertiaryColor: '#fafafa', clusterBkg: '#fafafa', clusterBorder: '#e0e0e0',
+                edgeLabelBackground: '#ffffff', noteBkgColor: '#fff1d6', noteTextColor: '#5a3600'
+            },
+            flowchart: { curve: 'basis', padding: 12 }
         });
+        mermaid.initialize(mmCfg(document.documentElement.classList.contains('dark')));
     </script>
 
     <!-- Prism.js for Code Syntax Highlighting -->
@@ -132,7 +144,7 @@
 
     <!-- Custom CSS variables & Premium Styles -->
     <!-- Bump ?v= whenever styles.css / lesson-ui.js / app.js change, so browsers drop their cached copy -->
-    <link rel="stylesheet" href="css/styles.css?v=20261219-skp-mobile">
+    <link rel="stylesheet" href="css/styles.css?v=20261220-tables4">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
     <link rel="stylesheet" href="css/arena.css?v=20261213-mobile">
     <link rel="stylesheet" href="css/deck.css?v=20261208-8">
@@ -1203,11 +1215,11 @@
                     </div>
                 </div>
 
-                <section class="ct-section">
+                <section class="ct-section" id="projects-builds">
                     <header class="ct-head projects-fade-item" style="animation-delay: 0.1s;">
                         <div>
                             <span class="ct-eyebrow">01 / Project track</span>
-                            <h2 class="ct-title">Production-style builds</h2>
+                            <h2 class="ct-title"><a href="#projects/builds">Production-style builds</a></h2>
                             <p class="ct-reveal">Each one follows a system design from the course, from data to a
                                 working model you can run.</p>
                         </div>
@@ -1218,11 +1230,11 @@
                     <div class="ct-grid" id="projects-live-grid"></div>
                 </section>
 
-                <section class="ct-section">
+                <section class="ct-section" id="projects-side">
                     <header class="ct-head projects-fade-item" style="animation-delay: 0.18s;">
                         <div>
                             <span class="ct-eyebrow">02 / Community &amp; ideas</span>
-                            <h2 class="ct-title">Side experiments</h2>
+                            <h2 class="ct-title"><a href="#projects/side-experiments">Side experiments</a></h2>
                             <p class="ct-reveal">Ideas born from curiosity and from getting stuck on a real problem:
                                 seeing something interesting, hitting a wall, and thinking "let me try building that
                                 myself." Lighter in scope, and a good place to try one new tool or technique.</p>
@@ -1399,13 +1411,14 @@
     <script src="js/arena.js?v=20261213-resume" defer></script>
     <script src="js/deck.js?v=20261209-search" defer></script>
     <script src="js/interview.js?v=20261212-shorturl" defer></script>
-    <script src="js/lesson-ui.js?v=20261213-storage" defer></script>
+    <script src="js/mem-calc.js?v=20261220-2" defer></script>
+    <script src="js/lesson-ui.js?v=20261220-parts" defer></script>
     <script src="js/core-panel.js?v=20261213-storage" defer></script>
     <script src="js/paper-stories.js?v=20261219-2" defer></script>
     <script src="js/deep-dives.js?v=20261213-16" defer></script>
     <script src="js/sd-days.js?v=20261219-7" defer></script>
     <script src="js/slug.js?v=20261218-1" defer></script>
-    <script src="js/app.js?v=20261219-sd-49" defer></script>
+    <script src="js/app.js?v=20261220-nav-fix" defer></script>
 
     <!-- Magnifying Glass Lens -->
     <div id="mag-lens" class="mag-lens"></div>
