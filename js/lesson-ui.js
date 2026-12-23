@@ -168,6 +168,7 @@
         document.getElementById('reader-done-actions')?.insertAdjacentHTML('afterend', prevNext(filePath));
         courseNav(filePath, head);
         window.MemCalc?.mountAll(content); // <div data-memcalc> widgets (mem-calc.js)
+        window.CommCalc?.mountAll(content); // <div data-commcalc> widgets (comm-calc.js)
         // Step lists on module/project pages: tick the items already marked complete
         if (typeof completedFiles !== 'undefined' && typeof resolveRelativePath === 'function')
             content.querySelectorAll('.step-list a[href]').forEach(a => a.classList.toggle('is-done', completedFiles.has(resolveRelativePath(filePath, a.getAttribute('href')))));
@@ -254,6 +255,18 @@
     let msJump = null;
     document.addEventListener('click', e => { const a = e.target.closest('#toc-nav a[href^="#"]'); if (a && msJump) msJump(decodeURIComponent(a.getAttribute('href').slice(1))); }, true);
 
+    // Links to a spot in another lesson (other.md#id): remember the id, open the page, then jump once it is split into parts
+    let pendingSpot = null;
+    document.addEventListener('click', e => {
+        const a = e.target.closest('#markdown-content a[href*=".md#"]');
+        if (!a || /^[a-z]+:/i.test(a.getAttribute('href'))) return;
+        const [file, id] = a.getAttribute('href').split('#'), path = resolveRelativePath(currentFilePath, file);
+        if (path === currentFilePath) return;
+        e.preventDefault(); e.stopPropagation(); // app.js would look for a file called "other.md#id"
+        pendingSpot = decodeURIComponent(id);
+        navigateToResolvedPath(path);
+    }, true);
+
     // The lesson's own "Learning Objectives" list (## or ###) moves into the lesson card as tickable goals
     function takeGoals(content) {
         const h = [...content.children].find(e => /^H[23]$/.test(e.tagName) && /learning objectives|you will learn|what you.ll learn/i.test(e.textContent));
@@ -274,6 +287,7 @@
 
     function paginate(filePath, meta = {}, head = null) {
         msJump = null;
+        const spot = pendingSpot; pendingSpot = null;
         const content = document.getElementById('markdown-content');
         content.querySelector('.ms-wrap')?.remove();
         document.querySelectorAll('.lc, .lc-done').forEach(e => e.remove());
@@ -398,6 +412,7 @@
         msJump = id => { const el = document.getElementById(id), i = secs.findIndex(s => s.box.contains(el)); if (i >= 0 && i !== cur) go(i, false); };
         go(0, false);
         window.scrollTo(0, 0);
+        if (spot) setTimeout(() => { msJump?.(spot); const el = document.getElementById(spot); if (el) { el.style.scrollMarginTop = '90px'; el.scrollIntoView(); } }, 150); // after the reader is shown; 90px clears the fixed header
     }
 
     // ---------- Design it game ----------

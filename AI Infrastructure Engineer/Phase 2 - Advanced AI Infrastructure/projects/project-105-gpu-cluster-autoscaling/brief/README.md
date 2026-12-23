@@ -14,7 +14,7 @@ Mission 3's project. It runs the engine from [Project 101](../../project-101-llm
 ## Lessons that prepare you
 
 - [Kubernetes GPU Scheduling](../../../lessons/mod-04-kubernetes/02-gpu-scheduling.md)
-- [GPU Memory Management](../../../lessons/mod-07-gpu-computing/07-gpu-memory-management.md)
+- [GPU Memory Management](../../../lessons/mod-07-gpu-computing/04-gpu-memory-management.md)
 - [Building AI Infrastructure with Terraform](../../../lessons/mod-09-infrastructure-as-code/03-building-ai-infrastructure-terraform.md)
 - [Lesson 02: vLLM Deployment](../../../lessons/mod-10-llm-infrastructure/02-vllm-deployment.md)
 - [Lesson 11: Autoscaling on Queue Depth (KEDA)](../../../lessons/mod-10-llm-infrastructure/11-autoscaling-on-queue-depth-keda.md)

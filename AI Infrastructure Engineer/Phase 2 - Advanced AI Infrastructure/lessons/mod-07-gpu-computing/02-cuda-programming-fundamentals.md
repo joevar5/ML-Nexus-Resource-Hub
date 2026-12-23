@@ -232,4 +232,4 @@ The hands-on version of this lesson is the **CUDA Kernel** exercise in this modu
 
 Phase 3 assumes you can write a 1D kernel with the `if (i < n)` guard, and explain warps and the three memory types.
 
-Next, **PyTorch GPU Acceleration**: using GPUs well in PyTorch, including mixed precision and memory optimization.
+Next, **PyTorch GPU Acceleration**: moving data and models to the GPU, and training in mixed precision.

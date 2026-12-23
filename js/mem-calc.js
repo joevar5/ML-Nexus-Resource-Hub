@@ -137,5 +137,5 @@ ${field('ckpt', 'Gradient checkpointing', `<label class="mc-switch"><input type=
         root.querySelector('.mc-table tbody').innerHTML = rows.map(x => `<tr><td>${NAMES[x[0]]}</td><td>${x[1]}</td><td>${gb(x[2])}</td></tr>`).join('');
     }
 
-    window.MemCalc = { calc, mountAll: el => el.querySelectorAll('[data-memcalc]').forEach(mount) };
+    window.MemCalc = { calc, ui: { seg, field }, mountAll: el => el.querySelectorAll('[data-memcalc]').forEach(mount) };
 })();

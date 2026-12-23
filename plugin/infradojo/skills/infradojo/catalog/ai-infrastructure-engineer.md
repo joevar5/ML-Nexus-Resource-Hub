@@ -330,14 +330,13 @@ Each heading is a folder; each line is `file | title | page`.
 
 ## AI Infrastructure Engineer/Phase 2 - Advanced AI Infrastructure/lessons/mod-07-gpu-computing
 - README.md | GPU Computing | infra/p2/mod-07-gpu-computing/readme
-- 01-introduction-gpu-computing.md | Lesson 01: Introduction to GPU Computing for AI | infra/p2/mod-07-gpu-computing/01-introduction-gpu-computing
+- 01-introduction-gpu-computing.md | Lesson 01: Introduction to GPU Computing | infra/p2/mod-07-gpu-computing/01-introduction-gpu-computing
 - 02-cuda-programming-fundamentals.md | Lesson 02: CUDA Programming Fundamentals | infra/p2/mod-07-gpu-computing/02-cuda-programming-fundamentals
 - 03-pytorch-gpu-acceleration.md | Lesson 03: PyTorch GPU Acceleration | infra/p2/mod-07-gpu-computing/03-pytorch-gpu-acceleration
-- 04-distributed-training-fundamentals.md | Lesson 04: Distributed Training Fundamentals | infra/p2/mod-07-gpu-computing/04-distributed-training-fundamentals
-- 05-multi-gpu-training-strategies.md | Lesson 05: Multi-GPU Training Strategies | infra/p2/mod-07-gpu-computing/05-multi-gpu-training-strategies
-- 06-model-pipeline-parallelism.md | Lesson 06: Model and Pipeline Parallelism | infra/p2/mod-07-gpu-computing/06-model-pipeline-parallelism
-- 07-gpu-memory-management.md | Lesson 07: GPU Memory Management & Optimization | infra/p2/mod-07-gpu-computing/07-gpu-memory-management
-- 08-advanced-gpu-optimization.md | Lesson 08: Advanced GPU Optimization | infra/p2/mod-07-gpu-computing/08-advanced-gpu-optimization
+- 04-gpu-memory-management.md | Lesson 04: GPU Memory Management | infra/p2/mod-07-gpu-computing/04-gpu-memory-management
+- 05-gpu-performance-profiling.md | Lesson 05: GPU Performance Profiling and Optimization | infra/p2/mod-07-gpu-computing/05-gpu-performance-profiling
+- 06-distributed-data-parallel.md | Lesson 06: Distributed Data Parallel (DDP) Training | infra/p2/mod-07-gpu-computing/06-distributed-data-parallel
+- 07-model-parallelism.md | Lesson 07: Model Parallelism: FSDP, Tensor and Pipeline | infra/p2/mod-07-gpu-computing/07-model-parallelism
 - resources.md | Module 07: GPU Computing & Distributed Training - Resources | infra/p2/mod-07-gpu-computing/resources
 
 ## AI Infrastructure Engineer/Phase 2 - Advanced AI Infrastructure/lessons/mod-07-gpu-computing/build-lab

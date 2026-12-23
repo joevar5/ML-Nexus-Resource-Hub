@@ -75,12 +75,12 @@ On all current NVIDIA architectures, a warp is exactly 32 threads that execute t
 ---
 
 ## Question 5
-**Q:** What is the typical memory reduction when using FP16 mixed precision training compared to FP32?
+**Q:** How much less memory do the *activations* need when you train in FP16 or BF16 mixed precision, compared to FP32?
 
-**Answer:** B) 2x (FP16 uses 2 bytes vs FP32's 4 bytes per parameter)
+**Answer:** B) 2x (2 bytes per number, not 4)
 
 **Explanation:**
-FP16 and BF16 are 16-bit formats (2 bytes), while FP32 is 32-bit (4 bytes), so storing tensors in half precision halves their footprint. Real-world mixed-precision training keeps a master FP32 copy of weights for stability, so the overall memory savings depend on what you measure, but per-tensor activation/gradient memory is cut roughly 2x. Combined with Tensor Cores, this also yields major speedups.
+FP16 and BF16 are 16-bit formats (2 bytes), while FP32 is 32-bit (4 bytes), so storing tensors in half precision halves their footprint. Real-world mixed-precision training keeps a master FP32 copy of weights for stability, so the fixed cost with Adam stays at about 16 bytes per parameter. The activations are what shrinks, by about 2x. Combined with Tensor Cores, this also yields major speedups.
 
 **Common Mistakes:**
 - Choosing A) 1.5x: Underestimates the byte ratio; FP16 is half of FP32, not three-quarters.
@@ -104,7 +104,7 @@ FP16 and BF16 are 16-bit formats (2 bytes), while FP32 is 32-bit (4 bytes), so s
 - Choosing B) DP uses multiple processes, DDP uses a single process: Exactly backwards.
 - Choosing C) DDP has a GPU 0 bottleneck, DP does not: The bottleneck belongs to DP; DDP uses a symmetric ring.
 
-**Related Material:** `lessons/mod-07-gpu-computing/05-multi-gpu-training-strategies.md`
+**Related Material:** `lessons/mod-07-gpu-computing/06-distributed-data-parallel.md`
 
 ---
 
@@ -121,7 +121,7 @@ AllReduce performs an associative reduction (typically sum or average) over a te
 - Choosing C) Gathers data from all ranks to rank 0: That is Reduce (or Gather), which leaves only rank 0 with the result.
 - Choosing D) Scatters data from rank 0 to all ranks: That is Scatter, which splits data, not combines it.
 
-**Related Material:** `lessons/mod-07-gpu-computing/04-distributed-training-fundamentals.md`
+**Related Material:** `lessons/mod-07-gpu-computing/06-distributed-data-parallel.md`
 
 ---
 
@@ -138,7 +138,7 @@ Data parallelism puts a full copy of the model (and its optimizer state) on each
 - Choosing C) The optimizer: Optimizer state is replicated as a consequence of the model being replicated, but the defining property is model replication.
 - Choosing D) The loss function: The loss function is just code; it isn't the unit of replication.
 
-**Related Material:** `lessons/mod-07-gpu-computing/05-multi-gpu-training-strategies.md`
+**Related Material:** `lessons/mod-07-gpu-computing/06-distributed-data-parallel.md`
 
 ---
 
@@ -155,24 +155,24 @@ Data parallelism requires every GPU to hold a full copy of the model, gradients,
 - Choosing C) When you have a large dataset: A large dataset is handled by data parallelism (more shards), not model parallelism.
 - Choosing D) When you want better accuracy: Parallelism strategy does not change model accuracy.
 
-**Related Material:** `lessons/mod-07-gpu-computing/06-model-pipeline-parallelism.md`
+**Related Material:** `lessons/mod-07-gpu-computing/07-model-parallelism.md`
 
 ---
 
 ## Question 10
 **Q:** What is the memory vs speed trade-off of gradient checkpointing?
 
-**Answer:** D) Less memory (store ~√N activations instead of N), slower training (~33% slower due to recomputation)
+**Answer:** D) Less memory (keep only each block's input and recompute the rest), slower training (about a third more computing)
 
 **Explanation:**
-Gradient checkpointing saves only a subset of activations during the forward pass and recomputes the rest on demand during backprop. This drops activation memory from O(N) to roughly O(√N) layers but adds an extra partial forward pass per backward, typically ~30% step-time overhead. It is a key technique when activation memory dominates, especially for long sequences or deep transformers.
+Gradient checkpointing saves only a subset of activations during the forward pass and recomputes the rest on demand during backprop. How much is saved depends on where you place the checkpoints: one per transformer block keeps only the block inputs, and about √N evenly spaced ones is the classic choice. It adds up to one extra forward pass, about a third more computing. It is a key technique when activation memory dominates, especially for long sequences or deep transformers.
 
 **Common Mistakes:**
 - Choosing A) More memory, faster training: Wrong on both axes; checkpointing reduces memory and slows training.
 - Choosing B) Less memory, faster training: Correct on memory, wrong on speed — recomputation costs time.
 - Choosing C) More memory, slower training: Inverted memory trade-off; checkpointing exists specifically to save memory.
 
-**Related Material:** `lessons/mod-07-gpu-computing/07-gpu-memory-management.md`
+**Related Material:** `lessons/mod-07-gpu-computing/04-gpu-memory-management.md`
 
 ---
 
@@ -189,7 +189,7 @@ Ring AllReduce splits the gradient tensor into N chunks and uses a reduce-scatte
 - Choosing B) O(N²): That would be an all-to-all without aggregation; far worse than ring.
 - Choosing C) O(log N): Closer to a tree AllReduce's latency term, not the per-GPU bandwidth of a ring.
 
-**Related Material:** `lessons/mod-07-gpu-computing/04-distributed-training-fundamentals.md`
+**Related Material:** `lessons/mod-07-gpu-computing/06-distributed-data-parallel.md`
 
 ---
 
@@ -206,12 +206,12 @@ In pipeline parallelism, layers are partitioned across GPUs and micro-batches fl
 - Choosing B) Memory fragmentation: Not a pipeline-specific issue.
 - Choosing D) Gradient synchronization: Pipeline parallelism does not require an AllReduce across stages on the partitioned layers.
 
-**Related Material:** `lessons/mod-07-gpu-computing/06-model-pipeline-parallelism.md`
+**Related Material:** `lessons/mod-07-gpu-computing/07-model-parallelism.md`
 
 ---
 
 ## Question 13
-**Q:** What does DeepSpeed ZeRO Stage 3 partition across GPUs?
+**Q:** What do FSDP and DeepSpeed ZeRO Stage 3 partition across GPUs?
 
 **Answer:** C) Optimizer states, gradients, and model parameters
 
@@ -223,7 +223,7 @@ ZeRO (Zero Redundancy Optimizer) progressively shards training state across data
 - Choosing B) Optimizer states and gradients: That is ZeRO Stage 2.
 - Choosing D) Only model parameters: ZeRO always partitions optimizer state first; partitioning only parameters is not a ZeRO stage.
 
-**Related Material:** `lessons/mod-07-gpu-computing/07-gpu-memory-management.md`
+**Related Material:** `lessons/mod-07-gpu-computing/07-model-parallelism.md`
 
 ---
 
@@ -240,7 +240,7 @@ Standard attention materializes the full N×N attention score matrix in HBM, whi
 - Choosing B) O(N log N): No log factor appears in the analysis.
 - Choosing D) O(√N): Confuses Flash Attention with gradient checkpointing's √N activation savings.
 
-**Related Material:** `lessons/mod-07-gpu-computing/08-advanced-gpu-optimization.md`
+**Related Material:** `lessons/mod-07-gpu-computing/04-gpu-memory-management.md`
 
 ---
 
@@ -257,7 +257,7 @@ Persistently low GPU utilization almost always means the GPU is starved — it f
 - Choosing C) Not enough GPU memory: OOM manifests as crashes, not as low utilization.
 - Choosing D) Network bandwidth: Only relevant in multi-node training, and even there it typically shows up as high "comm" time, not idle GPUs.
 
-**Related Material:** `lessons/mod-07-gpu-computing/08-advanced-gpu-optimization.md`
+**Related Material:** `lessons/mod-07-gpu-computing/05-gpu-performance-profiling.md`
 
 ---
 
@@ -274,7 +274,7 @@ With FP32 (4 bytes/element), parameters take 4M bytes, gradients another 4M byte
 - Choosing B) 2M bytes: Forgets that FP32 is 4 bytes and ignores gradients and optimizer state.
 - Choosing C) 4M bytes: Counts only the parameters; misses gradients (4M) and Adam moments (8M).
 
-**Related Material:** `lessons/mod-07-gpu-computing/07-gpu-memory-management.md`
+**Related Material:** `lessons/mod-07-gpu-computing/04-gpu-memory-management.md`
 
 ---
 
@@ -291,7 +291,7 @@ Pinned (page-locked) memory cannot be paged out by the OS, which allows the GPU'
 - Choosing B) Larger batch sizes: Batch size is bounded by GPU memory, not host pinning.
 - Choosing D) Lower memory usage: Pinned memory actually constrains the OS more and can increase pressure on host RAM.
 
-**Related Material:** `lessons/mod-07-gpu-computing/03-pytorch-gpu-acceleration.md`
+**Related Material:** `lessons/mod-07-gpu-computing/05-gpu-performance-profiling.md`
 
 ---
 
@@ -308,7 +308,7 @@ By default every DDP rank would create the same DataLoader and iterate the datas
 - Choosing C) To improve data loading speed: That is what `num_workers`/`pin_memory` do; the sampler is about correctness.
 - Choosing D) To reduce memory usage: The sampler does not change per-GPU memory footprint.
 
-**Related Material:** `lessons/mod-07-gpu-computing/05-multi-gpu-training-strategies.md`
+**Related Material:** `lessons/mod-07-gpu-computing/06-distributed-data-parallel.md`
 
 ---
 
@@ -325,7 +325,7 @@ Effective batch size = per-GPU micro-batch × accumulation steps × number of GP
 - Choosing B) 64: Multiplies micro-batch by accumulation but forgets the 8 GPUs.
 - Choosing C) 128: Multiplies micro-batch by world size but forgets the accumulation factor.
 
-**Related Material:** `lessons/mod-07-gpu-computing/07-gpu-memory-management.md`
+**Related Material:** `lessons/mod-07-gpu-computing/06-distributed-data-parallel.md`
 
 ---
 
@@ -342,7 +342,7 @@ In Megatron-style column-parallel linear layers, the weight matrix is split alon
 - Choosing C) Broadcast: Broadcast sends one rank's data to all; it does not assemble distributed outputs.
 - Choosing D) Scatter: Scatter splits data outward; the column-wise pattern needs to combine outputs, not split them further.
 
-**Related Material:** `lessons/mod-07-gpu-computing/06-model-pipeline-parallelism.md`
+**Related Material:** `lessons/mod-07-gpu-computing/07-model-parallelism.md`
 
 ---
 
@@ -365,7 +365,7 @@ The 16M-byte "training tax" on top of the model itself is why naive FP32 trainin
 - Reporting Adam optimizer state as 4M instead of 8M (forgetting it stores both first and second moments).
 - Omitting activations entirely — they are variable but frequently dominate for long-context transformers.
 
-**Related Material:** `lessons/mod-07-gpu-computing/07-gpu-memory-management.md`
+**Related Material:** `lessons/mod-07-gpu-computing/04-gpu-memory-management.md`
 
 ---
 
@@ -390,7 +390,7 @@ The diagnostic mindset is "if util is low, the GPU is waiting" — find what it 
 - Forgetting that `.item()` / Python-side logging inside the loop forces a full device sync each iteration.
 - Increasing `num_workers` without `pin_memory` or `non_blocking=True`, so transfers still serialize against compute.
 
-**Related Material:** `lessons/mod-07-gpu-computing/08-advanced-gpu-optimization.md`
+**Related Material:** `lessons/mod-07-gpu-computing/05-gpu-performance-profiling.md`
 
 ---
 
@@ -438,7 +438,7 @@ The four essentials are: (1) initialize a process group with the NCCL backend on
 - Using the `gloo` backend on GPUs (it works but is much slower than NCCL for GPU collectives).
 - Forgetting `dist.destroy_process_group()`, leaving NCCL communicators dangling at shutdown.
 
-**Related Material:** `lessons/mod-07-gpu-computing/05-multi-gpu-training-strategies.md`
+**Related Material:** `lessons/mod-07-gpu-computing/06-distributed-data-parallel.md`
 
 ---
 
@@ -446,8 +446,8 @@ The four essentials are: (1) initialize a process group with the NCCL backend on
 **Q:** List 5 techniques to reduce GPU memory usage during training and briefly explain each.
 
 **Answer:**
-1. **Mixed precision (FP16/BF16)** — store activations, gradients, and (with `autocast`) compute in 16-bit. Roughly halves activation/grad memory and unlocks Tensor Core throughput; pair with a loss scaler for FP16.
-2. **Gradient checkpointing** — keep only a subset of activations from the forward pass and recompute the rest in backward. Drops activation memory from O(N) to ≈O(√N) layers in exchange for ~30% extra compute.
+1. **Mixed precision (FP16/BF16)** — store activations, gradients, and (with `autocast`) compute in 16-bit. Roughly halves activation memory (the fixed 16 bytes per parameter stay) and unlocks Tensor Core throughput; pair with a loss scaler for FP16.
+2. **Gradient checkpointing** — keep only a subset of activations from the forward pass and recompute the rest in backward. Costs about a third more compute.
 3. **Gradient accumulation** — run K micro-batches before stepping the optimizer. Lets you train at an effective batch size of K × micro-batch without holding K batches of activations at once.
 4. **ZeRO / FSDP sharding** — partition optimizer states (Stage 1), gradients (Stage 2), and parameters (Stage 3) across data-parallel ranks so each GPU holds only 1/N of the training state.
 5. **Flash Attention** — IO-aware, tiled attention kernel that avoids materializing the N×N attention matrix, turning attention memory from O(N²) into O(N) and speeding it up at the same time.
@@ -462,7 +462,7 @@ The right tool depends on which term in the memory budget (parameters, gradients
 - Confusing gradient checkpointing with gradient accumulation — different mechanisms, different trade-offs.
 - Calling FP16 a "free" 2x savings without mentioning the FP32 master-weights and loss-scaling overhead.
 
-**Related Material:** `lessons/mod-07-gpu-computing/07-gpu-memory-management.md`
+**Related Material:** `lessons/mod-07-gpu-computing/04-gpu-memory-management.md`
 
 ---
 
@@ -489,6 +489,6 @@ Strong scaling is the "shrink the wall-clock" framing; weak scaling is the "fill
 - Claiming strong scaling is more common because "we want training to be faster" — ignoring that shrinking per-GPU work breaks kernel efficiency.
 - Forgetting the LR-scaling caveat: weak scaling without adjusting the learning rate often diverges or generalizes worse.
 
-**Related Material:** `lessons/mod-07-gpu-computing/04-distributed-training-fundamentals.md`
+**Related Material:** `lessons/mod-07-gpu-computing/06-distributed-data-parallel.md`
 
 ---

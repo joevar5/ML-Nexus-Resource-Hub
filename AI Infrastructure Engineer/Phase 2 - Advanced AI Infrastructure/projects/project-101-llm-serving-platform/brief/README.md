@@ -10,7 +10,7 @@ Serve an open LLM with vLLM, then make it cheaper and faster, and prove it with 
 
 - [Lesson 02: vLLM Deployment](../../../lessons/mod-10-llm-infrastructure/02-vllm-deployment.md)
 - [Lesson 06: LLM Serving Optimization](../../../lessons/mod-10-llm-infrastructure/06-llm-serving-optimization.md)
-- [GPU Memory Management](../../../lessons/mod-07-gpu-computing/07-gpu-memory-management.md)
+- [GPU Memory Management](../../../lessons/mod-07-gpu-computing/04-gpu-memory-management.md)
 - [Prometheus Metrics](../../../lessons/mod-08-monitoring-observability/01-prometheus-metrics.md)
 
 ## Steps

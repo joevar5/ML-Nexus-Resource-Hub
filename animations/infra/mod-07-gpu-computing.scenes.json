@@ -6,8 +6,8 @@
  "parts": [
   {
    "id": "job",
-   "label": "train-7b",
-   "sub": "7B params · AdamW",
+   "label": "train-8b",
+   "sub": "8B params · AdamW",
    "icon": "model_training",
    "x": 500,
    "y": 280,
@@ -197,31 +197,9 @@
    "kind": "tool"
   },
   {
-   "id": "tr",
-   "label": "torchrun",
-   "sub": "--nproc_per_node=4",
-   "icon": "terminal",
-   "x": 500,
-   "y": 200,
-   "color": "slate",
-   "hidden": true,
-   "kind": "tool"
-  },
-  {
-   "id": "smp",
-   "label": "DistributedSampler",
-   "sub": "¼ of the data each",
-   "icon": "call_split",
-   "x": 500,
-   "y": 420,
-   "color": "sky",
-   "hidden": true,
-   "kind": "tool"
-  },
-  {
    "id": "big",
-   "label": "LLaMA-70B",
-   "sub": "~280 GB · 80 layers",
+   "label": "train-8b",
+   "sub": "128 GB to train",
    "icon": "inventory_2",
    "x": 100,
    "y": 300,
@@ -231,7 +209,7 @@
   {
    "id": "s0",
    "label": "GPU 0",
-   "sub": "layers 1–20",
+   "sub": "¼ of everything · 32 GB",
    "icon": "developer_board",
    "x": 400,
    "y": 200,
@@ -242,7 +220,7 @@
   {
    "id": "s1",
    "label": "GPU 1",
-   "sub": "layers 21–40",
+   "sub": "¼ of everything · 32 GB",
    "icon": "developer_board",
    "x": 640,
    "y": 200,
@@ -253,7 +231,7 @@
   {
    "id": "s2",
    "label": "GPU 2",
-   "sub": "layers 41–60",
+   "sub": "¼ of everything · 32 GB",
    "icon": "developer_board",
    "x": 640,
    "y": 420,
@@ -264,7 +242,7 @@
   {
    "id": "s3",
    "label": "GPU 3",
-   "sub": "layers 61–80",
+   "sub": "¼ of everything · 32 GB",
    "icon": "developer_board",
    "x": 400,
    "y": 420,
@@ -275,7 +253,7 @@
   {
    "id": "par",
    "label": "Parameters",
-   "sub": "7B × 4 B = 28 GB",
+   "sub": "8B × 4 B = 32 GB",
    "icon": "tune",
    "x": 100,
    "y": 200,
@@ -286,7 +264,7 @@
   {
    "id": "grd",
    "label": "Gradients",
-   "sub": "28 GB",
+   "sub": "32 GB",
    "icon": "trending_down",
    "x": 100,
    "y": 420,
@@ -297,7 +275,7 @@
   {
    "id": "opt",
    "label": "Adam states",
-   "sub": "2 × 28 = 56 GB",
+   "sub": "2 × 32 = 64 GB",
    "icon": "functions",
    "x": 400,
    "y": 420,
@@ -329,7 +307,7 @@
   {
    "id": "fix7",
    "label": "Fixes",
-   "sub": "BF16 · checkpointing · ZeRO",
+   "sub": "BF16 · attention · checkpointing",
    "icon": "build",
    "x": 760,
    "y": 420,
@@ -372,7 +350,7 @@
   {
    "id": "bs",
    "label": "Batch-size sweep",
-   "sub": "largest that fits",
+   "sub": "stop at the knee",
    "icon": "tune",
    "x": 760,
    "y": 420,
@@ -381,10 +359,10 @@
    "kind": "tool"
   },
   {
-   "id": "dcgm",
-   "label": "DCGM exporter",
-   "sub": "→ Prometheus alerts",
-   "icon": "monitoring",
+   "id": "cmp",
+   "label": "torch.compile",
+   "sub": "fewer, bigger kernels",
+   "icon": "bolt",
    "x": 760,
    "y": 200,
    "color": "sky",
@@ -446,22 +424,6 @@
    "ring"
   ],
   [
-   "tr",
-   "g0"
-  ],
-  [
-   "tr",
-   "g1"
-  ],
-  [
-   "smp",
-   "g2"
-  ],
-  [
-   "smp",
-   "g3"
-  ],
-  [
    "big",
    "s0"
   ],
@@ -511,7 +473,7 @@
   ],
   [
    "util",
-   "dcgm"
+   "cmp"
   ]
  ],
  "counters": [
@@ -536,7 +498,7 @@
   {
    "name": "Start",
    "icon": "flag",
-   "title": "Module 07 · GPU Computing: eight lessons",
+   "title": "Module 07 · GPU Computing: seven lessons",
    "show": [
     "job"
    ],
@@ -546,11 +508,11 @@
    "flows": [],
    "caption": "One training job, from a single GPU to many.",
    "explain": [
-    "Every scene follows **train-7b**: a 7-billion-parameter model trained with AdamW.",
+    "Every scene follows **train-8b**: a 8-billion-parameter model trained with AdamW.",
     "Watch three numbers: how many GPUs, how much memory the job needs, and how much faster it gets."
    ],
    "counters": {
-    "lesson": "0/8",
+    "lesson": "0/7",
     "gpus": "—",
     "mem": "—",
     "speed": "—"
@@ -559,7 +521,7 @@
   {
    "name": "Lesson 1",
    "icon": "developer_board",
-   "title": "Lesson 1 · Introduction to GPU Computing for AI",
+   "title": "Lesson 1 · Introduction to GPU Computing",
    "show": [
     "mm",
     "cpu",
@@ -602,7 +564,7 @@
     "Speed is also about **memory bandwidth**: DDR4/DDR5 gives 50–100 GB/s, GPU HBM gives 600–2,000 GB/s. VRAM is small, though: 8–80 GB."
    ],
    "counters": {
-    "lesson": "1/8",
+    "lesson": "1/7",
     "gpus": "1",
     "mem": "80 GB VRAM",
     "speed": "—"
@@ -665,7 +627,7 @@
     "Threads run in **warps of 32** that share one instruction. An `if/else` that splits a warp runs both branches. Pinned host memory makes the copies about 2–3× faster."
    ],
    "counters": {
-    "lesson": "2/8",
+    "lesson": "2/7",
     "gpus": "1",
     "mem": "12 MB",
     "speed": "—"
@@ -741,7 +703,7 @@
     "**Mixed precision** (FP16/BF16 with `torch.autocast`) halves activation memory and gives 2–3× speed on Tensor Cores."
    ],
    "counters": {
-    "lesson": "3/8",
+    "lesson": "3/7",
     "gpus": "1",
     "mem": "½ activations",
     "speed": "2–3×"
@@ -749,8 +711,140 @@
   },
   {
    "name": "Lesson 4",
+   "icon": "memory_alt",
+   "title": "Lesson 4 · GPU Memory Management",
+   "show": [
+    "par",
+    "grd",
+    "opt",
+    "act",
+    "a100",
+    "fix7"
+   ],
+   "active": [
+    "par",
+    "grd",
+    "opt",
+    "act",
+    "a100",
+    "fix7"
+   ],
+   "flows": [
+    {
+     "from": "par",
+     "to": "act",
+     "label": "32 GB",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "grd",
+     "to": "opt",
+     "label": "32 + 64 GB",
+     "delay": 0.6,
+     "dur": 3
+    },
+    {
+     "from": "act",
+     "to": "a100",
+     "label": "load",
+     "delay": 1.4,
+     "dur": 3
+    },
+    {
+     "from": "opt",
+     "to": "a100",
+     "label": "load",
+     "delay": 1.6,
+     "dur": 3,
+     "kind": "err"
+    }
+   ],
+   "caption": "Training needs 16 bytes per parameter, plus activations.",
+   "explain": [
+    "For 8B parameters: weights **32 GB**, gradients **32 GB**, Adam states **64 GB**. That is **128 GB** before any activations, and one A100 holds 80 GB.",
+    "Activations too big? BF16, efficient attention, a smaller batch, then **gradient checkpointing**. The fixed part too big? No setting fixes that: split the model (Lesson 7)."
+   ],
+   "counters": {
+    "lesson": "4/7",
+    "gpus": "1",
+    "mem": "128 GB",
+    "speed": "—"
+   },
+   "warn": [
+    "a100"
+   ],
+   "meters": {
+    "mem": 128
+   },
+   "badCounters": [
+    "mem"
+   ]
+  },
+  {
+   "name": "Lesson 5",
+   "icon": "speed",
+   "title": "Lesson 5 · GPU Performance Profiling and Optimization",
+   "show": [
+    "prof",
+    "util",
+    "stall",
+    "bs",
+    "cmp"
+   ],
+   "active": [
+    "prof",
+    "util",
+    "stall",
+    "bs",
+    "cmp"
+   ],
+   "flows": [
+    {
+     "from": "prof",
+     "to": "util",
+     "label": "profile one step",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "stall",
+     "to": "bs",
+     "label": "more workers, bigger batch",
+     "delay": 2,
+     "dur": 3
+    },
+    {
+     "from": "util",
+     "to": "cmp",
+     "label": "too many tiny kernels",
+     "delay": 3,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Measure first. A GPU waiting on data is the most common bottleneck.",
+   "explain": [
+    "Profile with the **PyTorch Profiler** or **Nsight Systems** and look for gaps where the GPU sits idle. Fix the biggest gap first.",
+    "Then raise the batch size only up to the **knee**, where more memory stops giving more speed. `torch.compile` joins small operations into bigger ones."
+   ],
+   "counters": {
+    "lesson": "5/7",
+    "gpus": "1",
+    "mem": "fits",
+    "speed": "30% → 90% busy"
+   },
+   "meters": {
+    "gu": 30
+   },
+   "warn": [
+    "stall"
+   ]
+  },
+  {
+   "name": "Lesson 6",
    "icon": "sync",
-   "title": "Lesson 4 · Distributed Training Fundamentals",
+   "title": "Lesson 6 · Distributed Data Parallel (DDP) Training",
    "show": [
     "g0",
     "g1",
@@ -829,82 +923,20 @@
    ],
    "caption": "Data parallelism: each GPU sees different data, then they agree on one gradient.",
    "explain": [
-    "Each GPU holds a full copy of the model and trains on its own slice of the batch. **AllReduce** averages the gradients so every copy takes the same step.",
-    "**Ring AllReduce** passes chunks to a neighbour (reduce-scatter, then all-gather), so no single GPU becomes the bottleneck. Models too big for one 80 GB card need model or pipeline parallelism instead."
+    "`torchrun` starts one process per GPU. Each has a full copy of the model and its own part of the data. **AllReduce** averages the gradients, so every copy takes the same step.",
+    "The ring passes chunks to a neighbour, so no GPU becomes the bottleneck. The same program runs on several computers, but then the network sets the speed: share less often with `no_sync()`."
    ],
    "counters": {
-    "lesson": "4/8",
+    "lesson": "6/7",
     "gpus": "4",
     "mem": "full copy each",
-    "speed": "~4×"
+    "speed": "~3.6×"
    }
   },
   {
-   "name": "Lesson 5",
-   "icon": "hub",
-   "title": "Lesson 5 · Multi-GPU Training Strategies",
-   "show": [
-    "tr",
-    "smp",
-    "g0",
-    "g1",
-    "g2",
-    "g3"
-   ],
-   "active": [
-    "tr",
-    "smp",
-    "g0",
-    "g1",
-    "g2",
-    "g3"
-   ],
-   "flows": [
-    {
-     "from": "tr",
-     "to": "g0",
-     "label": "rank 0",
-     "delay": 0,
-     "dur": 3
-    },
-    {
-     "from": "tr",
-     "to": "g1",
-     "label": "rank 1",
-     "delay": 0.4,
-     "dur": 3
-    },
-    {
-     "from": "smp",
-     "to": "g2",
-     "label": "shard 2",
-     "delay": 1,
-     "dur": 3
-    },
-    {
-     "from": "smp",
-     "to": "g3",
-     "label": "shard 3",
-     "delay": 1.4,
-     "dur": 3
-    }
-   ],
-   "caption": "One process per GPU, one shard of data per process.",
-   "explain": [
-    "`torchrun` starts 4 processes. Each wraps the model in **DistributedDataParallel**, and `DistributedSampler` hands each one a different quarter of the data.",
-    "DDP syncs gradients during `backward()` with NCCL. It is typically **1.5–2× faster** than the old `DataParallel`. Use `no_sync()` to skip syncs while accumulating gradients."
-   ],
-   "counters": {
-    "lesson": "5/8",
-    "gpus": "4",
-    "mem": "full copy each",
-    "speed": "DDP 1.5–2× DP"
-   }
-  },
-  {
-   "name": "Lesson 6",
+   "name": "Lesson 7",
    "icon": "view_timeline",
-   "title": "Lesson 6 · Model and Pipeline Parallelism",
+   "title": "Lesson 7 · Model Parallelism: FSDP, Tensor and Pipeline",
    "show": [
     "big",
     "s0",
@@ -923,204 +955,49 @@
     {
      "from": "big",
      "to": "s0",
-     "label": "split by layer",
+     "label": "cut into slices",
      "delay": 0,
      "dur": 3
     },
     {
      "from": "s0",
      "to": "s1",
-     "label": "micro-batch 1",
+     "label": "my slice of layer 1",
      "delay": 1,
      "dur": 3
     },
     {
      "from": "s1",
      "to": "s2",
-     "label": "micro-batch 1",
-     "delay": 1.8,
-     "dur": 3
-    },
-    {
-     "from": "s0",
-     "to": "s1",
-     "label": "micro-batch 2",
-     "delay": 2.6,
+     "label": "my slice",
+     "delay": 1.4,
      "dur": 3
     },
     {
      "from": "s2",
      "to": "s3",
-     "label": "micro-batch 1",
-     "delay": 2.6,
+     "label": "my slice",
+     "delay": 1.8,
      "dur": 3
     }
    ],
-   "caption": "When the model doesn't fit on one GPU, split the model, not the data.",
+   "caption": "When one copy doesn't fit, the GPUs share the model itself.",
    "explain": [
-    "LLaMA-70B needs about **280 GB** in FP32, and one A100 holds 80 GB. Pipeline parallelism gives each GPU 20 of the 80 layers (~70 GB each).",
-    "Micro-batches keep every stage busy instead of waiting. **Tensor parallelism** splits a single matrix across GPUs (Y = X·[W₁ | W₂]). DeepSpeed combines both."
+    "train-8b needs **128 GB**. With **FSDP**, 4 GPUs each own a quarter of the weights, gradients and Adam states: **32 GB** each. They collect one layer at a time, use it, and drop it again.",
+    "Bigger still? **Tensor parallelism** cuts inside each layer and needs NVLink. **Pipeline parallelism** cuts between the layers and works over a network. The largest models use all of them."
    ],
    "counters": {
-    "lesson": "6/8",
+    "lesson": "7/7",
     "gpus": "4",
-    "mem": "~70 GB per GPU",
+    "mem": "32 GB per GPU",
     "speed": "—"
    },
    "tags": [
     {
      "on": "big",
-     "text": "280 GB > 80 GB",
+     "text": "128 GB > 80 GB",
      "kind": "err"
     }
-   ]
-  },
-  {
-   "name": "Lesson 7",
-   "icon": "memory_alt",
-   "title": "Lesson 7 · GPU Memory Management & Optimization",
-   "show": [
-    "par",
-    "grd",
-    "opt",
-    "act",
-    "a100",
-    "fix7"
-   ],
-   "active": [
-    "par",
-    "grd",
-    "opt",
-    "act",
-    "a100",
-    "fix7"
-   ],
-   "flows": [
-    {
-     "from": "par",
-     "to": "act",
-     "label": "28 GB",
-     "delay": 0,
-     "dur": 3
-    },
-    {
-     "from": "grd",
-     "to": "opt",
-     "label": "28 + 56 GB",
-     "delay": 0.6,
-     "dur": 3
-    },
-    {
-     "from": "act",
-     "to": "a100",
-     "label": "load",
-     "delay": 1.4,
-     "dur": 3
-    },
-    {
-     "from": "opt",
-     "to": "a100",
-     "label": "load",
-     "delay": 1.6,
-     "dur": 3,
-     "kind": "err"
-    },
-    {
-     "from": "a100",
-     "to": "fix7",
-     "label": "shrink it",
-     "delay": 2.8,
-     "dur": 3,
-     "kind": "obs"
-    }
-   ],
-   "caption": "Training needs about 4× the model size, plus activations.",
-   "explain": [
-    "For 7B parameters: weights **28 GB**, gradients **28 GB**, Adam states **56 GB**, plus activations. About **120 GB** in FP32, ~60 GB in FP16. One A100 holds 80 GB.",
-    "Fixes, cheapest first: smaller batch, mixed precision (2× less), **gradient checkpointing** (recompute activations), Flash Attention, then **ZeRO** (stage 1: 4×, stage 2: 8× less optimizer memory)."
-   ],
-   "counters": {
-    "lesson": "7/8",
-    "gpus": "1 → 4",
-    "mem": "~120 GB",
-    "speed": "—"
-   },
-   "warn": [
-    "a100"
-   ],
-   "meters": {
-    "mem": 120
-   },
-   "badCounters": [
-    "mem"
-   ]
-  },
-  {
-   "name": "Lesson 8",
-   "icon": "speed",
-   "title": "Lesson 8 · Advanced GPU Optimization",
-   "show": [
-    "prof",
-    "util",
-    "stall",
-    "bs",
-    "dcgm"
-   ],
-   "active": [
-    "prof",
-    "util",
-    "stall",
-    "bs",
-    "dcgm"
-   ],
-   "flows": [
-    {
-     "from": "prof",
-     "to": "util",
-     "label": "profile one step",
-     "delay": 0,
-     "dur": 3
-    },
-    {
-     "from": "util",
-     "to": "stall",
-     "label": "gaps in the timeline",
-     "delay": 1,
-     "dur": 3,
-     "kind": "err"
-    },
-    {
-     "from": "stall",
-     "to": "bs",
-     "label": "more workers, bigger batch",
-     "delay": 2,
-     "dur": 3
-    },
-    {
-     "from": "util",
-     "to": "dcgm",
-     "label": "utilization metrics",
-     "delay": 3,
-     "dur": 3,
-     "kind": "obs"
-    }
-   ],
-   "caption": "Measure first. A GPU waiting on data is the most common bottleneck.",
-   "explain": [
-    "Profile with the **PyTorch Profiler** or **Nsight Systems** and look for gaps where the GPU sits idle. Sustained utilization **under 80%** means there is room to optimise.",
-    "Fix the input pipeline, sweep the batch size to the largest that fits, then watch utilization and memory in production with the **DCGM exporter** and Prometheus."
-   ],
-   "counters": {
-    "lesson": "8/8",
-    "gpus": "4",
-    "mem": "fits",
-    "speed": "util < 80% → fix"
-   },
-   "meters": {
-    "gu": 30
-   },
-   "warn": [
-    "stall"
    ]
   }
  ],

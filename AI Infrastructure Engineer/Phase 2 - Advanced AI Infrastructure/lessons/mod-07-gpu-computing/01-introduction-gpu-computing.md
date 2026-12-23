@@ -1,4 +1,4 @@
-# Lesson 01: Introduction to GPU Computing for AI
+# Lesson 01: Introduction to GPU Computing
 
 ## Learning Objectives
 

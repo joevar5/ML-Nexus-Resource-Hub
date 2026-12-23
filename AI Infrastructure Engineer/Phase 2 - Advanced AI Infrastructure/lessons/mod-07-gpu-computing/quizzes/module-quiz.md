@@ -72,7 +72,7 @@ C) 32 threads
 ---
 
 ### Question 5: Mixed Precision Training
-**What is the typical memory reduction when using FP16 mixed precision training compared to FP32?**
+**How much less memory do the *activations* need when you train in FP16 or BF16 mixed precision, compared to FP32?**
 
 A) 1.5x
 B) 2x
@@ -81,7 +81,7 @@ D) 8x
 
 <details>
 <summary>Answer</summary>
-B) 2x (FP16 uses 2 bytes vs FP32's 4 bytes per parameter)
+B) 2x (2 bytes per number, not 4). The fixed 16 bytes per parameter stay, because Adam keeps an FP32 master copy of the weights
 </details>
 
 ---
@@ -156,7 +156,7 @@ D) Less memory, slower training
 
 <details>
 <summary>Answer</summary>
-D) Less memory (store ~√N activations instead of N), slower training (~33% slower due to recomputation)
+D) Less memory (keep only each block's input and recompute the rest), slower training (about a third more computing)
 </details>
 
 ---
@@ -192,7 +192,7 @@ C) Pipeline "bubble" where some GPUs are idle at the start and end of each batch
 ---
 
 ### Question 13: ZeRO Stage 3
-**What does DeepSpeed ZeRO Stage 3 partition across GPUs?**
+**What do FSDP and DeepSpeed ZeRO Stage 3 partition across GPUs?**
 
 A) Only optimizer states
 B) Optimizer states and gradients
@@ -356,24 +356,19 @@ Key insight: GPU util <50% usually indicates data loading bottleneck, not comput
 <summary>Answer</summary>
 
 ```python
+import os
 import torch
 import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel as DDP
 
-# Initialize process group
-def setup(rank, world_size):
-    os.environ['MASTER_ADDR'] = 'localhost'
-    os.environ['MASTER_PORT'] = '12355'
-    dist.init_process_group("nccl", rank=rank, world_size=world_size)
+# start with: torchrun --nproc_per_node=4 train.py
+dist.init_process_group("nccl")
+local_rank = int(os.environ["LOCAL_RANK"])
+torch.cuda.set_device(local_rank)
 
-# Setup
-setup(rank, world_size)
-
-# Create model and move to GPU
-model = MyModel().to(rank)
-
-# Wrap with DDP
-ddp_model = DDP(model, device_ids=[rank])
+# Create model, move it to this process's GPU, wrap with DDP
+model = MyModel().to(local_rank)
+ddp_model = DDP(model)
 
 # Use ddp_model for training
 # ...
@@ -391,15 +386,15 @@ dist.destroy_process_group()
 <details>
 <summary>Answer</summary>
 
-1. **Mixed Precision (FP16/BF16)**: Use 16-bit floats instead of 32-bit (2x reduction)
+1. **Mixed Precision (FP16/BF16)**: Activations take half the memory (the fixed 16 bytes per parameter stay)
 
-2. **Gradient Checkpointing**: Recompute activations during backward pass instead of storing (√N memory)
+2. **Gradient Checkpointing**: Recompute activations during the backward pass instead of storing them
 
 3. **Gradient Accumulation**: Simulate larger batch with smaller physical batches
 
 4. **Reduce Batch Size**: Smaller batches use less activation memory
 
-5. **ZeRO Optimizer**: Partition optimizer states, gradients, parameters across GPUs
+5. **FSDP / ZeRO**: Partition optimizer states, gradients, parameters across GPUs
 
 Bonus:
 - Flash Attention: O(N) vs O(N²) for attention

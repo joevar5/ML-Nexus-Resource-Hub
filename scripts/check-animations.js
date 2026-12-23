@@ -244,6 +244,15 @@ function checkInterview(file, d) {
     for (const r of rounds) if (!(d.questions || []).some(q => q.round === r)) say(file, `round ${r}: has no questions`);
 }
 
+// Sync calculator (comm-calc.js): must match the numbers written in Phase 2 mod-07 lesson 06.
+{
+    const w = {}; require('vm').runInNewContext(fs.readFileSync(path.join(__dirname, '../js/comm-calc.js'), 'utf8'), { window: w });
+    const base = { params: 1, gpu: 'a100', link: 'nvlink', bytes: 4, tokens: 16384, gpus: 8, accum: 1 };
+    const C = v => w.CommCalc.calc({ ...base, ...v }), near = (a, b) => Math.abs(a - b) < 0.005;
+    if (C().sent !== 7e9 || !near(C().comm, 0.023) || !near(C().ratio, 0.03) || !near(C({ link: 'pcie' }).ratio, 0.28)) problems.push('comm-calc.js: calc() no longer matches the lesson');
+    if (!near(C({ params: 8 }).ratio, C().ratio) || !near(C({ link: 'pcie', accum: 4 }).ratio, C({ link: 'pcie' }).ratio / 4)) problems.push('comm-calc.js: ratio should ignore model size and shrink with accumulation');
+}
+
 // Interview Room helpers in interview.js: suggested rating and where "Continue" goes.
 {
     const I = require('../js/interview.js');

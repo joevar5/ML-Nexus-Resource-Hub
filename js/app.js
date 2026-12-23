@@ -30,6 +30,8 @@ function openChatGPT(mode, selection = '') {
     if (selection) prompt += `\n\nSelected text:\n"""\n${selection.slice(0, 2000)}\n"""`;
     prompt += `\n\n${TUTOR_RULES}`;
 
+    // ChatGPT can restore an old unsent draft over ?q=, so the prompt is also on the clipboard to paste
+    navigator.clipboard?.writeText(prompt).catch(() => {});
     window.open(`https://chatgpt.com/?q=${encodeURIComponent(prompt)}`, '_blank', 'noopener');
 }
 
@@ -2121,9 +2123,12 @@ function handleRouting() {
     }
 
     // MLSD folders were renumbered (Trust & Safety 4→2); keep old links working.
-    const moved = decodedPath.replace('MLSD/4. Trust & Safety/', 'MLSD/2. Trust & Safety/');
+    // Phase 2 GPU lessons 4-8 were merged into 4-7 (Dec 2026).
+    const moved = decodedPath.replace('MLSD/4. Trust & Safety/', 'MLSD/2. Trust & Safety/')
+        .replace(/(mod-07-gpu-computing\/)(04-distributed-training-fundamentals|05-multi-gpu-training-strategies|06-model-pipeline-parallelism|07-gpu-memory-management|08-advanced-gpu-optimization)(?=\.md$|$)/,
+            (_, dir, old) => dir + { '04': '06-distributed-data-parallel', '05': '06-distributed-data-parallel', '06': '07-model-parallelism', '07': '04-gpu-memory-management', '08': '05-gpu-performance-profiling' }[old.slice(0, 2)]);
     if (moved !== decodedPath) {
-        window.location.replace('#' + encodeURIComponent(moved));
+        window.location.replace('#' + (pathBySlug.has(moved) ? moved : encodeURIComponent(moved)));
         return;
     }
 
