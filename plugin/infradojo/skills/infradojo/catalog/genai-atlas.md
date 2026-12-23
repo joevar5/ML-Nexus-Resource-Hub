@@ -8,26 +8,20 @@ Each heading is a folder; each line is `file | title | page`.
 ## GenAI Atlas
 - README.md | GenAI Atlas | atlas/readme
 
-## GenAI Atlas/1. LLM Foundations
-- README.md | LLM Foundations | atlas/1-llm-foundations/readme
+## GenAI Atlas/1. LLM Foundations & Prompting
+- README.md | LLM Foundations & Prompting | atlas/1-llm-foundations-and-prompting/readme
 
-## GenAI Atlas/2. Fine-Tuning & Alignment
-- README.md | Fine-Tuning & Alignment | atlas/2-fine-tuning-and-alignment/readme
+## GenAI Atlas/2. RAG & Context Engineering
+- README.md | RAG & Context Engineering | atlas/2-rag-and-context-engineering/readme
 
-## GenAI Atlas/4. RAG & Retrieval
-- README.md | RAG & Retrieval | atlas/4-rag-and-retrieval/readme
+## GenAI Atlas/4. Evals
+- README.md | Evals | atlas/4-evals/readme
 
-## GenAI Atlas/5. Prompt Engineering
-- README.md | Prompt Engineering | atlas/5-prompt-engineering/readme
-
-## GenAI Atlas/6. Model Landscape
-- README.md | Model Landscape | atlas/6-model-landscape/readme
-
-## GenAI Atlas/7. Evals & Observability
-- README.md | Evals & Observability | atlas/7-evals-and-observability/readme
+## GenAI Atlas/5. Production & Security
+- README.md | Production & Security | atlas/5-production-and-security/readme
 
 ## GenAI Atlas/Agents
-- README.md | Agents: 30-Day Agentic AI Interview Prep | atlas/agents/readme
+- README.md | Agents: 34-Day Agentic AI Interview Prep | atlas/agents/readme
 
 ## GenAI Atlas/Agents/Phase 1 - Agent Foundations
 - 01-what-is-an-ai-agent.md | Day 1: What is an AI Agent? | atlas/agents/p1/01-what-is-an-ai-agent
@@ -55,17 +49,25 @@ Each heading is a folder; each line is `file | title | page`.
 - 19-scoring-agent-behavior.md | Day 19: Scoring Agent Behavior | atlas/agents/p3/19-scoring-agent-behavior
 - 20-mini-project-support-agent-with-rag.md | Day 20: Mini Project — Support Agent with RAG | atlas/agents/p3/20-mini-project-support-agent-with-rag
 
-## GenAI Atlas/Agents/Phase 4 - Production and Interview Practice
+## GenAI Atlas/Agents/Phase 4 - Production
 - 21-guardrails.md | Day 21: Guardrails | atlas/agents/p4/21-guardrails
 - 22-human-in-the-loop.md | Day 22: Human-in-the-Loop | atlas/agents/p4/22-human-in-the-loop
 - 23-observability.md | Day 23: Observability | atlas/agents/p4/23-observability
 - 24-debugging-agents.md | Day 24: Debugging Agents | atlas/agents/p4/24-debugging-agents
 - 25-cost-and-latency.md | Day 25: Cost and Latency | atlas/agents/p4/25-cost-and-latency
 - 26-agent-architecture.md | Day 26: Agent Architecture | atlas/agents/p4/26-agent-architecture
-- 27-interview-design-questions.md | Day 27: Interview Design Questions | atlas/agents/p4/27-interview-design-questions
-- 28-mixed-hard-problem.md | Day 28: Mixed Hard Problem | atlas/agents/p4/28-mixed-hard-problem
-- 29-capstone-project.md | Day 29: Capstone Project | atlas/agents/p4/29-capstone-project
-- 30-final-review.md | Day 30: Final Review | atlas/agents/p4/30-final-review
+
+## GenAI Atlas/Agents/Phase 5 - Harness Engineering
+- 27-what-is-a-harness.md | Day 27: What Is a Harness? | atlas/agents/p5/27-what-is-a-harness
+- 28-mcp-and-tool-access.md | Day 28: MCP and Tool Access | atlas/agents/p5/28-mcp-and-tool-access
+- 29-sandboxes-and-self-checking.md | Day 29: Sandboxes and Self-Checking | atlas/agents/p5/29-sandboxes-and-self-checking
+- 30-long-running-agents.md | Day 30: Long-Running Agents | atlas/agents/p5/30-long-running-agents
+
+## GenAI Atlas/Agents/Phase 6 - Interview Practice and Capstone
+- 31-interview-design-questions.md | Day 31: Interview Design Questions | atlas/agents/p6/31-interview-design-questions
+- 32-mixed-hard-problem.md | Day 32: Mixed Hard Problem | atlas/agents/p6/32-mixed-hard-problem
+- 33-capstone-project.md | Day 33: Capstone Project | atlas/agents/p6/33-capstone-project
+- 34-final-review.md | Day 34: Final Review | atlas/agents/p6/34-final-review
 
 ## GenAI Atlas/Agents/Project Arena
 - agent-orchestration-arena.md | Project Arena: Agent Orchestration System | atlas/agents/project-arena/agent-orchestration-arena

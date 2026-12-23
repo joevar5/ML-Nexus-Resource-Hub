@@ -150,7 +150,11 @@ first thing to check, and the most embarrassing thing to miss.
 
 ## The SM is the unit that matters
 
-A GPU chip is hierarchical:
+A GPU chip is hierarchical: units inside units, from the whole package down to a single lane.
+
+<div data-chip3d></div>
+
+The same hierarchy as a list:
 
 ```
 GPU

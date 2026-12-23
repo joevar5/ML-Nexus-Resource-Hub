@@ -1,5 +1,5 @@
 {
- "title": "Agents: 30-day path",
+ "title": "Agents: 34-day path",
  "kind": "Flow",
  "width": 1000,
  "height": 590,
@@ -138,7 +138,7 @@
   {
    "name": "Start",
    "icon": "flag",
-   "title": "One agent, built over 30 days",
+   "title": "One agent, built over 34 days",
    "show": [
     "user",
     "agent"
@@ -164,7 +164,7 @@
      "kind": "err"
     }
    ],
-   "caption": "By Day 29 you build this agent. Today it can only guess.",
+   "caption": "By Day 33 you build this agent. Today it can only guess.",
    "explain": [
     "The capstone is a **reading-list agent**: save articles, ask questions about them, get told what to read next.",
     "A plain LLM call can't open your saved articles, so it invents an answer about overlap. Each phase adds the piece that fixes that."
@@ -363,7 +363,7 @@
   {
    "name": "Phase 4",
    "icon": "shield",
-   "title": "Phase 4 · Production and Interviews (Days 21–30)",
+   "title": "Phase 4 · Production (Days 21–26)",
    "show": [
     "user",
     "agent",
@@ -412,7 +412,7 @@
    "caption": "Guard it, put a human on risky actions, and trace every call.",
    "explain": [
     "Days 21–25: guardrails that block bad tool input **before** the tool runs, confirmation before destructive actions, tracing, debugging from traces alone, cost and latency.",
-    "Days 26–30: agent architecture, interview design questions, a hard mixed problem, the **capstone** and a final review."
+    "Day 26: when one agent is enough, and when to split the work between several."
    ],
    "counters": {
     "phase": "4 Production",
@@ -431,9 +431,71 @@
    ]
   },
   {
+   "name": "Phase 5",
+   "icon": "construction",
+   "title": "Phase 5 · Harness Engineering (Days 27–30)",
+   "show": [
+    "user",
+    "agent",
+    "tools",
+    "store",
+    "mem",
+    "guard",
+    "evals",
+    "trace"
+   ],
+   "active": [
+    "agent",
+    "tools",
+    "mem",
+    "evals"
+   ],
+   "flows": [
+    {
+     "from": "agent",
+     "to": "evals",
+     "label": "\"done!\"",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "evals",
+     "to": "agent",
+     "label": "9 of 10 saved",
+     "delay": 1.4,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "mem",
+     "to": "agent",
+     "label": "resume at item 7",
+     "delay": 2.6,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "The harness decides when the work is done, not the agent.",
+   "explain": [
+    "The reader asks to import 10 articles. The agent says **\"done,\"** but the harness counts 9 saved and sends it back.",
+    "Days 27–30: what a harness is, connecting tools with **MCP**, running code in a **sandbox**, and saving progress so a restart continues at item 7 and not at item 1."
+   ],
+   "counters": {
+    "phase": "5 Harness",
+    "steps": "checked + resumed",
+    "answer": "10 of 10 ✓"
+   },
+   "tags": [
+    {
+     "on": "evals",
+     "text": "proof, not claims"
+    }
+   ]
+  },
+  {
    "name": "Capstone",
    "icon": "emoji_events",
-   "title": "Day 29: the capstone is all of it",
+   "title": "Day 33: the capstone is all of it",
    "show": [
     "user",
     "agent",
@@ -455,13 +517,13 @@
     "trace"
    ],
    "flows": [],
-   "caption": "Tools, RAG, memory, evals, guardrails and traces in one agent.",
+   "caption": "Tools, RAG, memory, guardrails, traces and a harness in one agent.",
    "explain": [
     "You present it the way you'd present a system you built at work: scope, architecture, safety and evals in under 5 minutes.",
     "That walkthrough is the agentic AI interview."
    ],
    "counters": {
-    "phase": "all 4",
+    "phase": "all 6",
     "steps": "whole loop",
     "answer": "interview-ready"
    },

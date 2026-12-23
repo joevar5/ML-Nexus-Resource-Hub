@@ -155,103 +155,89 @@ Beyond running a DAG, it gives you:
 
 ## Interview Practice
 
-**1.** Describe how you would break down a high-level user request into a structured plan for an agent to execute. Walk through the validation checks you would run on the plan before execution begins. Use "Write a quarterly business report for Q4 2025 using company data" as your example.
+**1.** A support lead tells your agent: "Find out why refunds jumped last month." What plan should it produce, and what would make you reject that plan before a single step runs?
 
 <details>
 <summary>Answer</summary>
 
-**Step 1: Pin down the goal.** "Quarterly report" is vague. Before planning, the agent needs the basics: which company data (finance DB, CRM?), which metrics (revenue, costs, churn?), who reads it, and what format. If the request doesn't say, ask once or write the assumptions into the plan so they can be reviewed.
+**First, fix the goal.** "Jumped" compared to what? Which month, and refund count or refund value? If the request doesn't say, ask once, or write the assumption into the plan where a person can see it.
 
-**Step 2: Decompose into small, checkable tasks.** Each one has an `id`, a `depends_on` list, and the tool it uses:
+**A reasonable plan:**
 
 | id | Task | Depends on |
 |---|---|---|
-| t1 | Pull Q4 2025 revenue | none |
-| t2 | Pull Q4 2025 expenses | none |
-| t3 | Pull Q3 2025 numbers for comparison | none |
-| t4 | Calculate profit and quarter-over-quarter change | t1, t2, t3 |
-| t5 | Write the narrative summary | t4 |
-| t6 | Build charts and assemble the report | t4, t5 |
+| t1 | Pull last month's refunds | none |
+| t2 | Pull the previous three months for a baseline | none |
+| t3 | Pull order volume for the same months | none |
+| t4 | Compare refund *rate*, split by product and reason | t1, t2, t3 |
+| t5 | Read a sample of tickets from the biggest group | t4 |
+| t6 | Write the finding, with numbers and example tickets | t5 |
 
-t1–t3 are independent, so they can run in parallel.
+t1–t3 don't depend on each other, so they can run in parallel.
 
-**Step 3: Validate before running anything.**
+**Reject the plan if:**
 
-- **Shape:** it's a list of tasks, there's at least one, there's a sane maximum (say 15), and every task has the required fields.
-- **No dangling references:** every id in `depends_on` exists.
-- **No cycles:** the graph can actually be finished.
-- **Tools exist:** every `tool_hint` is a real tool the agent has, and it has permission to use it (read-only on the finance DB, not write).
-- **Covers the goal:** the last task produces the thing the user asked for (a report), and the date range in every data task says Q4 2025, not "last quarter". This is the check that catches goal drift.
-- **Cost/time cap:** estimated calls and tokens fit the budget.
+- **It can't finish.** A task depends on an id that doesn't exist, or two tasks wait on each other.
+- **It needs something the agent lacks.** A named tool doesn't exist, or the agent has no permission to use it.
+- **It can do harm.** This is an investigation, so any task that issues or cancels a refund is out.
+- **It answers a different question.** Without t3, more orders could look like more refunds. Without t6, nobody gets an answer.
+- **It's too big.** The step count or estimated tokens exceed the limit.
 
-**Step 4: If validation fails,** send the specific error back to the planner and retry (cap it at 2 or 3 tries). After that, fall back to asking the user instead of running a broken plan.
-
-The point of all of this: a bad plan is cheap to fix before step 1 and expensive to fix after step 4.
+Send the exact reason back to the planner and let it try again, two or three times at most. Then ask the person. Fixing a plan costs one model call; fixing a finished wrong report costs trust.
 </details>
 
-**2.** Compare static planning (all steps upfront) with dynamic planning (re-plan after each step) for a multi-city business trip agent. What are the trade-offs in correctness, latency, and cost? When do you prefer each?
+**2.** Your agent moves a customer's delivery: check stock, pick a warehouse, book a courier, tell the customer. Would you fix all the steps at the start, or decide each step after seeing the last result?
 
 <details>
 <summary>Answer</summary>
 
-Example trip: London → Paris → Berlin, with flights, hotels, and meetings in each city.
+**Fix the steps at the start** and you pay for one planning call, and unrelated lookups can run together. But if the chosen warehouse turns out to be empty, the plan still books a courier to collect from it.
 
-**Static plan.** Decide everything up front: book the three flights, three hotels, then schedule meetings.
-- *Cost:* lowest. One planning call.
-- *Latency:* lowest, and independent bookings (hotels, say) can run in parallel.
-- *Correctness:* weakest when the world pushes back. If the Paris flight is sold out, the plan still tries to book the Paris hotel and the Berlin leg that depends on being in Paris.
+**Decide as you go** and the agent sees the empty warehouse and picks another before booking. You pay for a planning call after most steps, and the steps have to wait for each other.
 
-**Dynamic plan.** Plan the next step or two, act, look at the result, plan again.
-- *Cost:* higher. A planning call after nearly every step, with a growing history.
-- *Latency:* higher. The steps are sequential because each one waits on the last.
-- *Correctness:* best. When the Paris flight fails, the agent sees that and moves to a train or shifts the city order. It notices before it books non-refundable hotels.
+| | Fixed plan | Decide as you go |
+|---|---|---|
+| Planning calls | One | About one per step |
+| Speed | Faster, some steps in parallel | Slower, one after another |
+| When something changes | Carries on wrongly | Adjusts |
 
-**When I'd pick each:**
-- Static for stable, low-risk work where the steps really are known, such as pulling the same weekly report.
-- Dynamic when things can fail or change midway, and especially when steps have side effects that are hard to undo (bookings that cost money).
+**What I'd build:** a mix. The four steps are always the same, so fix them. Check stock and courier slots in parallel first, since reading is harmless. Re-plan only if a check fails. Book the courier and message the customer last and in that order, because those two are hard to take back.
 
-**What I'd build for the trip agent:** a hybrid. Plan the whole trip once (cities, dates, rough budget), then run the bookings step by step, re-planning only when a step fails or a price moves past a threshold. Search and read-only lookups can run in parallel up front, but the actual purchases happen in order. This keeps the cost near the static plan most of the time and pays for re-planning only when something actually goes wrong.
+**The rule:** fix the plan when steps are predictable and easy to undo. Decide as you go when a result can change what the right next step is.
 </details>
 
-**3.** Design a task-planning system for a 50-step data-processing pipeline with branching and error recovery. Describe the plan data structures, execution engine, and failure handling.
+**3.** A nightly job re-indexes 40,000 help articles: fetch, clean, split, embed, publish. Some articles need translating first, and it crashed at 3 a.m. halfway through. Design it so the next run doesn't start again from zero.
 
 <details>
 <summary>Answer</summary>
 
-**Plan data structure: a DAG.** Fifty steps with branches can't be a flat list. Each task is a record:
+**Store the plan as a graph, not a list.** Work in batches of articles. Each task records:
 
 ```
 {
-  id, name, tool,
+  id, batch_id, step,
   depends_on: [ids],
-  condition: optional "run only if X",   # for branching
-  retries_left, timeout,
+  run_if: optional condition,     # e.g. language != "en"
   status: pending | running | done | failed | skipped,
-  output_ref                              # pointer to stored result, not the data itself
+  attempts, output_ref            # where the result is stored, not the result itself
 }
 ```
 
-Large intermediate data (tables, files) goes to storage and tasks pass a reference. Otherwise the state gets huge.
+**The runner repeats one loop:** find pending tasks whose dependencies are finished, check `run_if`, run a limited number at once, save the new status, look again.
 
-**Execution engine.** A scheduler loop:
-1. Find every `pending` task whose dependencies are all `done`.
-2. Evaluate its `condition`. If false, mark it `skipped` (a branch not taken).
-3. Run the ready tasks in parallel, up to a concurrency limit.
-4. When one finishes, save its status, then look for newly unblocked tasks. Repeat until nothing is pending or running.
+**The translation branch** is a task with `run_if`. For English articles it becomes `skipped`, and the next step treats skipped as finished.
 
-**Branching.** A task like "check data quality" writes a result, and later tasks use `condition` on it ("if bad rows > 5%, go to clean; else go straight to load"). A branch that isn't taken is `skipped`, which counts as satisfied for anything downstream that merges the branches back together.
+**Surviving the crash:**
+- Save every status change to a database *before* moving on.
+- On restart, keep `done` tasks and set `running` ones back to `pending`, since nobody knows if they finished.
+- That means a task may run twice, so make it safe to repeat: write chunks under a fixed id (article + version + chunk number) so a second write replaces the first.
 
-**Failure handling, in layers:**
-- *Transient errors* (timeouts, rate limits): retry with backoff, capped at a few tries.
-- *Still failing:* try a fallback if one exists (a backup source, a simpler method).
-- *Permanent failure:* mark the task `failed` and everything that depends on it `skipped`, since it can never run. Independent branches keep going. Don't kill the whole pipeline for one bad branch.
-- *Unsafe to continue* (a bad write may have happened): stop and ask a human.
+**When a task fails:**
+- *Timeout or rate limit:* wait and retry, a few times.
+- *Bad article:* mark it failed, skip what depends on it, let every other batch continue.
+- *Too many failures* (say over 2%): stop and alert someone. That's a broken system, not a bad article.
 
-**Recovery and idempotency.** Persist the plan and every status after each task (a database, or LangGraph checkpointing). If the process crashes, restart, skip everything already `done`, and resume. That only works if tasks are *idempotent* (safe to run twice), so use "upsert" instead of "append".
-
-**Plan validation.** Before running: check for cycles, dangling dependencies, and missing tools, same as in the lesson.
-
-**Visibility.** At the end, report exactly what's done, failed, and skipped, with the reason. Never hide a partial result behind "success".
+**Publish last, all at once.** Build a new index beside the live one and switch over only when the checks pass, so customers never search a half-built index. Finish with a report of what was done, failed and skipped.
 </details>
 
 **4.** Goal: "clean up our AWS spend." How would you decompose it, and when would you switch from single-pass to interleaved planning?

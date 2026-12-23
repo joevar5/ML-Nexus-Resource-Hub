@@ -1,4 +1,4 @@
-# Day 28: Mixed Hard Problem
+# Day 32: Mixed Hard Problem
 
 ## Problem
 

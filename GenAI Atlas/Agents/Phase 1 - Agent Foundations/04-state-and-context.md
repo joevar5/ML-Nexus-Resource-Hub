@@ -14,10 +14,10 @@ Almost everything in this lesson follows from that one sentence. An agent that r
 
 ## What you'll be able to do
 
-- Explain why state management is essential for multi-step agent tasks.
-- Implement context accumulation that preserves relevant information across loop iterations.
-- Recognise the limits of fixed-context-window approaches.
-- Compare raw context accumulation with structured state representations.
+- Say what an agent forgets between calls, and what you must send back.
+- Carry the goal and key facts through a long task without filling the window.
+- Spot when "keep the newest messages" will lose something important.
+- Decide when a small state object beats a full transcript.
 - Choose between short-term, long-term and retrieved memory, and keep long-term memory clean.
 
 ## Concept
@@ -65,68 +65,61 @@ The sliding window and the rolling summary are the two you'll build most often, 
 
 ### 4. Code: sliding window
 
-The simplest working version: system messages are always kept, everything else is scanned newest-first and kept only while there's still budget for it.
+Think of a shelf with limited space. A few books are fixed in place. The rest of the shelf holds the newest arrivals, and when space runs out, the oldest ones go.
+
+In code, work backwards from the newest message and stop at the first one that doesn't fit:
 
 ```python
-class SlidingMemory:
-    def __init__(self, max_tokens: int, count_tokens):
-        self.max_tokens = max_tokens
-        self.count_tokens = count_tokens
-        self.messages = []
+def recent_window(messages, budget, size_of):
+    """Returns (kept, dropped). Pinned messages always stay; the rest are newest first."""
+    pinned = [m for m in messages if m.get("pinned")]
+    others = [m for m in messages if not m.get("pinned")]
 
-    def add(self, role: str, content: str):
-        self.messages.append({"role": role, "content": content})
+    room = budget - sum(size_of(m["text"]) for m in pinned)
+    if room < 0:
+        raise ValueError("The pinned messages alone are over budget")
 
-    def render(self) -> list[dict]:
-        system = [m for m in self.messages if m["role"] == "system"]
-        others = [m for m in self.messages if m["role"] != "system"]
+    start = len(others)
+    while start > 0 and size_of(others[start - 1]["text"]) <= room:
+        start -= 1
+        room -= size_of(others[start]["text"])
 
-        budget = self.max_tokens
-        for m in system:
-            budget -= self.count_tokens(m["content"])
-
-        kept = []
-        for msg in reversed(others):  # newest first
-            tokens = self.count_tokens(msg["content"])
-            if budget - tokens >= 0:
-                budget -= tokens
-                kept.append(msg)
-            # else: silently dropped — this is the tradeoff vs. rolling summary
-
-        return system + list(reversed(kept))
+    return pinned + others[start:], others[:start]
 ```
 
-This is bounded and predictable — output is always `<= max_tokens` — but anything that falls off the back is just gone, no trace. That's the trade-off against the rolling summary in section 5, which keeps a compressed trace instead of dropping silently.
+Three choices here are deliberate:
+
+- **It stops at the first message that doesn't fit.** Skipping that one and squeezing in an older, shorter message would leave a hole in the conversation, such as an answer with no question.
+- **It complains if the pinned messages are too big.** Quietly dropping your instructions would be much harder to notice.
+- **It returns what it dropped.** On its own, a sliding window forgets those messages completely. The next section uses them.
 
 ### 5. Code: rolling summary
 
-A step up from a plain sliding window: instead of just dropping the oldest messages, collapse the oldest half of history into one short summary line and keep the newest half word for word. Repeat until it fits.
+Now do something useful with the dropped messages: ask a model to shorten them into a note, and put the note where they used to be.
 
 ```python
-def render_context(state: dict, max_tokens: int, token_counter) -> str:
-    """Render agent state into a prompt string, trimming with a rolling summary
-    if it doesn't fit under max_tokens."""
-    history = list(state["history"])
+def window_with_note(messages, budget, size_of, summarise, note_room):
+    """Like recent_window, but the dropped messages leave a short note behind."""
+    if sum(size_of(m["text"]) for m in messages) <= budget:
+        return messages                          # everything fits, so pay for nothing
 
-    while True:
-        rendered = _render(state, history)
-        if token_counter(rendered) <= max_tokens or len(history) <= 1:
-            return rendered
+    kept, dropped = recent_window(messages, budget - note_room, size_of)
+    if not dropped:
+        return kept
 
-        # Collapse the oldest half into a one-line summary, keep the rest verbatim.
-        cutoff = len(history) // 2
-        summary = f"[{cutoff} earlier steps omitted]"
-        history = [summary] + history[cutoff:]
+    note = "Earlier in this conversation: " + summarise(dropped)
+    if size_of(note) > note_room:
+        raise ValueError("The summary is too long. Ask for a shorter one")
 
-
-def _render(state: dict, history: list) -> str:
-    lines = [f"Goal: {state['goal']}"]
-    for entry in history:
-        lines.append(entry if isinstance(entry, str) else str(entry))
-    return "\n".join(lines)
+    first_recent = sum(1 for m in kept if m.get("pinned"))
+    return kept[:first_recent] + [{"text": note}] + kept[first_recent:]
 ```
 
-Every loop checks the token count fresh, so it never over-trims — it stops the moment the render fits, and always keeps at least the most recent step verbatim.
+The note gets its space reserved *before* the window is filled. Otherwise you'd fill the budget, add the note and go over.
+
+Tell the summariser what to protect: names, numbers, decisions and anything the user ruled out. "The user discussed delivery options" is short and useless. "Order 4821, wants a refund, refused store credit" is just as short and keeps the facts.
+
+In a real agent, save the note and update it as more messages drop off, so you don't summarise the same old messages again on every step.
 
 Both strategies only manage the conversation itself. Neither one notices when the *outside world* changes, which brings us to stale context.
 
@@ -199,45 +192,48 @@ With retrieval in place, the prompt now has several sources competing for space:
 
 ### 9. Give each source its own budget (tiered token budgeting)
 
-A single shared budget — the approach in sections 4 and 5 — trims oldest-first (or compresses oldest-first) across everything at once. A burst of retrieved facts, or a long history, can crowd out something that should never be dropped.
+Sections 4 and 5 used one budget for everything. That works until one source gets greedy. A search returns ten long documents, and suddenly there's no space for the message the user just sent.
 
-The fix is to split the budget into **tiers**, each with a fixed share, so nothing important gets crowded out.
+It's like a household budget. If rent, food and fun all come from one pile, one expensive weekend can eat the rent. So divide it up first. The shares below are a starting point, not a rule:
 
-- **System** — instructions, always kept, never evicted.
-- **Pinned** — facts that must survive no matter what (a user preference, a credential), reserved a small fixed slice.
-- **Recent** — the last few turns, verbatim. Gets the biggest share, since it's what the model needs most.
-- **Summary** — the compressed version of everything older, typically produced by a faster, cheaper model call.
-- **Retrieved** — facts pulled on demand via section 8's query-based retrieval, only when actually relevant to the current step.
+| Tier | Share | What goes in it | If it's too big |
+|---|---|---|---|
+| **System** | 20% | Your instructions | Stop with an error |
+| **Pinned** | 5% | Facts that must survive, like the goal | Stop with an error |
+| **Summary** | 15% | The note about older messages | Leave it out and shorten it |
+| **Retrieved** | 10% | Facts fetched for this step (section 8) | Keep the best matches |
+| **Recent** | 50% | The latest messages, word for word | Keep the newest |
 
 ```python
-def render_tiered(ctx: dict, max_tokens: int, count_tokens) -> list[dict]:
-    """ctx: {"system": str, "pinned": list[dict], "recent": list[dict],
-    "summary": str | None, "retrieved": list[str]}"""
-    alloc = {"system": 0.20, "pinned": 0.05, "summary": 0.15, "retrieved": 0.10, "recent": 0.50}
-    out = []
+SHARES = {"system": 0.20, "pinned": 0.05, "summary": 0.15, "retrieved": 0.10, "recent": 0.50}
+MUST_FIT = {"system", "pinned"}
 
-    if ctx["system"]:
-        out.append({"role": "system", "content": ctx["system"]})
 
-    for fact in ctx["pinned"]:
-        if max_tokens * alloc["pinned"] - count_tokens(fact["content"]) >= 0:
-            out.append(fact)
+def take_while_fits(texts, room, size_of):
+    taken = []
+    for text in texts:
+        if size_of(text) > room:
+            break
+        taken.append(text)
+        room -= size_of(text)
+    return taken
 
-    if ctx["summary"]:
-        out.append({"role": "system", "content": f"[Summary] {ctx['summary']}"})
 
-    for fact in ctx["retrieved"]:
-        if max_tokens * alloc["retrieved"] - count_tokens(fact) >= 0:
-            out.append({"role": "system", "content": f"[Retrieved] {fact}"})
-
-    for msg in reversed(ctx["recent"]):
-        if max_tokens * alloc["recent"] - count_tokens(msg["content"]) >= 0:
-            out.append(msg)
-
-    return out
+def build_prompt(sources, budget, size_of):
+    """sources maps each tier to a list of texts.
+    'retrieved' is ordered best match first; 'recent' is ordered oldest first."""
+    prompt = []
+    for tier, share in SHARES.items():
+        texts = sources.get(tier, [])
+        newest_first = tier == "recent"
+        taken = take_while_fits(texts[::-1] if newest_first else texts, budget * share, size_of)
+        if tier in MUST_FIT and len(taken) < len(texts):
+            raise ValueError(f"The {tier} tier doesn't fit in its share")
+        prompt += taken[::-1] if newest_first else taken
+    return prompt
 ```
 
-Each tier fills independently within its own slice, so a burst of retrieved facts can never push out the pinned facts or the system prompt — the failure mode a single shared budget is prone to.
+Now ten long documents can only fight each other for the retrieved 10%. They can't touch the instructions or the user's last message.
 
 **What stays, what shrinks, what goes:**
 
@@ -250,54 +246,55 @@ One weak spot remains: the retrieved tier is only as good as the long-term store
 
 ### 10. Keep long-term memory clean (memory pollution)
 
-Long-term storage (section 7) brings its own failure mode: **memory pollution** — the store fills with facts that are wrong, stale, or duplicated. A one-off remark gets saved as if it were a confirmed preference; an old fact never gets updated when reality changes; the same fact gets written twice under slightly different wording. Each of these quietly degrades every future retrieval.
+A customer says, "Ugh, just send it to my office this time." The agent saves *"delivers to office."* Three months later, a birthday present goes to an empty building.
 
-Two guards keep a long-term store trustworthy:
+That's **memory pollution**: the store fills up with things that were never true, used to be true, or only applied once. It's worse than forgetting, because the agent is now confidently wrong, and every future conversation starts from the bad fact.
 
-- **A write policy** — only accept writes from trusted sources (an explicit user confirmation, a verified tool result), and check for an existing near-duplicate before writing, refreshing it instead of creating a second copy. Reject unverified assumptions and anything that's only relevant to the current task — that belongs in short-term state, not permanent storage.
-- **TTL (time-to-live) eviction** — give every fact an expiry. A periodic sweep removes anything past it, so the store can't silently accumulate facts nobody's checked in months.
+Keep it clean at both ends.
+
+**Be strict about what goes in.** Before saving, ask three questions:
+
+1. *Who says so?* Save it if the user confirmed it or a tool verified it. Don't save the agent's own guess.
+2. *Will it matter next time?* "This time" and "today" are signs that it won't.
+3. *Do we already have it?* If so, update that entry. Two versions of the same fact is how an agent ends up contradicting itself.
+
+**Let old facts expire.** Give each one a date after which it's no longer trusted, often called a time-to-live, or **TTL**. If the fact is confirmed again, the date moves forward. Pick the length to match how fast it changes: a home address might last a year, and a delivery preference a few months.
 
 ```python
-import time
+from datetime import datetime, timedelta
 
-class MemoryStore:
-    TRUSTED_SOURCES = {"user_confirmed", "tool_verified"}
+BELIEVABLE = {"user_confirmed", "tool_verified"}
 
-    def __init__(self, default_ttl_seconds: int = 3600):
-        self.facts: dict[str, dict] = {}
-        self.default_ttl = default_ttl_seconds
 
-    def add_fact(self, key: str, value: str, source: str, ttl: int = None) -> str:
-        if source not in self.TRUSTED_SOURCES:
-            return "rejected: untrusted source"
+class FactBook:
+    def __init__(self):
+        self._facts = {}                         # name -> (value, trusted until)
 
-        key = key.strip().lower()
-        expires_at = time.time() + (ttl or self.default_ttl)
+    def remember(self, name, value, learned_from, now, trust_for=timedelta(days=90)):
+        if learned_from not in BELIEVABLE:
+            return "ignored"
+        before = self.recall(name, now)
+        self._facts[name] = (value, now + trust_for)
+        if before is None:
+            return "new"
+        return "confirmed" if before == value else "changed"
 
-        existing = self.facts.get(key)
-        if existing and existing["value"].strip().lower() == value.strip().lower():
-            existing["expires_at"] = expires_at  # same fact seen again: refresh, don't duplicate
-            return "refreshed"
+    def recall(self, name, now):
+        value, trusted_until = self._facts.get(name, (None, now))
+        return value if now < trusted_until else None
 
-        self.facts[key] = {"value": value, "expires_at": expires_at}
-        return "stored"
-
-    def get_fact(self, key: str) -> str | None:
-        entry = self.facts.get(key.strip().lower())
-        if not entry or time.time() > entry["expires_at"]:
-            self.facts.pop(key.strip().lower(), None)
-            return None
-        return entry["value"]
-
-    def clean_expired(self) -> int:
-        now = time.time()
-        expired = [k for k, v in self.facts.items() if now > v["expires_at"]]
-        for k in expired:
-            del self.facts[k]
-        return len(expired)
+    def forget_old(self, now):
+        fresh = {name: fact for name, fact in self._facts.items() if now < fact[1]}
+        removed = len(self._facts) - len(fresh)
+        self._facts = fresh
+        return removed
 ```
 
-Same principle as section 6's stale-context rule, just pointed at storage instead of a single call: don't trust a fact forever just because it was true once. Gate what goes in, and let what's overdue expire on its own.
+There's one entry per name, so a new value replaces the old one and never sits beside it. The time is passed in as `now` so you can test "three months later" without waiting.
+
+`"changed"` deserves attention. If a customer's address changes, that's normal. If it changes twice a day, something is writing bad facts, and you want to see that in your logs.
+
+This is section 6's lesson again, applied to storage: a fact being true once doesn't make it true now.
 
 ### 11. Putting it together
 
@@ -316,7 +313,7 @@ Same principle as section 6's stale-context rule, just pointed at storage instea
 
 **Key ideas:** sliding window · system pinning · summarization layer · tiered budgeting · query-based retrieval · TTL eviction · memory write policy (classify ephemeral vs. persistent *before* storing; persistent facts need a source of truth and an expiry timestamp).
 
-**Practice:** *Sliding Window Conversation Memory* (Medium) — keep the last N turns plus a pinned system prompt within a token budget; it's section 4's code. Follow-ups in the same Memory track: summarize dropped context, merge conflicting memory facts, retrieve memories by query, preserve mission-critical memory under pruning, and expire stale memories without losing active goals.
+**Practice:** Take section 4's code and break it on purpose. Feed it a 30-message chat where message 2 holds the order number, and print what's left at message 30. Then pin that fact, and run it again.
 
 *Further reading: [Effective Context Engineering for AI Agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) (Anthropic) — the note-taking/scratchpad pattern from [Day 2](02-the-agent-loop.md#5-designing-the-scratchpad), and managing context as a finite resource.*
 
@@ -354,36 +351,65 @@ With one shared budget, a burst of retrieved facts can crowd out whatever's left
 Memory pollution is when a long-term memory store fills up with facts that are wrong, stale, or duplicated — for example, treating a single offhand remark as a confirmed preference, or never updating a fact after it changes. Two guards fix it: a write policy that only accepts facts from trusted sources and checks for near-duplicates before storing (refresh instead of re-write), and TTL eviction, where every fact expires and gets swept out automatically instead of sitting there indefinitely.
 </details>
 
-**5.** Describe the FIFO sliding-window approach for agent context management. What are its strengths, its critical weakness, and what mitigation strategies address that weakness? Compare with at least one alternative strategy.
+**5.** Your support agent keeps only the newest messages that fit in its budget. It works in every demo, then fails on long chats. What is going wrong, and what would you change first?
 
 <details>
 <summary>Answer</summary>
 
-Keep the pinned system prompt plus the newest messages that fit the token budget; evict the oldest first. Strengths: simple, bounded, predictable cost and latency, no extra model calls. Critical weakness: eviction is blind to importance, so early content — like the original goal or a user constraint — silently disappears once the window fills. Mitigations: pin the goal and key facts so they're never evicted, restate the goal each step, or replace dropped turns with a summary. The alternative is a rolling summary (or structured state object), which compresses instead of dropping, at the cost of an extra model call and some detail loss.
+Demos are short, so nothing ever gets dropped. In a long chat the oldest messages go first, and those usually hold the most important facts: the order number, the actual complaint, "I'm allergic to nuts."
+
+The approach decides by **age**, not **importance**. That's why it's cheap and predictable, and also why it fails.
+
+**Change first:** pin the few facts that must survive (goal, order number, hard constraints) next to the system prompt, outside the part that gets trimmed. It's a small change and needs no extra model call.
+
+**Change next, if chats are still losing detail:** replace the dropped messages with a running summary. That costs an extra model call now and then, and the summary can lose details, so keep the pinned facts as well.
 </details>
 
-**6.** An agent starts with the goal "Find and compare prices of three laptops." After 8 steps, it suddenly asks "Which laptop do you want me to find?" The trace shows early steps mentioning the goal are gone from the context. Diagnose the issue and propose two solutions.
+**6.** A customer writes "Cancel the blue jacket, keep the shoes." Eleven messages later the agent asks, "Which item would you like to cancel?" You have the full trace. How do you find the cause, and how do you stop it happening again?
 
 <details>
 <summary>Answer</summary>
 
-Diagnosis: a plain FIFO sliding window evicted the early messages, including the one that stated the goal, so the model no longer knows its task. Solutions: (1) pin the goal alongside the system prompt so it's never evicted, or re-render it at the top of every prompt; (2) keep a structured state object (`goal`, `laptops_found`, `remaining`) or a rolling summary that always carries the goal forward.
+**Find the cause.** Open the exact prompt sent for message 11 and look for the original request.
+
+- **It's missing:** the agent's context code dropped it. The model never had a chance.
+- **It's there:** the context is fine, and the problem is the model or the prompt. Pinning won't help.
+
+Don't guess between the two; the fixes are different.
+
+**If it was dropped, either of these works:**
+1. Keep a small state object, such as `{cancel: ["blue jacket"], keep: ["shoes"], status: "awaiting confirmation"}`, and put it in every prompt.
+2. Pin the customer's original request word for word so trimming can't touch it.
+
+I'd choose the first here, because it also records what has already been done, so the jacket isn't cancelled twice.
+
+**Stop it coming back:** turn this chat into a test. Replay it with enough extra messages to force trimming, and check the agent still knows which item to cancel.
 </details>
 
-**7.** Compare sliding-window truncation, summarisation-based compression, and structured state objects for context management. For each, describe a best-case scenario and a failure scenario. Design an adaptive context manager that switches strategies.
+**7.** You run three agents: a store FAQ bot, a research agent that reads for an hour, and an agent that fills in insurance claims. Choose how each one should manage its context, and say how each choice could fail.
 
 <details>
 <summary>Answer</summary>
 
-Sliding window — best: short chat-style tasks where only recent turns matter; fails when the goal or an early constraint scrolls off. Summarisation — best: open-ended, long tasks with no fixed schema (research); fails when the summary drops or distorts a detail the agent later needs. Structured state — best: tasks with well-defined fields (coding agent tracking files and tests); fails when something important doesn't fit the schema.
+| Agent | Choice | Why | How it fails |
+|---|---|---|---|
+| FAQ bot | Newest messages only | Chats are short and the last question matters most | The customer refers to something from much earlier |
+| Research agent | Running summary + recent messages | Too much text to keep, and no fixed list of fields | The summary drops a number or its source |
+| Claims agent | Structured state | A claim has known fields: date, policy, amount | Something important has no field for it |
 
-Adaptive manager: start with the full transcript while it fits comfortably; once usage passes a threshold (say 60–70% of the budget), switch to rolling summary + recent window; if the task has a known schema, track it in a structured object and render that instead. Always pin the system prompt and goal, and fall back to a more aggressive strategy only when token usage requires it.
+**Reduce each risk:** pin the FAQ customer's order number; save the research agent's sources outside the summary, word for word; give the claims form a free-text `notes` field.
+
+**If one system had to serve all three:** send the full history while it fits. Past roughly 60–70% of the budget, start trimming: use structured state if the task has a known form, otherwise a summary plus recent messages. Whatever happens, never trim the goal.
 </details>
 
-**8.** What is the difference between short-term, long-term, and episodic memory?
+**8.** A travel agent app remembers three things: the dates being discussed right now, that the user is vegetarian, and that last year's hotel was too noisy. Which kind of memory is each, and what would go wrong if you mixed them up?
 
 <details>
 <summary>Answer</summary>
 
-Short-term memory is the current task's context — the window, scratchpad, intermediate state — and resets between conversations. Long-term memory holds durable facts (preferences, credentials, project config) that survive across sessions. Episodic memory stores records of specific past events and outcomes, so the agent can recall what happened and when, not just stable facts.
+- **The dates** are short-term. They matter until the trip is booked. Save them permanently and the next trip starts with the wrong dates.
+- **Vegetarian** is a long-term fact. Leave it only in the conversation and the user has to repeat it every time.
+- **The noisy hotel** is episodic: something that happened, at a certain place and time. Squash it into the fact "dislikes hotels" and the agent learns the wrong lesson. Kept as an event, it can say, "You found that one noisy last year, so here's a quieter street."
+
+The test is how long something stays useful, not how important it is. The dates are the most important thing on the screen today and worthless next month.
 </details>

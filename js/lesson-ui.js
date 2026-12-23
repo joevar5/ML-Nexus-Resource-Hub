@@ -169,6 +169,7 @@
         courseNav(filePath, head);
         window.MemCalc?.mountAll(content); // <div data-memcalc> widgets (mem-calc.js)
         window.CommCalc?.mountAll(content); // <div data-commcalc> widgets (comm-calc.js)
+        window.Chip3D?.mountAll(content); // <div data-chip3d> 3D GPU (chip3d.js)
         // Step lists on module/project pages: tick the items already marked complete
         if (typeof completedFiles !== 'undefined' && typeof resolveRelativePath === 'function')
             content.querySelectorAll('.step-list a[href]').forEach(a => a.classList.toggle('is-done', completedFiles.has(resolveRelativePath(filePath, a.getAttribute('href')))));

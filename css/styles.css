@@ -2142,6 +2142,8 @@ body.dz-lock { overflow: hidden; }
   #reader-view.has-game #design-it-slot .dz { display: flex; flex-direction: column; max-height: calc(100vh - 7rem); }
   #reader-view.has-game #design-it-slot .dz-body { overflow-y: auto; min-height: 0; flex: 1; }
   #reader-view.has-game aside #toc-nav, #reader-view.has-game aside h4 { display: none; }
+  /* "On this page" ends above the floating Study button (44px tall, 86px from the bottom) */
+  #reader-view:not(.has-game) aside > div { max-height: calc(100vh - 6rem - 146px); }
   /* Study button docked under the Design it panel (moved there by lesson-ui.js) */
   #design-it-slot + .study-fab { position: relative; inset: auto; z-index: 1; display: flex; justify-content: center; margin-top: 12px; }
   #design-it-slot:has(+ .study-fab:not(.hidden)) .dz { max-height: calc(100vh - 7rem - 56px); }
@@ -2630,7 +2632,7 @@ html.dark .markdown-body ol.step-list a{background:#111}
 .ms-foot button.primary{max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ---- Pull-cord theme switch (replaces the moon icon in the header) ---- */
-/* The button is a 28x40 slot in the header row; .cord hangs from the header's top edge (12px above the slot) */
+/* The button is a 28x40 slot in the header row. The bulb hangs into the page; the tab strip and breadcrumbs stop short of it (end of this block) */
 .theme-cord { position: relative; width: 28px; height: 40px; padding: 0; background: none; border: 0; cursor: pointer; flex-shrink: 0; }
 .theme-cord .cord { position: absolute; top: -60px; left: 50%; margin-left: -12px; width: 24px; height: 160px; will-change: transform; display: flex; flex-direction: column; align-items: center; transform-origin: top center; animation: cord-sway 4s ease-in-out infinite; pointer-events: none; }
 .theme-cord .cord-line { width: 1.5px; flex: 1; background: #a3a3a3; }
@@ -2664,6 +2666,14 @@ html.dark .theme-cord:hover .cord-bulb { filter: drop-shadow(0 0 5px rgba(255,25
 /* Theme switch: circular reveal from the bulb (driven from app.js) */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 @media (prefers-reduced-motion: reduce) { .theme-cord .cord, .theme-cord.pulled .cord { animation: none; } }
+
+@media (max-width: 1023px) { .theme-cord .cord { height: 88px; --pull: 18px; } } /* small screens: the whole pull stays inside the 64px header */
+/* The bulb hangs about 340-375px from the right edge, so what sits under it at rest ends before that */
+@media (min-width: 1024px) {
+    .jump-bar { --side: max(0px, (100vw - 72rem) / 2); }
+    .jump-bar .jb-track { margin: 0 0 0 var(--side); max-width: min(72rem, 100vw - 390px - var(--side)); }
+    #breadcrumbs { padding-right: 140px; }
+}
 
 /* ---------- Interactive lesson: card, part openers, finish ---------- */
 .lc { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 8px 28px; align-items: center; margin: 20px 0 8px; padding: 24px 26px; border: 1px solid var(--line); border-radius: 16px; background: #fafafa; animation: lc-up .5s cubic-bezier(.2,.8,.2,1) both; }
@@ -2735,7 +2745,7 @@ html.dark .ms-read { color: var(--lime-text, #a3e635); }
 .markdown-body ul.lc-goals { gap: 0; } .lc-goals label { padding: 5px 8px; font-size: 14.5px; } .lc-hook { font-size: 22px; }
 .markdown-body ul.lc-goals-plain { list-style: none; gap: 6px; margin-bottom: 20px; }
 .markdown-body ul.lc-goals-plain li { position: relative; padding-left: 22px; font-size: 15px; line-height: 1.5; }
-.markdown-body ul.lc-goals-plain li::before { content: ''; position: absolute; left: 4px; top: .55em; width: 8px; height: 8px; border-radius: 2px; background: #84cc16; transform: rotate(45deg); }
+.markdown-body ul.lc-goals-plain li::before { content: ''; position: absolute; left: 4px; top: .55em; width: 8px; height: 8px; border-radius: 2px; background: rgb(var(--acc-rgb)); transform: rotate(45deg); }
 .lc-selfcheck { max-width: 560px; margin: 18px auto 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--color-surface-container-lowest, #fff); text-align: left; }
 
 /* ---------- Try it lab (exercise pages) ---------- */
@@ -3266,11 +3276,6 @@ html.dark .cp-formula { background: #141414; border: 1px solid #262626; }
 .ct-card.is-flash { animation: pp-flash 2.6s ease-out; animation-delay: .35s !important; } /* overrides the card's fade-in delay so the flash starts as the scroll lands */
 @keyframes pp-flash { 0%, 55% { background: rgba(var(--acc-rgb),.16); box-shadow: inset 0 0 0 2px rgb(var(--acc-rgb)); } 100% { background: transparent; box-shadow: inset 0 0 0 2px transparent; } }
 /* ---------- phones & tablets ---------- */
-@media (max-width: 1023px) {
-    /* shorter pull-cord so the bulb sits inside the header instead of hanging over page content */
-    /* rests ~10px below the header top and pulls only 18px, so the whole pull stays inside the 64px header */
-    .theme-cord .cord { height: 88px; --pull: 18px; }
-}
 /* iOS Safari zooms the page when a form field under 16px gets focus; keep fields at 16px on touch screens */
 @media (pointer: coarse) {
     input:not([type=range]):not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; }

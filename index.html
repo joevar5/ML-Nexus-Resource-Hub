@@ -44,8 +44,7 @@
     <!-- Marked for Markdown Parsing -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 
-    <!-- Mermaid for Rendering Diagrams -->
-    <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+    <!-- Mermaid (diagrams) is loaded by js/app.js on the first page that has one; its colours are here -->
     <script>
         marked.use({
             breaks: true
@@ -66,7 +65,6 @@
             },
             flowchart: { curve: 'basis', padding: 12 }
         });
-        mermaid.initialize(mmCfg(document.documentElement.classList.contains('dark')));
     </script>
 
     <!-- Prism.js for Code Syntax Highlighting -->
@@ -144,15 +142,17 @@
 
     <!-- Custom CSS variables & Premium Styles -->
     <!-- Bump ?v= whenever styles.css / lesson-ui.js / app.js change, so browsers drop their cached copy -->
-    <link rel="stylesheet" href="css/styles.css?v=20261220-tables4">
+    <link rel="stylesheet" href="css/styles.css?v=20261223-ui2">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
     <link rel="stylesheet" href="css/arena.css?v=20261213-mobile">
     <link rel="stylesheet" href="css/deck.css?v=20261208-8">
-    <link rel="stylesheet" href="css/paper-stories.css?v=20261218-6">
+    <link rel="stylesheet" href="css/paper-stories.css?v=20261223-ui1">
     <link rel="stylesheet" href="css/interview.css?v=20261213-mobile">
-    <link rel="stylesheet" href="css/deep-dives.css?v=20261213-16">
+    <link rel="stylesheet" href="css/deep-dives.css?v=20261223-ui1">
     <link rel="stylesheet" href="css/sd-days.css?v=20261219-5">
+    <link rel="stylesheet" href="css/chip3d.css?v=20261223-1">
     <link rel="stylesheet" href="css/arcade.css?v=20261208-6">
+    <link rel="stylesheet" href="css/mobile.css?v=20261223-1">
 </head>
 
 <body class="bg-background text-on-surface overflow-x-hidden min-h-screen flex flex-col pt-16 animate-fade-in">
@@ -223,6 +223,8 @@
 
         <!-- Right side: search, theme, GitHub -->
         <div class="flex items-center gap-2 md:gap-3 shrink-0">
+            <button type="button" aria-label="Search" class="md:hidden p-2 -m-1 material-symbols-outlined text-on-surface-variant"
+                onclick="if (document.body.classList.toggle('search-open')) { document.getElementById('search-input').focus(); window.addEventListener('hashchange', () => document.body.classList.remove('search-open'), { once: true }); }">search</button>
             <label class="search-box hidden md:flex" for="search-input">
                 <span class="material-symbols-outlined">search</span>
                 <input id="search-input" placeholder="Search" type="text" autocomplete="off" />
@@ -759,7 +761,7 @@
                             <button type="button" class="path-card" onclick="navigateToCategory('GenAI Atlas')">
                                 <span class="material-symbols-outlined path-card-icon">auto_awesome</span>
                                 <span class="path-card-body"><span class="path-meta">Learn it · GenAI Atlas</span>LLMs,
-                                    fine-tuning, RAG and agents. The Agents track is live first: a 30-day agentic AI
+                                    fine-tuning, RAG and agents. The Agents track is live first: a 34-day agentic AI
                                     interview prep path with a project arena.</span>
                                 <span class="material-symbols-outlined">arrow_forward</span>
                             </button>
@@ -772,7 +774,7 @@
                             <button type="button" class="path-card" onclick="navigateToCategory('System Design')">
                                 <span class="material-symbols-outlined path-card-icon">lan</span>
                                 <span class="path-card-body"><span class="path-meta">Warm up · System Design</span>A
-                                    28-day calendar of classic designs: rate limiters, feeds, chat and payments, with a
+                                    49-day calendar of classic designs: rate limiters, feeds, chat and payments, with a
                                     weekly boss round.</span>
                                 <span class="material-symbols-outlined">arrow_forward</span>
                             </button>
@@ -1085,7 +1087,7 @@
                             <button type="button" class="path-card" onclick="navigateToCategory('GenAI Atlas')">
                                 <span class="material-symbols-outlined path-card-icon">auto_awesome</span>
                                 <span class="path-card-body"><span class="path-meta">Learn it · GenAI Atlas</span>The
-                                    concepts underneath every modern GenAI system, starting with a 30-day agentic AI
+                                    concepts underneath every modern GenAI system, starting with a 34-day agentic AI
                                     path.</span>
                                 <span class="material-symbols-outlined">arrow_forward</span>
                             </button>
@@ -1098,7 +1100,7 @@
                             <button type="button" class="path-card" onclick="navigateToCategory('System Design')">
                                 <span class="material-symbols-outlined path-card-icon">lan</span>
                                 <span class="path-card-body"><span class="path-meta">Warm up · System Design</span>A
-                                    28-day calendar of classic designs: rate limiters, feeds, chat and payments.</span>
+                                    49-day calendar of classic designs: rate limiters, feeds, chat and payments.</span>
                                 <span class="material-symbols-outlined">arrow_forward</span>
                             </button>
                             <button type="button" class="path-card"
@@ -1335,7 +1337,7 @@
         </div>
 
 
-        <!-- 10. System Design View: the 28-day calendar and day pages, rendered by js/sd-days.js -->
+        <!-- 10. System Design View: the 49-day calendar and day pages, rendered by js/sd-days.js -->
         <div id="system-design-view" style="display: none;"></div>
 
         <!-- 11. ML &amp; GenAI System Design View (cards from SECTION_VIEWS['ml-design'] in app.js) -->
@@ -1413,13 +1415,14 @@
     <script src="js/interview.js?v=20261212-shorturl" defer></script>
     <script src="js/mem-calc.js?v=20261221-1" defer></script>
     <script src="js/comm-calc.js?v=20261221-1" defer></script>
-    <script src="js/lesson-ui.js?v=20261221-spot" defer></script>
+    <script src="js/chip3d.js?v=20261223-1" defer></script>
+    <script src="js/lesson-ui.js?v=20261223-chip" defer></script>
     <script src="js/core-panel.js?v=20261213-storage" defer></script>
     <script src="js/paper-stories.js?v=20261219-2" defer></script>
     <script src="js/deep-dives.js?v=20261213-16" defer></script>
-    <script src="js/sd-days.js?v=20261219-7" defer></script>
+    <script src="js/sd-days.js?v=20261223-ui1" defer></script>
     <script src="js/slug.js?v=20261218-1" defer></script>
-    <script src="js/app.js?v=20261221-gpu-lessons" defer></script>
+    <script src="js/app.js?v=20261223-ui1" defer></script>
 
     <!-- Magnifying Glass Lens -->
     <div id="mag-lens" class="mag-lens"></div>

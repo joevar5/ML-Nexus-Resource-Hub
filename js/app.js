@@ -43,6 +43,9 @@ let activeCategory = null;
 let stats = { lessons: '0', designs: '0', projects: '0' };
 // storage can be blocked (cookies off) or corrupted: either must not stop the site loading
 let completedFiles; try { completedFiles = new Set(JSON.parse(localStorage.getItem('completed_files')) || []); } catch (e) { completedFiles = new Set(); }
+// Agents Days 21-30 moved folders when the harness phase was added: carry saved progress over.
+completedFiles = new Set([...completedFiles].map(p => p.replace(/Phase 4 - Production and Interview Practice\/(\d+)/, (_, d) =>
+    d < 27 ? `Phase 4 - Production/${d}` : `Phase 6 - Interview Practice and Capstone/${+d + 4}`)));
 
 function saveCompletedFiles() {
     try { localStorage.setItem('completed_files', JSON.stringify(Array.from(completedFiles))); } catch (e) { /* storage blocked: progress just won't persist */ }
@@ -376,7 +379,7 @@ function updateReaderDoneBtn() {
 // that aren't backed by content files at all.
 const categories = [
     { name: 'AI Infrastructure Engineer', dir: 'AI Infrastructure Engineer', icon: 'memory', group: 'Learn', blurb: 'The core path: Docker and Kubernetes to multi-GPU serving' },
-    // Only the Agents track (30-Day Agentic AI Interview Prep Path) is published so far —
+    // Only the Agents track (34-Day Agentic AI Interview Prep Path) is published so far —
     // visibleFolders restricts the sidebar tree to that one subfolder until the rest unlocks.
     { name: 'GenAI Atlas', dir: 'GenAI Atlas', icon: 'auto_awesome', group: 'Learn', visibleFolders: ['Agents'], blurb: 'Agents, RAG and LLM engineering lessons' },
     { name: 'Deep Dives', dir: 'Deep Dives', icon: 'layers', group: 'Learn', customView: 'deep-dives', blurb: 'How vLLM, NCCL, torch.compile and the systems under them work inside' },
@@ -893,7 +896,7 @@ function dissectionStoriesHtml() {
     return `<section class="psr projects-fade-item" aria-label="Write-ups as stories">
         <header class="psr-head"><h3><span class="material-symbols-outlined">auto_stories</span>Teams · 60 seconds a write-up</h3>
             <p>Tap a team: the problem, how they fixed it, a quick call and the numbers, one write-up at a time.</p></header>
-        <div class="psr-row">${dissectionStoryPaths().map((p, i) => `<button type="button" class="psr-b" data-story="${i}" style="--c:${p.color};--i:${i};--p:0">
+        <div class="psr-row">${dissectionStoryPaths().map((p, i) => `<button type="button" class="psr-b" data-story="${i}" style="--i:${i};--p:0">
             <span class="psr-ring"><span class="psr-face"><span class="material-symbols-outlined">${p.icon}</span></span><span class="psr-n">${p.papers.length}</span></span>
             <span class="psr-name">${escapeHtml(p.name)}</span><small></small></button>`).join('')}</div></section>`;
 }
@@ -1068,7 +1071,7 @@ function paperStoriesHtml() {
     return `<section class="psr projects-fade-item" aria-label="Reading paths as stories">
         <header class="psr-head"><h3><span class="material-symbols-outlined">auto_stories</span>Reading paths · 60 seconds a paper</h3>
             <p>Tap a path: the problem, the trick, a quick guess and the numbers, one paper at a time.</p></header>
-        <div class="psr-row">${paperStoryPaths().map((p, i) => `<button type="button" class="psr-b" data-story="${i}" style="--c:${p.color};--i:${i};--p:0">
+        <div class="psr-row">${paperStoryPaths().map((p, i) => `<button type="button" class="psr-b" data-story="${i}" style="--i:${i};--p:0">
             <span class="psr-ring"><span class="psr-face"><span class="material-symbols-outlined">${p.icon}</span></span><span class="psr-n">${p.papers.length}</span></span>
             <span class="psr-name">${escapeHtml(p.name)}</span><small></small></button>`).join('')}</div></section>`;
 }
@@ -1299,6 +1302,18 @@ document.addEventListener('DOMContentLoaded', () => {
     setupEventListeners();
     loadStructure();
 });
+
+// Mermaid is 700+ KB, so it loads with the first diagram. A failed load is retried on the next page.
+let mermaidReady = null;
+function loadMermaid() {
+    return mermaidReady ||= new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js';
+        s.onload = () => { mermaid.initialize(mmCfg(document.documentElement.classList.contains('dark'))); resolve(); };
+        s.onerror = () => { mermaidReady = null; s.remove(); reject(new Error('Mermaid failed to load')); };
+        document.head.append(s);
+    });
+}
 
 // Set up dark / light themes
 function setupTheme() {
@@ -2345,21 +2360,22 @@ function typeTerminal(body, steps) {
         return;
     }
     const wait = (ms) => new Promise(r => setTimeout(r, ms));
+    // Open with a few finished commands so the box is never empty, then keep typing from there
+    const shown = 3;
+    steps.slice(0, shown).forEach(([, cmd, out]) => { line('cmd', cmd); line('out', out); });
     (async function loop() {
-        for (;;) {
-            body.textContent = '';
-            for (const [name, cmd, out] of steps) {
-                while (!body.offsetParent) await wait(500);
-                stage(name);
-                const el = line('cmd typing', '');
-                const text = el.appendChild(document.createTextNode(''));
-                for (const ch of cmd) { text.data += ch; await wait(26); }
-                el.classList.remove('typing');
-                await wait(380);
-                line('out', out);
-                await wait(1000);
-            }
-            await wait(3000);
+        for (let i = shown; ; i++) {
+            const [name, cmd, out] = steps[i % steps.length];
+            while (!body.offsetParent) await wait(500);
+            stage(name);
+            const el = line('cmd typing', '');
+            const text = el.appendChild(document.createTextNode(''));
+            for (const ch of cmd) { text.data += ch; await wait(26); }
+            el.classList.remove('typing');
+            await wait(380);
+            line('out', out);
+            while (body.children.length > 16) body.firstChild.remove(); // scrolled out of view
+            await wait(1000);
         }
     })();
 }
@@ -3611,8 +3627,9 @@ async function loadFile(filePath) {
 
             // Render Mermaid Diagrams
             const mermaidNodes = markdownContentDiv.querySelectorAll('pre.mermaid');
-            if (window.mermaid && mermaidNodes.length > 0) {
-                mermaid.run({ nodes: mermaidNodes })
+            if (mermaidNodes.length > 0) {
+                loadMermaid()
+                    .then(() => mermaid.run({ nodes: [...mermaidNodes].filter(n => n.isConnected) })) // the reader may have moved on while it loaded
                     .catch(err => console.error('Mermaid rendering error:', err));
             }
 

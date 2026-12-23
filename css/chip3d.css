@@ -1,0 +1,45 @@
+/* "Inside an H100" 3D chip (js/chip3d.js). The stage stays dark in both themes, like the terminal. Amber = what this step is about. */
+.markdown-body .c3 { margin: 24px 0 32px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--color-surface-container-lowest, #fff); font-family: Inter, system-ui, sans-serif; }
+.c3-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 14px 16px; }
+.c3-tag { padding: 3px 8px; border-radius: 4px; background: rgb(var(--acc-rgb)); color: #0a0a0a; font: 700 12px/1.4 'JetBrains Mono', monospace; letter-spacing: .06em; text-transform: uppercase; }
+.c3-top b { font-size: 14px; }
+.c3-stage { position: relative; aspect-ratio: 16 / 9; background: #0b0c0f; overflow: hidden; }
+.c3-stage:focus-visible { outline: 2px solid rgb(var(--acc-rgb)); outline-offset: -2px; }
+.markdown-body .c3-stage img { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; border-radius: 0; object-fit: cover; pointer-events: none; }
+.c3-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
+.c3-stage canvas:active { cursor: grabbing; }
+.c3.is-3d .c3-stage img, .c3:not(.is-3d) .c3-hint { display: none; }
+.markdown-body .c3-hint { position: absolute; right: 14px; bottom: 12px; margin: 0; padding: 3px 8px; border-radius: 6px; background: rgba(11,12,15,.7); color: #c4c8d0; font: 500 12px/1.4 Inter, sans-serif; pointer-events: none; }
+.c3-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: 0; }
+.c3-labels.is-on { opacity: 1; transition: opacity .3s; }
+.c3-labels span { position: absolute; left: 0; top: 0; padding: 3px 8px; border-radius: 6px; background: rgba(11,12,15,.82); color: #f3f4f6; font: 600 12px/1.4 Inter, sans-serif; white-space: nowrap; }
+
+.c3-tabs { display: grid; grid-template-columns: repeat(5, 1fr); border-block: 1px solid var(--line); }
+.c3-tabs button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 8px 6px; border: 0; border-top: 2px solid transparent; background: none; color: var(--muted); font: 600 13.5px/1.3 Inter, sans-serif; cursor: pointer; }
+.c3-tabs button + button { border-left: 1px solid var(--line); }
+.c3-tabs i { font: 500 12px 'JetBrains Mono', monospace; }
+.c3-tabs button:hover, .c3-tabs button.is-on { color: var(--color-on-surface); }
+.c3-tabs button.is-on { border-top-color: rgb(var(--acc-rgb)); }
+.c3-tabs button:focus-visible, .c3-hops button:focus-visible { outline: 2px solid rgb(var(--acc-rgb)); outline-offset: -2px; }
+
+.c3-body { min-height: 218px; padding: 20px; } /* same height on steps 1-4, so the page does not jump */
+.markdown-body .c3-body h4 { margin: 0 0 8px; font: 700 19px/1.35 Inter, sans-serif; letter-spacing: -.01em; }
+.markdown-body .c3-body p { margin: 0; max-width: 68ch; font-size: 15px; line-height: 1.6; }
+.markdown-body .c3-body dl { display: flex; flex-wrap: wrap; gap: 12px 40px; margin: 18px 0 0; padding: 0; }
+.c3-body dl div { display: flex; flex-direction: column; }
+.markdown-body .c3-body dd { margin: 0; padding: 0; font: 700 20px/1.3 'JetBrains Mono', monospace; }
+.markdown-body .c3-body dt { margin: 0; font: 500 13px/1.5 Inter, sans-serif; color: var(--muted); }
+.c3-hops { display: grid; margin: 12px -8px 8px; }
+.c3-hops button { display: grid; grid-template-columns: 96px 1fr 74px; align-items: center; gap: 12px; padding: 5px 8px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: 600 13.5px/1.4 Inter, sans-serif; text-align: left; cursor: pointer; }
+.c3-hops i { height: 6px; width: max(var(--w), 2px); border-radius: 3px; background: var(--line); }
+.c3-hops b { font: 500 13px 'JetBrains Mono', monospace; text-align: right; }
+.c3-hops button:hover, .c3-hops button.is-on { color: var(--color-on-surface); }
+.c3-hops button.is-on { background: var(--lime-soft); }
+.c3-hops button.is-on i { background: rgb(var(--acc-rgb)); }
+.markdown-body .c3-body .c3-note { font-size: 13px; color: var(--muted); }
+@media (max-width: 640px) {
+    .c3-stage { aspect-ratio: 1 / 1; }
+    .c3-tabs button { flex-direction: column; gap: 2px; font-size: 12px; }
+    .c3-body { min-height: 300px; padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .c3-labels.is-on { transition: none; } }

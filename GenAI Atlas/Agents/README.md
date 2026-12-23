@@ -2,7 +2,7 @@
 level: Intermediate
 read: 3
 eyebrow: GenAI Atlas · Track 3
-hook: An agent is a loop, not a call. In 30 days you build one that's safe to ship.
+hook: An agent is a loop, not a call. In 34 days you build one that's safe to ship.
 highlight: safe to ship
 art: pipeline
 scenes: agents/agents-overview.scenes.json
@@ -11,11 +11,11 @@ knows:
   - enough Python to write a function and call an API
 ---
 
-# Agents: 30-Day Agentic AI Interview Prep
+# Agents: 34-Day Agentic AI Interview Prep
 
-**What this track is.** A 30-day path from "what is an agent?" to a capstone agent with tools, RAG, memory, evals, guardrails and tracing. One short lesson a day, about 45 minutes, built for AI engineering interviews.
+**What this track is.** A 34-day path from "what is an agent?" to a capstone agent with tools, RAG, memory, evals, guardrails, tracing and a harness that checks its own work. One short lesson a day, about 45 minutes, built for AI engineering interviews.
 
-**How to read this page.** The animation above follows the capstone agent as each phase adds a piece. Below it are the four phases and every day's lesson.
+**How to read this page.** The animation above follows the capstone agent as each phase adds a piece. Below it are the six phases and every day's lesson.
 
 ---
 
@@ -43,12 +43,26 @@ knows:
     <span class="cp-tags">RAG · Chunking · Citations · Memory · LLM-as-judge</span>
     <span class="cp-foot">7 lessons · 1 project <em>Open →</em></span>
   </a>
-  <a class="course-phase" href="Phase%204%20-%20Production%20and%20Interview%20Practice/21-guardrails.md">
-    <span class="cp-num">Phase 4 · Days 21–30</span>
-    <strong>Production and Interviews</strong>
-    <span class="cp-desc">Guardrails, human approval, tracing, cost, architecture and mock interviews.</span>
-    <span class="cp-tags">Guardrails · HITL · Observability · Cost · Design questions</span>
-    <span class="cp-foot">9 lessons · capstone <em>Open →</em></span>
+  <a class="course-phase" href="Phase%204%20-%20Production/21-guardrails.md">
+    <span class="cp-num">Phase 4 · Days 21–26</span>
+    <strong>Production</strong>
+    <span class="cp-desc">Guardrails, human approval, tracing, cost and architecture.</span>
+    <span class="cp-tags">Guardrails · HITL · Observability · Cost</span>
+    <span class="cp-foot">6 lessons <em>Open →</em></span>
+  </a>
+  <a class="course-phase" href="Phase%205%20-%20Harness%20Engineering/27-what-is-a-harness.md">
+    <span class="cp-num">Phase 5 · Days 27–30</span>
+    <strong>Harness Engineering</strong>
+    <span class="cp-desc">Turn the parts into one system that checks its own work and survives a restart.</span>
+    <span class="cp-tags">Harness · MCP · Sandboxes · Self-checking · Long runs</span>
+    <span class="cp-foot">4 lessons <em>Open →</em></span>
+  </a>
+  <a class="course-phase" href="Phase%206%20-%20Interview%20Practice%20and%20Capstone/31-interview-design-questions.md">
+    <span class="cp-num">Phase 6 · Days 31–34</span>
+    <strong>Interviews and Capstone</strong>
+    <span class="cp-desc">Design questions, a hard debugging problem and the capstone agent.</span>
+    <span class="cp-tags">Design questions · Incident review · Capstone</span>
+    <span class="cp-foot">3 lessons · capstone <em>Open →</em></span>
   </a>
 </div>
 
@@ -61,7 +75,7 @@ From Day 5 on, each lesson has four parts. Days 1–4 are shorter: an animation 
 | **Quiz** | A few questions to check you got it. |
 | **Interview practice** | Answer it out loud the way you would in an interview. |
 
-Days 12, 20 and 29 are projects that combine everything before them.
+Days 12, 20 and 33 are projects that combine everything before them.
 
 ---
 
@@ -112,26 +126,48 @@ Ground answers in your data, remember users, and measure it all.
 
 ---
 
-## 5. Phase 4: Production and Interview Practice (Days 21–30)
+## 5. Phase 4: Production (Days 21–26)
 
-Make it safe, observable and cheap, then practise the interview.
+Make it safe, observable and cheap.
 
 <ol class="step-list">
-  <li><a href="Phase%204%20-%20Production%20and%20Interview%20Practice/21-guardrails.md"><b>Day 21: Guardrails</b><span>Input, tool and output checks enforced outside the model.</span><em>Read + code</em></a></li>
-  <li><a href="Phase%204%20-%20Production%20and%20Interview%20Practice/22-human-in-the-loop.md"><b>Day 22: Human-in-the-Loop</b><span>Pause for human approval on risky actions.</span><em>Read + code</em></a></li>
-  <li><a href="Phase%204%20-%20Production%20and%20Interview%20Practice/23-observability.md"><b>Day 23: Observability</b><span>Trace every LLM and tool call so a failed run can be rebuilt.</span><em>Read + code</em></a></li>
-  <li><a href="Phase%204%20-%20Production%20and%20Interview%20Practice/24-debugging-agents.md"><b>Day 24: Debugging Agents</b><span>Find the first wrong step from the trace alone.</span><em>Read + code</em></a></li>
-  <li><a href="Phase%204%20-%20Production%20and%20Interview%20Practice/25-cost-and-latency.md"><b>Day 25: Cost and Latency</b><span>Where the tokens and seconds go, and the lever for each.</span><em>Read + code</em></a></li>
-  <li><a href="Phase%204%20-%20Production%20and%20Interview%20Practice/26-agent-architecture.md"><b>Day 26: Agent Architecture</b><span>One agent with many tools, or several agents?</span><em>Read + code</em></a></li>
-  <li><a href="Phase%204%20-%20Production%20and%20Interview%20Practice/27-interview-design-questions.md"><b>Day 27: Interview Design Questions</b><span>A checklist for "design an agent that…" interview prompts.</span><em>Read + code</em></a></li>
-  <li><a href="Phase%204%20-%20Production%20and%20Interview%20Practice/28-mixed-hard-problem.md"><b>Day 28: Mixed Hard Problem</b><span>The agent reset the wrong user's password. Debug it from traces.</span><em>Read + code</em></a></li>
-  <li><a href="Phase%204%20-%20Production%20and%20Interview%20Practice/29-capstone-project.md"><b>Day 29: Capstone Project</b><span>A reading-list agent with tools, RAG, memory, evals, guardrails and traces.</span><em>Capstone</em></a></li>
-  <li><a href="Phase%204%20-%20Production%20and%20Interview%20Practice/30-final-review.md"><b>Day 30: Final Review</b><span>The one core idea of each phase, from memory.</span><em>Read + code</em></a></li>
+  <li><a href="Phase%204%20-%20Production/21-guardrails.md"><b>Day 21: Guardrails</b><span>Input, tool and output checks enforced outside the model.</span><em>Read + code</em></a></li>
+  <li><a href="Phase%204%20-%20Production/22-human-in-the-loop.md"><b>Day 22: Human-in-the-Loop</b><span>Pause for human approval on risky actions.</span><em>Read + code</em></a></li>
+  <li><a href="Phase%204%20-%20Production/23-observability.md"><b>Day 23: Observability</b><span>Trace every LLM and tool call so a failed run can be rebuilt.</span><em>Read + code</em></a></li>
+  <li><a href="Phase%204%20-%20Production/24-debugging-agents.md"><b>Day 24: Debugging Agents</b><span>Find the first wrong step from the trace alone.</span><em>Read + code</em></a></li>
+  <li><a href="Phase%204%20-%20Production/25-cost-and-latency.md"><b>Day 25: Cost and Latency</b><span>Where the tokens and seconds go, and the lever for each.</span><em>Read + code</em></a></li>
+  <li><a href="Phase%204%20-%20Production/26-agent-architecture.md"><b>Day 26: Agent Architecture</b><span>One agent with many tools, or several agents?</span><em>Read + code</em></a></li>
 </ol>
 
 ---
 
-## 6. Project Arena: Agent Orchestration System
+## 6. Phase 5: Harness Engineering (Days 27–30)
+
+The harness is everything around the model. Join the parts into one system that checks its own work.
+
+<ol class="step-list">
+  <li><a href="Phase%205%20-%20Harness%20Engineering/27-what-is-a-harness.md"><b>Day 27: What Is a Harness?</b><span>Agent = model + harness. Fix the failure without changing the model.</span><em>Read + code</em></a></li>
+  <li><a href="Phase%205%20-%20Harness%20Engineering/28-mcp-and-tool-access.md"><b>Day 28: MCP and Tool Access</b><span>A common plug for tools, and why connecting is not trusting.</span><em>Read + code</em></a></li>
+  <li><a href="Phase%205%20-%20Harness%20Engineering/29-sandboxes-and-self-checking.md"><b>Day 29: Sandboxes and Self-Checking</b><span>Run its code safely, and don't accept "done" without proof.</span><em>Read + code</em></a></li>
+  <li><a href="Phase%205%20-%20Harness%20Engineering/30-long-running-agents.md"><b>Day 30: Long-Running Agents</b><span>Stop, restart and continue without repeating work.</span><em>Read + code</em></a></li>
+</ol>
+
+---
+
+## 7. Phase 6: Interviews and Capstone (Days 31–34)
+
+Practise the interview, then build the agent that proves it.
+
+<ol class="step-list">
+  <li><a href="Phase%206%20-%20Interview%20Practice%20and%20Capstone/31-interview-design-questions.md"><b>Day 31: Interview Design Questions</b><span>A checklist for "design an agent that…" interview prompts.</span><em>Read + code</em></a></li>
+  <li><a href="Phase%206%20-%20Interview%20Practice%20and%20Capstone/32-mixed-hard-problem.md"><b>Day 32: Mixed Hard Problem</b><span>The agent reset the wrong user's password. Debug it from traces.</span><em>Read + code</em></a></li>
+  <li><a href="Phase%206%20-%20Interview%20Practice%20and%20Capstone/33-capstone-project.md"><b>Day 33: Capstone Project</b><span>A reading-list agent with tools, RAG, memory, evals, guardrails, traces and a restart it must survive.</span><em>Capstone</em></a></li>
+  <li><a href="Phase%206%20-%20Interview%20Practice%20and%20Capstone/34-final-review.md"><b>Day 34: Final Review</b><span>The one core idea of each phase, from memory.</span><em>Read + code</em></a></li>
+</ol>
+
+---
+
+## 8. Project Arena: Agent Orchestration System
 
 Most agent projects are one agent in a demo. This one is a multi-agent system: a supervisor that delegates, real memory, and escalation to a human. You build it as a game.
 
@@ -141,8 +177,8 @@ Most agent projects are one agent in a demo. This one is a multi-agent system: a
 
 ---
 
-## 7. Where to start
+## 9. Where to start
 
 - **New to agents?** Start at [Day 1](Phase%201%20-%20Agent%20Foundations/01-what-is-an-ai-agent.md) and do one day at a time.
 - **Already built a tool-calling loop?** Take the Day 5 and Day 11 quizzes. If they're easy, jump to [Phase 3](Phase%203%20-%20RAG%2C%20Memory%2C%20and%20Evals/13-rag-basics.md).
-- **Interview this week?** Do [Day 27](Phase%204%20-%20Production%20and%20Interview%20Practice/27-interview-design-questions.md), [Day 28](Phase%204%20-%20Production%20and%20Interview%20Practice/28-mixed-hard-problem.md) and [Day 30](Phase%204%20-%20Production%20and%20Interview%20Practice/30-final-review.md) first, then fill gaps.
+- **Interview this week?** Do [Day 31](Phase%206%20-%20Interview%20Practice%20and%20Capstone/31-interview-design-questions.md), [Day 32](Phase%206%20-%20Interview%20Practice%20and%20Capstone/32-mixed-hard-problem.md) and [Day 34](Phase%206%20-%20Interview%20Practice%20and%20Capstone/34-final-review.md) first, then fill gaps.

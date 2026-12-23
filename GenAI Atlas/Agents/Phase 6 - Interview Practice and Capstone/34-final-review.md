@@ -1,25 +1,26 @@
-# Day 30: Final Review
+# Day 34: Final Review
 
 ## Concept
 
-No new material today — this is a deliberate consolidation pass. The 30 days covered four layers, and the point of this review is to be able to state, from memory, the one core idea of each layer and how they connect:
+No new material today — this is a deliberate consolidation pass. The path covered five layers, and the point of this review is to be able to state, from memory, the one core idea of each layer and how they connect:
 
 - **Foundations (Days 1-5):** an agent is a loop, not a call. The loop's state is everything it knows, re-serialized every step because inference is stateless. Every failure mode traces back to a wrong intermediate state being treated as ground truth with nothing catching it.
 - **Tools and execution (Days 6-12):** the model requests, your code executes — that's a trust boundary, not a formality. Schema quality determines call accuracy. Errors are data to feed back into the loop, not exceptions to crash on. Retries need idempotency awareness, not blind repetition.
 - **RAG, memory, evals (Days 13-20):** retrieval quality bottlenecks the whole RAG pipeline — the generation step trusts whatever context it's given. Grounding requires citation *and* verification, not just instruction. Memory splits into episodic/semantic/procedural, and injecting it is itself a retrieval problem with its own budget. Evals exist because agent behavior is non-deterministic — without a fixed suite you can't tell improvement from noise.
-- **Production (Days 21-29):** guardrails are deterministic code, not a polite request to the model. Human-in-the-loop is scoped to where risk justifies the delay, not applied uniformly. Observability means structured, queryable traces, not print statements. Cost grows faster than step count because context accumulates. Architecture splits are justified by role incoherence, not tool count.
+- **Production (Days 21-26):** guardrails are deterministic code, not a polite request to the model. Human-in-the-loop is scoped to where risk justifies the delay, not applied uniformly. Observability means structured, queryable traces, not print statements. Cost grows faster than step count because context accumulates. Architecture splits are justified by role incoherence, not tool count.
+- **Harness (Days 27-30):** agent = model + harness. The harness decides when work is done, not the agent. MCP standardises how tools connect, not whether to trust them. Sandboxes limit damage, and checks stay out of the agent's reach. Anything not saved outside the conversation is lost on restart.
 
-The thread connecting all four layers: **agents fail when something goes unchecked** — an unchecked assumption, an unvalidated tool call, an unverified citation, an unbounded loop, an unlogged step. Every mitigation taught in this path is some form of an explicit check inserted at a point the model itself has no built-in reason to look back and verify.
+The thread connecting all five layers: **agents fail when something goes unchecked** — an unchecked assumption, an unvalidated tool call, an unverified citation, an unbounded loop, an unlogged step. Every mitigation taught in this path is some form of an explicit check inserted at a point the model itself has no built-in reason to look back and verify.
 
 ## Coding Problem
 
-Write `audit_agent_design(design: dict) -> list[str]` that takes a spec like `{"has_termination_condition": bool, "validates_tool_calls": bool, "has_guardrails": bool, "has_tracing": bool, "has_evals": bool}` and returns a list of missing-safeguard warnings (one string per `False` value, naming which safeguard is missing and, briefly, why it matters — e.g. `"Missing termination condition: agent can loop indefinitely without a step/cost ceiling"`). This is a compressed version of the review checklist you should be able to run against any agent design, including your own capstone from Day 29.
+Write `audit_agent_design(design: dict) -> list[str]` that takes a spec like `{"has_termination_condition": bool, "validates_tool_calls": bool, "has_guardrails": bool, "has_tracing": bool, "has_evals": bool}` and returns a list of missing-safeguard warnings (one string per `False` value, naming which safeguard is missing and, briefly, why it matters — e.g. `"Missing termination condition: agent can loop indefinitely without a step/cost ceiling"`). This is a compressed version of the review checklist you should be able to run against any agent design, including your own capstone from Day 33.
 
 ## Quiz
 
 ### Question 1: The Common Thread
 
-**What single idea connects the failure modes and mitigations across all four phases of this path?**
+**What single idea connects the failure modes and mitigations across all five layers of this path?**
 
 A) Bigger models fix every failure mode
 B) Agents fail when some intermediate state or assumption goes unchecked; nearly every mitigation taught is an explicit validation step inserted where the model has no built-in reason to look back

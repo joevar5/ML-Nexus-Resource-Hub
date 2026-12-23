@@ -235,7 +235,7 @@
         view.innerHTML = `<div class="sdd">
             <header class="sdd-head">
                 <div><h1 class="sdd-h1">System Design, one system a day</h1>
-                    <p class="sdd-lede">${days.length} days, from one server to a stock exchange. Weeks 1–2 teach the building blocks every system reuses; weeks 3–5 put them to work, one system a day. Each day: read the brief, learn it, answer five questions for stars, and on system days build the architecture for a gold star.</p></div>
+                    <p class="sdd-lede">${days.length} days, from one server to a stock exchange. Weeks 1–3 teach the building blocks every system reuses; weeks 4–7 put them to work, one system a day. Each day: read the brief, learn it, answer five questions for stars, and on system days build the architecture for a gold star.</p></div>
                 <div class="sdd-stats"><div><b>${totals.stars}<small> / ${totals.maxStars}</small></b><span>Stars</span></div>
                     <div><b class="g">${totals.gold}<small> / ${totals.maxGold}</small></b><span>Gold</span></div>
                     <div><b>${totals.done}<small> / ${days.length}</small></b><span>Days done</span></div></div>

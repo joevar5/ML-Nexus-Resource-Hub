@@ -226,7 +226,7 @@
       "caption": "Thought: I need last week's signup numbers.",
       "explain": [
         "The runtime builds a prompt from the **system instructions + goal + history** and calls the LLM.",
-        "**Thought:** the model reasons about the current state: what it knows, what it still needs, and what to do next."
+        "**Thought:** the model looks at what it has so far and decides what's missing. Here, that's the real signup numbers."
       ],
       "callouts": [
         {
@@ -279,7 +279,7 @@
       },
       "caption": "Action: a tool name plus arguments.",
       "explain": [
-        "**Action:** instead of an answer, the model produces a structured command: a **tool name plus arguments**.",
+        "**Action:** instead of an answer, the model asks for a tool by **name, with arguments**.",
         "The runtime parses it, checks the tool is in its registry, and runs it."
       ],
       "callouts": [
@@ -436,7 +436,7 @@
       "caption": "A login outage on Tuesday explains the drop.",
       "explain": [
         "With enough information, the model emits a clearly reserved format: `Final Answer: <result>`.",
-        "The runtime checks for it after **every** turn. The format must be strict enough that a normal sentence can never be mistaken for it."
+        "The runtime checks for it after **every** turn. Pick a marker an ordinary sentence would never start with."
       ],
       "callouts": [
         {
@@ -505,7 +505,7 @@
       "caption": "40 minutes, 200 identical searches, costs still climbing.",
       "explain": [
         "A team ships a research agent and steps away. Forty minutes later it has called the same search tool **over 200 times**, with API costs climbing the whole time.",
-        "Nothing was wrong with the model. **A loop with no exit condition is just an infinite loop with extra steps.**"
+        "Nothing was wrong with the model. **It can't get bored or notice the bill, so your code has to.**"
       ]
     },
     {
@@ -555,9 +555,9 @@
       },
       "caption": "Checked on every turn, all four of them.",
       "explain": [
-        "**Final-answer detection:** a strict, reserved format. **Step budget:** `max_iterations`, 10–15 to start, no exceptions.",
-        "**Repeated-action detection:** the same tool and arguments more than 2–3 times is a stall, not persistence. **Graceful fallback:** *\"I could not find an answer after N steps.\"*",
-        "Keep the **scratchpad** in check too: past 70–80% of the context window, summarise the oldest turns instead of dropping them silently."
+        "**Final-answer detection:** a strict, reserved format. **Step budget:** 10–15 to start. It catches the problems you didn't predict.",
+        "**Repeated-action detection:** the same tool with the same arguments for a third time means it's going in circles. **Graceful fallback:** say what was tried and what's missing, never a guess.",
+        "Keep the **scratchpad** in check too: when it's about three-quarters full, shorten the oldest steps into a summary."
       ],
       "callouts": [
         {

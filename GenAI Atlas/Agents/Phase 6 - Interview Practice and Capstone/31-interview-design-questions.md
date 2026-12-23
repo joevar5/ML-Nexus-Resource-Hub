@@ -1,4 +1,4 @@
-# Day 27: Interview Design Questions
+# Day 31: Interview Design Questions
 
 ## Concept
 
@@ -10,7 +10,7 @@ A structure that reliably covers what's expected, in order:
 2. **State the loop and tools.** What's the agent loop shape (Day 2), and what's the minimal tool set (Day 6-7)? Keep it to what the task actually needs — listing 20 speculative tools reads as not having thought about scope.
 3. **Address grounding.** If the task involves answering questions, where does the agent's knowledge come from — RAG (Day 13), and how is it kept accurate (citations, Day 15)?
 4. **Address safety explicitly.** Guardrails (Day 21) and human-in-the-loop (Day 22) for the specific actions this agent can take — not generically, tied to the actual risk identified in step 1.
-5. **Address failure and observability.** How do you know it's working (evals, Day 18) and how do you debug it when it's not (tracing, Day 23-24)?
+5. **Address failure and observability.** How do you know it's working (evals, Day 18) and how do you debug it when it's not (tracing, Day 23-24)? For agents that run code or work for hours, also say what checks the work before it counts as done (Day 29) and how it recovers from a restart (Day 30).
 6. **Address cost/scale only if asked, or briefly if time allows.** This is usually a secondary concern relative to correctness and safety unless the interviewer specifically probes it.
 
 The single most common weak answer: jumping straight to "I'd use LangGraph with a ReAct loop and a vector database" without first establishing what the agent is actually allowed to do and what happens when it's wrong. Tool/framework choice is the least interesting part of the answer — the risk model and the failure-handling plan are what distinguish a strong answer.
