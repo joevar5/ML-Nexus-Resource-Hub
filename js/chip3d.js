@@ -1,9 +1,7 @@
-// "Inside an H100": a 3D GPU you can turn and zoom into. A lesson places <div data-chip3d></div>;
-// LessonUI.render() calls Chip3D.mountAll(). Three.js (~200 KB) loads only when the widget scrolls near the screen.
+// "Inside an H100": a 3D GPU you can turn and zoom into, placed with <div data-scene3d="h100"></div>.
+// This file is only the chip; the stage, camera, tabs and still-picture fallback live in scene3d.js.
 (function () {
-    const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.188.0/+esm';
-    const ROOM_URL = 'https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/environments/RoomEnvironment.js/+esm';
-    const AMBER = 0xffb224;
+    const { esc, calm } = Scene3D;
 
     // ---------- the chip as data (units are arbitrary; the floorplan is simplified) ----------
     // Full GH100: 8 GPCs x 18 SMs = 144. An H100 SXM5 ships with 132 of them on.
@@ -41,41 +39,12 @@
         { tab: 'Lanes', title: '32 lanes do the same thing at once', on: ['lanes'],
           text: 'Each small cube is a lane that does one multiply-add at a time. The scheduler gives all 32 the same instruction, each with its own number to work on. The tensor core next to them handles whole matrix blocks.',
           stats: [[`4 × 32 = ${LANES}`, 'lanes in one SM'], [`${SM_ON} × ${LANES} = ${(SM_ON * LANES).toLocaleString('en-US')}`, 'lanes on the chip']] },
-        { tab: 'Data trip', title: 'Follow one number to a lane', on: [], hops: true },
+        { tab: 'Data trip', title: 'Follow one number to a lane', html: hopsHtml, mount: runHops },
     ];
 
-    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const ease = t => t < .5 ? 4 * t * t * t : 1 - (2 - 2 * t) ** 3 / 2;
-
     // ---------- the scene ----------
-    async function buildScene(stage, onPick) {
-        const [T, { RoomEnvironment }] = await Promise.all([import(THREE_URL), import(ROOM_URL)]);
-        const renderer = new T.WebGLRenderer({ antialias: true, alpha: true }); // throws when WebGL is missing
-        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-        renderer.toneMapping = T.NeutralToneMapping;
-        const canvas = renderer.domElement;
-        stage.prepend(canvas);
-
-        const scene = new T.Scene(), cam = new T.PerspectiveCamera(32, 1, 0.02, 120);
-        const pmrem = new T.PMREMGenerator(renderer);
-        scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-        scene.environmentIntensity = 0.5;
-        pmrem.dispose();
-        const sun = new T.DirectionalLight(0xffffff, 1.3);
-        sun.position.set(-6, 12, 7);
-        scene.add(sun);
-
-        const box = new T.BoxGeometry(1, 1, 1), mats = {};
-        const mat = (name, color, rough = .45, metal = .35) => mats[name] = Object.assign(new T.MeshStandardMaterial({ color, roughness: rough, metalness: metal, emissive: AMBER, emissiveIntensity: 0 }), { base: new T.Color(color) });
-        const add = (parent, m, x, y, z, w, h, d) => { const o = new T.Mesh(box, m); o.position.set(x, y + h / 2, z); o.scale.set(w, h, d); parent.add(o); return o; };
-        const M = new T.Matrix4(), Q = new T.Quaternion();
-        const many = (parent, m, list) => { // list: [x, y, z, w, h, d], y is the bottom
-            const o = new T.InstancedMesh(box, m, list.length);
-            list.forEach(([x, y, z, w, h, d], i) => o.setMatrixAt(i, M.compose(new T.Vector3(x, y + h / 2, z), Q, new T.Vector3(w, h, d))));
-            parent.add(o);
-            return o;
-        };
+    function build(k, w) {
+        const { T, V, scene, mat, mats, add, put, many } = k;
 
         // package
         add(scene, mat('board', 0x16181d, .8, .1), 0, -.5, 0, 18.4, .3, 15.4);
@@ -121,10 +90,9 @@
 
         // ---------- where things are ----------
         let home = SMS[HOME_SM], hidden = -1;
-        const inSm = (x, y, z) => new T.Vector3(home.x + x * K, .3 + y * K, home.z + z * K);
-        const V = (x, y, z) => new T.Vector3(x, y, z);
+        const inSm = (x, y, z) => V(home.x + x * K, .3 + y * K, home.z + z * K);
         const openSm = open => { // swap the plain tile for the detailed one
-            const set = (i, on) => { const t = tile(lit[i]); smMesh.setMatrixAt(i, M.compose(V(t[0], t[1] + t[4] / 2, t[2]), Q, on ? V(t[3], t[4], t[5]) : V(0, 0, 0))); };
+            const set = (i, on) => put(smMesh, i, on ? tile(lit[i]) : [0, 0, 0, 0, 0, 0]);
             if (hidden >= 0) set(hidden, true);
             hidden = open ? lit.indexOf(home) : -1;
             if (open) { set(hidden, false); sm.position.set(home.x, .3, home.z); }
@@ -142,160 +110,35 @@
             () => [...views.sm().slice(0, 4), [['L1 / shared memory', inSm(1.2, .9, 4)]]], () => [...views.block().slice(0, 4), [['Registers', inSm(-1.2, 1, .28)]]], () => [...views.block().slice(0, 4), [['Lanes', inSm(-1.6, 1.1, 2.3)]]]];
         const dotSize = [.24, .13, .024, .011, .011];
 
-        // ---------- camera, labels, drawing on demand ----------
-        const labels = document.createElement('div');
-        labels.className = 'c3-labels'; labels.setAttribute('aria-hidden', 'true');
-        stage.append(labels);
-        let view = null, tags = [], frame = 0, moving = null, ro;
-        const cur = { t: V(0, 0, 0), d: 40, yaw: -.9, tilt: .6 };
-        const goal = {};
-        const fit = () => Math.max(1, 1.35 / cam.aspect); // step back on narrow screens
-        const draw = () => {
-            const d = cur.d * fit(), c = Math.cos(cur.tilt);
-            cam.position.set(cur.t.x + Math.sin(cur.yaw) * c * d, cur.t.y + Math.sin(cur.tilt) * d, cur.t.z + Math.cos(cur.yaw) * c * d);
-            cam.lookAt(cur.t);
-            renderer.render(scene, cam);
-            const w = stage.clientWidth, h = stage.clientHeight, p = V(0, 0, 0);
-            tags.forEach(([el, at]) => { p.copy(at).project(cam); el.style.transform = `translate(${(p.x + 1) / 2 * w}px, ${(1 - p.y) / 2 * h}px) translate(-50%, -100%)`; });
-        };
-        const tick = now => {
-            frame = 0;
-            if (moving) {
-                const k = Math.min(1, (now - moving.t0) / moving.ms), e = ease(Math.max(0, k)), a = moving.from, b = moving.to;
-                cur.d = a.d * (b.d / a.d) ** e; // even zoom speed across a 50x range
-                const s = Math.abs(a.d - b.d) < a.d * .05 ? e : (a.d - cur.d) / (a.d - b.d); // the target lands together with the zoom
-                cur.t.lerpVectors(a.t, b.t, s);
-                cur.yaw = a.yaw + (b.yaw - a.yaw) * e; cur.tilt = a.tilt + (b.tilt - a.tilt) * e;
-                for (const n in mats) { mats[n].color.lerpColors(moving.col[n][0], goal[n].color, e); mats[n].emissiveIntensity = moving.col[n][1] + (goal[n].glow - moving.col[n][1]) * e; }
-                if (moving.dot) { dot.position.lerpVectors(moving.dot[0], moving.dot[1], s); dot.scale.setScalar(moving.dot[2] * (moving.dot[3] / moving.dot[2]) ** e); }
-                if (k >= 1) { const done = moving.done; moving = null; labels.classList.add('is-on'); done?.(); }
-            }
-            draw();
-            if (moving) frame = requestAnimationFrame(tick);
-        };
-        const redraw = () => { frame ||= requestAnimationFrame(tick); };
-
-        function go(v, on, { ms = 1500, dotTo = null, done } = {}) {
-            const [t, d, yaw, tilt, marks] = v;
-            view = { yaw, tilt };
-            for (const n in mats) {
-                const hot = on.includes(n);
-                goal[n] = { color: hot ? new T.Color(AMBER) : mats[n].base.clone(), glow: hot ? .1 : 0 };
-            }
-            labels.classList.remove('is-on');
-            labels.replaceChildren(...(tags = marks.map(([name, at]) => { const el = document.createElement('span'); el.textContent = name; return [el, at]; })).map(x => x[0]));
-            const col = {};
-            for (const n in mats) col[n] = [mats[n].color.clone(), mats[n].emissiveIntensity];
-            moving = { t0: performance.now(), ms: calm() ? 1 : ms, from: { ...cur, t: cur.t.clone() }, to: { t, d, yaw, tilt }, col, done,
-                dot: dotTo && [dot.visible ? dot.position.clone() : dotTo.at.clone(), dotTo.at, dot.visible ? dot.scale.x : dotTo.size, dotTo.size] };
-            dot.visible = !!dotTo;
-            redraw();
-        }
-
-        // drag or arrow keys turn the chip; up-and-down swipes still scroll the page
-        const turn = (dx, dy) => {
-            if (moving || !view) return;
-            cur.yaw = Math.max(view.yaw - 1.4, Math.min(view.yaw + 1.4, cur.yaw - dx));
-            cur.tilt = Math.max(.25, Math.min(1.5, cur.tilt + dy));
-            redraw();
-        };
-        let drag = null;
-        canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY }; canvas.setPointerCapture(e.pointerId); });
-        canvas.addEventListener('pointermove', e => { if (!drag) return; turn((e.clientX - drag.x) * .006, (e.clientY - drag.y) * .005); drag.x = e.clientX; drag.y = e.clientY; });
-        canvas.addEventListener('pointercancel', () => { drag = null; });
-        canvas.addEventListener('pointerup', e => {
-            const click = drag && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5;
-            drag = null;
-            if (!click || moving) return;
-            const r = canvas.getBoundingClientRect(), ray = new T.Raycaster();
-            ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam);
-            const hit = ray.intersectObject(smMesh)[0];
-            if (hit && hidden < 0) { home = lit[hit.instanceId]; onPick(); }
-        });
-        stage.addEventListener('keydown', e => {
-            const k = { ArrowLeft: [-.12, 0], ArrowRight: [.12, 0], ArrowUp: [0, .1], ArrowDown: [0, -.1] }[e.key];
-            if (k) { e.preventDefault(); turn(...k); }
-        });
-
-        ro = new ResizeObserver(() => {
-            const w = stage.clientWidth, h = stage.clientHeight;
-            if (!w || !h) return;
-            renderer.setSize(w, h, false);
-            cam.aspect = w / h; cam.updateProjectionMatrix();
-            redraw();
-        });
-        ro.observe(stage);
-
+        k.onPick(smMesh, i => { if (hidden < 0) { home = lit[i]; w.show(2); } });
         return {
-            step(i) { openSm(i >= 2); go(views[['pkg', 'chip', 'sm', 'block'][i]](), STEPS[i].on); },
-            hop(i, done) { openSm(true); go(hopView[i](), HOPS[i].on, { ms: i ? 1700 : 1400, dotTo: { at: hopAt[i](), size: dotSize[i] }, done }); },
-            destroy() {
-                cancelAnimationFrame(frame); moving = null; ro.disconnect();
-                scene.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); o.dispose?.(); });
-                scene.environment.dispose(); renderer.dispose(); renderer.forceContextLoss();
+            step(i) { openSm(i >= 2); dot.visible = false; k.go(views[['pkg', 'chip', 'sm', 'block'][i]](), STEPS[i].on); },
+            hop(i, done) {
+                openSm(true);
+                const to = hopAt[i](), size = dotSize[i], from = dot.visible ? dot.position.clone() : to, was = dot.visible ? dot.scale.x : size;
+                dot.visible = true;
+                k.go(hopView[i](), HOPS[i].on, { ms: i ? 1700 : 1400, done, tween(e, s) { dot.position.lerpVectors(from, to, s); dot.scale.setScalar(was * (size / was) ** e); } });
             },
         };
     }
 
-    // ---------- the widget: works as a step-by-step explainer even if the 3D never loads ----------
-    let live = []; // widgets on the current page
-    function mount(el) {
-        el.className = 'c3';
-        el.innerHTML = `
-            <div class="c3-top"><span class="c3-tag">Look inside</span><b>NVIDIA H100, from the package to one lane</b></div>
-            <div class="c3-stage" tabindex="0" role="img" aria-label="3D model of an H100 GPU. The text below describes each view. Arrow keys turn it.">
-                <img src="assets/chip3d/h100.jpg" alt="" loading="lazy"><p class="c3-hint">Drag to turn</p></div>
-            <div class="c3-tabs" role="group" aria-label="Zoom level">${STEPS.map((s, i) => `<button type="button" data-i="${i}"><i>${i + 1}</i>${esc(s.tab)}</button>`).join('')}</div>
-            <div class="c3-body" aria-live="polite"></div>`;
-        const stage = el.querySelector('.c3-stage'), body = el.querySelector('.c3-body'), tabs = [...el.querySelectorAll('.c3-tabs button')];
-        const w = { scene: null, dead: false, timer: 0 };
-        let step = 0;
-
+    // ---------- the "Data trip" tab: five hops that play by themselves ----------
+    function hopsHtml() {
+        return `<p class="c3-now"></p><div class="c3-hops">${HOPS.map((h, i) => `<button type="button" data-hop="${i}"><span>${esc(h.name)}</span><i style="--w:${h.bar / 6}%"></i><b>${esc(h.cycles)}</b></button>`).join('')}</div>
+            <p class="c3-note">Wait in clock cycles. Approximate; it varies by GPU generation.</p>`;
+    }
+    function runHops(w) {
+        const rows = [...w.body.querySelectorAll('.c3-hops button')];
         const showHop = i => {
             clearTimeout(w.timer);
-            body.querySelectorAll('.c3-hops button').forEach((b, k) => { b.classList.toggle('is-on', k === i); b.setAttribute('aria-pressed', k === i); });
-            body.querySelector('.c3-now').textContent = HOPS[i].text;
-            const next = () => { if (!calm() && i < HOPS.length - 1) w.timer = setTimeout(showHop, 1900, i + 1); };
-            if (w.scene) w.scene.hop(i, next);
+            rows.forEach((b, n) => { b.classList.toggle('is-on', n === i); b.setAttribute('aria-pressed', n === i); });
+            w.body.querySelector('.c3-now').textContent = HOPS[i].text;
+            w.model?.hop(i, () => { if (!calm() && i < HOPS.length - 1) w.timer = setTimeout(showHop, 1900, i + 1); });
         };
-        const show = i => {
-            step = i;
-            clearTimeout(w.timer);
-            const s = STEPS[i];
-            tabs.forEach((b, k) => { b.classList.toggle('is-on', k === i); b.setAttribute('aria-pressed', k === i); });
-            body.innerHTML = `<h4>${esc(s.title)}</h4>` + (s.hops
-                ? `<p class="c3-now"></p><div class="c3-hops">${HOPS.map((h, k) => `<button type="button" data-hop="${k}"><span>${esc(h.name)}</span><i style="--w:${h.bar / 6}%"></i><b>${esc(h.cycles)}</b></button>`).join('')}</div>
-                   <p class="c3-note">Wait in clock cycles. Approximate; it varies by GPU generation.</p>`
-                : `<p>${esc(s.text)}</p><dl>${s.stats.map(([v, k]) => `<div><dd>${esc(v)}</dd><dt>${esc(k)}</dt></div>`).join('')}</dl>`);
-            if (s.hops) showHop(0); else w.scene?.step(i);
-        };
-        tabs.forEach(b => b.addEventListener('click', () => show(+b.dataset.i)));
-        body.addEventListener('click', e => { const b = e.target.closest('[data-hop]'); if (b) showHop(+b.dataset.hop); });
-        show(0);
-
-        const near = new IntersectionObserver(async ([en]) => {
-            if (!en.isIntersecting) return;
-            near.disconnect();
-            try {
-                const scene = await buildScene(stage, () => show(2));
-                if (w.dead) return scene.destroy();
-                w.scene = scene;
-                el.classList.add('is-3d');
-                show(step);
-            } catch (e) {
-                console.warn('3D chip unavailable, keeping the still picture:', e);
-                stage.querySelector('canvas')?.remove();
-                el.classList.add('is-still');
-            }
-        }, { rootMargin: '300px' });
-        near.observe(stage);
-        w.destroy = () => { w.dead = true; clearTimeout(w.timer); near.disconnect(); w.scene?.destroy(); };
-        live.push(w);
+        rows.forEach((b, i) => b.addEventListener('click', () => showHop(i)));
+        showHop(0);
     }
 
-    window.Chip3D = {
-        counts: { all: SMS.length, on: SM_ON },
-        mountAll(root) { live.forEach(w => w.destroy()); live = []; root.querySelectorAll('[data-chip3d]').forEach(mount); },
-    };
-    console.assert(SMS.length === 144 && SM_ON === 132, 'chip3d: an H100 has 132 of 144 SMs on');
+    Scene3D.register('h100', { title: 'NVIDIA H100, from the package to one lane', label: '3D model of an H100 GPU.', img: 'h100.jpg', steps: STEPS, build });
+    console.assert(SMS.length === 144 && SM_ON === 132, 'h100: an H100 has 132 of 144 SMs on');
 })();

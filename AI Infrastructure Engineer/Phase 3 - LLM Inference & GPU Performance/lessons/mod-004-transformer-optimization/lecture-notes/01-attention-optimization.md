@@ -37,6 +37,8 @@ Use this everywhere; don't hand-roll attention.
 During autoregressive generation, K and V from prior tokens are reused. Cache
 them; only compute new tokens' Q.
 
+<div data-scene3d="kv-cache"></div>
+
 Memory cost: `batch × seq_len × layers × kv_heads × head_dim × 2 (K+V) × precision_bytes`.
 
 Llama-2-7B style (no GQA: kv_heads = 32), seq_len=4096, layers=32, head_dim=128, bf16:

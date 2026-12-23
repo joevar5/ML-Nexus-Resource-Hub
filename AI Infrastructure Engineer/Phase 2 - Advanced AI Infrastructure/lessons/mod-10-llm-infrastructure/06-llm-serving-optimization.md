@@ -160,9 +160,13 @@ def kv_tokens_that_fit(gpu_gb, util, weights_gb, kv_per_token_bytes, overhead_gb
     return max(0, int(kv_gb * 1e9 / kv_per_token_bytes))
 
 # Llama-3.1-8B, 16-bit weights (~16 GB) vs. 4-bit weights (~4.5 GB incl. scales)
-print(kv_tokens_that_fit(24, 0.90, 16.0, 128 * 1024))   # ≈ 30,900 tokens, about 15 requests of 2k tokens
+print(kv_tokens_that_fit(24, 0.90, 16.0, 128 * 1024))   # ≈ 31,300 tokens, about 15 requests of 2k tokens
 print(kv_tokens_that_fit(24, 0.90, 4.5, 128 * 1024))    # ≈ 119,000 tokens, about 58 requests of 2k tokens
 ```
+
+The same sum, drawn to scale:
+
+<div data-scene3d="kv-cache" data-step="3"></div>
 
 Shrinking the weights from 16 GB to about 4.5 GB didn't just save memory. It freed room for roughly **four times as many concurrent requests**, which is where much of the throughput gain from quantization comes from.
 

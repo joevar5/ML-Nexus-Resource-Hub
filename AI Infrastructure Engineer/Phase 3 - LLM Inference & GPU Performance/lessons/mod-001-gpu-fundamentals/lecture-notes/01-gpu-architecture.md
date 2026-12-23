@@ -152,7 +152,7 @@ first thing to check, and the most embarrassing thing to miss.
 
 A GPU chip is hierarchical: units inside units, from the whole package down to a single lane.
 
-<div data-chip3d></div>
+<div data-scene3d="h100"></div>
 
 The same hierarchy as a list:
 

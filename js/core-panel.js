@@ -102,7 +102,7 @@
         window.LessonUI?.stopScenes();
         root.classList.remove('is-in');
         document.documentElement.classList.remove('cp-open');
-        const done = () => { root.hidden = true; root.querySelector('.cp-body').innerHTML = ''; };
+        const done = () => { root.hidden = true; root.querySelector('.cp-body').innerHTML = ''; window.Scene3D?.mountAll(root); };
         matchMedia('(prefers-reduced-motion: reduce)').matches ? done() : setTimeout(done, 320);
         opener?.focus?.();
     }
@@ -118,6 +118,7 @@
             ${d.sourceNote ? `<p class="cp-note"><span class="material-symbols-outlined">info</span>${esc(d.sourceNote)}</p>` : ''}`,
         problem: () => `${d.problem.numbers?.length ? stats(d.problem.numbers) : ''}<h3 class="cp-h">What was breaking</h3>${list(d.problem.text)}`,
         how: () => `${d.how.scenes ? '<div class="cp-scenes" id="cp-scenes"></div>' : ''}
+            ${d.how.scene3d ? `<h3 class="cp-h">See it in 3D</h3><div data-scene3d="${esc(d.how.scene3d.name)}" data-step="${+d.how.scene3d.step || 0}"></div>` : ''}
             <h3 class="cp-h">Step by step</h3>
             <ol class="cp-steps">${d.how.steps.map((x, i) => `<li style="--i:${i}"><b>${i + 1}</b><span>${md(x)}</span></li>`).join('')}</ol>`,
         takeaways: () => `${d.predict?.length ? `<h3 class="cp-h"><span class="material-symbols-outlined">psychology_alt</span>Predict first, then see the numbers</h3>
@@ -157,6 +158,7 @@
         root.querySelector('[data-cp="prev"]').disabled = tab === 0;
         root.querySelector('.cp-next').innerHTML = tab === tabs.length - 1 ? 'Done<span class="material-symbols-outlined">check</span>' : `${tabs[tab + 1][1]}<span class="material-symbols-outlined">arrow_forward</span>`;
         if (tabs[tab][0] === 'how' && d.how.scenes) window.LessonUI?.mountScenes(body.querySelector('#cp-scenes'), 'animations/' + d.how.scenes);
+        window.Scene3D?.mountAll(body); // also frees the last tab's 3D model
         if (tabs[tab][0] === 'math') mountMath(body);
         if (tabs[tab][0] === 'takeaways') Object.entries(guesses).forEach(([g, o]) => markBox(body.querySelector(`.cp-guess[data-gi="${g}"]`), d.predict[g], o));
         if (tabs[tab][0] === 'quiz') { Object.entries(answers).forEach(([q, o]) => mark(+q, o)); score(); }

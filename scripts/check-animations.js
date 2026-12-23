@@ -253,6 +253,14 @@ function checkInterview(file, d) {
     if (!near(C({ params: 8 }).ratio, C().ratio) || !near(C({ link: 'pcie', accum: 4 }).ratio, C({ link: 'pcie' }).ratio / 4)) problems.push('comm-calc.js: ratio should ignore model size and shrink with accumulation');
 }
 
+// KV cache block (kv3d.js): must match Phase 3 mod-004 lesson 01 and Phase 2 mod-10 lesson 06.
+{
+    const K = require('../js/kv3d.js'), all = { heads: true, window: true, share: true }, none = {};
+    if (K.perToken(8) !== 128 * 1024 || K.chat(4096, 32).toExponential(1) !== '2.1e+9' || K.chat(4096, 8).toExponential(1) !== '5.4e+8') problems.push('kv3d.js: sizes no longer match the lesson');
+    if (K.users(16) !== 15 || K.users(4.5) !== 58) problems.push('kv3d.js: chats per GPU no longer match the lesson');
+    if (K.left(none) !== K.chat(4096, 8) || K.left({ heads: true }) * 8 !== K.left(none) || K.left(all) * 2 !== K.left({ ...all, share: false })) problems.push('kv3d.js: the three cuts are wrong');
+}
+
 // Interview Room helpers in interview.js: suggested rating and where "Continue" goes.
 {
     const I = require('../js/interview.js');
@@ -441,6 +449,17 @@ for (const file of walk(ROOT).filter(f => f.endsWith('.md') && !f.startsWith(ANI
     for (const [, key, val] of m[1].matchAll(/^(scenes|game|lab|sim|arena|deck|interview):\s*(.+)$/gm)) {
         lessons++;
         if (!fs.existsSync(path.join(ANIM, val.trim()))) say(file, `${key}: animations/${val.trim()} does not exist`);
+    }
+}
+
+// 3. every 3D model a page or panel asks for is registered, and its still picture exists
+{
+    const reg = {}, js = f => fs.readFileSync(path.join(ROOT, 'js', f), 'utf8');
+    for (const f of fs.readdirSync(path.join(ROOT, 'js'))) for (const [, name, rest] of js(f).matchAll(/Scene3D\??\.register\('([\w-]+)',([\s\S]*?)steps:/g)) reg[name] = rest.match(/img: '([^']+)'/)?.[1];
+    for (const [name, img] of Object.entries(reg)) if (!fs.existsSync(path.join(ROOT, 'assets/chip3d', img || '?'))) problems.push(`3D model ${name}: still picture ${img} is missing`);
+    for (const file of walk(ROOT).filter(f => f.endsWith('.md') || f.endsWith('.core.json'))) {
+        const s = fs.readFileSync(file, 'utf8'), m = s.match(/data-scene3d="([\w-]+)"/) || (file.endsWith('.json') && [0, JSON.parse(s).how?.scene3d?.name]);
+        if (m && m[1] && !reg[m[1]]) say(file, `3D model "${m[1]}" is not registered`);
     }
 }
 
