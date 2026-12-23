@@ -877,6 +877,9 @@ function cardSectionHtml(i, title, blurb, count, inner) {
 
 // Companies as 60-second stories (js/paper-stories.js with its DISSECTIONS settings): one bubble per team,
 // six slides per write-up from its core.json. #dissections/<post-slug> opens that write-up's story.
+// Logos in assets/logos; a team without one falls back to its first post's icon.
+const TEAM_LOGOS = { Meta: 'meta.svg', OpenAI: 'openai.svg', Spotify: 'spotify.svg', 'Character.AI': 'character-ai.png', vLLM: 'vllm.svg', Anyscale: 'anyscale.svg', Databricks: 'databricks.svg',
+    PyTorch: 'pytorch.svg', LMSYS: 'lmsys.png', Anthropic: 'anthropic.svg', Netflix: 'netflix.svg', Uber: 'uber.svg', Stripe: 'stripe.svg', DoorDash: 'doordash.svg' };
 const dissectionStoryPaths = () => {
     const teams = new Map();
     dissectionSections.flatMap(d => d.posts).filter(p => p.core).forEach(p => {
@@ -897,7 +900,7 @@ function dissectionStoriesHtml() {
         <header class="psr-head"><h3><span class="material-symbols-outlined">auto_stories</span>Teams · 60 seconds a write-up</h3>
             <p>Tap a team: the problem, how they fixed it, a quick call and the numbers, one write-up at a time.</p></header>
         <div class="psr-row">${dissectionStoryPaths().map((p, i) => `<button type="button" class="psr-b" data-story="${i}" style="--i:${i};--p:0">
-            <span class="psr-ring"><span class="psr-face"><span class="material-symbols-outlined">${p.icon}</span></span><span class="psr-n">${p.papers.length}</span></span>
+            <span class="psr-ring">${TEAM_LOGOS[p.name] ? `<span class="psr-face psr-logo"><img src="assets/logos/${TEAM_LOGOS[p.name]}" alt=""></span>` : `<span class="psr-face"><span class="material-symbols-outlined">${p.icon}</span></span>`}<span class="psr-n">${p.papers.length}</span></span>
             <span class="psr-name">${escapeHtml(p.name)}</span><small></small></button>`).join('')}</div></section>`;
 }
 function updateDissectionStories(view) {
@@ -1051,10 +1054,31 @@ function paperLineage(coreId) {
 // Reading paths as 60-second stories (js/paper-stories.js): one bubble per path, six slides per paper.
 // "Foundations" is a story only (not in PAPER_PATHS) so it adds no "Read before / next" links to the panels.
 const PAPER_STORY_EXTRA = ['Foundations', ['1706.03762', '1605.08695', '1612.03079', '1712.05889', '1912.01703', '2407.21783']];
-const PAPER_STORY_LOOK = [['bolt', '#2563eb'], ['memory', '#db2777'], ['call_split', '#7c3aed'], ['database', '#0891b2'], ['swap_horiz', '#ea580c'],
-    ['speed', '#4f46e5'], ['compress', '#be123c'], ['tune', '#a16207'], ['trending_up', '#9333ea'], ['foundation', '#475569']];
+// One drawing (40×40) and one accent colour per path. Classes: a = amber, m = faded, o = outline, l = line, al = amber line, d = dashed (css/paper-stories.css)
+const PAPER_STORY_LOOK = [
+    // causal attention map: each token looks back, diagonal lit
+    ['<rect x="3" y="3" width="7" height="7" rx="1.5" class="a"/><rect x="12" y="3" width="7" height="7" rx="1.5" class="m"/><rect x="21" y="3" width="7" height="7" rx="1.5" class="m"/><rect x="30" y="3" width="7" height="7" rx="1.5" class="m"/><rect x="3" y="12" width="7" height="7" rx="1.5"/><rect x="12" y="12" width="7" height="7" rx="1.5" class="a"/><rect x="21" y="12" width="7" height="7" rx="1.5" class="m"/><rect x="30" y="12" width="7" height="7" rx="1.5" class="m"/><rect x="3" y="21" width="7" height="7" rx="1.5"/><rect x="12" y="21" width="7" height="7" rx="1.5"/><rect x="21" y="21" width="7" height="7" rx="1.5" class="a"/><rect x="30" y="21" width="7" height="7" rx="1.5" class="m"/><rect x="3" y="30" width="7" height="7" rx="1.5"/><rect x="12" y="30" width="7" height="7" rx="1.5"/><rect x="21" y="30" width="7" height="7" rx="1.5"/><rect x="30" y="30" width="7" height="7" rx="1.5" class="a"/>', '#2563eb'],
+    // blocks packed into a fixed box, the last one dropping in
+    ['<path class="l" d="M5 9v26h30V9"/><rect x="9" y="22" width="10" height="9" rx="1.5"/><rect x="21" y="27" width="10" height="4" rx="1.5"/><rect x="9" y="15" width="10" height="5" rx="1.5" class="m"/><rect x="21" y="8" width="10" height="9" rx="1.5" class="a"/><path class="l al" d="M26 19.5v4.5"/>', '#db2777'],
+    // one model bar cut across three GPUs
+    ['<rect x="3" y="5" width="10" height="9" rx="1.5"/><rect x="15" y="5" width="10" height="9" rx="1.5" class="a"/><rect x="27" y="5" width="10" height="9" rx="1.5"/><path class="l" d="M8 17v6M20 17v6M32 17v6"/><rect x="4" y="26" width="8" height="8" rx="1.5" class="o"/><rect x="16" y="26" width="8" height="8" rx="1.5" class="o"/><rect x="28" y="26" width="8" height="8" rx="1.5" class="o"/>', '#7c3aed'],
+    // K and V rows: cached cells, the new one lit, a free slot
+    ['<rect x="3" y="8" width="7" height="10" rx="1.5"/><rect x="12" y="8" width="7" height="10" rx="1.5"/><rect x="21" y="8" width="7" height="10" rx="1.5" class="a"/><rect x="30" y="8" width="7" height="10" rx="1.5" class="o"/><rect x="3" y="22" width="7" height="10" rx="1.5"/><rect x="12" y="22" width="7" height="10" rx="1.5"/><rect x="21" y="22" width="7" height="10" rx="1.5" class="a"/><rect x="30" y="22" width="7" height="10" rx="1.5" class="o"/>', '#0891b2'],
+    // prefill takes the prompt at once, decode goes token by token
+    ['<rect x="3" y="7" width="14" height="26" rx="1.5"/><path class="l" d="M20.5 20h3"/><rect x="27" y="7" width="7" height="6" rx="1.5" class="a"/><rect x="27" y="17" width="7" height="6" rx="1.5" class="a"/><rect x="27" y="27" width="7" height="6" rx="1.5" class="o"/>', '#ea580c'],
+    // speculative decoding: jump over several accepted tokens
+    ['<path class="l al" d="M6.5 19C10 5 27 5 32 16"/><path class="l al" d="M27 14.5l5.3 2.3 2-5.4"/><rect x="3" y="23" width="7" height="9" rx="1.5"/><rect x="12" y="23" width="7" height="9" rx="1.5"/><rect x="21" y="23" width="7" height="9" rx="1.5"/><rect x="30" y="23" width="7" height="9" rx="1.5" class="a"/>', '#4f46e5'],
+    // 16 bits squeezed to 4 (drawn 8 to 2)
+    ['<rect x="3.0" y="5" width="3" height="11" rx="1"/><rect x="7.4" y="5" width="3" height="11" rx="1"/><rect x="11.8" y="5" width="3" height="11" rx="1"/><rect x="16.200000000000003" y="5" width="3" height="11" rx="1"/><rect x="20.6" y="5" width="3" height="11" rx="1"/><rect x="25.0" y="5" width="3" height="11" rx="1"/><rect x="29.400000000000002" y="5" width="3" height="11" rx="1"/><rect x="33.800000000000004" y="5" width="3" height="11" rx="1"/><path class="l" d="M5 19.5l9.5 5M35 19.5l-9.5 5"/><rect x="15" y="26" width="4" height="10" rx="1" class="a"/><rect x="21" y="26" width="4" height="10" rx="1" class="a"/>', '#be123c'],
+    // activations with one outlier past the 8-bit range
+    ['<rect x="3" y="28" width="5" height="7" rx="1.5"/><rect x="10" y="24" width="5" height="11" rx="1.5"/><rect x="17" y="20" width="5" height="15" rx="1.5"/><rect x="24" y="4" width="5" height="31" rx="1.5" class="a"/><rect x="31" y="26" width="5" height="9" rx="1.5"/><path class="l d" d="M3 15h18M32 15h5"/>', '#a16207'],
+    // mixture of experts: the router lights one expert
+    ['<path class="l" d="M10 20L28 6M10 20l18 4.7M10 20l18 14"/><path class="l al" d="M10 20l18-4.7"/><circle cx="8" cy="20" r="4.5"/><circle cx="31" cy="6" r="3.8" class="m"/><circle cx="31" cy="15.3" r="3.8" class="a"/><circle cx="31" cy="24.7" r="3.8" class="m"/><circle cx="31" cy="34" r="3.8" class="m"/>', '#9333ea'],
+    // stacked layers
+    ['<path d="M20 20l16 7-16 7-16-7z" class="m"/><path d="M20 13l16 7-16 7-16-7z"/><path d="M20 6l16 7-16 7-16-7z" class="a"/>', '#475569']
+];
 const paperStoryPaths = () => [...PAPER_PATHS, PAPER_STORY_EXTRA].map(([name, ids], i) => ({
-    name, icon: PAPER_STORY_LOOK[i % PAPER_STORY_LOOK.length][0], color: PAPER_STORY_LOOK[i % PAPER_STORY_LOOK.length][1],
+    name, art: PAPER_STORY_LOOK[i % PAPER_STORY_LOOK.length][0], color: PAPER_STORY_LOOK[i % PAPER_STORY_LOOK.length][1],
     papers: ids.map(paperRef).filter(p => p?.core)
 }));
 // Shared links: #papers/<path-slug> opens that path's story, #papers/<paper-slug> (e.g. flash-attention) opens that paper in its path
@@ -1072,7 +1096,7 @@ function paperStoriesHtml() {
         <header class="psr-head"><h3><span class="material-symbols-outlined">auto_stories</span>Reading paths · 60 seconds a paper</h3>
             <p>Tap a path: the problem, the trick, a quick guess and the numbers, one paper at a time.</p></header>
         <div class="psr-row">${paperStoryPaths().map((p, i) => `<button type="button" class="psr-b" data-story="${i}" style="--i:${i};--p:0">
-            <span class="psr-ring"><span class="psr-face"><span class="material-symbols-outlined">${p.icon}</span></span><span class="psr-n">${p.papers.length}</span></span>
+            <span class="psr-ring"><span class="psr-face"><svg class="psr-art" viewBox="0 0 40 40" aria-hidden="true">${p.art}</svg></span><span class="psr-n">${p.papers.length}</span></span>
             <span class="psr-name">${escapeHtml(p.name)}</span><small></small></button>`).join('')}</div></section>`;
 }
 
