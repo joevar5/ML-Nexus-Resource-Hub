@@ -32,9 +32,9 @@ knows:
   <a class="course-phase" href="Phase%202%20-%20Tools%20and%20Execution/06-tool-calling-basics.md">
     <span class="cp-num">Phase 2 · Days 6–12</span>
     <strong>Tools and Execution</strong>
-    <span class="cp-desc">Tool calling with schemas, errors, retries and structured output.</span>
-    <span class="cp-tags">Tool calling · JSON Schema · Retries · Multi-step</span>
-    <span class="cp-foot">6 lessons · 1 project <em>Open →</em></span>
+    <span class="cp-desc">Tool calling with schemas, errors and retries, then the workflow patterns built on top.</span>
+    <span class="cp-tags">Tool calling · JSON Schema · Retries · Routing · Reflection</span>
+    <span class="cp-foot">8 lessons · 1 project <em>Open →</em></span>
   </a>
   <a class="course-phase" href="Phase%203%20-%20RAG%2C%20Memory%2C%20and%20Evals/13-rag-basics.md">
     <span class="cp-num">Phase 3 · Days 13–20</span>
@@ -75,7 +75,7 @@ From Day 5 on, each lesson has four parts. Days 1–4 are shorter: an animation 
 | **Quiz** | A few questions to check you got it. |
 | **Interview practice** | Answer it out loud the way you would in an interview. |
 
-Days 12, 20 and 33 are projects that combine everything before them.
+Days 12, 20 and 33 are projects that combine everything before them. Days 11a and 11b are two short pattern lessons. Take them together with Day 11 or on a day of their own.
 
 ---
 
@@ -95,7 +95,7 @@ What an agent is, the loop, goals, state, and how agents fail.
 
 ## 3. Phase 2: Tools and Execution (Days 6–12)
 
-Give the loop tools, and handle every way a tool call goes wrong.
+Give the loop tools, handle every way a tool call goes wrong, and learn when plain code should run the steps.
 
 <ol class="step-list">
   <li><a href="Phase%202%20-%20Tools%20and%20Execution/06-tool-calling-basics.md"><b>Day 6: Tool Calling Basics</b><span>Describe functions; the model replies with a call instead of text.</span><em>Watch it</em></a></li>
@@ -104,6 +104,8 @@ Give the loop tools, and handle every way a tool call goes wrong.
   <li><a href="Phase%202%20-%20Tools%20and%20Execution/09-retries-and-fallbacks.md"><b>Day 9: Retries and Fallbacks</b><span>Backoff with jitter, retry limits and a fallback path.</span><em>Read + code</em></a></li>
   <li><a href="Phase%202%20-%20Tools%20and%20Execution/10-structured-output.md"><b>Day 10: Structured Output</b><span>Make the model's reply parse every time.</span><em>Read + code</em></a></li>
   <li><a href="Phase%202%20-%20Tools%20and%20Execution/11-multi-step-tool-use.md"><b>Day 11: Multi-Step Tool Use</b><span>Chain search → read → edit → test without losing the thread.</span><em>Read + code</em></a></li>
+  <li><a href="Phase%202%20-%20Tools%20and%20Execution/11a-chain-route-split.md"><b>Day 11a: Chain, Route, Split</b><span>When the steps are known, let code run them and keep the model for the work.</span><em>Read + code</em></a></li>
+  <li><a href="Phase%202%20-%20Tools%20and%20Execution/11b-check-and-revise.md"><b>Day 11b: Check and Revise</b><span>A second try helps only if the checker knows something the writer didn't.</span><em>Read + code</em></a></li>
   <li><a href="Phase%202%20-%20Tools%20and%20Execution/12-mini-project-research-assistant.md"><b>Day 12: Mini Project — Research Assistant</b><span>Search, read and synthesize: Days 6–11 in one agent.</span><em>Project</em></a></li>
 </ol>
 
@@ -132,11 +134,11 @@ Make it safe, observable and cheap.
 
 <ol class="step-list">
   <li><a href="Phase%204%20-%20Production/21-guardrails.md"><b>Day 21: Guardrails</b><span>Input, tool and output checks enforced outside the model.</span><em>Read + code</em></a></li>
-  <li><a href="Phase%204%20-%20Production/22-human-in-the-loop.md"><b>Day 22: Human-in-the-Loop</b><span>Pause for human approval on risky actions.</span><em>Read + code</em></a></li>
+  <li><a href="Phase%204%20-%20Production/22-human-in-the-loop.md"><b>Day 22: Human-in-the-Loop</b><span>Pause for human approval on risky actions, and earn autonomy in stages.</span><em>Read + code</em></a></li>
   <li><a href="Phase%204%20-%20Production/23-observability.md"><b>Day 23: Observability</b><span>Trace every LLM and tool call so a failed run can be rebuilt.</span><em>Read + code</em></a></li>
   <li><a href="Phase%204%20-%20Production/24-debugging-agents.md"><b>Day 24: Debugging Agents</b><span>Find the first wrong step from the trace alone.</span><em>Read + code</em></a></li>
   <li><a href="Phase%204%20-%20Production/25-cost-and-latency.md"><b>Day 25: Cost and Latency</b><span>Where the tokens and seconds go, and the lever for each.</span><em>Read + code</em></a></li>
-  <li><a href="Phase%204%20-%20Production/26-agent-architecture.md"><b>Day 26: Agent Architecture</b><span>One agent with many tools, or several agents?</span><em>Read + code</em></a></li>
+  <li><a href="Phase%204%20-%20Production/26-agent-architecture.md"><b>Day 26: Agent Architecture</b><span>One agent or several, four ways they work together, and how to pick.</span><em>Read + code</em></a></li>
 </ol>
 
 ---
@@ -181,4 +183,4 @@ Most agent projects are one agent in a demo. This one is a multi-agent system: a
 
 - **New to agents?** Start at [Day 1](Phase%201%20-%20Agent%20Foundations/01-what-is-an-ai-agent.md) and do one day at a time.
 - **Already built a tool-calling loop?** Take the Day 5 and Day 11 quizzes. If they're easy, jump to [Phase 3](Phase%203%20-%20RAG%2C%20Memory%2C%20and%20Evals/13-rag-basics.md).
-- **Interview this week?** Do [Day 31](Phase%206%20-%20Interview%20Practice%20and%20Capstone/31-interview-design-questions.md), [Day 32](Phase%206%20-%20Interview%20Practice%20and%20Capstone/32-mixed-hard-problem.md) and [Day 34](Phase%206%20-%20Interview%20Practice%20and%20Capstone/34-final-review.md) first, then fill gaps.
+- **Interview this week?** Do [Day 31](Phase%206%20-%20Interview%20Practice%20and%20Capstone/31-interview-design-questions.md), [Day 32](Phase%206%20-%20Interview%20Practice%20and%20Capstone/32-mixed-hard-problem.md) and [Day 34](Phase%206%20-%20Interview%20Practice%20and%20Capstone/34-final-review.md) first, then fill gaps. [Day 26](Phase%204%20-%20Production/26-agent-architecture.md) has the one-page table for choosing a pattern.

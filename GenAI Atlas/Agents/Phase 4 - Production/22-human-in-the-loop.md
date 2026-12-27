@@ -22,6 +22,17 @@ def maybe_require_approval(action: dict, risk_policy: dict) -> str:
 
 The design tension: too much HITL and the agent provides no efficiency gain over a human doing the task directly (every action waits on a person). Too little and you've removed the safety mechanism guardrails (Day 21) were meant to complement. The escalate-on-uncertainty pattern is usually the right target for a mature system — it requires the agent to have a real confidence signal (not just "always ask"), which is a harder engineering problem than the other two patterns but scales far better.
 
+### Trust is earned in stages
+
+Approval rules don't have to stay fixed. A safe launch starts strict and loosens as the evidence comes in:
+
+1. **Shadow.** The agent runs on real requests, but its answers go only to a log. Compare them with what your team actually did.
+2. **Assist.** The agent drafts, a person approves every action. Count how often they change something.
+3. **Limited.** The agent acts alone on small, reversible cases, such as refunds under $20. The rest still waits for a person.
+4. **Wider.** Raise one limit at a time, and only while the numbers hold.
+
+Write down the number that lets you move up *before* you start, for example "fewer than 2 edits in 100 drafts." Also agree what moves you back down. And build an off switch that stops every run at once, then test it before you need it.
+
 ## Coding Problem
 
 Write `maybe_require_approval(action, risk_policy, confidence_score, confidence_threshold)` extending the pattern above with escalate-on-uncertainty: even if `risk_policy` marks an action as `"low"` risk, return `"blocked_pending_approval"` if `confidence_score < confidence_threshold` (the agent isn't sure enough about this action, regardless of its baseline risk level). Otherwise fall through to the risk-based logic above.

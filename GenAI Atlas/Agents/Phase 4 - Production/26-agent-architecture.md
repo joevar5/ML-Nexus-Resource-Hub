@@ -1,24 +1,96 @@
+---
+level: Intermediate
+knows:
+  - workflow shapes and the check loop (Days 11a and 11b)
+  - tracing and cost (Days 23 and 25)
+---
+
 # Day 26: Agent Architecture
+
+> **Start with one agent. Add a second when the work splits into jobs you'd give to different people.**
 
 ## Concept
 
-"Should this be one agent or multiple?" is the central architecture question once a system grows past a simple loop. Two dominant patterns:
+Your support agent now has 20 tools. It picks the wrong one more often, and its prompt is three pages long. Someone suggests splitting it into several agents. Should you?
 
-**Single agent, many tools.** One LLM, one loop, a large registry of tools covering the whole task domain. Simpler to reason about and debug (one trace, Day 23) — but as the tool count grows, tool selection accuracy degrades (more overlapping/confusable options, Day 7), and the system prompt needed to describe all of them grows large enough to dilute attention on any single instruction.
+### 1. One agent or several?
 
-**Multi-agent, specialized roles.** Multiple agents, each with a narrow tool set and focused system prompt, coordinated by either a fixed pipeline or a "orchestrator" agent that routes subtasks to the right specialist. Examples: a research agent that only searches/reads, handing findings to a writing agent that only drafts, coordinated by a top-level agent that decides the sequence. This scales tool-selection accuracy (each agent only picks from a small, coherent set) at the cost of coordination complexity — now you have to get hand-offs between agents right, which is its own failure surface (Day 5's "compounding errors," but between agents instead of within one).
+**One agent, many tools** is easier to build and debug. There's one loop and one trace to read (Day 23). It weakens when tools start to look alike (Day 7) and the long prompt buries the rule that matters.
+
+**Several agents** each get a short prompt and a few tools, so each one picks well. The new problem is the hand-off: anything one agent forgets to pass on is lost.
 
 ```
-Single agent:            Multi-agent (orchestrated):
-                              orchestrator
-   [agent + 20 tools]      /       |        \
-                     research   writer    reviewer
+One agent:               Several agents:
+                              supervisor
+  [agent + 20 tools]       /      |       \
+                     research   writer   reviewer
                     (3 tools) (2 tools)  (2 tools)
 ```
 
-The decision rule that holds up in practice: **split when tool sets genuinely don't overlap in purpose and the task naturally decomposes into distinct roles a human team would also separate** (research vs. writing vs. review). Don't split just because there are "a lot of tools" — a single agent with 15 tools that are all variations on "query different data sources" is still one coherent role and splitting it adds coordination overhead without a corresponding accuracy gain. Splitting is a response to role incoherence, not tool count alone.
+**The rule: split by role, not by tool count.** Research, writing and review are different jobs, and a human team would separate them too. Fifteen tools that all look up data are one job, so splitting them adds hand-offs and fixes nothing.
 
-A related, narrower pattern worth knowing: **sub-agents as tools.** An orchestrator agent calls a specialist agent the same way it calls any other tool — the specialist runs its own internal loop and returns a final result, invisible to the orchestrator's own context. This bounds each specialist's context to its own subtask rather than accumulating the entire multi-agent conversation in one place, which is often the real motivation for the architecture, not just "division of labor."
+### 2. What it costs
+
+Anthropic measured its own systems: an agent used about **4 times** the tokens of a normal chat, and a multi-agent system about **15 times** ([source](https://www.anthropic.com/engineering/multi-agent-research-system)). They found it worth paying for wide research, where many searches run side by side. It fitted poorly when every agent needed the same context or had to wait for the others.
+
+So before splitting, try the cheaper fixes: clearer tool descriptions, a router (Day 11a), or loading only the tools this request needs.
+
+### 3. Four ways agents work together
+
+| Shape | How it works | Good for | Watch out for |
+|---|---|---|---|
+| **Supervisor** | One agent gives out the work and combines the results | Research, reports | The supervisor repeating a worker's mistake as fact |
+| **Handoff** | One agent passes the whole conversation to another | Support chats: triage, then billing | Two agents passing a customer back and forth |
+| **Shared board** | Agents read and update one shared record | Long jobs with many small parts | Two agents changing the same item |
+| **Debate** | Agents answer separately, then a judge decides | Rare, expensive decisions | Paying several times for the same opinion |
+
+If you're unsure, choose the supervisor. Every result returns to one place, so it's the easiest to trace and to stop.
+
+### 4. A worker is just a tool
+
+The simplest supervisor treats each worker as a tool (Day 6). It calls `research(brief)`, the worker runs its own loop, and only the final result comes back. The worker's 30 searches never fill the supervisor's context. That is often the real reason to split.
+
+But a worker sees only its brief. "Look into the refund issue" leaves it guessing. A good brief has four parts:
+
+```python
+brief = {
+    "goal": "Find why refunds rose in November",
+    "context": "Baseline is the August to October average. Ignore gift cards.",
+    "limits": "Read-only. At most 10 searches.",
+    "return": "Top 3 causes, each with a number and the ticket ids behind it",
+}
+```
+
+Asking for ticket ids matters. A cause with evidence can be checked. A cause without it becomes a "fact" as soon as the supervisor repeats it.
+
+### 5. Pick the simplest one that works
+
+Go down the list and stop at the first line that fits.
+
+| If... | Build | Learned on |
+|---|---|---|
+| one prompt does the job | A single call | Day 1 |
+| the steps never change | A chain | Day 11a |
+| there are a few kinds of request | A router | Day 11a |
+| the steps depend on what you find | One agent with tools | Day 2 |
+| the whole job can be planned up front | Plan, then run | Day 3 |
+| the work splits into separate roles, and is worth the cost | A supervisor with workers | Today |
+
+Two extras can be added to any line: **check and revise** (Day 11b) when quality matters and can be tested, and **human approval** (Day 22) when a mistake can't be undone.
+
+### 6. Names you may hear in an interview
+
+You don't need to build these, only to know what each one trades.
+
+- **[ReWOO](https://arxiv.org/abs/2305.18323):** plan every tool call at the start, run them all, then answer. Fewer model calls, but it can't react to a surprise.
+- **[CodeAct](https://arxiv.org/abs/2402.01030):** the agent writes one program that calls many tools, instead of asking for them one at a time. Fewer steps, but you need a real sandbox (Day 29).
+- **[Tree of Thoughts](https://arxiv.org/abs/2305.10601):** try several next steps, score them, and follow the best. Useful for puzzles and planning, and expensive for everything else.
+
+### Remember This
+
+- Split by role, not by tool count.
+- Workers see only their brief, so write a full one and ask for evidence.
+- The simplest design that passes your evals wins.
 
 ## Coding Problem
 

@@ -7,7 +7,7 @@ Agent system-design interview questions are usually open-ended prompts like "des
 A structure that reliably covers what's expected, in order:
 
 1. **Clarify scope first.** What actions can the agent actually take (read-only vs. can it modify state)? What's the failure cost if it's wrong (a wrong FAQ answer vs. a wrong refund)? This changes the entire design — don't skip straight to architecture.
-2. **State the loop and tools.** What's the agent loop shape (Day 2), and what's the minimal tool set (Day 6-7)? Keep it to what the task actually needs — listing 20 speculative tools reads as not having thought about scope.
+2. **State the loop and tools.** First say whether this needs an agent at all, or whether a chain or a router would do (Days 11a and 26). If it does, what's the agent loop shape (Day 2), and what's the minimal tool set (Day 6-7)? Keep it to what the task actually needs — listing 20 speculative tools reads as not having thought about scope.
 3. **Address grounding.** If the task involves answering questions, where does the agent's knowledge come from — RAG (Day 13), and how is it kept accurate (citations, Day 15)?
 4. **Address safety explicitly.** Guardrails (Day 21) and human-in-the-loop (Day 22) for the specific actions this agent can take — not generically, tied to the actual risk identified in step 1.
 5. **Address failure and observability.** How do you know it's working (evals, Day 18) and how do you debug it when it's not (tracing, Day 23-24)? For agents that run code or work for hours, also say what checks the work before it counts as done (Day 29) and how it recovers from a restart (Day 30).

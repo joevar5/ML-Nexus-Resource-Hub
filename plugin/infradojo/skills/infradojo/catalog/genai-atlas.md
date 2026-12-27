@@ -37,6 +37,8 @@ Each heading is a folder; each line is `file | title | page`.
 - 09-retries-and-fallbacks.md | Day 9: Retries and Fallbacks | atlas/agents/p2/09-retries-and-fallbacks
 - 10-structured-output.md | Day 10: Structured Output | atlas/agents/p2/10-structured-output
 - 11-multi-step-tool-use.md | Day 11: Multi-Step Tool Use | atlas/agents/p2/11-multi-step-tool-use
+- 11a-chain-route-split.md | Day 11a: Chain, Route, Split | atlas/agents/p2/11a-chain-route-split
+- 11b-check-and-revise.md | Day 11b: Check and Revise | atlas/agents/p2/11b-check-and-revise
 - 12-mini-project-research-assistant.md | Day 12: Mini Project — Research Assistant | atlas/agents/p2/12-mini-project-research-assistant
 
 ## GenAI Atlas/Agents/Phase 3 - RAG, Memory, and Evals
