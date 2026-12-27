@@ -56,7 +56,7 @@
     if (typeof module !== 'undefined') { module.exports = { LAYERS, logic, ICONS, key }; return; }
 
     const DIR = 'animations/deep-dives/', KEY = 'dd-trace';
-    const DATA_V = '20261213-3'; // bump when any .trace.json changes, so browsers refetch
+    const DATA_V = '20261227-1'; // bump when any .trace.json changes, so browsers refetch
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const fmt = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
     const ico = n => `<span class="ms" aria-hidden="true">${n}</span>`;

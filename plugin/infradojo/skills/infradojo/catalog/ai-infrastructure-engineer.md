@@ -22,7 +22,7 @@ Each heading is a folder; each line is `file | title | page`.
 
 ## AI Infrastructure Engineer/Phase 1 - Core AI Infrastructure & Foundations/lessons/mod-001-python-fundamentals/lecture-notes
 - 01-python-environment.md | Lecture 01: Python Environment & Dependency Management | infra/p1/mod-001-python-fundamentals/01-python-environment
-- 02-advanced-python.md | Lecture 02: Advanced Python for Infrastructure - Type Hints, Logging, and Configuration | infra/p1/mod-001-python-fundamentals/02-advanced-python
+- 02-advanced-python.md | Lecture 02: Type Hints, Logging and Configuration | infra/p1/mod-001-python-fundamentals/02-advanced-python
 - 03-python-devops.md | Lecture 03: Python for DevOps Operations | infra/p1/mod-001-python-fundamentals/03-python-devops
 - 04-async-programming.md | Lecture 04: Asynchronous Programming in Python | infra/p1/mod-001-python-fundamentals/04-async-programming
 - 05-testing-code-quality.md | Lecture 05: Testing with pytest & Code Quality | infra/p1/mod-001-python-fundamentals/05-testing-code-quality
@@ -37,6 +37,7 @@ Each heading is a folder; each line is `file | title | page`.
 - linux-build-lab.md | Linux Build Lab: Run a GPU Box Like an Engineer | infra/p1/mod-002-linux-essentials/build-lab/linux-build-lab
 
 ## AI Infrastructure Engineer/Phase 1 - Core AI Infrastructure & Foundations/lessons/mod-002-linux-essentials/lecture-notes
+- 00-set-up-linux.md | Lecture 00: Get a Linux Machine to Practise On | infra/p1/mod-002-linux-essentials/00-set-up-linux
 - 01-intro-to-linux.md | Lecture 01: Introduction to Linux and Command Line | infra/p1/mod-002-linux-essentials/01-intro-to-linux
 - 02-file-system-navigation.md | Lecture 02: File System and Navigation | infra/p1/mod-002-linux-essentials/02-file-system-navigation
 - 03-permissions-security.md | Lecture 03: Permissions and Security | infra/p1/mod-002-linux-essentials/03-permissions-security
@@ -120,6 +121,7 @@ Each heading is a folder; each line is `file | title | page`.
 - exercise-07-ml-workloads.md | Exercise 07: ML Workloads on Kubernetes | infra/p1/mod-006-kubernetes-intro/exercises/exercise-07-ml-workloads
 
 ## AI Infrastructure Engineer/Phase 1 - Core AI Infrastructure & Foundations/lessons/mod-006-kubernetes-intro/lecture-notes
+- 00-set-up-a-local-cluster.md | Lecture 00: Set Up a Cluster on Your Laptop | infra/p1/mod-006-kubernetes-intro/00-set-up-a-local-cluster
 - 01-k8s-architecture.md | Lecture 01: Kubernetes Architecture | infra/p1/mod-006-kubernetes-intro/01-k8s-architecture
 - 02-deploying-apps.md | Lecture 02: Deploying Applications on Kubernetes | infra/p1/mod-006-kubernetes-intro/02-deploying-apps
 - 03-helm.md | Lecture 03: Helm - Kubernetes Package Manager | infra/p1/mod-006-kubernetes-intro/03-helm
@@ -175,7 +177,7 @@ Each heading is a folder; each line is `file | title | page`.
 - monitoring-build-lab.md | Monitoring Build Lab: From Blind to On-Call Ready | infra/p1/mod-009-monitoring-basics/build-lab/monitoring-build-lab
 
 ## AI Infrastructure Engineer/Phase 1 - Core AI Infrastructure & Foundations/lessons/mod-009-monitoring-basics/lecture-notes
-- lecture-01-observability-fundamentals.md | Lecture 01: Observability Fundamentals for AI Infrastructure | infra/p1/mod-009-monitoring-basics/lecture-01-observability-fundamentals
+- lecture-01-observability-fundamentals.md | Lecture 01: Observability Fundamentals | infra/p1/mod-009-monitoring-basics/lecture-01-observability-fundamentals
 - lecture-02-prometheus-metrics-pipeline.md | Lecture 02: Prometheus Metrics Pipeline for AI Infrastructure | infra/p1/mod-009-monitoring-basics/lecture-02-prometheus-metrics-pipeline
 - lecture-03-grafana-dashboards-visualization.md | Lecture 03: Grafana Dashboards & Visualization for AI Infrastructure | infra/p1/mod-009-monitoring-basics/lecture-03-grafana-dashboards-visualization
 - lecture-04-logging-alerting-ml-monitoring.md | Lecture 04: Logging, Alerting, and ML-Focused Monitoring Workflows | infra/p1/mod-009-monitoring-basics/lecture-04-logging-alerting-ml-monitoring
@@ -210,6 +212,9 @@ Each heading is a folder; each line is `file | title | page`.
 
 ## AI Infrastructure Engineer/Phase 1 - Core AI Infrastructure & Foundations/projects/project-01-simple-model-api
 - arena.md | Project 1 Arena: Simple Model API | infra/p1/projects/project-01-simple-model-api/arena
+
+## AI Infrastructure Engineer/Phase 1 - Core AI Infrastructure & Foundations/projects/project-01-simple-model-api/solution
+- README.md | Project 1: reference solution | infra/p1/projects/project-01-simple-model-api/solution/readme
 
 ## AI Infrastructure Engineer/Phase 1 - Core AI Infrastructure & Foundations/projects/project-01-simple-model-api/src
 - README.md | Source Code Implementation Guide | infra/p1/projects/project-01-simple-model-api/src/readme
