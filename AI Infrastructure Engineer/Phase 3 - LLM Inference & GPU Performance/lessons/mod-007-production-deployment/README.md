@@ -18,6 +18,7 @@ knows:
 - Roll out a new model or quantization with automatic rollback
 - Diagnose "p99 is 10× p50"
 - Plan GPUs and cost for 1M daily users, and cut cost 70%
+- Keep serving through a traffic spike and a broken engine
 
 ---
 
@@ -32,6 +33,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
   <li><a href="lecture-notes/04-request-lifecycle-streaming.md"><b>Request lifecycle, streaming and cancellation</b><span>What makes up TTFT, SSE done right, disconnects.</span></a></li>
   <li><a href="lecture-notes/05-observability-tail-latency.md"><b>Observability and tail latency</b><span>The metrics that matter and how to diagnose p99.</span></a></li>
   <li><a href="lecture-notes/06-capacity-planning.md"><b>Capacity planning and cost</b><span>A worked design for 1M daily users.</span></a></li>
+  <li><a href="lecture-notes/07-overload-and-recovery.md"><b>Overload and recovery</b><span>Why queues get stuck, retry storms, refusing early and circuit breakers.</span></a></li>
 </ol>
 
 ---
@@ -57,6 +59,7 @@ One lab, 4 levels, played on a map: **Pick the engine → Stream it → Roll it 
 ## Keep open while you work
 
 - [Source digest](source-digest.md): what the papers, docs and worklogs behind this module actually say, as steps and numbers. Read it after the lessons.
+- [Overload lab](exercises/exercise-08-overload-recovery/README.md): write the three defenses from lesson 7 in Python and have them graded. About 1.5 hours, no GPU.
 - [Resources](resources.md): docs, tools and articles to go deeper.
 
 ## What this module unlocks

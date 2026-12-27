@@ -542,6 +542,7 @@ Each heading is a folder; each line is `file | title | page`.
 - 04-request-lifecycle-streaming.md | Lecture 04: The Request Lifecycle, Streaming and Cancellation | infra/p3/mod-007-production-deployment/04-request-lifecycle-streaming
 - 05-observability-tail-latency.md | Lecture 05: Observability and Tail Latency | infra/p3/mod-007-production-deployment/05-observability-tail-latency
 - 06-capacity-planning.md | Lecture 06: Capacity Planning and Cost — a Worked Design | infra/p3/mod-007-production-deployment/06-capacity-planning
+- 07-overload-and-recovery.md | Lecture 07: Overload and Recovery | infra/p3/mod-007-production-deployment/07-overload-and-recovery
 
 ## AI Infrastructure Engineer/Phase 3 - LLM Inference & GPU Performance/lessons/mod-007-production-deployment/quizzes
 - module-007-quiz.md | Module 007 Quiz: Production deployment | infra/p3/mod-007-production-deployment/quizzes/module-007-quiz

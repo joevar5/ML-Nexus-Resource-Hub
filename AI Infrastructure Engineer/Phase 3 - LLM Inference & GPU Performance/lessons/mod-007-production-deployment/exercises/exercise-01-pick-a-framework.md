@@ -34,4 +34,4 @@ dynamic batching, KV-cache paging, ONNX/TensorRT backends).
 Justify all three choices in `FRAMEWORK_DECISIONS.md`: workload profile,
 candidates, benchmark table, winner, and the trade-off you accepted.
 
-Companion: engineer-solutions/mod-108 (serving framework selection).
+Companion: [vLLM deep dive](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-110-llm-infrastructure/exercise-03-vllm-deep-dive) in an open companion repo.

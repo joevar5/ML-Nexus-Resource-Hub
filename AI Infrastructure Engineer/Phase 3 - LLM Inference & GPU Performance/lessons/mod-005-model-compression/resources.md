@@ -6,8 +6,8 @@
 - [QLoRA paper](https://arxiv.org/abs/2305.14314) + [bitsandbytes](https://github.com/TimDettmers/bitsandbytes)
 - [2:4 sparsity (NVIDIA)](https://developer.nvidia.com/blog/accelerating-inference-with-sparsity-using-ampere-and-tensorrt/)
 - [Distillation: DistilBERT paper](https://arxiv.org/abs/1910.01108)
-- engineer-solutions/mod-110 ex-05 (LoRA + QLoRA + DDP)
-- engineer-solutions/mod-110 ex-06 (inference optimization chain incl. AWQ)
+- [LoRA, QLoRA and DDP](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-110-llm-infrastructure/exercise-05-finetuning-at-scale) (companion repo)
+- [Inference optimization, including AWQ](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-110-llm-infrastructure/exercise-06-inference-optimization-llm) (companion repo)
 
 
 ---

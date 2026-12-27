@@ -15,8 +15,8 @@
 - [Triton language](https://triton-lang.org/) — Python-style kernel authoring
 
 ## Companion
-- engineer-solutions/mod-107 ex-02 (vector-add kernel + PyTorch extension)
-- engineer-solutions/mod-107 ex-08 (mixed precision)
+- [Vector-add kernel and PyTorch extension](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-107-gpu-computing/exercise-02-cuda-kernel) (companion repo)
+- [Mixed precision](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-107-gpu-computing/exercise-08-mixed-precision) (companion repo)
 
 
 ---

@@ -67,7 +67,7 @@ The Final Project is one game, **Inference for a Million Users**: take a product
   <div class="course-phase">
     <span class="cp-num">Mission 3</span>
     <strong>Serve it at scale</strong>
-    <span class="cp-desc"><em>Run the whole kitchen.</em> Split models across GPUs, scale and route replicas, learn how engines batch, page and stream, plan capacity and cost, and squeeze out launch overhead with CUDA graphs. Then write your own serving engine.</span>
+    <span class="cp-desc"><em>Run the whole kitchen.</em> Split models across GPUs, scale and route replicas, learn how engines batch, page and stream, plan capacity and cost, keep serving when traffic goes past the plan, and squeeze out launch overhead with CUDA graphs. Then write your own serving engine.</span>
     <span class="cp-mods">Learn: <a href="lessons/mod-006-distributed-inference/README.md">Distributed inference</a> · <a href="lessons/mod-007-production-deployment/README.md">Production deployment</a> · <a href="lessons/mod-008-advanced-topics/README.md">Advanced topics</a></span>
     <a class="cp-foot" href="projects/project-203-llm-serving-engine/arena.md">Build: Project 203 Serving Engine Arena <em>Play →</em></a>
   </div>

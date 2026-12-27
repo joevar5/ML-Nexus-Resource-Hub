@@ -221,8 +221,8 @@ the model; measure vLLM on the same machine.
 ### NFR-3: Containerization
 
 - Multi-stage Dockerfile.
-- Final image based on `nvcr.io/nvidia/cuda:12.4.1-runtime-ubuntu22.04`
-  (or `nvcr.io/nvidia/pytorch:24.07-py3` if size budget permits).
+- Final image based on `nvcr.io/nvidia/cuda:12.4.1-base-ubuntu22.04`.
+  PyTorch's own packages bring the CUDA libraries, so a larger base holds them twice.
 - Runs as non-root user (`uid=1000`).
 - Healthcheck via `/health`.
 - `STOPSIGNAL SIGTERM`.
@@ -270,7 +270,7 @@ the model; measure vLLM on the same machine.
 | CUDA Toolkit | 12.4+ | FlashAttention / paged variant |
 | PyTorch | 2.4+ | BF16, SDPA paged variant hooks |
 | FlashAttention | 2.6+ (or FA3) | Attention forward |
-| vLLM | 0.6+ | Baseline comparison |
+| vLLM | a recent release (record the version) | Baseline comparison, in its own container |
 | TensorRT-LLM | 0.10+ | Baseline comparison (optional) |
 | FastAPI | 0.110+ | HTTP layer |
 | uvicorn | 0.30+ | ASGI server |
@@ -317,7 +317,7 @@ Acceptance is granted if:
 | SSE cancellation race leaks KV blocks | Medium | Medium | Per-request cleanup hook with idempotent free |
 | Prometheus cardinality blowup (request-id labels) | Medium | High | Code review + lint rule; bounded label set |
 | Scheduler thrash under burst arrival | Medium | High | Admission control + tested under poisson with sigma sweep |
-| vLLM version skew makes comparison unfair | Medium | Low | Pin in Dockerfile; report version in `baseline_comparison.md` |
+| vLLM version skew makes comparison unfair | Medium | Low | Pin one recent release for all runs; report the version in `baseline_comparison.md` |
 | Draft model wrong tokenizer kills speculative | Low | High | Init-time assertion that draft and target share vocab |
 | Long-prompt admission stalls all decodes | High | High | Chunked prefill (FR-6) |
 | GPU OOM under simultaneous prefill | Medium | High | Admission control on free blocks (FR-10) |

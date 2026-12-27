@@ -136,7 +136,8 @@ nsys profile -o profiles/nsys_e2e \
     python -m src.main &
 SERVER=$!
 sleep 30
-python -m bench.poisson_client --rate 500 --duration 60
+python -m bench.poisson_client --url http://localhost:8000/v1/chat/completions \
+    --workload bench/workloads/sharegpt_mixed.yaml --rate 30 --duration 60
 kill -SIGUSR1 $SERVER
 
 # Hottest kernel under load

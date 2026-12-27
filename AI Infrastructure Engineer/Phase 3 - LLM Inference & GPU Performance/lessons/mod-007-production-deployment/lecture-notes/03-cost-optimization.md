@@ -25,14 +25,17 @@ By the end of this lesson, you will be able to:
 ## Compounding
 
 Cost scales with 1 / (useful tokens per GPU-hour), so levers combine as a product of their
-throughput gains, as long as they target different waste. A worked example that reaches a
+throughput gains, as long as they target different waste.
+
+Say routing halves your cost, and quantization halves what is left. You now pay
+0.5 × 0.5 = **0.25** of the old bill, which is 75% less. A worked example that reaches a
 70% cut (question 24) is in [Lecture 06](06-capacity-planning.md).
 
 ## Companion
 
-- engineer-solutions/mod-110 ex-08 (cost routing)
-- engineer-solutions/mod-104 ex-15 (cluster cost optimization)
-- engineer-solutions/mod-106 ex-12 (per-model cost attribution)
+- [Cost-based routing](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-110-llm-infrastructure/exercise-08-llm-cost-routing)
+- [Cluster cost optimization](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-104-kubernetes/exercise-15-cluster-cost-optimization)
+- [Cost per model](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-106-mlops/exercise-12-model-cost-attribution)
 
 ---
 
@@ -42,7 +45,7 @@ throughput gains, as long as they target different waste. A worked example that 
 ```
 cost per 1M tokens = (GPU $/hour) ÷ (tokens per hour ÷ 1,000,000)
 ```
-So cost falls when tokens per GPU-hour rises *at a fixed latency target*. That last part is **goodput**, not peak throughput ([Etalon](https://arxiv.org/html/2407.07000)): a configuration that doubles throughput by blowing the TTFT SLO is not cheaper, it is broken.
+So cost falls when tokens per GPU-hour rises *at a fixed latency target*. That last part is **goodput**, not peak throughput ([Etalon](https://arxiv.org/html/2407.07000)): if a setting doubles throughput but misses the TTFT target, the extra tokens don't count, because users don't get the service you promised.
 
 ### Splitting phases to raise goodput ([DistServe](https://arxiv.org/html/2401.09670))
 Prefill (compute-bound, drives TTFT) and decode (memory-bound, drives TPOT) interfere on one GPU, forcing you to over-provision to meet both SLOs. DistServe runs them on **separate GPU groups** and picks the parallelism and replica counts for each independently. It optimizes *goodput per GPU under both SLOs*, showing the same hardware serving several times more SLO-compliant requests.

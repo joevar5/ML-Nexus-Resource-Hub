@@ -1,0 +1,493 @@
+{
+  "title": "Overload and recovery",
+  "kind": "Flow",
+  "note": "Numbers come from the lab simulator (Exercise 08), not from a real fleet.",
+  "width": 1000,
+  "height": 590,
+  "parts": [
+    {
+      "id": "users",
+      "label": "Users",
+      "x": 120,
+      "y": 280,
+      "color": "slate",
+      "icon": "group",
+      "sub": "give up after 3 s",
+      "kind": "person"
+    },
+    {
+      "id": "router",
+      "label": "Router",
+      "x": 360,
+      "y": 280,
+      "color": "violet",
+      "icon": "swap_horiz",
+      "sub": "picks an engine",
+      "kind": "tool"
+    },
+    {
+      "id": "fleet",
+      "label": "4 engines",
+      "x": 870,
+      "y": 280,
+      "color": "lime",
+      "icon": "dns",
+      "sub": "finish 40 per second",
+      "hidden": true
+    },
+    {
+      "id": "bad",
+      "label": "Engine 4",
+      "x": 780,
+      "y": 205,
+      "color": "rose",
+      "icon": "warning",
+      "sub": "fails every request",
+      "kind": "tool",
+      "hidden": true
+    },
+    {
+      "id": "good",
+      "label": "Engines 1 to 3",
+      "x": 780,
+      "y": 405,
+      "color": "lime",
+      "icon": "dns",
+      "sub": "healthy",
+      "kind": "tool",
+      "hidden": true
+    }
+  ],
+  "grids": [
+    {
+      "id": "queue",
+      "label": "Waiting",
+      "sub": "1 cell = 10 requests",
+      "x": 620,
+      "y": 280,
+      "rows": 5,
+      "cols": 10,
+      "cell": 13,
+      "color": "peach",
+      "hidden": true
+    }
+  ],
+  "links": [
+    [
+      "users",
+      "router"
+    ],
+    [
+      "router",
+      "queue"
+    ],
+    [
+      "queue",
+      "fleet"
+    ],
+    [
+      "router",
+      "bad"
+    ],
+    [
+      "router",
+      "good"
+    ]
+  ],
+  "counters": [
+    {
+      "id": "arrive",
+      "label": "Requests per second"
+    },
+    {
+      "id": "wait",
+      "label": "Waiting"
+    },
+    {
+      "id": "served",
+      "label": "Users served"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Normal",
+      "icon": "check_circle",
+      "title": "30 come in, 40 can go out",
+      "show": [
+        "queue",
+        "fleet"
+      ],
+      "active": [
+        "users",
+        "router",
+        "fleet"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "router",
+          "label": "30 per second",
+          "delay": 0.0,
+          "dur": 3
+        },
+        {
+          "from": "router",
+          "to": "queue",
+          "label": "no wait",
+          "delay": 0.2,
+          "dur": 3
+        },
+        {
+          "from": "queue",
+          "to": "fleet",
+          "label": "30 per second",
+          "delay": 0.4,
+          "dur": 3
+        }
+      ],
+      "grids": {
+        "queue": 0
+      },
+      "counters": {
+        "arrive": "30",
+        "wait": "0",
+        "served": "100%"
+      },
+      "caption": "The engines have room to spare, so nobody waits.",
+      "explain": [
+        "Four engines finish **10 requests per second each**, 40 together. Normal traffic is 30.",
+        "The spare 10 per second looks like waste. It is what saves you later."
+      ]
+    },
+    {
+      "name": "Spike",
+      "icon": "trending_up",
+      "title": "Ten seconds of 90 per second",
+      "show": [
+        "queue",
+        "fleet"
+      ],
+      "active": [
+        "users",
+        "queue"
+      ],
+      "warn": [
+        "queue"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "router",
+          "label": "90 per second",
+          "kind": "err",
+          "delay": 0.0,
+          "dur": 3
+        },
+        {
+          "from": "router",
+          "to": "queue",
+          "label": "+50 per second",
+          "kind": "err",
+          "delay": 0.2,
+          "dur": 3
+        },
+        {
+          "from": "queue",
+          "to": "fleet",
+          "label": "40 per second",
+          "delay": 0.4,
+          "dur": 3
+        }
+      ],
+      "grids": {
+        "queue": 46
+      },
+      "counters": {
+        "arrive": "90",
+        "wait": "455",
+        "served": "26%"
+      },
+      "caption": "90 come in and 40 go out. The queue grows by 50 every second.",
+      "explain": [
+        "After ten seconds, about **460 requests** are waiting. By hand you'd get 50 × 10 = 500.",
+        "A user gives up after 3 seconds without a first token, so most people in this line are already lost."
+      ]
+    },
+    {
+      "name": "Slow drain",
+      "icon": "hourglass_top",
+      "title": "The spike is over, but the queue is still there",
+      "show": [
+        "queue",
+        "fleet"
+      ],
+      "active": [
+        "queue",
+        "fleet"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "router",
+          "label": "30 per second",
+          "delay": 0.0,
+          "dur": 3
+        },
+        {
+          "from": "queue",
+          "to": "fleet",
+          "label": "40 per second",
+          "delay": 0.2,
+          "dur": 3
+        }
+      ],
+      "tags": [
+        {
+          "on": "fleet",
+          "text": "only 10 to spare",
+          "kind": "err"
+        }
+      ],
+      "grids": {
+        "queue": 25
+      },
+      "counters": {
+        "arrive": "30",
+        "wait": "248",
+        "served": "67%"
+      },
+      "caption": "Only 10 per second to spare, so a 10 s spike takes about 50 s to clear.",
+      "explain": [
+        "This is the *good* case: nobody retries. At second 56, about **250 requests** are still waiting.",
+        "The queue is empty at about second 78. Over the whole time after the spike, 67% of users were served."
+      ]
+    },
+    {
+      "name": "Retry storm",
+      "icon": "sync_problem",
+      "title": "Now let the app retry",
+      "show": [
+        "queue",
+        "fleet"
+      ],
+      "active": [
+        "users",
+        "queue",
+        "fleet"
+      ],
+      "warn": [
+        "queue",
+        "fleet"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "router",
+          "label": "180 per second",
+          "kind": "err",
+          "delay": 0.0,
+          "dur": 3
+        },
+        {
+          "from": "router",
+          "to": "queue",
+          "label": "copies pile up",
+          "kind": "err",
+          "delay": 0.2,
+          "dur": 3
+        },
+        {
+          "from": "queue",
+          "to": "fleet",
+          "label": "users already gone",
+          "kind": "err",
+          "delay": 0.4,
+          "dur": 3
+        }
+      ],
+      "tags": [
+        {
+          "on": "fleet",
+          "text": "97% of work wasted",
+          "kind": "err"
+        }
+      ],
+      "grids": {
+        "queue": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+      },
+      "counters": {
+        "arrive": "180",
+        "wait": "1,000+",
+        "served": "0%"
+      },
+      "caption": "30 users × 6 tries = 180 per second. The queue never drains.",
+      "explain": [
+        "Each user who gives up sends the request again, up to 5 more times. The engines still finish the **old copies**, and nobody reads those answers.",
+        "The spike is over, and the retries alone keep the service down. That is a **metastable failure**. Backoff only delays the retries, so it doesn't stop this."
+      ]
+    },
+    {
+      "name": "Refuse early",
+      "icon": "front_hand",
+      "title": "Say no before the queue gets long",
+      "show": [
+        "queue",
+        "fleet"
+      ],
+      "active": [
+        "router",
+        "fleet"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "router",
+          "label": "90 per second",
+          "delay": 0.0,
+          "dur": 3
+        },
+        {
+          "from": "router",
+          "to": "queue",
+          "label": "wait under 1 s",
+          "delay": 0.2,
+          "dur": 3
+        },
+        {
+          "from": "queue",
+          "to": "fleet",
+          "label": "40 per second",
+          "delay": 0.4,
+          "dur": 3
+        }
+      ],
+      "tags": [
+        {
+          "on": "router",
+          "text": "429 if wait > 1 s",
+          "kind": "ok"
+        }
+      ],
+      "grids": {
+        "queue": 4
+      },
+      "counters": {
+        "arrive": "90",
+        "wait": "44",
+        "served": "91%"
+      },
+      "caption": "Refuse a request at once if it would wait more than a second.",
+      "explain": [
+        "`wait = requests ahead ÷ requests finished per second`. Over 1 second, the router answers **429** and no GPU time is spent.",
+        "The same spike now serves **91%** of users instead of 26%, and **100%** once it is over. About half get in within 3 seconds. Most refused users get in on a later try."
+      ]
+    },
+    {
+      "name": "Broken engine",
+      "icon": "error",
+      "title": "The engine that fails fastest gets the most traffic",
+      "show": [
+        "bad",
+        "good"
+      ],
+      "active": [
+        "router",
+        "bad"
+      ],
+      "warn": [
+        "bad"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "router",
+          "label": "20 per second",
+          "delay": 0.0,
+          "dur": 3
+        },
+        {
+          "from": "router",
+          "to": "bad",
+          "label": "least busy, pick it",
+          "kind": "err",
+          "delay": 0.2,
+          "dur": 3
+        }
+      ],
+      "tags": [
+        {
+          "on": "bad",
+          "text": "error in 5 ms, looks free",
+          "kind": "err"
+        }
+      ],
+      "counters": {
+        "arrive": "20",
+        "wait": "0",
+        "served": "9%"
+      },
+      "caption": "It fails in milliseconds, so it always looks the least busy.",
+      "explain": [
+        "The router picks the engine with the least work. A broken engine never has any, so **91% of users** get an error although three engines are fine.",
+        "Retrying at once doesn't help. The router picks the same engine again."
+      ]
+    },
+    {
+      "name": "Circuit breaker",
+      "icon": "shield",
+      "title": "Three failures in a row, then stop asking",
+      "show": [
+        "bad",
+        "good"
+      ],
+      "active": [
+        "router",
+        "good"
+      ],
+      "dim": [
+        "bad"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "router",
+          "label": "20 per second",
+          "delay": 0.0,
+          "dur": 3
+        },
+        {
+          "from": "router",
+          "to": "good",
+          "label": "all traffic",
+          "delay": 0.2,
+          "dur": 3
+        },
+        {
+          "from": "router",
+          "to": "bad",
+          "label": "1 test every 5 s",
+          "kind": "obs",
+          "delay": 1.0,
+          "dur": 3
+        }
+      ],
+      "tags": [
+        {
+          "on": "bad",
+          "text": "breaker open",
+          "kind": "err"
+        }
+      ],
+      "counters": {
+        "arrive": "20",
+        "wait": "0",
+        "served": "100%"
+      },
+      "caption": "After 3 failures in a row, skip that engine and test it every 5 seconds.",
+      "explain": [
+        "**Closed**: normal. **Open**: send nothing for 5 seconds. **Half-open**: send one test. If it works, the engine is back.",
+        "With the breaker and retries together, no user sees an error. The few requests that did fail were retried on a healthy engine."
+      ]
+    }
+  ]
+}

@@ -57,17 +57,22 @@ is big for p99 requests but small for p50 ones is your lead.
 tenant, time of day. Use exemplars or traces (OpenTelemetry) to pull concrete
 slow requests.
 
-| What the decomposition shows | Likely cause | Confirm with | Fix |
-|---|---|---|---|
-| E2E tail but per-token speed normal | slow requests simply generate more tokens | E2E/output_tokens is flat | report TTFT and TPOT separately; it's not a bug |
-| **Queue time** dominates | bursts above capacity; scale-up too slow | waiting requests spike with the tail; BurstGPT-like arrivals | headroom, faster cold start, admission control / early rejection (Mod 6) |
-| **TTFT** tail tracks prompt length | long prompts prefill slowly | TTFT vs prompt-length scatter | chunked prefill, prefix caching, separate pool for long contexts, disaggregation (Mod 6 digest §3) |
-| **TPOT spikes** for everyone at once | a long prefill stalls the decode batch (head-of-line blocking) | ITL spikes line up with big prompts arriving | chunked prefill with a token budget (Sarathi-Serve, Lecture 01) |
-| Tail rises with **KV utilization** near 100% | preemption: sequences evicted and recomputed | `num_preemptions` rising | fewer max sequences, FP8 KV cache, more GPUs, shorter max context |
-| Tail concentrated on **one replica** | routing imbalance, a sick GPU, a noisy neighbour | per-replica histograms | load-aware routing, drain and replace the node |
-| Tail at **regular intervals** | Python GC, log flushes, metric scrapes, CPU contention | tail timestamps vs host CPU | pin CPU cores, raise GC thresholds, move logging off the hot path |
-| Tail right after **scale-up / deploy** | cold replicas (graph capture, empty prefix cache) | tail by replica age | warmup before readiness, slow-start routing |
-| Only some **clients** | slow readers, mobile networks | server-side TTFT fine, client-side bad | measure at the server *and* client; bounded buffers |
+**First, look at which part is slow.** Four answers cover most cases:
+
+| What is slow | Likely cause | What to do |
+|---|---|---|
+| **Queue time** | More traffic than the replicas can handle | Add headroom, start replicas faster, or refuse early ([Lecture 07](07-overload-and-recovery.md)) |
+| **TTFT, and it grows with prompt length** | Long prompts take long to prefill | Chunked prefill, prefix caching, or a separate pool for long prompts |
+| **TPOT, for everyone at the same moment** | One long prompt holds up the whole batch | Chunked prefill with a token budget (Lecture 01) |
+| **Nothing: speed per token is normal** | These requests simply write longer answers | No bug. Report TTFT and TPOT separately |
+
+**If that doesn't explain it, look at where and when it happens:**
+
+- **KV cache almost full:** the engine pauses some requests and computes them again later (**preemption**). Check that `num_preemptions` is rising. Allow fewer requests at once, use an FP8 KV cache, or add GPUs.
+- **Only one replica:** uneven routing or a sick GPU. Compare replicas side by side, then drain and replace the bad one.
+- **At regular intervals:** Python's memory cleanup, log writing or metric scrapes. Compare the times with CPU use on the host, and move that work off the main path.
+- **Right after a deploy or scale-up:** new replicas start cold, with an empty prefix cache. Warm them up before they get traffic.
+- **Only some clients:** slow phones or networks. Measure on the server and on the client.
 
 **Step 3 — Change one thing, re-measure the same percentile** under the same
 load (replay a recorded trace rather than a synthetic uniform load).

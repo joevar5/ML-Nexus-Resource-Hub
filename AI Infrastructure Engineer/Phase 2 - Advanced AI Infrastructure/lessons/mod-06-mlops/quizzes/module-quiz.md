@@ -2,9 +2,8 @@
 
 ## Instructions
 - This quiz covers the four lessons in this module: MLflow tracking, model registry, CI/CD for models, and deployment strategies
-- 11 questions total
-- Mix of multiple choice, true/false, and short answer
-- Passing score: 80% (9/11 correct)
+- 11 questions: 9 to click, and 2 short answers to check yourself
+- Passing score: 80% (8/9 correct)
 
 ---
 
@@ -20,6 +19,7 @@ D) Dataset version
 E) All of the above
 
 **Answer:** E
+**Explanation:** To repeat a run or compare two of them, you need what went in (hyperparameters, dataset version) and what came out (metrics, training time). If one is missing, you can't tell why one run beat another.
 
 ---
 
@@ -32,6 +32,7 @@ C) To reduce storage costs
 D) To automatically deploy models
 
 **Answer:** A
+**Explanation:** Tags are labels, such as the team, the model type or "candidate for production". You search and filter runs by them later. They don't change training, storage or deployment.
 
 ---
 
@@ -53,6 +54,7 @@ C) It versions data and models in addition to code
 D) All of the above
 
 **Answer:** D
+**Explanation:** In normal software, the same code gives the same behaviour. A model also depends on its data and its training, so the pipeline has to check the data, test how good the model is, and version all three: code, data and model.
 
 ---
 
@@ -66,6 +68,7 @@ D) Model fairness tests
 E) All of the above
 
 **Answer:** E
+**Explanation:** Each check catches a different failure. Schema checks catch broken data, thresholds catch a worse model, latency checks catch a slow one, and fairness tests catch a model that treats some groups worse. A model can pass three of these and still fail the fourth.
 
 ---
 
@@ -78,6 +81,7 @@ C) Fails fairness checks
 D) All of the above
 
 **Answer:** D
+**Explanation:** A gate stops the release if any one check fails. A more accurate model is still a bad release if it's too slow or unfair.
 
 ---
 
@@ -99,6 +103,7 @@ C) Stream processing
 D) Edge deployment
 
 **Answer:** B
+**Explanation:** Nobody is waiting for the answer, so you can process the whole dataset in large batches on a schedule. That keeps the hardware busy and costs less than keeping a real-time service running.
 
 ---
 
@@ -111,13 +116,18 @@ C) Makes models easier to train
 D) Improves data quality
 
 **Answer:** B
+**Explanation:** Quantization stores the weights with fewer bits, for example INT8 instead of FP32. The model takes less memory, and less data has to move for each prediction. Accuracy usually drops a little, so measure it before you ship.
 
 ---
 
 ### Question 10 (True/False)
 Horizontal Pod Autoscaling in Kubernetes can automatically scale ML model serving pods based on CPU, memory, and custom metrics like request rate.
 
-**Answer:** True
+A) True
+B) False
+
+**Answer:** A
+**Explanation:** CPU and memory work out of the box with the metrics server. Request rate is a custom metric, so you also need an adapter, such as the Prometheus Adapter or KEDA, to pass it to the autoscaler.
 
 ---
 
@@ -130,10 +140,11 @@ C) GraphQL
 D) WebSockets
 
 **Answer:** B
+**Explanation:** gRPC sends compact binary messages (Protocol Buffers) and runs many requests over one HTTP/2 connection. REST usually sends JSON text, which is larger and slower to read. REST is still easier to debug and to call from a browser.
 
 ---
 
 ## Scoring Guide
 
-- 11 questions, 1 point each (11 points)
-- Passing score: 80% (9/11)
+- 9 questions to click, 1 point each (9 points)
+- Passing score: 80% (8/9)

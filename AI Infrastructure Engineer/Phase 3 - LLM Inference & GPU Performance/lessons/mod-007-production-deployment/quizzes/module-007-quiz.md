@@ -98,28 +98,28 @@ D) Routing randomly across tiers
 ---
 
 ### Question 8
-Continuous batching's typical speedup over naive padded batching:
+A ten-second traffic spike ends, but the service still answers nobody ten minutes later. The most likely reason:
 
-A) Marginal (<10%)
-B) Strictly slower
-C) Required for accuracy (changes outputs)
-D) Often 5–20× higher throughput on variable-length traffic
+A) The GPUs are still hot from the spike
+B) Clients keep timing out and retrying, so the engines work on requests whose users have already left
+C) The model weights have to be reloaded after a spike
+D) The queue is processed in random order
 
-**Answer**: D
-**Explanation**: Static batches wait for their longest member; iteration-level scheduling doesn't. Anyscale measured up to 23× in 2023; 5–20× is typical.
+**Answer**: B
+**Explanation**: This is a metastable failure. The trigger is gone, but retries keep arrivals above what the engines can finish. Backoff only delays the retries. Refusing work early, or capping retries with a budget, breaks the loop.
 
 ---
 
 ### Question 9
-Stacking AWQ int4 + speculative decoding:
+One of four engines starts to answer every request with an instant error, and the router picks the engine with the least work. What happens?
 
-A) They combine: smaller weights leave more memory for KV cache, and speculation cuts latency at low concurrency (less at high load)
-B) Cannot be combined (mutually exclusive)
-C) Halves accuracy
-D) Locks the model into fp32
+A) About a quarter of users see an error
+B) Nothing, because the router avoids it automatically
+C) Most users see an error, until a circuit breaker stops traffic to that engine
+D) Retrying at once fixes it, because the next try goes to another engine
 
-**Answer**: A
-**Explanation**: AWQ frees memory (more KV cache → more concurrent requests); speculation helps per-request latency mostly at low batch (Mod 4 digest §7).
+**Answer**: C
+**Explanation**: An engine that fails instantly always looks the least busy, so it attracts most of the traffic, retries included. A circuit breaker skips it after a few failures in a row, then sends one test request at a time to see if it has recovered.
 
 ---
 

@@ -188,6 +188,39 @@
    "sub": "$2,800/day",
    "kind": "chip",
    "hidden": true
+  },
+  {
+   "id": "ov_u",
+   "label": "Traffic",
+   "x": 140,
+   "y": 200,
+   "color": "peach",
+   "icon": "trending_up",
+   "sub": "spike + retries",
+   "kind": "chip",
+   "hidden": true
+  },
+  {
+   "id": "ov_r",
+   "label": "Router",
+   "x": 500,
+   "y": 200,
+   "color": "violet",
+   "icon": "front_hand",
+   "sub": "refuse, or skip",
+   "kind": "tool",
+   "hidden": true
+  },
+  {
+   "id": "ov_e",
+   "label": "Engines",
+   "x": 860,
+   "y": 200,
+   "color": "lime",
+   "icon": "dns",
+   "sub": "40 per second",
+   "kind": "tool",
+   "hidden": true
   }
  ],
  "links": [
@@ -230,6 +263,14 @@
   [
    "rep",
    "bill"
+  ],
+  [
+   "ov_u",
+   "ov_r"
+  ],
+  [
+   "ov_r",
+   "ov_e"
   ]
  ],
  "counters": [
@@ -250,17 +291,17 @@
   {
    "name": "Start",
    "icon": "flag",
-   "title": "Module 007 · Production deployment: six lessons",
+   "title": "Module 007 · Production deployment: seven lessons",
    "show": [
     "chat"
    ],
    "flows": [],
    "caption": "A chat product for a million people a day. Make it real.",
    "explain": [
-    "Every scene serves the same product: **1M daily users, 5 chats each**, a 70B model in FP8 on H100s. Pick the engine, ship changes safely, stream, measure, and price it."
+    "Every scene serves the same product: **1M daily users, 5 chats each**, a 70B model in FP8 on H100s. Pick the engine, ship changes safely, stream, measure, price it, and survive the day traffic goes past the plan."
    ],
    "counters": {
-    "lesson": "0/6",
+    "lesson": "0/7",
     "ttft": "—",
     "cost": "—"
    },
@@ -299,7 +340,7 @@
     "Anti-patterns: FastAPI alone for a high-QPS LLM (no continuous batching), vLLM for a classifier."
    ],
    "counters": {
-    "lesson": "1/6",
+    "lesson": "1/7",
     "ttft": "—",
     "cost": "—"
    },
@@ -348,7 +389,7 @@
     "Argo Rollouts reverts automatically on 5xx rate, p95 latency or a quality delta against the stable version."
    ],
    "counters": {
-    "lesson": "2/6",
+    "lesson": "2/7",
     "ttft": "—",
     "cost": "—"
    },
@@ -376,11 +417,11 @@
    "caption": "Levers that remove different waste multiply.",
    "explain": [
     "Spot for batch **60–70%**, quantization **50–75%**, continuous batching **5–20×** throughput, autoscaling instead of peak provisioning (often 2–3×), routing easy requests to a small model **50–70%**.",
-    "Cost per token ∝ 1 ÷ useful tokens per GPU-hour, so independent levers combine as a product."
+    "Levers that remove different waste multiply. Halve the cost with routing, then halve the rest with quantization, and you pay 0.5 × 0.5 = **0.25** of the old bill."
    ],
    "counters": {
-    "lesson": "3/6",
-    "cost": "× 0.38 × 0.63",
+    "lesson": "3/7",
+    "cost": "0.5 × 0.5 = 0.25",
     "ttft": "—"
    },
    "tags": [
@@ -433,7 +474,7 @@
     "Stream with SSE, a heartbeat every ~15 s, `proxy_buffering off`. When the tab closes, **close upstream** so the engine aborts and frees the KV blocks."
    ],
    "counters": {
-    "lesson": "4/6",
+    "lesson": "4/7",
     "ttft": "≈ 70–90 ms",
     "cost": "—"
    },
@@ -481,8 +522,8 @@
     "Split p99 into queue + prefill + decode. TPOT spikes for everyone when a 100K prompt arrives? A long prefill is stalling the batch: **chunked prefill** fixes it."
    ],
    "counters": {
-    "lesson": "5/6",
-    "ttft": "p99 1.4 s → 0.6 s",
+    "lesson": "5/7",
+    "ttft": "p99 = 10× p50",
     "cost": "—"
    },
    "tags": [
@@ -532,7 +573,7 @@
     "Autoscaled: ~47 GPUs on average, **$2,800/day** ($1.40 per 1M output tokens). Fixed for peak: $7,440/day."
    ],
    "counters": {
-    "lesson": "6/6",
+    "lesson": "6/7",
     "cost": "$2,800/day",
     "ttft": "—"
    },
@@ -547,6 +588,55 @@
     "load",
     "rep",
     "bill"
+   ]
+  },
+  {
+   "name": "Lesson 7",
+   "icon": "front_hand",
+   "title": "Lesson 7 · Overload and Recovery",
+   "show": [
+    "ov_u",
+    "ov_r",
+    "ov_e"
+   ],
+   "flows": [
+    {
+     "from": "ov_u",
+     "to": "ov_r",
+     "label": "90 per second",
+     "kind": "err",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "ov_r",
+     "to": "ov_e",
+     "label": "what fits",
+     "delay": 1.4,
+     "dur": 3
+    }
+   ],
+   "caption": "A ten-second spike can keep a service down. Refuse early instead.",
+   "explain": [
+    "Four engines finish 40 requests per second. A ten-second spike leaves a long queue, users give up and **retry**, and the retries keep the queue growing after the spike is over.",
+    "**Refuse early** with a 429, cap retries with a **budget**, and skip a failing engine with a **circuit breaker**. In the lab's simulator, refusing early alone takes the spike from 26% to 91% of users served."
+   ],
+   "counters": {
+    "lesson": "7/7",
+    "ttft": "—",
+    "cost": "—"
+   },
+   "tags": [
+    {
+     "on": "ov_r",
+     "text": "429: try later",
+     "kind": "ok"
+    }
+   ],
+   "active": [
+    "ov_u",
+    "ov_r",
+    "ov_e"
    ]
   }
  ]

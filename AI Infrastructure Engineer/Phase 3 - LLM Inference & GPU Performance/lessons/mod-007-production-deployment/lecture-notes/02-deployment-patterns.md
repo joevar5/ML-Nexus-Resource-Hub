@@ -10,7 +10,7 @@ By the end of this lesson, you will be able to:
 
 ## Rolling, blue-green, canary, shadow
 
-(See engineer-solutions/mod-106 ex-08 for fully-implemented YAML manifests.)
+([Ready-made YAML for all four](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-106-mlops/exercise-08-deployment-strategies) is in an open companion repo.)
 
 Pick by risk profile:
 - Low risk (re-trained version of same architecture): **rolling**
@@ -27,15 +27,15 @@ Argo Rollouts can auto-revert based on:
 
 ## Companion
 
-- engineer-solutions/mod-106 ex-08 for all 4 strategies with manifests
-- engineer-solutions/mod-110 ex-07 for multi-tenant LLM platform
+- [All four strategies, with manifests](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-106-mlops/exercise-08-deployment-strategies)
+- [A multi-tenant LLM platform](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-110-llm-infrastructure/exercise-07-multi-tenant-llm-platform)
 
 ---
 
 ## Deep dive: how it works (core logic)
 
 ### Define success the way users feel it ([Etalon](https://arxiv.org/html/2407.07000))
-Average latency lies. Define an SLO per request, such as TTFT ≤ X ms **and** TPOT ≤ Y ms. **Goodput** = requests per second that meet *all* their SLOs. Etalon adds a token-level view (a *fluidity* measure): each token has a deadline, so a mid-stream stall counts as a violation even if the mean looks fine. Use goodput as the canary pass/fail metric and the autoscaling objective.
+An average hides the slow requests. So define an SLO per request, such as TTFT ≤ X ms **and** TPOT ≤ Y ms. **Goodput** = requests per second that meet *all* their SLOs. Etalon adds a token-level view (a *fluidity* measure): each token has a deadline, so a mid-stream stall counts as a violation even if the mean looks fine. Use goodput as the canary pass/fail metric and the autoscaling objective.
 
 ### Predictable serving ([Clockwork](https://www.usenix.org/conference/osdi20/presentation/gujarati))
 Because model execution times are stable, a centralized scheduler can *plan* and reject requests that would miss deadlines. Pattern to copy: **admission control based on predicted wait**, not on hope.

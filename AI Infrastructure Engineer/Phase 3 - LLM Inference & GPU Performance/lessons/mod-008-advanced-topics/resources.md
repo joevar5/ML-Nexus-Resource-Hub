@@ -6,7 +6,7 @@
 - [GPUDirect RDMA](https://docs.nvidia.com/cuda/gpudirect-rdma/)
 - [MIG user guide](https://docs.nvidia.com/datacenter/tesla/mig-user-guide/)
 - [Transformer Engine (fp8)](https://docs.nvidia.com/deeplearning/transformer-engine/user-guide/)
-- engineer-solutions/mod-107 ex-10 (GPU sharing strategies)
+- [GPU sharing strategies](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-107-gpu-computing/exercise-10-gpu-sharing-strategies) (companion repo)
 
 
 ---

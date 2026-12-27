@@ -7,7 +7,7 @@
 - [Ray Serve](https://docs.ray.io/en/latest/serve/index.html)
 - [Argo Rollouts](https://argo-rollouts.readthedocs.io/)
 - [Karpenter](https://karpenter.sh/)
-- engineer-solutions/mod-104 (Kubernetes operational), mod-106 ex-08 (deployment strategies), mod-110 (LLM infra)
+- Worked exercises in an open companion repo: [Kubernetes](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-104-kubernetes), [deployment strategies](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-106-mlops/exercise-08-deployment-strategies), [LLM infrastructure](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-110-llm-infrastructure)
 
 
 ---
@@ -43,6 +43,13 @@ Curated links from [wafer-ai/gpu-perf-engineering-resources](https://github.com/
 - [ServerlessLLM](https://www.usenix.org/conference/osdi24/presentation/fu) - Faster model startup and live migration.
 - [Gateway API Inference Extension](https://gateway-api-inference-extension.sigs.k8s.io/) - Model, accelerator, and KV-aware request routing.
 - [llm-d](https://github.com/llm-d/llm-d) - Distributed routing, scheduling, and disaggregated serving on Kubernetes.
+
+*Overload and recovery*
+
+- [Metastable Failures in Distributed Systems](https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf) - Why some outages outlive their cause.
+- [Google SRE Book: Handling Overload](https://sre.google/sre-book/handling-overload/) - Retry limits, retry budgets and rejecting early.
+- [Google SRE Book: Addressing Cascading Failures](https://sre.google/sre-book/addressing-cascading-failures/) - Queues, load shedding and recovery.
+- [AI Inference Engineering, From Scratch](https://github.com/ItWasYou-SAM/AI-INFERENCE-ENGINEERING-FROM-SCRATCH) - An open course (MIT) with CPU simulators for serving engines and fleets.
 
 *Serving benchmarks*
 

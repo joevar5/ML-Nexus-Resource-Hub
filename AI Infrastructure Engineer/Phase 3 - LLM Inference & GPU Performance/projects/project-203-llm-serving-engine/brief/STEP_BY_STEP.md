@@ -101,32 +101,37 @@ project-203-llm-serving-engine/
 ### 0.3 Dockerfile (multi-stage)
 
 ```Dockerfile
-# Stage 1: builder
-FROM nvcr.io/nvidia/pytorch:24.07-py3 AS builder
-WORKDIR /build
-COPY pyproject.toml ./
-RUN pip wheel --wheel-dir=/wheels \
-        vllm==0.6.* tensorrt-llm==0.10.* \
-        flash-attn==2.6.* --no-build-isolation \
-        fastapi uvicorn pydantic redis pynvml \
-        prometheus-client locust
+# Stage 1: builder. The "devel" image has nvcc, the compiler that FlashAttention needs.
+FROM nvcr.io/nvidia/cuda:12.4.1-devel-ubuntu22.04 AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends python3-dev python3-venv
+RUN python3 -m venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH
+RUN pip install --no-cache-dir torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+# Build for A100 and H100-class GPUs only: faster to compile, smaller image
+RUN pip install --no-cache-dir wheel setuptools packaging ninja psutil && \
+    FLASH_ATTN_CUDA_ARCHS="80;90" pip install --no-cache-dir --no-build-isolation flash-attn==2.8.3
+RUN pip install --no-cache-dir "transformers>=4.46,<5" fastapi uvicorn sse-starlette pydantic \
+        redis nvidia-ml-py prometheus-client xxhash numpy
+# vLLM and TensorRT-LLM are only baselines. They run separately in Phase 8, so they don't belong in this image.
 
-# Stage 2: runtime
-FROM nvcr.io/nvidia/cuda:12.4.1-runtime-ubuntu22.04
-RUN useradd -m -u 1000 inference
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        python3 python3-pip && rm -rf /var/lib/apt/lists/*
-COPY --from=builder /wheels /wheels
-RUN pip install --no-index --find-links=/wheels \
-        fastapi uvicorn pydantic redis pynvml prometheus-client
+# Stage 2: runtime. PyTorch brings its own CUDA libraries, so the small "base" image is enough.
+FROM nvcr.io/nvidia/cuda:12.4.1-base-ubuntu22.04
+RUN apt-get update && apt-get install -y --no-install-recommends python3 && \
+    rm -rf /var/lib/apt/lists/* && useradd -m -u 1000 inference
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH
 COPY --chown=inference:inference src/ /app/src/
 COPY --chown=inference:inference infra/ /app/infra/
 USER inference
 WORKDIR /app
-HEALTHCHECK --interval=10s CMD curl -f http://localhost:8000/health || exit 1
+# The model takes minutes to load, so failed checks don't count during the start period
+HEALTHCHECK --interval=10s --start-period=5m \
+    CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health', timeout=3)"]
 STOPSIGNAL SIGTERM
-CMD ["python3", "-m", "src.main"]
+CMD ["python", "-m", "src.main"]
 ```
+
+**Size check.** PyTorch and its CUDA libraries are about 3.1 GB of compressed packages, and this base image adds 0.1 GB. The larger `12.4.1-runtime` image adds 1.5 GB of the same libraries again, which breaks the 4 GB limit.
 
 ---
 
@@ -161,7 +166,7 @@ class NaiveExecutor:
 
 ```python
 # src/api/app.py
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from sse_starlette.sse import EventSourceResponse
 import json
 
@@ -171,11 +176,14 @@ app = FastAPI()
 async def chat(req: Request):
     body = await req.json()
     async def stream():
+        n = 0
         for tok in executor.generate(body["messages"][-1]["content"],
                                      body.get("max_tokens", 256)):
             if await req.is_disconnected():
                 return
-            yield json.dumps({"delta": {"content": tok}})
+            n += 1
+            yield json.dumps({"choices": [{"delta": {"content": tok}}]})   # OpenAI's chunk shape
+        yield json.dumps({"choices": [], "usage": {"completion_tokens": n}})
         yield "[DONE]"
     return EventSourceResponse(stream())
 
@@ -503,8 +511,8 @@ async def watch_disconnect(req, ev):
 # src/obs/metrics.py
 from prometheus_client import Counter, Histogram, Gauge
 
-TTFT_BUCKETS = [.005,.01,.02,.04,.08,.12,.2,.4,.8,1.6,3.2]
-TPOT_BUCKETS = [.005,.01,.015,.02,.025,.03,.05,.08,.15]
+TTFT_BUCKETS = [.005,.01,.02,.04,.08,.12,.2,.4,.5,.8,1.6,3.2]
+TPOT_BUCKETS = [.005,.01,.015,.02,.025,.03,.05,.06,.08,.15]
 E2E_BUCKETS  = [.1,.25,.5,1.0,2.0,4.0,8.0,16.0,30.0]
 
 REQ_TOTAL = Counter("inference_requests_total", "", ["status","model"])
@@ -560,7 +568,7 @@ Required panels:
 - [ ] Streaming works end-to-end via curl with `-N` (no buffering).
 - [ ] Cancellation frees blocks within 100 ms of disconnect.
 - [ ] Grafana dashboard renders without panel errors.
-- [ ] Alert fires when TTFT P99 > 100 ms for 2 min.
+- [ ] Alert fires when TTFT P99 > 500 ms for 2 min.
 
 ### Gotchas
 
@@ -659,31 +667,59 @@ Snap actual batch sizes to the next bucket up.
 
 ```python
 # bench/poisson_client.py
-import asyncio, aiohttp, random, time, json
+import asyncio, json, random, time
+import aiohttp
 
-async def submit(session, prompt, max_tokens, results):
-    t0 = time.perf_counter()
-    first = None
-    async with session.post(URL, json={...}) as r:
-        async for line in r.content:
-            if not line.startswith(b"data: "): continue
-            if first is None: first = time.perf_counter()
-            if line.strip() == b"data: [DONE]": break
-    t1 = time.perf_counter()
-    results.append({"ttft": first - t0, "e2e": t1 - t0})
+async def submit(session, url, body, due, results):
+    """One request. Every latency is measured from `due`, the moment it should have been sent."""
+    sent, first, last, tokens, error, done = time.perf_counter(), None, None, 0, None, False
+    body = {**body, "stream": True, "stream_options": {"include_usage": True}}
+    try:
+        async with session.post(url, json=body) as r:
+            r.raise_for_status()                      # a 429 is an error here, not a fast answer
+            async for line in r.content:
+                if not line.startswith(b"data: "):
+                    continue
+                if line.strip() == b"data: [DONE]":
+                    done = True
+                    break
+                chunk = json.loads(line[6:])
+                if "error" in chunk:                  # the server gave up in the middle of a stream
+                    error = str(chunk["error"])
+                    break
+                if chunk.get("usage"):
+                    tokens = chunk["usage"]["completion_tokens"]
+                if chunk.get("choices") and chunk["choices"][0]["delta"].get("content"):
+                    last = time.perf_counter()
+                    first = first or last
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as e:
+        error = repr(e)
+    if error or first is None or not done:            # half an answer is a failure, not a fast success
+        results.append({"error": error or "stream cut short"})
+        return
+    results.append({"ttft": first - due, "tpot": (last - first) / max(1, tokens - 1),
+                    "e2e": last - due, "send_lag": sent - due})
 
-async def driver(rate_qps: float, duration: float):
-    results = []
-    async with aiohttp.ClientSession() as s:
-        end = time.perf_counter() + duration
-        tasks = []
-        while time.perf_counter() < end:
-            tasks.append(asyncio.create_task(submit(s, *next_prompt(), results)))
-            # Poisson inter-arrival
-            await asyncio.sleep(random.expovariate(rate_qps))
+async def driver(url, next_body, rate_qps, duration):
+    results, tasks = [], []
+    conn = aiohttp.TCPConnector(limit=0)              # the default of 100 connections would hold requests back
+    async with aiohttp.ClientSession(connector=conn) as s:
+        due = time.perf_counter()
+        end = due + duration
+        while (due := due + random.expovariate(rate_qps)) < end:   # Poisson arrivals on a fixed schedule
+            await asyncio.sleep(max(0, due - time.perf_counter()))
+            tasks.append(asyncio.create_task(submit(s, url, next_body(), due, results)))
         await asyncio.gather(*tasks)
     return results
 ```
+
+Add a small command line around `driver` (`--url`, `--workload`, `--rate`, `--duration`, `--out`). The commands in this guide use it.
+
+Three details keep this test honest:
+
+- **Time from `due`, not from `sent`.** If the client falls behind, a clock started at `sent` hides the wait, and a slow server looks fast. This mistake is called **coordinated omission**.
+- **Watch `send_lag`.** It should stay near zero. If it grows, the client is the bottleneck, so move it to another machine.
+- **Count errors as SLO misses.** Goodput is the requests that met both targets, divided by the test's duration. A rejected request never counts as good.
 
 ### 7.2 Workload spec
 
@@ -702,8 +738,8 @@ shared_system_prompt:
   text: "You are a helpful assistant. Respond concisely."
   apply_to_fraction: 0.6
 slo:
-  ttft_p50_ms: 40
-  ttft_p99_ms: 100
+  ttft_p50_ms: 100
+  ttft_p99_ms: 500
   tpot_p50_ms: 25
   tpot_p99_ms: 60
   e2e_p99_s: 5.0
@@ -744,10 +780,11 @@ python -m bench.plot_sweep reports/load_*.json \
 ### 8.1 vLLM baseline
 
 ```bash
-# Run vLLM as a sidecar
+# Run vLLM as a sidecar. Use a recent release and write its version in your report.
+VLLM_VERSION=vX.Y.Z    # replace with a recent release tag
 docker run -d --gpus all -p 8001:8000 \
     -v $HOME/.cache/huggingface:/root/.cache/huggingface \
-    vllm/vllm-openai:v0.6.3 \
+    vllm/vllm-openai:$VLLM_VERSION \
     --model meta-llama/Meta-Llama-3-8B-Instruct \
     --tensor-parallel-size 1 \
     --max-model-len 8192
@@ -828,7 +865,8 @@ nsys profile -o profiles/nsys_e2e \
     python -m src.main &
 SERVER_PID=$!
 sleep 30
-python -m bench.poisson_client --rate 500 --duration 60
+python -m bench.poisson_client --url http://localhost:8000/v1/chat/completions \
+    --workload bench/workloads/sharegpt_mixed.yaml --rate 30 --duration 60
 kill -SIGUSR1 $SERVER_PID  # stop nsys capture
 ```
 
@@ -848,10 +886,10 @@ groups:
 - name: inference_slo
   rules:
   - alert: TtftSloBurning
-    expr: histogram_quantile(0.99, sum by (le) (rate(inference_ttft_seconds_bucket[5m]))) > 0.1
+    expr: histogram_quantile(0.99, sum by (le) (rate(inference_ttft_seconds_bucket[5m]))) > 0.5
     for: 2m
     annotations:
-      summary: "TTFT P99 > 100 ms for 2 min"
+      summary: "TTFT P99 > 500 ms for 2 min"
   - alert: GoodputBelow95
     expr: rate(inference_requests_total{status="ok"}[5m])
         / rate(inference_requests_total[5m]) < 0.95
@@ -877,4 +915,4 @@ groups:
 | Prefix cache hit rate ~0% | Hash includes random per-request tokens | Hash only the prefix BEFORE the user's per-request part |
 | TPOT measured wrong | Including tokenizer decode time | Measure inter-token gap from server side, not client side |
 | Grafana panel empty | Metric registered twice or wrong name | Check Prometheus `/metrics` endpoint manually |
-| Container size > 4 GB | CUDA dev image instead of runtime | Switch base to `cuda:12.4-runtime-ubuntu22.04` in final stage |
+| Container size > 4 GB | CUDA libraries are in the image twice, or the dev image is the final stage | Use `cuda:12.4.1-base-ubuntu22.04` in the final stage; PyTorch brings the CUDA libraries |

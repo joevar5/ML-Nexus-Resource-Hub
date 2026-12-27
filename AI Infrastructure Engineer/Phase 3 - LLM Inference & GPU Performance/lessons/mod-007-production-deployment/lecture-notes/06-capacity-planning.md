@@ -44,21 +44,28 @@ peak input     = 173.6 × 1,500                 ≈ 260,000 tokens/s
 
 ## 3. Per-replica capacity, from first principles
 
-**Decode.** Each step reads every weight once: 35 GB per GPU ÷ 3.35 TB/s ≈ **10.4 ms**.
-KV per token for a Llama-3-70B-shaped model in FP8 is 2 × 80 layers × 8 KV
-heads × 128 × 1 B = 160 KiB; at batch 64 and ~1,700 tokens of context that is
-~17.8 GB, split over 2 GPUs → +2.7 ms. Floor ≈ 13 ms; real kernels reach maybe
-65% of bandwidth → **≈ 20 ms per step** (TPOT 20 ms, inside the 50 ms SLO).
-At batch 64: 64 / 0.020 = **3,200 output tokens/s** per replica.
+A replica does two kinds of work for each request: it reads the prompt (**prefill**), then writes the answer (**decode**). Work out both.
 
-**Prefill.** `2 × 70e9 × 1,500` = 2.1e14 FLOPs per request. A replica has
-2 × 1,979 TFLOP/s FP8 dense; at 40% MFU that is 1.58e15 FLOP/s → **0.133 s** of
-replica time per request.
+**Decode: how fast can it write?**
 
-**Replica-seconds per request** = prefill + share of decode
-= 0.133 + 400 × 0.020 / 64 = 0.133 + 0.125 = **0.258 s** → **≈ 3.9 requests/s**
-per replica at full use. Plan at **80% utilization** to protect the SLO:
-**≈ 3.1 requests/s per replica.**
+1. Each step reads every weight once: 35 GB per GPU ÷ 3.35 TB/s ≈ **10.4 ms**.
+2. Each step also reads the KV cache. One token takes 2 × 80 layers × 8 KV heads × 128 × 1 byte = 160 KiB (a Llama-3-70B shape in FP8).
+3. With 64 requests of about 1,700 tokens, that is 17.8 GB. Split over 2 GPUs, reading it adds **2.7 ms**.
+4. So the best case is about 13 ms. Real kernels reach maybe 65% of the memory speed, which gives **≈ 20 ms per step**. That is the TPOT, and it is inside the 50 ms SLO.
+5. Each step writes one token for all 64 requests: 64 ÷ 0.020 s = **3,200 output tokens/s**.
+
+**Prefill: how long does one prompt take?**
+
+1. The work is `2 × 70e9 × 1,500` = 2.1e14 calculations (FLOPs).
+2. Two H100s can do 2 × 1,979 TFLOP/s in FP8. In practice you get about 40% of that (the **MFU**), so 1.58e15 per second.
+3. 2.1e14 ÷ 1.58e15 = **0.133 s** per request.
+
+**Put together: requests per second**
+
+1. Decode share of one request: 400 tokens × 0.020 s ÷ 64 = 0.125 s.
+2. Total: 0.133 + 0.125 = **0.258 s** of replica time per request.
+3. At full use: 1 ÷ 0.258 ≈ **3.9 requests/s**.
+4. Plan at **80%** to protect the SLO: **≈ 3.1 requests/s per replica**.
 
 > This estimate is how you size a pilot. Before buying, replace it with a measured
 > goodput number: `vllm bench serve` replaying your real prompt/output length
@@ -93,7 +100,8 @@ prefix caching, every request on the 70B model.
 | Prefix caching for multi-turn history (50% of prompt tokens hit) | (0.067 + 0.125) / 0.258 ≈ **0.74** | prefill time halves; decode unchanged |
 | Route the easiest 50% of requests to an 8B model (~1/6 the cost per request) | 0.5 + 0.5/6 ≈ **0.58** | needs a router and quality evals (Ex 04) |
 
-Any two of the first three already pass 70% (0.38 × 0.63 = 0.24 → **76% cheaper**);
+Autoscaling plus either of the next two already passes 70% (0.38 × 0.63 = 0.24 → **76% cheaper**,
+or 0.38 × 0.74 = 0.28 → **72% cheaper**);
 all four give ≈ 0.10, a 90% cut. "Without hurting quality" is the constraint
 that decides which you may use:
 
@@ -107,6 +115,6 @@ that decides which you may use:
 
 - **Regions and failure domains:** N+1 per region; how traffic shifts if one fails.
 - **Long-context tail:** a separate pool (or disaggregated prefill, Mod 6) for prompts over e.g. 16K tokens so they don't stall chat.
-- **Admission control:** what happens above the planned peak — queue, degrade to the small model, or reject early with a retry hint.
+- **Admission control:** what happens above the planned peak: queue, degrade to the small model, or reject early with a retry hint. [Lecture 07](07-overload-and-recovery.md) works through it.
 - **Observability:** the Lecture 05 dashboard, with $/1M tokens as a first-class SLO.
 - **Re-plan triggers:** prompt length, output length or DAU drifting 20% from the assumptions.

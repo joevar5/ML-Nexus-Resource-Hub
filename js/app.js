@@ -3040,7 +3040,15 @@ function makeQuizInteractive() {
 
     // ── Parse quiz metadata from the page content ──
     const fullText = container.textContent;
-    const totalQuestions = questionHeadings.length;
+    // Only questions with options can be clicked, so written (short answer) questions don't count towards the score
+    const hasOptions = h3 => {
+        for (let el = h3.nextElementSibling; el && !/^(H2|H3|HR)$/.test(el.tagName); el = el.nextElementSibling) {
+            if (/^[-*+\s]*(\[[\s*xX]?\]\s*)?[A-Z][)\].]/.test(el.textContent.trim())) return true;
+        }
+        return false;
+    };
+    const totalQuestions = questionHeadings.filter(hasOptions).length;
+    if (totalQuestions === 0) return;
 
     // Try to parse passing score: "Passing Score: 70% (20/28 correct)" or "80% (40/50 correct)"
     let passingPercent = 70; // default
@@ -3189,6 +3197,13 @@ function makeQuizInteractive() {
                     correctAnswers = correctAnswer.split(',').map(l => l.trim());
                 }
                 foundAnswer = true;
+                // "**Explanation**: …" on the next line of the same paragraph
+                const rest = elem.innerHTML.split(/<br\s*\/?>|\n/i).slice(1).join(' ').trim();
+                if (rest) {
+                    const p = document.createElement('p');
+                    p.innerHTML = rest;
+                    explanationEls.push(p);
+                }
                 continue;
             }
 

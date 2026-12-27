@@ -26,7 +26,7 @@ By the end of this lesson, you will be able to:
 
 ## Decision tree
 
-- LLM inference (autoregressive) → vLLM, SGLang or TensorRT-LLM; pick by benchmarking your traffic (question 18, Project 03)
+- LLM inference (autoregressive) → vLLM, SGLang or TensorRT-LLM; pick by benchmarking your traffic (question 18 of the [mock interview](../../../resources/interview-prep/mock-interview-25-questions.md))
 - Classification / vision / embeddings → Triton or TorchServe
 - Custom logic per request → FastAPI
 - Need composition (chain of model calls) → Ray Serve / BentoML
@@ -45,23 +45,53 @@ By the end of this lesson, you will be able to:
 
 ### The evolution, one idea at a time
 
-**1. [Orca](https://www.usenix.org/conference/osdi22/presentation/yu): iteration-level scheduling.** Old systems batched whole requests: everyone waits for the longest. Orca schedules **per decode iteration**: after each step, finished requests leave and waiting ones join. It also introduces *selective batching*: linear layers batch all tokens together (flattened), but attention can't batch requests of different lengths, so it runs per request. This is **continuous batching**.
+Each system below fixed the biggest problem that the one before it left open.
 
-**2. [PagedAttention and vLLM](https://arxiv.org/html/2309.06180): paged KV.** The KV cache of each request is split into fixed **blocks** (say 16 tokens). A **block table** maps logical to physical blocks:
+**1. [Orca](https://www.usenix.org/conference/osdi22/presentation/yu): let requests join and leave at any step.**
+
+- **Problem:** old systems ran a batch from start to end. A 10-token answer had to wait for a 1,000-token answer in the same batch.
+- **Idea:** plan the batch again after every step, where one step makes one new token per request. Finished requests leave, and waiting ones take their place.
+- **Name:** this is **continuous batching**.
+
+**2. [PagedAttention and vLLM](https://arxiv.org/html/2309.06180): store the KV cache in small blocks.**
+
+- **Problem:** nobody knows how long an answer will be, so each request reserved memory for the longest one. Most of that memory stayed empty.
+- **Idea:** cut the KV cache into small **blocks** of, say, 16 tokens, and hand them out as the text grows. A **block table** is a list that says where each block is:
+
 ```
 token position p  →  physical_block = table[p // 16],  offset = p % 16
 ```
-Blocks are allocated only as the sequence grows, so waste is at most one partial block per request instead of a whole max-length buffer. Sharing falls out for free: two requests with the same prefix point to the **same physical blocks**, with **copy-on-write** when one diverges (parallel sampling, beam search). More requests fit → bigger batches → higher throughput. Cost: the attention kernel reads through the block table.
 
-**3. [Sarathi-Serve](https://www.usenix.org/system/files/osdi24-agrawal.pdf): stall-free chunked prefill.** A huge prefill monopolizes an iteration and freezes everyone's decoding. Fix: give each iteration a **token budget**. Put all running decodes in first (1 token each), then fill the rest of the budget with a **chunk** of a pending prefill. Every iteration then has similar cost, so inter-token latency stays flat, and prefill finishes over several iterations.
+- **Result:** a request wastes at most part of one block, so more requests fit on the GPU.
+- **Bonus:** two requests that start with the same text can share the same blocks. When one of them needs to change a shared block, it gets its own copy first. That is called **copy-on-write**.
+- **Cost:** attention has to look up each block in the table.
 
-**4. [SGLang](https://arxiv.org/html/2312.07104): reuse and programs.** RadixAttention keeps a radix tree of cached prefixes (LRU eviction), so shared system prompts, few-shot examples and multi-turn history are not recomputed. Plus a frontend language for multi-call LLM programs and fast structured decoding.
+**3. [Sarathi-Serve](https://www.usenix.org/system/files/osdi24-agrawal.pdf): cut long prompts into pieces.**
+
+- **Problem:** one very long prompt fills a whole step, and everyone else's answer freezes.
+- **Idea:** give each step a **token budget**, a maximum number of tokens. Running answers go first, one token each. The rest of the budget goes to a piece of the waiting prompt.
+- **Result:** every step takes about the same time, so answers keep flowing. This is **chunked prefill**.
+
+**4. [SGLang](https://arxiv.org/html/2312.07104): never compute the same start twice.**
+
+- **Problem:** many requests begin with the same system prompt, examples or chat history.
+- **Idea:** keep finished KV blocks in a **radix tree**. It works like a family tree of texts: requests that start the same way share a branch, and split where they differ. When memory runs out, the branch that was unused for longest goes first.
+- **Name:** SGLang calls this **RadixAttention**.
 
 ### Structured output: [XGrammar](https://proceedings.mlsys.org/paper_files/paper/2025/file/5c20ca4b0b20b0bd2f1d839dc605e70f-Paper-Conference.pdf)
-Constrained decoding masks logits so only grammar-valid tokens can be sampled. Naively checking the whole vocabulary (100K+ tokens) at every step is slow. XGrammar compiles the grammar into a pushdown automaton and splits tokens into **context-independent** ones (validity depends only on the current state, so the mask is *precomputed and cached*) and a small **context-dependent** set (checked at runtime against the stack). Mask computation becomes nearly free.
+
+Sometimes the answer must follow a format, such as valid JSON. The engine makes sure of that by blocking every token that would break the format, just before it picks the next one.
+
+The slow way is to test all 100,000+ tokens at every step. XGrammar sorts them into two groups:
+
+- **Most tokens** depend only on where you are in the format, for example inside a string. Their yes or no is worked out once and saved.
+- **A few tokens** also depend on what is still open, such as how many brackets need closing. Only these are checked at every step.
+
+So the check costs almost nothing.
 
 ### The engines
-[vLLM](https://github.com/vllm-project/vllm), [SGLang](https://arxiv.org/html/2312.07104) and [TensorRT-LLM](https://github.com/NVIDIA/TensorRT-LLM) implement these ideas with different trade-offs (breadth and ease vs. prefix/program features vs. compiled NVIDIA peak). Choose by benchmarking your traffic (see Lesson 03 here and Project 03).
+
+[vLLM](https://github.com/vllm-project/vllm), [SGLang](https://github.com/sgl-project/sglang) and [TensorRT-LLM](https://github.com/NVIDIA/TensorRT-LLM) all use these ideas, with different strengths. vLLM supports the most models and hardware. SGLang is strong when requests share a lot of text. TensorRT-LLM aims for top speed on NVIDIA GPUs, but needs a build step. Choose by testing with your own traffic: [Lecture 03](03-cost-optimization.md) shows what to test with, and [Project 203](../../../projects/project-203-llm-serving-engine/arena.md) lets you build an engine yourself.
 
 ### Read the originals
 

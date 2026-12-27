@@ -6,7 +6,7 @@
 - [vLLM docs](https://docs.vllm.ai/)
 - [Triton tutorials](https://triton-lang.org/main/getting-started/tutorials/)
 - [HuggingFace text-generation-inference](https://huggingface.co/docs/text-generation-inference)
-- engineer-solutions/mod-110 (14 LLM infrastructure exercises)
+- [LLM infrastructure exercises](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-110-llm-infrastructure) (companion repo)
 
 
 ---

@@ -6,7 +6,7 @@
 - [NVIDIA NCCL](https://developer.nvidia.com/nccl) — interconnect library
 - [Prometheus Adapter](https://github.com/kubernetes-sigs/prometheus-adapter)
 - [KEDA](https://keda.sh/)
-- engineer-solutions/mod-110 ex-03 (vLLM deep dive) + ex-07 (multi-tenant)
+- [vLLM deep dive](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-110-llm-infrastructure/exercise-03-vllm-deep-dive) and [multi-tenant platform](https://github.com/ai-infra-curriculum/ai-infra-engineer-solutions/tree/main/modules/mod-110-llm-infrastructure/exercise-07-multi-tenant-llm-platform) (companion repo)
 
 
 ---

@@ -22,6 +22,7 @@ C) Current request rate
 D) Number of requests per minute
 
 **Answer: B**
+**Explanation:** `rate()` gives the average increase per second over the window, here 5 minutes. For the total number of requests in 5 minutes, use `increase()`. For a rate that reacts faster to the latest samples, use `irate()`.
 
 ### Question 2
 What is the purpose of a recording rule in Prometheus?
@@ -32,6 +33,7 @@ C) Record alert history
 D) Create backup copies of metrics
 
 **Answer: B**
+**Explanation:** A dashboard may run the same heavy query again and again. A recording rule runs it once per interval and saves the result as a new time series, so dashboards and alerts read a ready answer.
 
 ### Question 3
 What does `for: 5m` mean in a Prometheus alert rule?
@@ -42,6 +44,7 @@ C) Alert only fires if condition is true for 5 consecutive minutes
 D) Alert expires after 5 minutes
 
 **Answer: C**
+**Explanation:** The condition must stay true for the full 5 minutes. Until then the alert is "pending". This stops a short blip from waking someone up. How often the rule is checked is a separate setting, the evaluation interval.
 
 ### Question 4
 Which PromQL function should you use to calculate the 95th percentile latency from a histogram?
@@ -52,6 +55,7 @@ C) rate()
 D) percentile_95()
 
 **Answer: B**
+**Explanation:** A histogram stores counts per latency bucket. `histogram_quantile(0.95, …)` estimates the 95th percentile from those counts. You normally give it the `rate()` of the buckets. `percentile_95()` doesn't exist.
 
 ### Question 5
 What is the main advantage of Prometheus's pull-based architecture?
@@ -62,6 +66,7 @@ C) Faster data collection
 D) Simpler client configuration
 
 **Answer: B**
+**Explanation:** Prometheus calls each target on a schedule. If a target doesn't answer, Prometheus sets its `up` metric to 0, and you can alert on that. When targets push their metrics instead, silence could mean a crash or just nothing to report.
 
 ---
 
@@ -76,6 +81,7 @@ C) The time between two log messages
 D) A network connection
 
 **Answer: B**
+**Explanation:** A trace is the whole journey of one request. A span is one step of it, such as tokenizing or a database query, with its own start time and duration.
 
 ### Question 7
 What protocol/framework has become the industry standard for instrumentation?
@@ -86,6 +92,7 @@ C) OpenTelemetry
 D) Prometheus
 
 **Answer: C**
+**Explanation:** OpenTelemetry is the common, vendor-neutral way to add traces, metrics and logs to your code. Jaeger and Zipkin store and show traces, and Prometheus stores metrics. OpenTelemetry can send data to all of them.
 
 ### Question 8
 What is the main advantage of Grafana Tempo over Jaeger?
@@ -96,6 +103,7 @@ C) Lower storage costs (object storage, minimal indexing)
 D) More features
 
 **Answer: C**
+**Explanation:** Tempo keeps traces in cheap object storage such as S3 and indexes very little. Jaeger usually needs a database such as Elasticsearch or Cassandra, which costs more to run at large volumes.
 
 ---
 
@@ -110,6 +118,7 @@ C) Calculating training loss
 D) Monitoring GPU utilization
 
 **Answer: B**
+**Explanation:** PSI compares how a feature was spread at training time with how it is spread now. A common rule of thumb: below 0.1 is stable, and above 0.25 is a large shift. It tells you that the data changed, not that accuracy dropped.
 
 ### Question 10
 What does SHAP stand for in the context of ML explainability?
@@ -120,6 +129,7 @@ C) Sampling Heuristic for Accurate Predictions
 D) System Health and Performance
 
 **Answer: B**
+**Explanation:** SHAP uses Shapley values, an idea from game theory for sharing a payout fairly between players. Here the players are the features, and each gets its share of one prediction. The shares add up to the difference from the average prediction, which is why it's called "additive".
 
 ---
 
