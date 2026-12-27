@@ -56,10 +56,21 @@ One lab, 4 levels, played on a map: **Pick the engine → Stream it → Roll it 
 
 ---
 
+## Code it yourself
+
+Short Python exercises with starter code and a checker that grades you. No GPU needed. Get the code with `git clone`, open the exercise's folder and run `python check.py`.
+
+<ol class="step-list">
+  <li><a href="exercises/exercise-06-capacity-planning/README.md"><b>Capacity planning</b><span>Turn users into GPUs and dollars.</span><em>~2 h</em></a></li>
+  <li><a href="exercises/exercise-07-sse-streaming-cancellation/README.md"><b>Streaming and cancellation</b><span>Write a relay that streams tokens and stops when the user leaves.</span><em>~2 h</em></a></li>
+  <li><a href="exercises/exercise-08-overload-recovery/README.md"><b>Overload and recovery</b><span>Write the three defences from lesson 7.</span><em>~1.5 h</em></a></li>
+</ol>
+
+---
+
 ## Keep open while you work
 
 - [Source digest](source-digest.md): what the papers, docs and worklogs behind this module actually say, as steps and numbers. Read it after the lessons.
-- [Overload lab](exercises/exercise-08-overload-recovery/README.md): write the three defenses from lesson 7 in Python and have them graded. About 1.5 hours, no GPU.
 - [Resources](resources.md): docs, tools and articles to go deeper.
 
 ## What this module unlocks

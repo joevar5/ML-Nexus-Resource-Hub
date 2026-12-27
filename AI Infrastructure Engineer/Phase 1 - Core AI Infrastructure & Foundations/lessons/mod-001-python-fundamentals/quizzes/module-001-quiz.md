@@ -23,7 +23,7 @@ D) `pip install virtualenv ml_env`
 
 **Answer**: B
 
-**Explanation**: The correct command is `python -m venv ml_env`. The `venv` module is Python's built-in tool for creating virtual environments. Option A uses wrong module name, C isn't a valid command, and D is for installing virtualenv (a third-party tool), not creating an environment.
+**Explanation**: The correct command is `python -m venv ml_env`. The `venv` module is Python's built-in tool for creating virtual environments. The module is `venv`, not `env`. `pip install virtualenv` installs a different, third-party tool; it doesn't create an environment.
 
 ---
 
@@ -100,7 +100,7 @@ D) `[1, 9]`
 
 **Answer**: B
 
-**Explanation**: The comprehension squares numbers from 0-4 that are even. Even numbers in range(5) are 0, 2, and 4. Their squares are 0, 4, and 16. Option A includes all squares (missing the filter), C shows the even numbers themselves (not squared), and D shows odd number squares (wrong filter).
+**Explanation**: The comprehension squares numbers from 0-4 that are even. Even numbers in range(5) are 0, 2, and 4. Their squares are 0, 4, and 16. If you got every square, you missed the `if` filter. If you got 0, 2 and 4, you forgot to square them.
 
 ---
 
@@ -130,7 +130,7 @@ D) Removes test_ids from train_ids
 
 **Answer**: B
 
-**Explanation**: The `&` operator performs set intersection, returning elements common to both sets. This is crucial for detecting data leakage in ML train/test splits. Option A describes union (`|`), C describes difference (`-`), and D also describes difference in reverse.
+**Explanation**: The `&` operator performs set intersection, returning elements common to both sets. This is crucial for detecting data leakage in ML train/test splits. Union is `|` (all IDs) and difference is `-` (IDs in only one of the sets).
 
 ---
 
@@ -169,7 +169,7 @@ D) KeyError
 
 **Answer**: B
 
-**Explanation**: This chain of dictionary accesses retrieves the nested value 0.92. First, it gets the "exp_001" dictionary, then the "metrics" dictionary inside it, then the "accuracy" value. Option A returns the entire metrics dict (missing final key access), C returns the string key itself (wrong syntax), and D would only occur if keys were misspelled.
+**Explanation**: This chain of dictionary accesses retrieves the nested value 0.92. First, it gets the "exp_001" dictionary, then the "metrics" dictionary inside it, then the "accuracy" value. Stop one step earlier and you get the whole metrics dictionary. A `KeyError` appears only if a key is misspelled.
 
 ---
 
@@ -186,7 +186,7 @@ D) Parameter names are too short
 
 **Answer**: B
 
-**Explanation**: In Python, parameters with default values must come after parameters without defaults. The correct order would be: `def train(data, batch_size, epochs=10, lr=0.001):`. This is a syntax requirement, not a style preference. A is incorrect, C and D are not syntax errors.
+**Explanation**: In Python, parameters with default values must come after parameters without defaults. The correct order would be: `def train(data, batch_size, epochs=10, lr=0.001):`. This is a syntax requirement, not a style preference.
 
 ---
 
@@ -201,7 +201,7 @@ D) The value is always None
 
 **Answer**: B
 
-**Explanation**: `Union[int, float, None]` indicates the value can be any one of these types. This is equivalent to `Optional[Union[int, float]]`. A value can't be multiple types simultaneously, Optional specifically means Union with None (C is partially correct but not the full explanation), and D is completely wrong.
+**Explanation**: `Union[int, float, None]` indicates the value can be any one of these types. This is equivalent to `Optional[Union[int, float]]`. It says which types are allowed. The value itself always has just one of them.
 
 ---
 
@@ -238,7 +238,7 @@ D) Second is faster
 
 **Answer**: B
 
-**Explanation**: The first imports the entire `metrics` module (you'd call `metrics.accuracy()`), while the second imports just the `accuracy` function (you'd call `accuracy()` directly). This affects namespace and how you reference the function. A is incorrect, C is arbitrary, and D isn't meaningfully true.
+**Explanation**: The first imports the entire `metrics` module (you'd call `metrics.accuracy()`), while the second imports just the `accuracy` function (you'd call `accuracy()` directly). This affects namespace and how you reference the function.
 
 ---
 
@@ -253,7 +253,7 @@ D) Exactly one argument of any type
 
 **Answer**: C
 
-**Explanation**: `*args` captures any number of positional arguments as a tuple, and `**kwargs` captures any number of keyword arguments as a dictionary. This makes the function extremely flexible. A and B are partially correct but incomplete, and D is completely wrong.
+**Explanation**: `*args` captures any number of positional arguments as a tuple, and `**kwargs` captures any number of keyword arguments as a dictionary. This makes the function extremely flexible.
 
 ---
 
@@ -360,7 +360,7 @@ D) Only D
 
 **Answer**: A
 
-**Explanation**: The ZeroDivisionError is caught, printing "A". The `else` block only runs if no exception occurs. The `finally` block always runs, so output is "A" then "D". Option B would occur with a different exception, C would occur with no exception, and D alone would only happen if exceptions weren't caught.
+**Explanation**: The ZeroDivisionError is caught, printing "A". The `else` block only runs if no exception occurs. The `finally` block always runs, so output is "A" then "D". With no exception, it would print the `else` line and then "D".
 
 ---
 
@@ -375,7 +375,7 @@ D) Only for fatal errors
 
 **Answer**: C
 
-**Explanation**: Custom exceptions are useful when you need to add domain-specific information (like which model failed, at what epoch) or when you want to distinguish your application errors from system errors for targeted handling. A is too restrictive, B is excessive, and D is unnecessary - custom exceptions can represent any severity.
+**Explanation**: Custom exceptions are useful when you need to add domain-specific information (like which model failed, at what epoch) or when you want to distinguish your application errors from system errors for targeted handling. They can stand for any severity, not only fatal errors. For simple cases, a built-in exception such as `ValueError` is enough.
 
 ---
 
@@ -398,7 +398,7 @@ D) GPU memory is increased
 
 **Answer**: A
 
-**Explanation**: Context managers guarantee cleanup code (in `__exit__`) runs even if exceptions occur in the `with` block. This ensures GPU resources are properly released, preventing memory leaks. It doesn't affect speed, enable multi-GPU (C requires different implementation), or increase memory.
+**Explanation**: Context managers guarantee cleanup code (in `__exit__`) runs even if exceptions occur in the `with` block. This ensures GPU resources are properly released, preventing memory leaks. It doesn't affect speed, turn on several GPUs, or increase memory.
 
 ---
 
@@ -428,7 +428,7 @@ D) Only the function name where it failed
 
 **Answer**: B
 
-**Explanation**: Comprehensive logging should include: what happened (error message), when (timestamp), where (stack trace), and what was affected (data/model identifiers). This enables effective debugging. A, C, and D all provide insufficient information for troubleshooting complex ML pipelines.
+**Explanation**: Comprehensive logging should include: what happened (error message), when (timestamp), where (stack trace), and what was affected (data/model identifiers). This enables effective debugging. Leave one out and you are guessing later.
 
 ---
 
@@ -466,7 +466,7 @@ D) The function should not be async
 
 **Answer**: B
 
-**Explanation**: When calling an async function, you must use `await`: `data = await load_data()`. Without `await`, you get a coroutine object instead of the result. A is incorrect, C would be for async context managers, and D is incorrect because the function contains async operations.
+**Explanation**: When calling an async function, you must use `await`: `data = await load_data()`. Without `await`, you get a coroutine object instead of the result. `async with` is for async context managers, such as an HTTP session.
 
 ---
 
@@ -513,7 +513,7 @@ D) 15% more tests are needed before you can release
 
 **Answer**: B
 
-**Explanation**: Test coverage measures what percentage of your code (lines, branches, functions) is executed when tests run. 85% coverage means 15% of code isn't tested. It doesn't measure pass rate, doesn't guarantee correctness (even 100% coverage can have bugs), and D is oversimplified - you need tests for the untested code, but quantity matters less than quality.
+**Explanation**: Test coverage measures what percentage of your code (lines, branches, functions) is executed when tests run. 85% coverage means 15% of code isn't tested. It doesn't measure pass rate, and it doesn't prove the code is correct: even code with 100% coverage can have bugs. Good checks matter more than a high number.
 
 ---
 

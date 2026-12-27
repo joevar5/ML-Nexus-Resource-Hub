@@ -414,9 +414,8 @@ baseline = 100
 throughput = 100 / 1 = 100x (much *better* than baseline)
 ```
 
-Wait — that's not divergence "cost," that's the warp getting away
-with not doing the expensive branch at all because all lanes are
-on the cheap side. The "baseline" of `max(cost_a, cost_b) = 100`
+This isn't a divergence cost at all. Every lane is on the cheap side,
+so the warp skips the expensive branch completely. The "baseline" of `max(cost_a, cost_b) = 100`
 is the cost of always taking the expensive branch; the warp at
 i=0 just doesn't do that work. Good for it.
 

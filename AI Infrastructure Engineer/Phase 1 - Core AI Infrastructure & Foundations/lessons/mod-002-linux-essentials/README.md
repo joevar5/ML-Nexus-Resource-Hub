@@ -27,6 +27,7 @@ knows:
 Read these in order. Each one is split into short sections, so you see one idea at a time.
 
 <ol class="step-list">
+  <li><a href="lecture-notes/00-set-up-linux.md"><b>Get a Linux machine to practise on</b><span>Windows, Mac or Docker: free, on your own laptop.</span><em>Set up · 15 min</em></a></li>
   <li><a href="lecture-notes/01-intro-to-linux.md"><b>Introduction to Linux and the command line</b><span>Distributions, shells, command anatomy, man pages and environment variables.</span></a></li>
   <li><a href="lecture-notes/02-file-system-navigation.md"><b>File system and navigation</b><span>The directory tree, paths, find, links and tar archives.</span></a></li>
   <li><a href="lecture-notes/03-permissions-security.md"><b>Permissions and security</b><span>rwx, chmod, chown, groups, setgid, umask and ACLs.</span></a></li>

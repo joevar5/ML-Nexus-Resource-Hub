@@ -17,7 +17,7 @@ As an AI Infrastructure Engineer, Linux is your foundation. Whether deploying ma
 This lecture introduces you to Linux, its philosophy, the command-line environment, and essential concepts that will prepare you for deeper technical work ahead.
 
 ### Prerequisites
-- Access to a Linux system (Ubuntu 22.04 LTS, CentOS 8, or similar)
+- A Linux system. No Linux yet? [Lecture 00](00-set-up-linux.md) gets you one in about 15 minutes
 - Basic computer literacy
 - Willingness to learn command-line interfaces
 

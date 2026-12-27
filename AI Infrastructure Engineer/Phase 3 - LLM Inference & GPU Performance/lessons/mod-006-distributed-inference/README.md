@@ -50,6 +50,17 @@ One lab, 3 levels, played on a map: **Split the model → Scale replicas → Rou
 
 ---
 
+## Code it yourself
+
+Short Python exercises with starter code and a checker that grades you. No GPU needed. Get the code with `git clone`, open the exercise's folder and run `python check.py`.
+
+<ol class="step-list">
+  <li><a href="exercises/exercise-02-parallelism-math/README.md"><b>Parallelism maths</b><span>Calculate memory and communication for a split model.</span><em>~2 h</em></a></li>
+  <li><a href="exercises/exercise-04-prefix-aware-routing/README.md"><b>Prefix-aware routing</b><span>Write four routing rules and compare them in a simulator.</span><em>~2 h</em></a></li>
+</ol>
+
+---
+
 ## Keep open while you work
 
 - [Source digest](source-digest.md): what the papers, docs and worklogs behind this module actually say, as steps and numbers. Read it after the lessons.

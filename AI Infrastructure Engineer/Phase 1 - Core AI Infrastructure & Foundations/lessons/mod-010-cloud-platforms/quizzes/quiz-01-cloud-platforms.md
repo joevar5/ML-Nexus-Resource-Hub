@@ -407,7 +407,7 @@ D) Allow all traffic from the bastion host
 
 **Correct Answer:** C
 
-**Explanation:** Referencing the bastion's Security Group (not IP address) is more flexible and secure. If the bastion's IP changes, the rule still works. Option D is too permissive.
+**Explanation:** Referencing the bastion's Security Group (not IP address) is more flexible and secure. If the bastion's IP changes, the rule still works. Allowing all traffic from the bastion is more than SSH needs.
 
 ---
 

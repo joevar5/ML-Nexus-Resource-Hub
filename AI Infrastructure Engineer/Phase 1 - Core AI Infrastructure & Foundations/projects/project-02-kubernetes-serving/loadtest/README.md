@@ -72,7 +72,7 @@ Plot the time series with the included notebook (`loadtest/analyze.ipynb`, optio
 
 | Variable | Default | Description |
 |---|---|---|
-| `FEATURE_COUNT` | `10` | Number of features per `/predict` request |
+| `IMAGE_PATH` | a small built-in image | Photo to send in every `/predict` request |
 | `MODEL_VERSIONS` | `latest` | Comma-separated model versions to round-robin |
 
 ## Note on test environment

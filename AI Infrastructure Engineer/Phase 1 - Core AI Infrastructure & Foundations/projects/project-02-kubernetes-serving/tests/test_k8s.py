@@ -37,6 +37,9 @@ except ImportError:  # pragma: no cover - module is optional
 
 logger = logging.getLogger(__name__)
 
+# A 32x32 orange square, the smallest input the API accepts as a real image
+SAMPLE_PNG = "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR42mN4VqFBU8QwasGoBaMWjFowasGoBaMWjFowasGoBaMWDBULAK6KGFv7a/wiAAAAAElFTkSuQmCC"
+
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -426,7 +429,7 @@ class TestAutoScaling:
                 "/bin/sh",
                 "-c",
                 f"while true; do wget -qO- http://{SERVICE_NAME}/predict "
-                "--post-data='{\"instances\":[[1,2,3]]}' "
+                f"--post-data='{{\"instances\":[\"{SAMPLE_PNG}\"]}}' "
                 "--header='Content-Type: application/json'; done",
             ],
             check=False,
@@ -633,7 +636,7 @@ class TestPerformance:
             try:
                 response = requests.post(
                     f"{url}/predict",
-                    json={"instances": [[1.0, 2.0, 3.0]]},
+                    json={"instances": [SAMPLE_PNG]},
                     timeout=5,
                 )
                 response.raise_for_status()
@@ -662,7 +665,7 @@ class TestPerformance:
             try:
                 response = requests.post(
                     f"{url}/predict",
-                    json={"instances": [[1.0, 2.0, 3.0]]},
+                    json={"instances": [SAMPLE_PNG]},
                     timeout=5,
                 )
                 if response.status_code == 200:

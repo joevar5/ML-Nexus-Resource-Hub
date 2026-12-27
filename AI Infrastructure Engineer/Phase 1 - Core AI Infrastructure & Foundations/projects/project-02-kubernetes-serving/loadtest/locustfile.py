@@ -19,18 +19,26 @@ results structure stored under ``loadtest/results/``.
 """
 from __future__ import annotations
 
+import base64
 import os
-import random
 from locust import HttpUser, between, events, task
 
 
-FEATURE_COUNT = int(os.getenv("FEATURE_COUNT", "10"))
+# A 32x32 orange square. Set IMAGE_PATH to a real photo to test with realistic payloads.
+SAMPLE_PNG = "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR42mN4VqFBU8QwasGoBaMWjFowasGoBaMWjFowasGoBaMWDBULAK6KGFv7a/wiAAAAAElFTkSuQmCC"
 MODEL_VERSIONS = os.getenv("MODEL_VERSIONS", "latest").split(",")
 
 
-def random_features() -> list[float]:
-    """Return a feature vector shaped like real production traffic."""
-    return [round(random.gauss(0.0, 1.0), 4) for _ in range(FEATURE_COUNT)]
+def load_image() -> str:
+    """The image every request sends, as base64."""
+    path = os.getenv("IMAGE_PATH")
+    if not path:
+        return SAMPLE_PNG
+    with open(path, "rb") as f:
+        return base64.b64encode(f.read()).decode()
+
+
+IMAGE = load_image()
 
 
 class ModelAPIUser(HttpUser):
@@ -39,7 +47,7 @@ class ModelAPIUser(HttpUser):
     @task(10)
     def predict(self) -> None:
         payload = {
-            "instances": [random_features()],
+            "instances": [IMAGE],
         }
         with self.client.post(
             "/predict",
@@ -61,7 +69,7 @@ class ModelAPIUser(HttpUser):
     @task(2)
     def predict_batch(self) -> None:
         payload = {
-            "instances": [random_features() for _ in range(8)]
+            "instances": [IMAGE] * 8
         }
         self.client.post("/predict", json=payload, name="POST /predict (batch)")
 

@@ -321,15 +321,15 @@ D) kubectl logs
 ---
 
 ### Question 24
-A Pod is in "CrashLoopBackOff" status. Which command shows why the container crashed?
+A Pod is in "CrashLoopBackOff" status. Which command shows what the container printed just before it crashed?
 
 A) `kubectl logs <pod>`
 B) `kubectl logs <pod> --previous`
-C) `kubectl describe pod <pod>`
-D) Both B and C
+C) `kubectl get pod <pod> -o wide`
+D) `kubectl top pod <pod>`
 
-**Answer**: D
-**Explanation**: Both `kubectl logs <pod> --previous` and `kubectl describe pod <pod>` help identify container crash causes.
+**Answer**: B
+**Explanation**: After a crash Kubernetes starts a new container, so plain `logs` shows the new one, which may be empty. `--previous` shows the one that crashed. `kubectl describe pod <pod>` is the next step: it gives the exit code and the reason, such as `OOMKilled`.
 
 ---
 

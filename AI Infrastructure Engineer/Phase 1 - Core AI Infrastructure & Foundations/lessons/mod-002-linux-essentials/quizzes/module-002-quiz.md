@@ -48,7 +48,7 @@ D) models/checkpoint
 
 **Answer:** C
 
-**Explanation:** Absolute paths start from the root directory (/). Relative paths start from the current directory and may use . (current) or .. (parent). Option C starts with / making it absolute.
+**Explanation:** Absolute paths start from the root directory (/). Relative paths start from the current directory and may use . (current) or .. (parent). `/var/ml/datasets/train` starts with /, so it is absolute.
 
 ---
 
@@ -91,7 +91,7 @@ D) mkdir /path /path/to /path/to/nested /path/to/nested/dir
 
 **Answer:** B
 
-**Explanation:** `mkdir -p` (or --parents) creates parent directories as needed. Option D would work but is inefficient. There is no -r flag for mkdir.
+**Explanation:** `mkdir -p` (or --parents) creates parent directories as needed. Listing every level by hand also works, but only if you list them all in order. There is no `-r` flag for mkdir.
 
 ---
 
@@ -131,7 +131,7 @@ Which command makes a script executable by everyone?
 A) chmod 644 script.sh
 B) chmod +x script.sh
 C) chmod 755 script.sh
-D) Both B and C
+D) `chmod +x script.sh` and `chmod 755 script.sh` both do it
 
 **Answer:** D
 
@@ -245,7 +245,7 @@ Which command shows real-time CPU and memory usage sorted by CPU?
 A) ps aux
 B) top
 C) htop
-D) Both B and C
+D) `top` and `htop` both do it
 
 **Answer:** D
 
@@ -317,7 +317,7 @@ Which syntax correctly captures command output into a variable?
 A) VAR=`ls`
 B) VAR=$(ls)
 C) VAR=${ls}
-D) Both A and B
+D) Backticks and `$(ls)` both do it
 
 **Answer:** D
 

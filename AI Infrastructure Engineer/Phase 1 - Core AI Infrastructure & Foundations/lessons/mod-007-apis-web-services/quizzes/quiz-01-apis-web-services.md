@@ -197,11 +197,11 @@ D) Voluptuous
 How do you mark a query parameter as required in FastAPI?
 
 A) Add `required=True` to the parameter
-B) Don't provide a default value
-C) Use `Query(...)`
-D) Both B and C
+B) Leave out its default value
+C) Give it the type `Optional[str]`
+D) Set its default value to `None`
 
-**Correct Answer:** D
+**Correct Answer:** B
 
 **Explanation:** A parameter is required if it has no default value. You can also explicitly mark it required using `Query(...)`.
 

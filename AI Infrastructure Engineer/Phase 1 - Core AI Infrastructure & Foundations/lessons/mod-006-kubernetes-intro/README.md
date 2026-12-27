@@ -26,6 +26,7 @@ knows:
 Read these in order. Each one is split into short sections, so you see one idea at a time.
 
 <ol class="step-list">
+  <li><a href="lecture-notes/00-set-up-a-local-cluster.md"><b>Set up a cluster on your laptop</b><span>Free, needs only Docker, and one command deletes it.</span><em>Set up · 15 min</em></a></li>
   <li><a href="lecture-notes/01-k8s-architecture.md"><b>Kubernetes architecture</b><span>What Kubernetes is, control plane and worker nodes, objects and the API, cluster networking.</span><em>Watch it</em></a></li>
   <li><a href="lecture-notes/02-deploying-apps.md"><b>Deploying applications</b><span>Pods, ReplicaSets, Deployments, Services, ConfigMaps and Secrets.</span></a></li>
   <li><a href="lecture-notes/03-helm.md"><b>Helm package management</b><span>Why Helm, how it works, using charts, and writing your own templates.</span></a></li>
@@ -36,7 +37,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 
 ## 2. Practice
 
-Hands-on exercises on a local cluster. Do them after the lesson they build on.
+Hands-on exercises on your [local cluster](lecture-notes/00-set-up-a-local-cluster.md). Do them after the lesson they build on.
 
 <ol class="step-list">
   <li><a href="exercises/exercise-01-first-deployment.md"><b>First deployment</b><span>Deploy, expose and scale your first app.</span><em>After lesson 2</em></a></li>

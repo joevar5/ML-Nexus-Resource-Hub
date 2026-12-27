@@ -54,6 +54,21 @@ One lab, 3 levels, played on a map: **Count it → Fill it → Roofline it**. Ea
 
 ---
 
+## Code it yourself
+
+Short Python exercises with starter code and a checker that grades you. No GPU needed. Get the code with `git clone`, open the exercise's folder and run `python check.py`.
+
+<ol class="step-list">
+  <li><a href="exercises/exercise-01-cpu-gpu-comparison/README.md"><b>CPU or GPU?</b><span>Predict which of three jobs a GPU speeds up, and by how much.</span><em>~45 min</em></a></li>
+  <li><a href="exercises/exercise-02-peak-throughput/README.md"><b>Peak throughput</b><span>Work out the speed of three GPUs from their data sheets.</span><em>~30 min</em></a></li>
+  <li><a href="exercises/exercise-03-occupancy-calculator/README.md"><b>Occupancy calculator</b><span>Find what limits how many blocks run at once.</span><em>~60 min</em></a></li>
+  <li><a href="exercises/exercise-04-roofline-analysis/README.md"><b>Roofline</b><span>Place six kernels on the roofline and draw it. Needs matplotlib.</span><em>~60 min</em></a></li>
+  <li><a href="exercises/exercise-05-warp-divergence-analyzer/README.md"><b>Warp divergence</b><span>Calculate what an `if` costs a warp.</span><em>~45 min</em></a></li>
+  <li><a href="exercises/exercise-06-tensor-core-throughput/README.md"><b>Tensor core speed</b><span>Predict the speed of a matrix multiply, and learn when the prediction is only a ceiling.</span><em>~60 min</em></a></li>
+</ol>
+
+---
+
 ## Keep open while you work
 
 - [Source digest](source-digest.md): what the papers, docs and worklogs behind this module actually say, as steps and numbers. Read it after the lessons.

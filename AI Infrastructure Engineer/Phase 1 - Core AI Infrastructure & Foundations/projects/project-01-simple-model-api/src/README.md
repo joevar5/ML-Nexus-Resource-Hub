@@ -19,11 +19,9 @@ This directory contains the core application code for the Model API. The code is
 
 Follow this order to build the application:
 
-### 1. Start with Configuration (`config.py`)
-- Simplest module, no dependencies
-- Defines all configuration values
-- Sets up environment variable loading
-- Estimated time: 1-2 hours
+### 1. Read the configuration (`config.py`)
+- Already complete: settings with defaults, which environment variables can change
+- Read it so you know which settings you can use
 
 ### 2. Implement Model Loader (`model_loader.py`)
 - Core ML functionality
@@ -44,9 +42,10 @@ Follow this order to build the application:
 ```
 src/
 ├── README.md              # This file
-├── app.py                 # Main application (STUB)
-├── model_loader.py        # Model management (STUB)
-└── config.py              # Configuration (STUB)
+├── app.py                 # Runs already; /info and /predict are TODOs
+├── model_loader.py        # TODOs: load the model and predict
+├── config.py              # Complete: settings from environment variables
+└── requirement.txt        # Packages to install
 ```
 
 ---
@@ -57,11 +56,10 @@ src/
 
 **Purpose:** Centralize all configuration values and environment variables
 
-**What to Implement:**
-- Environment variable loading with defaults
-- Configuration validation
-- Type conversions (string to int, bool, etc.)
-- Configuration class or dictionary
+**What it does (nothing to write here):**
+- Loads environment variables, with defaults
+- Turns text into numbers and booleans
+- Rejects settings that make no sense
 
 **Key Configuration Values:**
 ```python
@@ -87,12 +85,12 @@ LOG_FORMAT: str = "json"  # or "text"
 **Testing:**
 ```python
 # Test that config loads correctly
-from config import Config
+from config import get_settings
 
-config = Config()
-assert config.MODEL_NAME in ["resnet50", "mobilenet_v2"]
-assert config.PORT > 0
-assert config.MAX_FILE_SIZE > 0
+settings = get_settings()
+assert settings.model_name in ["resnet50", "mobilenet_v2"]
+assert settings.port > 0
+assert settings.max_file_size > 0
 ```
 
 ---
@@ -414,19 +412,17 @@ Test each module independently:
 ```python
 # tests/test_config.py
 def test_config_defaults():
-    config = Config()
-    assert config.MODEL_NAME == "resnet50"
-    assert config.PORT == 5000
+    settings = get_settings()
+    assert settings.model_name == "resnet50"
+    assert settings.port == 5000
 
 # tests/test_model_loader.py
 def test_model_loads():
     loader = ModelLoader()
-    loader.load()
     assert loader.model is not None
 
 def test_prediction():
     loader = ModelLoader()
-    loader.load()
     image = Image.open('test_image.jpg')
     predictions = loader.predict(image)
     assert len(predictions) == 5
@@ -466,10 +462,10 @@ curl -X POST \
 ### 1. Model Not in Eval Mode
 ```python
 # WRONG
-model = models.resnet50(pretrained=True)
+model = models.resnet50(weights="DEFAULT")
 
 # CORRECT
-model = models.resnet50(pretrained=True)
+model = models.resnet50(weights="DEFAULT")
 model.eval()  # Disable dropout and batch normalization
 ```
 
@@ -510,10 +506,10 @@ PORT = 5000
 MODEL_NAME = "resnet50"
 
 # CORRECT
-from config import Config
-config = Config()
-PORT = config.PORT
-MODEL_NAME = config.MODEL_NAME
+from config import get_settings
+settings = get_settings()
+port = settings.port
+model_name = settings.model_name
 ```
 
 ---

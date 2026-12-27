@@ -137,7 +137,7 @@ python check.py
 ```
 
 The check looks at your bucketed answer (it does **not** grade the
-prose — that's what the solutions repo's worked answer is for) and
+prose, so compare it with the hints below) and
 prints `PASS` when all three are right.
 
 ## Hints
@@ -155,12 +155,20 @@ Compare to A100 ridge ≈ 9.6. Way above. **Deeply compute-bound.**
 How long would a 19.5 TFLOPS A100 take in theory? `1.1e12 / 19.5e12 ≈
 57 ms`. cuBLAS achieves ~85% of peak so in practice ~65 ms.
 
-How long on a CPU? Even at 1 TFLOP/sec (very optimistic for FP32
-GEMM on a server CPU with MKL), 1.1e12 / 1e12 = 1.1 seconds. So
-GPU is **>15× faster**, plausibly >100× if the CPU is
-oversubscribed or single-socket.
+How long on a CPU? Work out its peak the same way. A server CPU with 32
+cores at 2.5 GHz, two AVX-512 units per core and 16 FP32 lanes per unit:
 
-Bucket: `>100x`.
+```
+32 cores × 2 units × 16 lanes × 2 (FMA) × 2.5 GHz ≈ 5.1 TFLOPS peak
+at 60-80% of peak: ~3-4 TFLOPS, so 1.1e12 / 3.5e12 ≈ 310 ms
+```
+
+So the A100 is about **5× faster**, and an H100 (67 TFLOPS peak) about
+15-20×. A gap of 100× usually means the CPU code was slow, not that the GPU
+was fast: one thread, or no vector instructions. (Lower precision widens the
+gap: in BF16 the GPU can use its tensor cores.)
+
+Bucket: `2-10x` for the A100 or `10-100x` for the H100. Both are accepted.
 
 ### For `json_parse`
 
@@ -246,21 +254,19 @@ known-correct values:
 
 | Workload | gpu_helps | bucket |
 |---|---|---|
-| dense_matmul | True | `>100x` |
+| dense_matmul | True | `2-10x` or `10-100x` |
 | json_parse | False | `<1x` |
 | elementwise_relu | True | `1-2x` |
 
-The `reasoning` prose is not autograded — the solutions repo has
-the worked answer for self-comparison. Two of the three workloads
+The `reasoning` prose is not autograded. Compare it with the hints
+above. Two of the three workloads
 have a clear "right" answer; `elementwise_relu` is borderline and
 the grading bucket reflects the realistic middle.
 
 ## What "right" looks like
 
 This is a reasoning exercise; the buckets are coarse on purpose.
-There is one defensible answer per workload at this granularity,
-and the solutions repo's `SOLUTION.md` walks through the
-derivation in full. If you get the bucket wrong but the reasoning
+The hints above walk through each answer. If you get the bucket wrong but the reasoning
 points in the right direction, you've learned the right lesson —
 go back, reread the relevant section, and refine.
 
@@ -348,7 +354,7 @@ For your reference (the autograder uses these):
 
 | Workload | gpu_helps | bucket | dominant cost |
 |---|---|---|---|
-| dense_matmul | True | `>100x` | arithmetic (compute-bound, large parallelism) |
+| dense_matmul | True | `2-10x` or `10-100x` | arithmetic (compute-bound, large parallelism) |
 | json_parse | False | `<1x` | control flow + serial dependency |
 | elementwise_relu | True | `1-2x` | kernel launch overhead at small size |
 

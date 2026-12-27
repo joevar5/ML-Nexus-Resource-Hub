@@ -101,7 +101,7 @@ D) `docker run --detach --port 8080:80 nginx`
 
 **Answer**: C
 
-**What a strong answer says:** `-d` runs it detached. `-p HOST:CONTAINER`, so 8080 on the host forwards to 80 inside the container, where nginx listens. Option B is the classic mix-up: it maps the ports the wrong way round.
+**What a strong answer says:** `-d` runs it detached. `-p HOST:CONTAINER`, so 8080 on the host forwards to 80 inside the container, where nginx listens. `-p 80:8080` is the classic mix-up: it maps the ports the wrong way round.
 
 **Likely follow-up:** "How would you make it reachable only from this machine, not the network?" (`-p 127.0.0.1:8080:80`)
 

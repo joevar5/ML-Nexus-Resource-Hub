@@ -160,7 +160,7 @@ model = torch.hub.load('pytorch/vision', 'resnet50', pretrained=True)
 model = model.to('cuda')
 
 for image in image_list:  # 1000 images
-    input_tensor = preprocess(image)  # Returns shape [3, 224, 224]
+    input_tensor = preprocess(image)  # Returns shape [1, 3, 224, 224]
     input_tensor = input_tensor.to('cuda')
     with torch.no_grad():
         output = model(input_tensor)
@@ -170,11 +170,11 @@ for image in image_list:  # 1000 images
 A) The model is not set to eval mode
 B) Processing one image at a time instead of batching
 C) Running on CUDA, although a single small image is faster on the CPU
-D) The input tensor doesn't have a batch dimension
+D) `torch.no_grad()` is called inside the loop instead of once
 
-**Correct Answer**: B (though D is also technically an issue)
+**Correct Answer**: B
 
-**Explanation**: The main performance issue is processing images one at a time. Batching would significantly improve GPU utilization and throughput. While the missing batch dimension (D) would cause an immediate error, the performance issue is the lack of batching. In production, you should batch requests to maximize GPU efficiency - processing 32 images at once can be 10-20x faster than processing them individually.
+**Explanation**: The main performance issue is processing images one at a time. A GPU is built to do thousands of sums at once, and one small image leaves most of it idle. Put many images in one tensor, such as `[32, 3, 224, 224]`, and they finish in little more time than one. (The missing `.eval()` is a real bug too, but it changes the results, not the speed.)
 
 ---
 
@@ -401,7 +401,7 @@ D) Manually rewrite all models in a single framework
 
 **Correct Answer**: B
 
-**Explanation**: Converting all models to ONNX and using ONNX Runtime provides a unified serving infrastructure, reducing complexity and maintenance burden. While option A works, it requires maintaining two separate systems. ONNX Runtime often performs as well or better than native frameworks, and the operational simplicity of a single serving stack is valuable for infrastructure teams.
+**Explanation**: Converting all models to ONNX and using ONNX Runtime provides a unified serving infrastructure, reducing complexity and maintenance burden. Two separate systems also work, but you then maintain both. ONNX Runtime often performs as well or better than native frameworks, and the operational simplicity of a single serving stack is valuable for infrastructure teams.
 
 ---
 

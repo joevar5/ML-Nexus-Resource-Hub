@@ -18,7 +18,7 @@ By completing this exercise, you will:
 
 - Completed Lectures 01-02 (Architecture, Deploying Apps)
 - kubectl installed and configured
-- Access to a Kubernetes cluster (Docker Desktop, Minikube, or cloud)
+- A Kubernetes cluster. [Lecture 00](../lecture-notes/00-set-up-a-local-cluster.md) sets one up on your laptop
 - Basic understanding of YAML and Docker
 
 ## Setup
@@ -27,7 +27,7 @@ By completing this exercise, you will:
 
 ```bash
 # Check kubectl is working
-kubectl version --short
+kubectl version
 
 # Check cluster access
 kubectl cluster-info

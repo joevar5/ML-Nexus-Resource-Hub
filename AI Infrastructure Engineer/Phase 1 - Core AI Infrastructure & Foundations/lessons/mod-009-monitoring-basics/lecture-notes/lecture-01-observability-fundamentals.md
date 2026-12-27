@@ -1,313 +1,190 @@
-# Lecture 01: Observability Fundamentals for AI Infrastructure
+---
+hook: "Your model API is slow, and a customer noticed before you did. This lesson makes sure that happens only once."
+highlight: "before you did"
+level: Beginner
+knows:
+  - how to run a small web API (Mission 1)
+  - what a log line looks like
+---
 
-## Lecture Overview
-Monitoring and observability are indispensable for running production-grade AI infrastructure. 
-This lecture establishes the conceptual foundation you will rely on throughout the module: key terminology, mental models, service level objectives (SLOs), observability signals, and the unique challenges involved in operating ML workloads. By the end, you will possess a practical checklist for instrumenting systems and a roadmap for elevating observability maturity inside your organization.
+# Lecture 01: Observability Fundamentals
 
-## Table of Contents
-1. [Setting the Stage](#1-setting-the-stage)
-2. [Core Concepts and Terminology](#2-core-concepts-and-terminology)
-3. [Building Observability for AI Systems](#3-building-observability-for-ai-systems)
-4. [Designing Effective Dashboards](#4-designing-effective-dashboards)
-5. [Logging Strategies](#5-logging-strategies)
-6. [Alerting Foundations](#6-alerting-foundations)
-7. [Observability for Machine Learning Systems](#7-observability-for-machine-learning-systems)
-8. [Tooling Landscape](#8-tooling-landscape)
-9. [Practical Checklist](#9-practical-checklist)
-10. [Further Reading & Resources](#10-further-reading--resources)
-11. [Summary](#11-summary)
+## Learning Objectives
+
+By the end of this lesson, you will be able to:
+
+- Tell metrics, logs and traces apart, and know which one to open first
+- Read a percentile such as p95, and say why an average is not enough
+- Set a target for your service and work out its error budget
+- Decide which problems should wake someone up
+- Name what an AI service needs on top of a normal one
 
 ---
 
-## 1. Setting the Stage
+## 1. The story: forty slow minutes
 
-### 1.1 Monitoring vs Observability
-- **Monitoring** collects predefined metrics to detect failures that you anticipate. It answers the question: “Is my system behaving within expected bounds?”
-- **Observability** measures how well you can understand the internal state of a system from the outside by examining its outputs (metrics, logs, traces, profiles, events). An observable system lets you debug the unknown-unknowns.
+In Mission 1 you built an API that takes a photo and returns a label. Say 200 people use it every second.
 
-> **Rule of thumb:** Monitoring informs you when thresholds are breached; observability equips you to explain *why*.
+One Tuesday at 14:00, it gets slow. Nothing crashes. At 14:40 a customer writes: "Your app is broken."
 
-### 1.2 Why Observability Matters for AI Infrastructure
-AI systems are probabilistic, data-dependent, and often involve distributed training/inference pipelines. Failures can hide in:
-- Data quality issues (e.g., schema drift, missing features).
-- Hardware bottlenecks (GPU saturation, PCIe errors).
-- Model behaviour (accuracy degradation, bias drift).
-- Operational workflows (stuck jobs, backpressure, cost blow-outs).
+You now have two questions, and they need different tools:
 
-Traditional server metrics alone cannot capture these states. Observability enables:
-- Rapid incident response and minimization of Mean Time to Repair (MTTR).
-- Compliance with regulatory and ethical guidelines (audit trails, fairness checks).
-- Capacity planning and cost attribution (GPU hours, cloud spend).
-- Continuous improvement loops between data scientists, MLOps, and infrastructure teams.
+- **Is something wrong?** **Monitoring** answers this. You choose some numbers in advance, watch them, and get a message when one looks bad.
+- **Why is it wrong?** **Observability** answers this. It means your service leaves enough evidence to explain a problem you never thought of.
 
-### 1.3 An Illustrative Failure
-Consider an inference service that suddenly doubles its tail latency. Without observability, operators only see 500 errors. With observability you uncover:
-1. **Metrics:** GPU utilization at 98%, increased queue depth.
-2. **Logs:** Frequent warnings about batch size falling back to 1.
-3. **Traces:** A new upstream feature extraction microservice adds 300 ms.
-4. **Model signals:** Request distribution shifted geographically causing heavier pre-processing.
-
-Only by correlating these signals can you identify the root cause (misconfigured rollout that disabled caching). This lecture teaches the building blocks that make the above diagnosis possible.
+With monitoring, you would have known at 14:02. With observability, you would have found the cause by 14:10. The rest of this lesson builds both.
 
 ---
 
-## 2. Core Concepts and Terminology
+## 2. Three kinds of evidence
 
-### 2.1 The Three Pillars of Observability
-1. **Metrics** – Numerical measurements collected over time (e.g., request latency, GPU temperature).
-2. **Logs** – Discrete event records (text or structured) capturing contextual information.
-3. **Traces** – End-to-end request flows across services, showing latency breakdowns.
+| | What it is | From our story | Good for |
+|---|---|---|---|
+| **Metric** | a number, measured again and again | "requests take 1.8 s" | seeing *that* something changed, and when |
+| **Log** | one line about one event | "14:01 cache is off, loading from disk" | seeing *what* happened |
+| **Trace** | the path of one request through every service, with the time spent in each | "1.5 s of the 1.8 s was spent fetching the photo" | seeing *where* the time went |
 
-Many teams add two more dimensions:
-- **Events** (deploys, feature flags, business outcomes).
-- **Profiles** (CPU/memory/latency flame graphs).
+Use them in that order. The metric tells you when it started. The trace tells you which part is slow. The log of that part tells you why: someone turned the cache off at 14:00.
 
-### 2.2 Golden Signals and Beyond
-Google’s SRE book popularized the **Four Golden Signals**:
-- **Latency** – Time to serve a request.
-- **Traffic** – Volume of requests/operations.
-- **Errors** – Rate of failed requests.
-- **Saturation** – Utilization of constrained resources.
-
-For AI/ML workloads, expand with:
-- **Model Quality** – Accuracy, precision/recall, confusion matrices.
-- **Data Quality** – Freshness, completeness, drift, feature null ratios.
-- **Resource Efficiency** – GPU hours, cost per 1,000 predictions, energy usage.
-
-### 2.3 Service Level Objectives (SLO), SLIs, and SLAs
-
-- **Service Level Indicator (SLI):** Quantifiable measure of service performance (e.g., “Percentage of inference requests under 200 ms latency”).
-- **Service Level Objective (SLO):** Target value/range for an SLI (e.g., “99% of inferences must complete under 200 ms over a rolling 30-day window”).
-- **Service Level Agreement (SLA):** External contract with consequences if SLOs are missed (e.g., financial penalties, crediting customers).
-
-**Error budget:** 100% − SLO. Represents how much unreliability you can afford. Guides decision-making (deploy velocity vs stability).
-
-### 2.4 Observability Maturity Model
-| Level | Characteristics | What’s Missing |
-|-------|----------------|----------------|
-| Level 0 – Reactive Monitoring | Manual checks, scripts, no dashboards | No alerting, no standard metrics |
-| Level 1 – Instrumented | Metrics/logs fleetwide, dashboards available | Traces limited, SLOs undefined |
-| Level 2 – Proactive Observability | SLO-driven dashboards, anomaly detection | Weak ML-specific instrumentation |
-| Level 3 – Predictive & Adaptive | Auto-remediation, closed feedback loops, business-aware | Ongoing investment in automation |
-
-Assess where your organization sits to plan improvements.
+To jump from one to the other, each request gets an ID, called a **trace ID**. Every service writes it in its logs. Search for one ID, and you see everything that happened to that one request.
 
 ---
 
-## 3. Building Observability for AI Systems
+## 3. Averages lie, so use percentiles
 
-Building observability for AI systems requires moving beyond traditional software monitoring. It demands a structured, layered approach that spans physical hardware (like GPUs) up to high-level model behaviors, implemented through standardized instrumentation principles across the entire machine learning lifecycle.
+**Latency** is how long one request takes. Here are ten requests, sorted, in milliseconds:
 
-### 3.1 Layered Monitoring Strategy
-1. **Infrastructure Layer:** Physical/virtual hosts, containers, Kubernetes clusters, storage, networking.
-2. **Platform Layer:** Feature stores, orchestration systems, experiment tracking, data pipelines.
-3. **Application Layer:** REST/gRPC inference services, training jobs, batch jobs.
-4. **Business Layer:** Customer impact (conversion rate, number of active users), compliance metrics.
-
-Each layer should expose relevant SLIs, with clear ownership.
-
-### 3.2 Instrumentation Principles
-- **Standardize metric names** using a consistent prefix (e.g., `ai_infra_training_duration_seconds`).
-- **Label responsibly:** Avoid high-cardinality labels (e.g., per-user IDs).
-- **Automate instrumentation**: Middleware for HTTP metrics, wrappers around GPU libraries, logging middleware for message queues.
-- **Correlate signals:** Include trace IDs in logs, attach request IDs to metrics, embed experiment identifiers.
-- **Version schemas:** Use structured logging (JSON) to ensure downstream tools can parse fields reliably.
-
-### 3.3 Observability in the ML Lifecycle
-- **Data Ingestion:** Monitor data freshness, schema validations (Great Expectations), pipeline SLIs.
-- **Training:** Track job duration, cost, GPU utilization, gradient norms, checkpoint size.
-- **Evaluation:** Capture metrics per dataset slice, fairness metrics (e.g., demographic parity).
-- **Deployment:** Monitor rollout progress, canary comparison, shadow deployment metrics.
-- **Serving:** Track real-time accuracy (if ground truth available), request latency, drift detectors.
-
-### 3.4 Case Study: Feature Store Outage
-**Scenario:** Feature store latency spike causes inference timeouts.
-
-**Signals observed:**
-- `feature_store_latency_seconds_bucket` histogram trending upward.
-- gRPC client logs show retries/backoff.
-- Trace spans reveal 80% of latency spent in feature store call.
-- Data pipeline metrics indicate a backlog due to upstream schema change.
-
-**Resolution plan:**
-1. Triggered alert on high P95 latency.
-2. Incident commander correlates metrics and logs.
-3. Temporary mitigation using fallback features.
-4. Long-term fix: schema validation guard + SLO revision.
-
-Use this as a template for building observability playbooks.
-
----
-
-## 4. Designing Effective Dashboards
-
-### 4.1 Principles
-- **Purpose-driven:** Each dashboard answers a specific question (e.g., on-call triage vs executive overview).
-- **Hierarchy:** Start with high-level health, drill down to component-level panels.
-- **Contextual clues:** Include annotations for deploys, feature toggles, incidents.
-- **Consistency:** Apply common color schemes, axis scales, naming conventions.
-- **Discoverability:** Document dashboards in README or runbooks.
-
-### 4.2 Dashboard Types for AI Infrastructure
-1. **Platform Health Dashboard**
-   - Kubernetes node health, control plane metrics.
-   - GPU utilization & errors (exported via DCGM exporter).
-   - Queue lengths (Kafka, RabbitMQ).
-2. **Model Performance Dashboard**
-   - Real-time accuracy vs target, drift metrics.
-   - Feature distribution plots (overlays vs training baseline).
-   - SLO heatmap across regions/customers.
-3. **Data Pipeline Dashboard**
-   - Airflow/Kubeflow task duration, success rate.
-   - Data freshness lags, row counts, schema validation failures.
-4. **Business Impact Dashboard**
-   - Uptime vs SLA, user conversions, cost per prediction.
-
-### 4.3 Dashboard Anti-Patterns
-- Overloaded panels with multiple Y-axes and inconsistent scales.
-- Raw counts without normalization (difficult cross-environment comparison).
-- Too many red/yellow colors causing alarm fatigue.
-- Lack of alert links or runbook references.
-
----
-
-## 5. Logging Strategies
-
-### 5.1 Structured Logging
-Replace free-form strings with structured JSON logs:
-```json
-{
-  "timestamp": "2025-10-18T19:02:14.321Z",
-  "service": "inference-gateway",
-  "level": "ERROR",
-  "event": "batch_inference_failed",
-  "model_version": "recommendation_v2:2025-10-12",
-  "trace_id": "c7509a0d85cbee42",
-  "latency_ms": 347,
-  "error": {
-    "type": "FeatureNotFound",
-    "missing_feature": "user_last_purchase"
-  }
-}
+```text
+90  95  100  100  105  110  110  115  120  2000
 ```
-Benefits:
-- Easily parsed by log aggregators (Loki, Elastic, Splunk).
-- Facilitates correlation with traces and metrics.
-- Supports compliance (PII masking, retention policies).
 
-### 5.2 Logging Levels and Policies
-- Establish guidelines for each level (DEBUG, INFO, WARN, ERROR, FATAL).
-- Keep DEBUG logs out of production unless toggled.
-- Scrub sensitive data (PII, secrets) before logging.
-- Define retention periods (e.g., 30 days for INFO, 180 days for compliance logs).
+The average is 294 ms. But nobody waited 294 ms. Nine people waited about 100 ms, and one waited two seconds.
 
-### 5.3 Log Aggregation Patterns
-- **Agent-based:** Fluent Bit, Vector, Filebeat tail local files and forward to aggregator.
-- **Sidecar pattern:** Each pod has a sidecar shipping logs; common in Kubernetes.
-- **Direct app integration:** Applications send logs over network (structured log sinks).
-- Evaluate trade-offs (resource overhead, reliability, security).
+A **percentile** tells you what most people get:
+
+- **p50** is the middle: half of the requests were faster. Here it is about 105 ms.
+- **p95** means 95 out of 100 requests were faster than this.
+- **p99** means 99 out of 100 were faster.
+
+The slow end, p95 and p99, is called the **tail**. It matters because a person who makes 20 requests a day will meet a p95-slow one about once a day.
 
 ---
 
-## 6. Alerting Foundations
+## 4. Four numbers to start with
 
-### 6.1 Good Alert Characteristics
-- **Actionable:** Clear remediation steps exist.
-- **Impactful:** Alerts correspond to user-facing or business-critical SLIs.
-- **Urgent:** Requires timely response within on-call hours.
-- **Unique:** Avoid multiple alerts for same underlying issue; deduplicate through Alertmanager.
+Which numbers should you watch? Google's engineers suggest four, called the **golden signals**. They fit almost any service:
 
-### 6.2 Alert Design Process
-1. Select SLI/SLO relevant to service or ML workflow.
-2. Define thresholds and durations (e.g., P99 latency > 1.5 seconds for 10 minutes).
-3. Contextualize alert message:
-   - “Latency SLO violation: inference-gateway P99=1.8s (>1.5s) for 15m. Error budget burn rate 4x. See runbook: go/runbook-inference-latency.”
-4. Route to correct on-call rotation or escalation chain.
-5. Set up alert suppression during maintenance windows or known safe anomalies (e.g., training jobs nightly).
+| Signal | The question | For the photo API |
+|---|---|---|
+| **Latency** | How long do requests take? | p95 time for `/predict` |
+| **Traffic** | How many are there? | requests per second |
+| **Errors** | How many fail? | share of answers with a 5xx code |
+| **Saturation** | How full is it? | GPU use, and requests waiting in line |
 
-### 6.3 Burn Rate Alerts
-- Use multi-window, multi-burn-rate alerts to detect SLO violations early without noise. Example:
-  - Short window: 5-minute burn rate > 14 (fast detection).
-  - Long window: 1-hour burn rate > 4 (avoids flapping).
+Saturation often warns you first. When the line of waiting requests grows, latency goes up a little later.
+
+> [!TIP]
+> A metric can have **labels**, such as `version="v2"`, so you can split it. Use labels with only a few possible values. A label like `user_id` creates a new series of numbers for every user, and that can bring your monitoring down. This problem is called **high cardinality**.
 
 ---
 
-## 7. Observability for Machine Learning Systems
+## 5. How good is good enough?
 
-### 7.1 Monitoring Model Quality
-- **Online metrics:** Real-time accuracy when ground truth is available quickly.
-- **Proxy metrics:** User engagement, click-through rate, or business KPIs.
-- **Delayed metrics:** Offline evaluation from periodic labeling or human review.
-- **Fairness metrics:** Track disparate impact across cohorts.
+Is a p95 of 300 ms fine or terrible? Decide before the bad day. Three short names help:
 
-### 7.2 Data Drift and Concept Drift Detection
-- Monitor feature distributions vs training baseline using statistical tests (KL divergence, PSI).
-- Leverage tools like Evidently, WhyLabs, Arize.
-- Alert when drift persists, not just single-sample anomalies.
+- **SLI**, the *indicator*: what you measure. "The share of requests answered in under 500 ms."
+- **SLO**, the *objective*: the target you set for yourself. "99.5% of them, over 30 days."
+- **SLA**, the *agreement*: a promise to customers in a contract, with a penalty if you break it.
 
-### 7.3 Model Explainability and Auditing
-- Log feature importance, SHAP values, or counterfactual explanations.
-- Leverage enterprise governance platforms like **watsonx.governance**  to monitor model bias, drift, explainability, and compliance auditing in production.
-- Retain data for reproducing predictions (within compliance boundaries).
-- Monitor compliance: authorized access, PII exposure, GDPR/CCPA requests.
+### The error budget
 
-### 7.4 Feedback Loops
-- Close the loop by feeding post-deployment metrics back to training teams.
-- Adopt runbooks for “model performance degradation” similar to infrastructure incidents.
+A target of 99.5% means that 0.5% may go wrong. That is your **error budget**:
 
----
+```text
+30 days = 720 hours
+0.5% of 720 hours = 3.6 hours of trouble per month
+```
 
-## 8. Tooling Landscape
+Our Tuesday took 40 minutes, about a fifth of the month's budget. Is there plenty left? Ship new features. Is it almost gone? Slow down and fix what keeps breaking.
 
-| Category | Open Source | Managed / Commercial |
-|----------|-------------|----------------------|
-| Metrics + TSDB | Prometheus, VictoriaMetrics, Mimir | Datadog, New Relic, Cloud Monitoring |
-| Visualization | Grafana | Datadog, New Relic, Chronosphere |
-| Logging | Loki, Elastic Stack, OpenSearch | Splunk, Datadog Logs, Sumo Logic |
-| Tracing | Jaeger, Tempo, OpenTelemetry Collector | Honeycomb, Lightstep, AWS X-Ray |
-| ML Observability | Evidently, Feast + Grafana | Arize AI, WhyLabs, Mona, Fiddler, watsonx.governance |
+### The burn rate
 
-**Integration Strategy:** 
-- Start with Prometheus + Grafana + Loki (aka PLG stack) for unified telemetry.
-- Layer OpenTelemetry for standardized instrumentation.
-- Leverage managed offerings when team size is small or compliance requires vendor support.
+The **burn rate** says how fast you are using the budget up. At 1x, it lasts exactly the 30 days. At 10x, it is gone in 3 days. So a high burn rate is a good reason to wake someone, and a low one can wait until morning.
 
 ---
 
-## 9. Practical Checklist
+## 6. When should it wake someone up?
 
-### 9.1 Implementation Steps
-1. Inventory current instrumentation; identify gaps vs golden signals.
-2. Prioritize high-impact SLIs (user-facing and compliance-driven).
-3. Standardize logging and metric schemas across teams.
-4. Automate dashboard provisioning via infrastructure-as-code (e.g., Grafana provisioning, Terraform).
-5. Regularly review alerts to prevent fatigue; run monthly observability retro.
+An **alert** is a message sent to a person. Send too many and people stop reading them. That is called **alert fatigue**, and it is how real problems get missed.
 
-### 9.2 Collaboration Tips
-- Embed observability requirements in Definition of Done (DoD) for new services.
-- Pair data scientists with platform engineers to define ML-specific SLIs.
-- Share observability insights with leadership (trend reports, maturity assessments).
-- Schedule cross-team “observability game days” to rehearse incident response.
+Before you add an alert, ask three questions:
 
----
+1. **Are users hurt?** "p95 is above 2 seconds" hurts. "CPU is at 90%" may be perfectly fine.
+2. **Is there something to do right now?** If not, put it on a dashboard instead.
+3. **Does the message say what to do?** Link a **runbook**: a short page with the first steps for this alert.
 
-## 10. Further Reading & Resources
-- Google SRE Workbook – Chapters on alerting and SLOs.
-- “Observability Engineering” by Charity Majors, Liz Fong-Jones, George Miranda.
-- OpenTelemetry documentation: instrumentation guides for Python, Go, Java.
-- Arize AI blog: ML observability use cases and patterns.
-- Grafana Labs learning portal: dashboards and alerting tutorials.
-- WhyLabs Academy: data drift monitoring.
+A good one reads like this:
 
-**Hands-on practice:** play the [Monitoring Build Lab](../build-lab/monitoring-build-lab.md).
+```text
+Photo API is slow: p95 is 1.8 s (limit 0.5 s) for 10 minutes.
+Budget burn rate: 12x. Dashboard and first steps: <link>
+```
 
 ---
 
-## 11. Summary
-- Observability enables you to explain system behaviour, not just detect anomalies.
-- AI infrastructure demands expanded observability covering data, model quality, and cost.
-- Adopt SLO-driven observability with layered metrics, structured logging, and trace correlation.
-- Build purposeful dashboards, actionable alerts, and comprehensive runbooks.
-- Treat observability as an iterative journey—continually refine instrumentation, collaboration, and tooling.
+## 7. Logs a computer can search
 
-In the next lecture, we will dive into Prometheus architecture, PromQL, and instrumentation techniques to realize the metrics pillar in practice.
+A person can read this line. A computer can't search it well:
+
+```text
+Failed to tag photo with model v2 after 347ms
+```
+
+Write each log as JSON, with a name for each field. This is called **structured logging**:
+
+```json
+{"time": "14:01:07", "level": "ERROR", "event": "tag_failed",
+ "model_version": "v2", "latency_ms": 347, "trace_id": "c7509a0d"}
+```
+
+Now you can ask for "all errors from model v2 slower than 300 ms". Leave out passwords, faces, names and anything else that is private, and decide how long you keep logs.
+
+---
+
+## 8. What is different about AI
+
+A normal service is either right or broken. A model can be fast, answer every request, and still be **wrong**. All four golden signals would look perfect. So add these:
+
+| Watch | Why | Example |
+|---|---|---|
+| **Model quality** | the answers can get worse | share of labels that users correct |
+| **Data drift** | the photos change, and the model has never seen the new kind | many night photos, but it learned from daylight |
+| **GPU use and memory** | a GPU is the most expensive part, and the first to fill up | waiting requests per GPU |
+| **Cost** | a small change can double the bill | dollars per 1,000 photos |
+
+Often you can't measure quality at once, because nobody tells you the right label. Then watch something close to it, such as how often users change the label. **PSI** (Population Stability Index) is one number for drift: it compares today's inputs with the training data. Above 0.2 usually means a big change. [Lecture 04](lecture-04-logging-alerting-ml-monitoring.md) uses it.
+
+---
+
+## 9. The tools, in one table
+
+You will use these in the next three lessons.
+
+| Job | Tool in this module | You may also meet |
+|---|---|---|
+| Collect metrics | Prometheus | Datadog, CloudWatch |
+| Draw dashboards | Grafana | Datadog, New Relic |
+| Store logs | Loki | Elasticsearch, Splunk |
+| Follow requests | OpenTelemetry with Tempo | Jaeger, Honeycomb |
+| Send alerts | Alertmanager | PagerDuty, Opsgenie |
+| Check for drift | Evidently | Arize, WhyLabs |
+
+---
+
+## Remember this
+
+1. A **metric** says that something changed, a **trace** says where, and a **log** says why.
+2. Look at **p95**, not the average, and set a target (an **SLO**) before things go wrong.
+3. Wake a person only when users are hurt and there is something to do.
+
+**Next:** [Lecture 02: Prometheus](lecture-02-prometheus-metrics-pipeline.md), where you collect the first real numbers. To see all of this in one place, play the [Monitoring Build Lab](../build-lab/monitoring-build-lab.md).

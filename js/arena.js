@@ -360,7 +360,7 @@
             return `<pre class="ar-code">${text.split('\n').map(l => `<span class="${prev && !old.has(l) ? 'new' : ''}">${esc(l) || ' '}</span>`).join('\n')}</pre>`; };
         function filesHtml(highlightFrom) {
             const f = currentFiles(), names = Object.keys(f);
-            return names.length ? names.map(n => `<details ${names.length < 4 ? 'open' : ''}><summary>${icon('description')}${esc(n)}</summary>${codeView(f[n], highlightFrom ? highlightFrom[n] || '' : '')}</details>`).join('')
+            return names.length ? '<p class="ar-muted">Numbers in these files are examples from the game, not measurements.</p>' + names.map(n => `<details ${names.length < 4 ? 'open' : ''}><summary>${icon('description')}${esc(n)}</summary>${codeView(f[n], highlightFrom ? highlightFrom[n] || '' : '')}</details>`).join('')
                 : '<p class="ar-muted">Files appear here as you solve challenges.</p>';
         }
         function filesDrawer() {

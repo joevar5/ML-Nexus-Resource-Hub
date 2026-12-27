@@ -13,7 +13,7 @@ Each entry of `ANSWERS` is a dict with three keys:
 
     reasoning: str
         3-6 sentences of justification. The autograder does not grade
-        the prose; the solutions repo has the worked answer.
+        the prose; compare it with the hints in README.md.
 
 Replace each `...` with your answer. Then run:
 

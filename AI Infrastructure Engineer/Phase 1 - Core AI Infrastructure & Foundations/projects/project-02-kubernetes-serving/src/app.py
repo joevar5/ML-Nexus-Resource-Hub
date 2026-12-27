@@ -311,7 +311,7 @@ async def metrics():
 
 
 class PredictRequest(BaseModel):
-    instances: List[Any] = Field(..., description="List of input instances to run predictions on")
+    instances: List[Any] = Field(..., description="Images to classify, each one a base64 string")
 
 
 @app.post("/predict")
@@ -353,6 +353,12 @@ async def predict(request_data: PredictRequest):
             "model_version": MODEL_VERSION,
             "inference_time_ms": round(inference_seconds * 1000, 2),
         }
+    except ValueError as exc:  # the client sent something that isn't an image
+        prediction_count.labels(model_name=MODEL_NAME, status="error").inc()
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={"error": "Invalid instance", "details": str(exc)},
+        )
     except Exception as exc:
         logger.exception("Prediction failed")
         prediction_count.labels(model_name=MODEL_NAME, status="error").inc()

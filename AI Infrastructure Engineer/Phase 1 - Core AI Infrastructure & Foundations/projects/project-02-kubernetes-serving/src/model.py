@@ -1,19 +1,38 @@
 """Lightweight PyTorch ``ModelLoader`` used by the project-02 application.
 
-Loads the real ResNet50 model with pre-trained weights, downloads weight files,
-and performs PyTorch tensor calculations on prediction batches.
+Loads ResNet50 with pre-trained weights, turns base64 images into a batch and
+returns the best label for each one.
 """
 
 from __future__ import annotations
 
+import base64
+import io
 import logging
 import time
 from typing import Any, Dict, List
 
 import torch
+from PIL import Image
 from torchvision import models
 
 logger = logging.getLogger(__name__)
+
+
+WEIGHTS = {
+    "resnet50": (models.resnet50, models.ResNet50_Weights.IMAGENET1K_V2),
+    "mobilenet_v2": (models.mobilenet_v2, models.MobileNet_V2_Weights.IMAGENET1K_V2),
+}
+
+
+def decode_image(instance: Any) -> Image.Image:
+    """Turn one base64 string into an RGB image. Raises ValueError for anything else."""
+    if not isinstance(instance, str):
+        raise ValueError("Each instance must be a base64-encoded image")
+    try:
+        return Image.open(io.BytesIO(base64.b64decode(instance, validate=True))).convert("RGB")
+    except Exception as exc:  # bad base64, not an image, damaged or oversized file
+        raise ValueError("An instance is not a readable image") from exc
 
 
 class ModelLoader:
@@ -31,6 +50,8 @@ class ModelLoader:
         self.load_seconds = load_seconds
         self.device = torch.device(device)
         self.model: Any = None
+        self.transform: Any = None
+        self.labels: List[str] = []
         self._loaded: bool = False
 
     def load(self) -> "ModelLoader":
@@ -48,18 +69,14 @@ class ModelLoader:
             time.sleep(self.load_seconds)
 
         try:
-            if self.model_name == "resnet50":
-                # Load real ResNet-50 weights
-                self.model = models.resnet50(weights=models.ResNet50_Weights.IMAGENET1K_V2)
-            elif self.model_name == "mobilenet_v2":
-                self.model = models.mobilenet_v2(weights=models.MobileNet_V2_Weights.IMAGENET1K_V2)
-            else:
+            if self.model_name not in WEIGHTS:
                 logger.warning(
                     "Unsupported model '%s'. Defaulting to ResNet50.", self.model_name
                 )
-                self.model = models.resnet50(weights=models.ResNet50_Weights.IMAGENET1K_V2)
-
-            self.model = self.model.to(self.device)
+            build, weights = WEIGHTS.get(self.model_name, WEIGHTS["resnet50"])
+            self.model = build(weights=weights).to(self.device)
+            self.transform = weights.transforms()  # the same resize and normalize used in training
+            self.labels = weights.meta["categories"]
             self.model.eval()
             self._loaded = True
             logger.info(
@@ -76,22 +93,18 @@ class ModelLoader:
         return self._loaded
 
     def predict(self, instances: List[Any]) -> List[Dict[str, Any]]:
-        """Run batch inference on inputs using the real PyTorch model."""
+        """Classify a batch of base64 images. Raises ValueError if one can't be read."""
         if not self._loaded or self.model is None:
             raise RuntimeError("Model is not loaded; call load() first.")
 
         batch_size = len(instances)
-        logger.info("Running real inference batch of size %d", batch_size)
-
-        # Preprocess: generate random ImageNet-like tensors representing the inputs
-        # (Allows testing batch processing with numerical arrays and dummy configurations)
-        dummy_input = torch.randn(batch_size, 3, 224, 224).to(self.device)
+        logger.info("Running inference on a batch of %d", batch_size)
+        batch = torch.stack([self.transform(decode_image(i)) for i in instances]).to(self.device)
 
         start_time = time.time()
         try:
             with torch.no_grad():
-                # Perform the forward pass on the real ResNet50 model
-                outputs = self.model(dummy_input)
+                outputs = self.model(batch)
                 # Apply softmax to calculate prediction probabilities
                 probabilities = torch.nn.functional.softmax(outputs, dim=1)
                 # Obtain top prediction index and confidence value
@@ -103,6 +116,7 @@ class ModelLoader:
                 predictions.append(
                     {
                         "class_idx": int(idx.item()),
+                        "label": self.labels[int(idx.item())],
                         "confidence": round(float(prob.item()), 4),
                     }
                 )
