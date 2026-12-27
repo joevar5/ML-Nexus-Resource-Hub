@@ -2352,12 +2352,6 @@ function populateLearnStats() {
 }
 
 // Hero search box and "Popular" chips reuse the header search.
-function heroSearch(query) {
-    const input = document.getElementById('search-input');
-    input.value = query.trim();
-    handleSearch(input.value);
-}
-
 const reduceHomeMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Hero cards drift toward the pointer; --mx/--my run -0.5..0.5 and each card scales them by its depth.
@@ -3025,6 +3019,17 @@ function makeInterviewInteractive() {
     updateProgress();
 }
 
+// Order in which a question's options are shown: a fixed shuffle seeded by the question, so the right answer
+// isn't always B and the order stays put between visits. "All of the above" stays last.
+function quizOptionOrder(texts, seed) {
+    const last = i => /^(all|none|both|neither)\b.*\b(above|these|them)\b/i.test(texts[i].replace(/^[A-Z][)\].]\s*/i, ''));
+    const all = texts.map((_, i) => i), order = all.filter(i => !last(i));
+    let h = [...seed].reduce((a, c) => Math.imul(a ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+    const next = () => { h = (h + 0x6D2B79F5) >>> 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    return [...order, ...all.filter(last)];
+}
+
 // ── Interactive Quiz Engine ──
 // Detects quiz patterns in rendered markdown and makes them clickable with radio buttons
 function makeQuizInteractive() {
@@ -3244,7 +3249,9 @@ function makeQuizInteractive() {
             optionsContainer.classList.add('multi-select');
         }
 
-        rawOptionLines.forEach(({ text, html }) => {
+        // Shown letters follow the shuffled order; data-letter keeps the file's own letter, which grading and saved answers use
+        const shownLetter = {};
+        quizOptionOrder(rawOptionLines.map(l => l.text), h3.textContent + rawOptionLines.map(l => l.text).join()).map(i => rawOptionLines[i]).forEach(({ text, html }) => {
             const letterMatch = text.match(/^([A-Z])[)\].]\s*(.*)/is);
             if (!letterMatch) return;
 
@@ -3252,6 +3259,7 @@ function makeQuizInteractive() {
             const htmlMatch = html.match(/^[A-Z][)\].]\s*(.*)/is);
             const optionContent = htmlMatch ? htmlMatch[1].trim() : letterMatch[2].trim();
             const isCorrect = correctAnswers.includes(letter);
+            shownLetter[letter] = 'ABCDEFGH'[Object.keys(shownLetter).length];
 
             const optionDiv = document.createElement('div');
             optionDiv.className = 'quiz-option';
@@ -3261,7 +3269,7 @@ function makeQuizInteractive() {
             const selectorClass = correctAnswers.length > 1 ? 'quiz-option-radio checkbox' : 'quiz-option-radio';
             optionDiv.innerHTML = `
                         <span class="${selectorClass}"></span>
-                        <span class="quiz-option-letter">${letter}</span>
+                        <span class="quiz-option-letter">${shownLetter[letter]}</span>
                         <span class="quiz-option-text">${optionContent}</span>
                         <span class="quiz-option-result-icon">
                             <span class="material-symbols-outlined" style="font-size:18px">${isCorrect ? 'check' : 'close'}</span>
@@ -3282,13 +3290,13 @@ function makeQuizInteractive() {
         let explanationHTML = '';
         if (answerEl) {
             if (correctAnswers.length > 1) {
-                explanationHTML += `<strong>✓ Correct Answers: ${correctAnswers.join(', ')}</strong><br>`;
+                explanationHTML += `<strong>✓ Correct Answers: ${correctAnswers.map(l => shownLetter[l]).sort().join(', ')}</strong><br>`;
             } else {
-                explanationHTML += `<strong>✓ Correct Answer: ${correctAnswers[0]}</strong><br>`;
+                explanationHTML += `<strong>✓ Correct Answer: ${shownLetter[correctAnswers[0]]}</strong><br>`;
             }
         }
         explanationEls.forEach(el => {
-            explanationHTML += el.innerHTML;
+            explanationHTML += el.innerHTML.replace(/^(\s*(?:<(?:p|strong|b)>)?\s*)[A-F]\)\s*/, '$1'); // "B) text" repeats the file's letter
             el.style.display = 'none';
         });
         explanationInner.innerHTML = explanationHTML;
@@ -3866,6 +3874,38 @@ function buildTOC() {
 }
 
 // Live Search Handler
+// Lesson headings per page (built by scripts/build-index.js), fetched on the first search
+let searchHeadings = null;
+function loadSearchHeadings() {
+    return searchHeadings ||= fetch('search-index.json').then(r => r.ok ? r.json() : {}).catch(() => ({}))
+        .then(h => (loadSearchHeadings.data = h));
+}
+
+// Words people type around the topic ("what is docker", "how do I use a GPU")
+const SEARCH_FILLER = new Set('a an and the of in on for to is are was do does did i my me you we it what whats how why when which where who can should use using explain tell about vs with'.split(' '));
+
+// Pages where every searched word starts a word in the title, path or headings; best match first.
+function searchLessons(query, headings) {
+    const all = query.toLowerCase().match(/[a-z0-9+#.]+/g) || [];
+    const words = all.map(w => w.replace(/\.+$/, '')).filter(w => w && !SEARCH_FILLER.has(w));
+    if (!words.length) return [];
+    const text = s => ' ' + s.toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ') + ' ';
+    const phrase = words.join(' ');
+    return flattenedFiles.filter(f => f.path.endsWith('.md')).map(f => {
+        const title = text(f.name), where = text(f.path), heads = text((headings[f.path] || []).join(' '));
+        let score = title.includes(` ${phrase} `) ? 6 : title.includes(` ${phrase}`) ? 4 : heads.includes(` ${phrase} `) ? 3 : 0;
+        for (const w of words) {
+            const hit = title.includes(` ${w}`) ? 4 : where.includes(` ${w}`) ? 2 : heads.includes(` ${w}`) ? 1 : 0;
+            if (!hit) return null;
+            score += hit;
+        }
+        // Lessons and module pages before exercises, quizzes and cheat sheets
+        if (/\/(exercises|quizzes|build-lab|resources|projects)\//.test(f.path)) score -= 2;
+        else if (/\/readme\.md$/i.test(f.path)) score += 1;
+        return { f, score };
+    }).filter(Boolean).sort((a, b) => b.score - a.score).map(r => r.f);
+}
+
 function handleSearch(query) {
     query = query.trim().toLowerCase();
 
@@ -3904,12 +3944,13 @@ function handleSearch(query) {
     authorView.style.display = 'none';
     searchView.style.display = 'block';
 
-    const results = flattenedFiles.filter(item => {
-        return item.name.toLowerCase().includes(query) ||
-            item.path.toLowerCase().includes(query);
+    if (!loadSearchHeadings.data) loadSearchHeadings().then(() => { // search again once the headings are in
+        const input = document.getElementById('search-input');
+        if (input.value.trim().toLowerCase() === query) handleSearch(input.value);
     });
+    const results = searchLessons(query, loadSearchHeadings.data || {});
 
-    document.getElementById('search-results-count').innerText = `Found ${results.length} result(s) matching "${query}"`;
+    document.getElementById('search-results-count').innerText = `Found ${results.length} ${results.length === 1 ? 'result' : 'results'} for "${query}"`;
 
     const resultsList = document.getElementById('search-results-list');
     resultsList.innerHTML = '';

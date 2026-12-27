@@ -22,7 +22,7 @@ D) O(1) regardless of sequence length
 ### Question 2
 PagedAttention's primary value is:
 
-A) Smaller model size
+A) A smaller model, because the weights are stored in pages and loaded on demand
 B) Faster training
 C) Better generation accuracy
 D) Eliminates KV-cache fragmentation → more concurrent requests per GPU
@@ -35,7 +35,7 @@ D) Eliminates KV-cache fragmentation → more concurrent requests per GPU
 ### Question 3
 Speculative decoding requires:
 
-A) Two equal-size models for verification
+A) Two models of equal size, so that each one can check the other's tokens
 B) A pre-trained vocab swap step
 C) That it always be slower than greedy decoding
 D) A small draft model that shares a tokenizer with the target model
@@ -48,7 +48,7 @@ D) A small draft model that shares a tokenizer with the target model
 ### Question 4
 Continuous batching speeds LLM serving by:
 
-A) Padding all requests in a batch to the longest sequence length
+A) Padding all requests in a batch to the length of the longest one, so they all finish together
 B) Batching by time-of-day buckets
 C) Disabling batching entirely
 D) Dropping finished requests + adding new ones at every step (no fixed batches)
@@ -62,7 +62,7 @@ D) Dropping finished requests + adding new ones at every step (no fixed batches)
 Prefix caching benefits workloads where:
 
 A) Many requests share a common system prompt or context
-B) Every prompt is uniquely random
+B) Every prompt is unique, so each result can be stored once
 C) Only during training
 D) Only for embedding generation
 
@@ -75,7 +75,7 @@ D) Only for embedding generation
 `torch.compile(model, mode="reduce-overhead")`:
 
 A) Disables most optimizations
-B) Reduces memory only, not latency
+B) Reduces memory by recomputing activations, which makes each step slower but lets you use bigger batches
 C) Is required for any inference workload
 D) Captures CUDA graphs (on top of Inductor's usual fusion) to cut per-launch overhead
 
@@ -102,7 +102,7 @@ Triton is:
 
 A) An LLM developed by Anthropic
 B) A vendored inference server (NVIDIA)
-C) A profiler for GPU kernels
+C) A profiler that shows which GPU kernels take the most time in a run
 D) A Python-style language + JIT compiler for authoring GPU kernels
 
 **Answer**: D

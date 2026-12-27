@@ -182,16 +182,16 @@ D) 600
 ---
 
 ### Question 12: Secure File Creation
-You need to create a file containing API keys that only you can read. Which command ensures proper permissions from creation?
+You need to create a file for API keys that nobody else can read, not even for a moment. Which command does that?
 
 A) touch api_keys.txt && chmod 600 api_keys.txt
 B) umask 0077 && touch api_keys.txt
 C) touch api_keys.txt && chown $(whoami) api_keys.txt
-D) Both A and B
+D) chmod 600 api_keys.txt && touch api_keys.txt
 
-**Answer:** D
+**Answer:** B
 
-**Explanation:** Both approaches work. Option A creates file then sets permissions to 600 (rw-------). Option B sets restrictive umask first, so file is created with 600 permissions. Option C only changes ownership, not permissions.
+**Explanation:** `umask 0077` comes first, so the file starts life as 600 (rw-------). With `touch` and then `chmod`, the file ends up as 600 too, but others can open it in the gap between the two commands. `chown` changes the owner, not the permissions. Running `chmod` first fails, because the file doesn't exist yet.
 
 ---
 
@@ -414,16 +414,16 @@ D) head -f /var/log/syslog
 ---
 
 ### Question 28: Filtering Logs
-You need to find all ERROR messages in training logs from the last hour. Which command works best?
+Your training job runs as a systemd service called `trainer`. Which command shows only its ERROR lines from the last hour?
 
-A) cat training.log | grep ERROR
-B) grep ERROR training.log
-C) journalctl --since "1 hour ago" | grep ERROR
-D) Both B and C
+A) journalctl -u trainer | tail -n 60 | grep ERROR
+B) grep ERROR /var/log/syslog | head -n 60
+C) journalctl -u trainer --since "1 hour ago" | grep ERROR
+D) systemctl status trainer | grep "1 hour ago"
 
-**Answer:** D
+**Answer:** C
 
-**Explanation:** For application logs, `grep ERROR training.log` is direct. For system logs managed by systemd, `journalctl --since "1 hour ago" | grep ERROR` works. Option A works but is inefficient (useless use of cat). Choice depends on log location.
+**Explanation:** `--since "1 hour ago"` filters by time and `-u trainer` picks the service. `tail -n 60` gives the last 60 lines, not the last 60 minutes. Plain `grep` on a file finds every ERROR ever written, because it knows nothing about time.
 
 ---
 
@@ -457,41 +457,6 @@ D) Increase swap space
 
 ---
 
-## Answer Key Summary
-
-1. B
-2. C
-3. B
-4. C
-5. B
-6. C
-7. A
-8. D
-9. B
-10. B
-11. C
-12. D
-13. B
-14. B
-15. B
-16. D
-17. B
-18. D
-19. B
-20. A
-21. D
-22. A
-23. B
-24. B
-25. A
-26. B
-27. C
-28. D
-29. B
-30. B
-
----
-
 ## Scoring Guide
 
 **27-30 correct (90-100%):** Excellent! You have mastered Linux essentials for ML infrastructure.
@@ -508,19 +473,19 @@ D) Increase swap space
 
 Based on common mistakes, review these areas:
 
-**If you missed questions 1-6:** Review Lecture 01 (Linux Fundamentals) and Exercise 01 (Navigation)
+**If you missed questions 1-6:** Review Lecture 01 (Linux Fundamentals)
 
-**If you missed questions 7-12:** Review Lecture 02 (File Permissions) and Exercise 02 (Permissions)
+**If you missed questions 7-12:** Review Lecture 02 (File Permissions)
 
-**If you missed questions 13-18:** Review Lecture 03 (Process Management) and Exercise 03 (Processes)
+**If you missed questions 13-18:** Review Lecture 03 (Process Management)
 
-**If you missed questions 19-22:** Review Lecture 04 (Shell Scripting) and Exercise 04 (Scripting)
+**If you missed questions 19-22:** Review Lecture 04 (Shell Scripting)
 
-**If you missed questions 23-26:** Review Lecture 05 (Package Management) and Exercise 05 (Package Management)
+**If you missed questions 23-26:** Review Lecture 05 (Package Management)
 
-**If you missed questions 27-29:** Review Exercise 06 (Log Analysis)
+**If you missed questions 27-29:** Review the log commands in Lecture 04 (System Administration)
 
-**If you missed question 30:** Review Exercise 07 (Troubleshooting)
+**If you missed question 30:** Replay the [Linux Build Lab](../build-lab/linux-build-lab.md)
 
 ---
 

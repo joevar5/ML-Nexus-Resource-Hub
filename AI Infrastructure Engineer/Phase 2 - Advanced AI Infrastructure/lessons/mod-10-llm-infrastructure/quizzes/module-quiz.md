@@ -17,7 +17,7 @@ What is the primary difference between LLM infrastructure and traditional ML inf
 A) LLMs only run on CPUs
 B) LLMs require massive GPU memory and specialized serving optimizations
 C) LLMs don't need monitoring
-D) LLMs are always deployed on-premise
+D) LLMs are always deployed on-premise, because their weights are too large for cloud storage
 
 **Answer: B**
 
@@ -29,7 +29,7 @@ Which deployment pattern is most cost-effective for low-traffic LLM applications
 A) Dedicated GPU cluster running 24/7
 B) Serverless inference with auto-scaling to zero
 C) Multi-GPU distributed serving
-D) CPU-only inference
+D) CPU-only inference on one large virtual machine
 
 **Answer: B**
 
@@ -53,7 +53,7 @@ Which factor has the MOST impact on LLM inference latency?
 A) CPU speed
 B) Network bandwidth
 C) GPU memory bandwidth and KV cache management
-D) Storage IOPS
+D) Storage speed, because the weights are read for each token
 
 **Answer: C**
 
@@ -66,7 +66,7 @@ D) Storage IOPS
 ### Question 5
 What is PagedAttention in vLLM?
 
-A) A method to reduce model size
+A) A method that shrinks the model by moving rarely used weights to the CPU and loading them on demand
 B) A technique for managing KV cache memory using virtual memory paging
 C) A way to speed up training
 D) A GPU scheduling algorithm
@@ -92,7 +92,7 @@ What does the `--max-model-len` parameter in vLLM control?
 
 A) Maximum model size in parameters
 B) Maximum context length for inputs and outputs
-C) Maximum number of concurrent requests
+C) Maximum number of requests that can run at once
 D) Maximum GPU memory allocation
 
 **Answer: B**
@@ -118,7 +118,7 @@ D) Only set requests, never limits
 ### Question 9
 What is the primary purpose of Retrieval-Augmented Generation (RAG)?
 
-A) Speed up model training
+A) Speed up training by fetching only the documents that matter for the current batch of examples
 B) Reduce model size
 C) Augment LLM responses with relevant context from external knowledge bases
 D) Improve GPU utilization
@@ -133,7 +133,7 @@ In a RAG pipeline, what is "chunking"?
 A) Compressing the model weights
 B) Dividing documents into smaller, semantically meaningful segments
 C) Batching multiple queries together
-D) Splitting GPU workload across multiple devices
+D) Splitting the retrieval index across several GPUs, so each one searches a part
 
 **Answer: B**
 
@@ -145,7 +145,7 @@ What is the purpose of the reranking step in advanced RAG systems?
 A) Sort documents alphabetically
 B) Improve retrieval precision by reordering candidates with a more sophisticated model
 C) Compress retrieved documents
-D) Remove duplicate results
+D) Remove duplicate and near-duplicate results, so the prompt doesn't contain the same paragraph twice
 
 **Answer: B**
 
@@ -155,7 +155,7 @@ D) Remove duplicate results
 Which embedding model characteristic is MOST important for RAG retrieval quality?
 
 A) Model size in parameters
-B) Inference speed
+B) Inference speed, because retrieval must finish before the first token
 C) Semantic similarity between query and document embeddings
 D) GPU memory usage
 
@@ -185,7 +185,7 @@ In Qdrant, what is a "collection"?
 A) A group of database users
 B) A named set of vectors with the same dimensionality and configuration
 C) A backup of vectors
-D) A query result set
+D) The set of results that one query returns, together with the score of each vector
 
 **Answer: B**
 
@@ -208,7 +208,7 @@ Which vector database feature is critical for production RAG systems?
 
 A) Built-in LLM hosting
 B) Filtering on metadata while maintaining vector search performance
-C) Automatic model training
+C) Automatic retraining of the embedding model when new documents are added
 D) Video storage
 
 **Answer: B**
@@ -222,7 +222,7 @@ D) Video storage
 ### Question 17
 What does LoRA (Low-Rank Adaptation) do?
 
-A) Compresses the model for faster inference
+A) Removes the least important weights, so the model runs faster and needs less memory
 B) Adds trainable low-rank matrices to frozen pre-trained weights
 C) Reduces dataset size
 D) Increases model accuracy automatically
@@ -246,7 +246,7 @@ D) Simpler implementation
 ### Question 19
 When fine-tuning an LLM, what is "catastrophic forgetting"?
 
-A) GPU memory overflow
+A) The GPU runs out of memory during training, so the newest gradients are dropped and the step is lost
 B) Model forgetting its pre-trained knowledge when overfitting to fine-tuning data
 C) Loss of saved checkpoints
 D) Optimizer state corruption
@@ -275,7 +275,7 @@ D) Model becomes unusable
 What is "continuous batching" in LLM serving?
 
 A) Training with continuous data streams
-B) Batching requests with the same prompt
+B) Grouping requests that share the same prompt, so it is computed only once
 C) Dynamically adding new requests to a batch as others complete
 D) Preprocessing batches before serving
 
@@ -304,7 +304,7 @@ In a multi-model LLM platform, what is the purpose of a model router?
 
 A) Load balance across GPU servers
 B) Route requests to appropriate models based on task, cost, or latency requirements
-C) Route network traffic
+C) Send network traffic to the nearest data center, so the round trip to the model is as short as it can be
 D) Store routing tables
 
 **Answer: B**
@@ -314,7 +314,7 @@ D) Store routing tables
 ### Question 24
 What is the primary benefit of implementing semantic caching in LLM systems?
 
-A) Faster model loading
+A) Faster start-up, because the model's weights stay in memory between deployments of a new version
 B) Reduced infrastructure costs by serving cached responses for similar queries
 C) Better model accuracy
 D) Simplified deployment
@@ -706,9 +706,9 @@ kubectl exec vllm-pod-0 -- nvidia-smi --query-gpu=memory.used,memory.free --form
 3. **Request Distribution:**
 ```promql
 # PromQL queries to run
-histogram_quantile(0.99, rate(vllm_request_tokens_bucket[5m]))
-histogram_quantile(0.99, rate(vllm_generation_tokens_bucket[5m]))
-rate(vllm_requests_total[5m])
+histogram_quantile(0.99, rate(vllm:request_prompt_tokens_bucket[5m]))
+histogram_quantile(0.99, rate(vllm:request_generation_tokens_bucket[5m]))
+rate(vllm:request_success_total[5m])
 ```
 
 4. **Application Logs:**
@@ -787,7 +787,7 @@ groups:
 
       # Alert on P99 latency degradation
       - alert: HighP99Latency
-        expr: histogram_quantile(0.99, rate(vllm_request_duration_seconds_bucket[5m])) > 5
+        expr: histogram_quantile(0.99, rate(vllm:e2e_request_latency_seconds_bucket[5m])) > 5
         for: 5m
         labels:
           severity: critical

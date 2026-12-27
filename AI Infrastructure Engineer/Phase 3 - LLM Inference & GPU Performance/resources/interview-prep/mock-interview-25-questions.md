@@ -347,7 +347,7 @@ Learn: [Serving frameworks](../../lessons/mod-007-production-deployment/lecture-
 **Short answer:** Same trace, Poisson arrivals, a rate sweep, goodput per dollar at your SLO; then weigh features and operations.
 
 - **Method:** replay your real prompt and output lengths with Poisson arrivals, sweep the rate, and find where each engine stops meeting TTFT and TPOT for 95% of requests.
-- **Profiles:** vLLM has the broadest model and hardware support; SGLang is strong on shared prefixes (RadixAttention) and structured output; TensorRT-LLM often has the highest peak on NVIDIA but needs engine builds per model and shape.
+- **Profiles:** vLLM has the broadest model and hardware support; SGLang is strong on shared prefixes (RadixAttention) and structured output; TensorRT-LLM can have the highest peak on NVIDIA, but supports fewer models and only NVIDIA GPUs.
 - **Trade-off:** a few percent of throughput is rarely worth slower model onboarding or a harder upgrade path.
 - **Measure:** goodput per GPU-hour, start-up time, and quality parity on the same quantization.
 

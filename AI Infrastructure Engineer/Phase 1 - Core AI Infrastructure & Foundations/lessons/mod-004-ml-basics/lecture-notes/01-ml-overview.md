@@ -573,7 +573,7 @@ Your role:
 ```
 Purpose: Serve predictions at scale
 Infrastructure:
-- Model servers (TorchServe, TensorFlow Serving)
+- Model servers (NVIDIA Triton, TensorFlow Serving)
 - Load balancers
 - Auto-scaling groups
 

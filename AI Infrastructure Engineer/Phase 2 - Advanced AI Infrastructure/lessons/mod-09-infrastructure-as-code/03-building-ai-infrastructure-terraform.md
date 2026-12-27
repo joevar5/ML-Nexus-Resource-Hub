@@ -355,7 +355,7 @@ resource "google_project_iam_member" "ml_training_storage" {
 resource "aws_eks_cluster" "ml_platform" {
   name     = "ml-platform-cluster"
   role_arn = aws_iam_role.eks_cluster.arn
-  version  = "1.28"
+  version  = "1.36"  # check the versions EKS supports today; older ones cost extra, then stop
 
   vpc_config {
     subnet_ids              = [aws_subnet.private_a.id, aws_subnet.private_b.id, aws_subnet.public_a.id, aws_subnet.public_b.id]
@@ -463,17 +463,18 @@ resource "aws_eks_node_group" "gpu_nodes" {
     min_size     = 0  # Can scale to zero when not needed
   }
 
-  instance_types = ["p3.2xlarge"]
+  instance_types = ["g5.2xlarge"]
+  ami_type       = "AL2023_x86_64_NVIDIA"  # image with the GPU driver installed
   capacity_type  = "SPOT"  # Use spot for cost savings
 
   labels = {
     workload      = "gpu"
     role          = "ml-training"
-    gpu-type      = "v100"
-    nvidia.com/gpu = "true"
+    gpu-type      = "a10g"
+    "nvidia.com/gpu" = "true"
   }
 
-  taints {
+  taint {
     key    = "nvidia.com/gpu"
     value  = "true"
     effect = "NO_SCHEDULE"
@@ -504,16 +505,17 @@ resource "aws_eks_node_group" "inference_nodes" {
   }
 
   instance_types = ["g4dn.xlarge"]  # T4 GPUs, good for inference
+  ami_type       = "AL2023_x86_64_NVIDIA"
   capacity_type  = "SPOT"
 
   labels = {
     workload      = "inference"
     role          = "model-serving"
     gpu-type      = "t4"
-    nvidia.com/gpu = "true"
+    "nvidia.com/gpu" = "true"
   }
 
-  taints {
+  taint {
     key    = "workload"
     value  = "inference"
     effect = "NO_SCHEDULE"

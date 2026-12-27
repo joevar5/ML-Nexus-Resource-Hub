@@ -49,7 +49,7 @@ One lab, six levels, played on a map: **Run it → Build it → Connect it → P
 ## 3. Check yourself
 
 <ol class="step-list">
-  <li><a href="quizzes/module-005-quiz.md"><b>Module quiz</b><span>50 questions on everything above. Pass mark 80%. Already know Docker? Take this first and skip ahead if you pass.</span><em>Quiz</em></a></li>
+  <li><a href="quizzes/module-005-quiz.md"><b>Module quiz</b><span>30 questions on everything above. Pass mark 80%. Already know Docker? Take this first and skip ahead if you pass.</span><em>Quiz</em></a></li>
 </ol>
 
 ---

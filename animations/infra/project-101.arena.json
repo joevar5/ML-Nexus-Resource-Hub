@@ -353,7 +353,7 @@
       "icon": "speed",
       "color": "violet",
       "goal": "Write down the targets and benchmark the baseline the way production will hit it.",
-      "story": "Product's targets: **p95 TTFT under 1 s** (no blank screen) and **p95 TPOT under 50 ms** (smooth streaming). Expected traffic: **20 users**, **600-token prompts**, **200-token replies**. An optimization without a before number is a guess.",
+      "story": "Product's targets: **p95 TTFT under 1 s** (no blank screen) and **p95 TPOT under 50 ms** (smooth streaming). Expected traffic: **20 users**, **1,500-token prompts** (the chat so far), **500-token replies**. An optimization without a before number is a guess.",
       "done": "You have a baseline: TTFT 2.4 s, TPOT 58 ms, goodput 41%. It misses both targets.",
       "challenges": [
         {
@@ -496,7 +496,7 @@
                     ]
                   },
                   {
-                    "v": "--random-input-len 600 --random-output-len 200"
+                    "v": "--random-input-len 1500 --random-output-len 500"
                   }
                 ]
               },
@@ -558,7 +558,7 @@
           ],
           "badge": "honest-bench",
           "files": {
-            "bench.sh": "#!/usr/bin/env bash\n# Production-shaped load: 600-token prompts, 200-token replies, 20 users\nvllm bench serve \\\n    --model meta-llama/Llama-3.1-8B-Instruct \\\n    --dataset-name random --random-input-len 600 --random-output-len 200 \\\n    --num-prompts 200 --max-concurrency 20 \\\n    --goodput ttft:1000 tpot:50\n"
+            "bench.sh": "#!/usr/bin/env bash\n# Production-shaped load: 1,500-token prompts, 500-token replies, 20 users\nvllm bench serve \\\n    --model meta-llama/Llama-3.1-8B-Instruct \\\n    --dataset-name random --random-input-len 1500 --random-output-len 500 \\\n    --num-prompts 200 --max-concurrency 20 \\\n    --goodput ttft:1000 tpot:50\n"
           }
         }
       ]
@@ -811,8 +811,7 @@
                 "check": "Shared 700 tokens computed once",
                 "options": [
                   {
-                    "v": "",
-                    "label": "(no prefix cache)",
+                    "v": "--no-enable-prefix-caching",
                     "fail": "The 700 shared tokens are re-prefilled on every request.",
                     "out": [
                       "prefix_cache_hit_rate: 0.00 · p95 TTFT: 1.1 s ✗"
@@ -837,7 +836,7 @@
           "badge": "scheduler",
           "files": {
             "serve.sh": "#!/usr/bin/env bash\n# Final: INT4 weights, scheduler capped for 20 users, shared system prompt cached\nvllm serve <int4-awq-checkpoint-of-llama-3.1-8b> \\\n    --max-model-len 2048 \\\n    --gpu-memory-utilization 0.90 \\\n    --max-num-seqs 32 \\\n    --max-num-batched-tokens 4096 \\\n    --enable-prefix-caching\n",
-            "results.md": "# Project 101 results (A10G, 20 users, 600 in / 200 out)\n\n| Metric            | Baseline 16-bit | Final INT4 + tuned |\n|-------------------|-----------------|--------------------|\n| p95 TTFT          | 2.4 s           | 0.6 s              |\n| p95 TPOT          | 58 ms           | 31 ms              |\n| Goodput           | 41%             | 98%                |\n| Eval score        | 71.2            | 70.4 (within 2 pts)|\n\nCost per 1M tokens = GPU $/h / (goodput tokens/s x 3600) x 1,000,000\n"
+            "results.md": "# Project 101 results (A10G, 20 users, 1,500 in / 500 out)\n\n| Metric            | Baseline 16-bit | Final INT4 + tuned |\n|-------------------|-----------------|--------------------|\n| p95 TTFT          | 2.4 s           | 0.6 s              |\n| p95 TPOT          | 58 ms           | 31 ms              |\n| Goodput           | 41%             | 98%                |\n| Eval score        | 71.2            | 70.4 (within 2 pts)|\n\nCost per 1M tokens = GPU $/h / (goodput tokens/s x 3600) x 1,000,000\n"
           }
         }
       ]
@@ -988,7 +987,7 @@
               "logs": [
                 "WARNING: Sequence group 8812 preempted (RECOMPUTE)",
                 "kv_cache_usage: 0.99 · running: 32 · waiting: 41",
-                "avg output tokens: 1,640 (expected 200)"
+                "avg output tokens: 1,640 (expected 500)"
               ],
               "metrics": {
                 "ok": "55%",

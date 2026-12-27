@@ -12,7 +12,7 @@
 **What is the primary advantage of cloud-native ML architectures?**
 
 A) Lower total cost than on-premises
-B) Faster training times guaranteed
+B) Shorter training times, guaranteed by the provider
 C) Elasticity and scalability on demand
 D) No need for monitoring
 
@@ -43,7 +43,7 @@ D) Object storage (S3, GCS) - Durable, cheap at scale, and the natural home for 
 
 A) To provide isolated network environment
 B) To reduce costs
-C) To speed up training
+C) To speed up training by placing GPUs near the data
 D) To enable multi-cloud deployments
 
 <details>
@@ -71,7 +71,7 @@ B) Spot/preemptible instances - Batch training tolerates interruption (with chec
 ### Question 5
 **What is the trade-off of using serverless for ML inference?**
 
-A) Lower cost vs higher complexity
+A) Lower cost per request vs a longer deployment process
 B) Better security vs worse performance
 C) Higher latency vs lower operational overhead
 D) No trade-offs exist
@@ -105,7 +105,7 @@ D) EKS - Elastic Kubernetes Service is AWS's managed control plane for Kubernete
 
 A) Managed ML training and deployment
 B) Object storage
-C) Container orchestration
+C) Running containers for web services at large scale
 D) Networking
 
 <details>
@@ -198,7 +198,7 @@ B) GKE - Google Kubernetes Engine is GCP's managed Kubernetes; GCE is raw VMs, G
 A) Total Performance Upgrade
 B) Training Pipeline Utility
 C) Tensor Processing Unit for ML acceleration
-D) Temporary Processing Unit
+D) Temporary Processing Unit that you rent by the hour
 
 <details>
 <summary>Answer</summary>
@@ -273,7 +273,7 @@ C) AKS (Azure Kubernetes Service) - Azure's managed Kubernetes control plane; Co
 **What unique capability does Azure OpenAI Service provide?**
 
 A) Free GPU access
-B) Automated model training
+B) Automated training of new language models
 C) Unlimited storage
 D) Access to GPT models through Azure
 
@@ -304,7 +304,7 @@ A) Blob Storage - Azure's object store; Azure Files is a managed file share, Azu
 
 A) Lowest cost
 B) Integration with Microsoft ecosystem
-C) Fastest performance
+C) The fastest GPUs of any provider, in every region
 D) No security features
 
 <details>
@@ -320,7 +320,7 @@ B) Integration with Microsoft ecosystem - Native ties to Active Directory, Offic
 **What is the main advantage of object storage (S3, GCS) for ML datasets?**
 
 A) Fastest access speed
-B) Best for frequent updates
+B) Fast in-place edits of small parts of a file
 C) Scalability and cost-effectiveness
 D) Requires no configuration
 
@@ -351,7 +351,7 @@ D) For high-IOPS database workloads - Block storage is attached directly to one 
 
 A) Centralized repository for structured and unstructured data
 B) A relational database
-C) A caching system
+C) A cache that keeps the most recently used training data in memory
 D) A type of VPN
 
 <details>
@@ -382,7 +382,7 @@ B) Cache predictions for frequent inputs - Caching repeated inference results av
 A) No difference
 B) Lakes are faster
 C) Lakes store raw data, warehouses store processed data
-D) Warehouses are cheaper
+D) Lakes store tables with a fixed schema, warehouses store any file
 
 <details>
 <summary>Answer</summary>
@@ -414,7 +414,7 @@ D) Cool/Infrequent Access tier - Monthly access is too frequent for Archive (whi
 A) Distribute traffic across multiple instances
 B) Store models
 C) Train models faster
-D) Reduce storage costs
+D) Keep model files close to the servers that need them
 
 <details>
 <summary>Answer</summary>
@@ -456,7 +456,7 @@ C) Managing microservice communication - A service mesh handles traffic routing,
 ### Question 30
 **What is the purpose of a VPN in hybrid cloud setups?**
 
-A) Speed up training
+A) Speed up training by sending data over a faster line
 B) Reduce costs
 C) Store models
 D) Secure connection between on-prem and cloud
@@ -472,7 +472,7 @@ D) Secure connection between on-prem and cloud - A site-to-site VPN tunnels traf
 **Which subnet design is recommended for production ML systems?**
 
 A) Public subnet for load balancers, private for compute
-B) All resources in one public subnet
+B) All resources in one public subnet, protected by strong passwords
 C) No subnets needed
 D) Random assignment
 
@@ -520,7 +520,7 @@ C) Reduced operational overhead - SageMaker takes over provisioning, tracking, a
 
 A) App store for ML models
 B) Storage for datasets
-C) Model registry
+C) A list of trained models, with a version number for each one
 D) Centralized repository for ML features
 
 <details>
@@ -535,7 +535,7 @@ D) Centralized repository for ML features - A feature store serves the same comp
 
 A) Versioning and metadata for models
 B) Free models
-C) Automatic model training
+C) Automatic retraining when the data changes
 D) GPU access
 
 <details>
@@ -613,7 +613,7 @@ A) Using multiple cloud providers - Multi-cloud specifically means running workl
 A) Better performance
 B) Significant cost savings (up to 75%)
 C) More flexibility
-D) Faster deployment
+D) The right to move the instance to any region
 
 <details>
 <summary>Answer</summary>
@@ -670,7 +670,7 @@ A) Prevent unexpected charges - A billing alert catches a runaway cost trend (a 
 ### Question 44
 **What is the purpose of cloud cost tagging?**
 
-A) Make resources colorful
+A) Reserve capacity in advance for the biggest training jobs
 B) Track spending by project/team/environment
 C) Speed up resources
 D) No real purpose
@@ -700,7 +700,7 @@ C) Cost per training job / inference request - Normalizing cost to a unit of wor
 ### Question 46
 **What is the benefit of auto-scaling for ML inference?**
 
-A) Better accuracy
+A) Better accuracy, because more servers vote on each answer
 B) Faster training
 C) No benefits
 D) Match capacity to demand, optimize costs
@@ -769,21 +769,6 @@ D) High availability and fault tolerance
 <summary>Answer</summary>
 D) High availability and fault tolerance - Spreading replicas across AZs means a single AZ outage doesn't take the whole service down.
 </details>
-
----
-
-## Answer Key
-
-1. C   2. D   3. A   4. B   5. C
-6. D   7. A   8. B   9. C   10. D
-11. A  12. B  13. C  14. D  15. A
-16. B  17. C  18. D  19. A  20. B
-21. C  22. D  23. A  24. B  25. C
-26. D  27. A  28. B  29. C  30. D
-31. A  32. B  33. C  34. D  35. A
-36. B  37. C  38. D  39. A  40. B
-41. C  42. D  43. A  44. B  45. C
-46. D  47. A  48. B  49. C  50. D
 
 ---
 

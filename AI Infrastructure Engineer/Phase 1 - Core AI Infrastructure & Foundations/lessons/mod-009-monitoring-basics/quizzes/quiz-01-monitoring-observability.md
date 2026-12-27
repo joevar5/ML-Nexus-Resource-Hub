@@ -27,7 +27,7 @@ Which statement best differentiates monitoring from observability?
 A) Monitoring focuses on logs; observability focuses on metrics.  
 B) Monitoring answers whether the system is healthy; observability helps explain *why* it behaves a certain way.  
 C) Monitoring is reactive; observability is proactive; both use the same data.  
-D) Monitoring is only for infrastructure; observability is only for applications.
+D) Monitoring is only for servers and networks, which rarely change; observability is only for application code, which changes on every release.
 
 **Correct Answer:** B  
 **Explanation:** Monitoring checks predefined indicators, whereas observability enables understanding of internal state through signals like metrics, logs, and traces.
@@ -66,7 +66,7 @@ When should the Prometheus Pushgateway be used?
 A) For long-running services behind firewalls  
 B) For short-lived batch jobs that cannot be scraped directly  
 C) For exporting traces to Jaeger  
-D) For scaling Prometheus horizontally
+D) For scaling Prometheus sideways, by letting several servers share one set of targets
 
 **Correct Answer:** B  
 **Explanation:** Pushgateway buffers metrics from ephemeral jobs; it is not intended for long-running services or scaling.
@@ -92,7 +92,7 @@ What is the primary risk of high-cardinality metrics in Prometheus?
 A) Alerts become too sensitive  
 B) Dashboards cannot display them  
 C) TSDB memory usage and query performance degrade sharply  
-D) Counter resets become impossible to detect
+D) Counters reset more often, so Prometheus can no longer calculate a correct rate
 
 **Correct Answer:** C  
 **Explanation:** Each unique label set increases series count; high cardinality inflates memory, storage, and query costs.
@@ -117,7 +117,7 @@ What is the benefit of provisioning Grafana dashboards as code?
 
 A) It allows real-time editing without restart  
 B) It enables Git-based version control and consistent deployment across environments  
-C) It automatically generates alert rules  
+C) It creates alert rules from every panel automatically, so nobody has to write or review them  
 D) It converts PromQL to SQL
 
 **Correct Answer:** B  
@@ -143,7 +143,7 @@ Which metric best captures SLO compliance for inference latency?
 
 A) `avg_over_time(inference_latency_seconds[5m])`  
 B) `histogram_quantile(0.99, sum(rate(inference_latency_seconds_bucket[5m])) by (le))`  
-C) `max(inference_latency_seconds)`  
+C) `max(avg_over_time(inference_latency_seconds_sum[5m])) by (instance) / count(inference_latency_seconds)`  
 D) `sum(inference_latency_seconds_count)`
 
 **Correct Answer:** B  
@@ -156,7 +156,7 @@ What is the purpose of multi-window, multi-burn-rate alerting?
 
 A) To verify Kubernetes autoscaling before generating an alert  
 B) To combine fast and slow detection windows so alerts trigger only when sustained SLO violations occur  
-C) To alert simultaneously on latency and error rate  
+C) To alert on latency and error rate at the same moment, so one page can cover two different SLOs in one message  
 D) To reduce the number of Alertmanager receivers
 
 **Correct Answer:** B  
@@ -181,7 +181,7 @@ D) Bar gauge
 What should you do before deleting a column via database migration that dashboards rely on?
 
 A) Drop the column immediately and fix dashboards later  
-B) Scale Prometheus to avoid downtime  
+B) Keep the old column and the new one forever, so no dashboard query ever needs to change  
 C) Audit dashboard queries, update or provide fallback views, and notify stakeholders  
 D) Convert the column to JSONB
 
@@ -209,7 +209,7 @@ What is a key advantage of structured JSON logging over plain text?
 A) It reduces disk usage  
 B) It increases log verbosity  
 C) It enables reliable parsing, filtering, and correlation in log analysis tools  
-D) It eliminates the need for log aggregation
+D) It removes the need for a log store, because each line already contains its own search index
 
 **Correct Answer:** C  
 **Explanation:** Structured logs allow downstream systems to parse fields consistently, enabling filtering and correlation across logs, metrics, and traces.
@@ -232,7 +232,7 @@ D) `rate(up[5m]) > 0`
 ### Question 17
 What is the primary role of Alertmanager in the Prometheus ecosystem?
 
-A) Running PromQL queries  
+A) Running the PromQL rules every few seconds and deciding which alerts should fire  
 B) Storing time-series data  
 C) Deduplicating, silencing, and routing alerts to notifications  
 D) Rendering Grafana dashboards
@@ -245,7 +245,7 @@ D) Rendering Grafana dashboards
 ### Question 18
 During an incident, which dashboard panels should appear at the top of an on-call dashboard?
 
-A) Experiment results and feature flags  
+A) Experiment results, feature flags, release notes and the current on-call engineer's schedule  
 B) SLO compliance, error rate, request volume, and high-level resource saturation  
 C) Cost analytics and marketing KPIs  
 D) Historical release notes
@@ -258,7 +258,7 @@ D) Historical release notes
 ### Question 19
 Which description best matches a burn-rate alert?
 
-A) Alerts when CPU usage >90% for 5 minutes  
+A) Alerts when CPU usage stays above 90% for 5 minutes on any server that belongs to the service  
 B) Alerts when the ratio of errors to budgeted errors exceeds a threshold over a window  
 C) Alerts when Prometheus cannot reach Alertmanager  
 D) Alerts when Grafana dashboards are edited
@@ -274,7 +274,7 @@ Why should logs avoid high-cardinality labels like `user_id`?
 A) They cause dashboards to be unreadable  
 B) They make alerting impossible  
 C) They introduce privacy/compliance risks and create storage/query explosions  
-D) They prevent tracing integration
+D) They make traces impossible to join, because every trace also needs its own user ID label
 
 **Correct Answer:** C  
 **Explanation:** High-cardinality fields in logs balloon storage and can expose sensitive data; prefer hashed or aggregated identifiers.
@@ -300,7 +300,7 @@ What is the best practice for storing Grafana alert rule definitions?
 A) Manual entry only  
 B) Embedded in Prometheus configuration  
 C) Managed via code or API exports stored in Git, aligned with dashboards  
-D) Stored in Excel spreadsheets
+D) Exported to a shared spreadsheet, which the on-call engineer updates after each incident
 
 **Correct Answer:** C  
 **Explanation:** Treat alert rules as code—versioned, reviewed, and deployed alongside dashboards ensures consistency and auditability.
@@ -326,7 +326,7 @@ Which step best prepares an on-call engineer before a major release?
 A) Disable all alerts to reduce noise  
 B) Review runbooks, confirm dashboards/alerts reference the upcoming release, and schedule maintenance windows  
 C) Scale down Prometheus to reduce costs  
-D) Only monitor models, ignore infrastructure
+D) Mute the model alerts for release week, since new models always look unusual, and keep only the alerts for servers and network
 
 **Correct Answer:** B  
 **Explanation:** Pre-release readiness includes aligning runbooks, verifying observability assets, and planning silences if necessary.
@@ -349,7 +349,7 @@ D) CPU saturation
 ### Question 26
 Which approach ensures log data remains compliant with privacy regulations?
 
-A) Keep all raw logs forever  
+A) Keep every raw log line for as long as possible, because auditors may ask for it, and limit access to the platform team  
 B) Delete logs daily regardless of policy  
 C) Apply redaction/masking at ingestion, define retention per log class, enforce access controls and deletion workflows  
 D) Store logs in public object storage for transparency
@@ -375,7 +375,7 @@ D) They disable duplicate alerts
 ### Question 28
 What is the most effective way to validate observability changes in CI/CD?
 
-A) Deploy directly to production; roll back if issues arise  
+A) Deploy straight to production outside business hours, watch the dashboards for an hour, and roll back by hand if something looks wrong  
 B) Run promtool/linting checks, deploy to staging, execute smoke tests, and monitor for regressions before production rollout  
 C) Manually check dashboards weekly  
 D) Disable CI checks for speed
@@ -401,7 +401,7 @@ D) Number of Prometheus rules
 ### Question 30
 During a post-incident review, what should be the focus?
 
-A) Assigning blame to individuals  
+A) Finding the person who made the change, agreeing on extra review for that person, and closing the incident  
 B) Confirming that downtime penalties are charged  
 C) Identifying systemic improvements, documenting timeline, root causes, and action items with owners  
 D) Reducing logging to prevent future incidents
@@ -414,7 +414,7 @@ D) Reducing logging to prevent future incidents
 ### Question 31
 What is the purpose of multi-window burn rate alerts in SLO monitoring?
 
-A) To reduce alert noise by requiring multiple consecutive breaches
+A) To cut noise, by making sure the same alert has to fire several times before it is sent out
 B) To detect both fast (short window) and slow (long window) error budget consumption
 C) To send alerts to multiple on-call engineers
 D) To automatically scale infrastructure based on SLO violations
@@ -425,7 +425,7 @@ D) To automatically scale infrastructure based on SLO violations
 ---
 
 ### Question 32
-Given a 99.9% availability SLO, what burn rate multiplier indicates critical error budget exhaustion in <6 hours?
+Your SLO is 99.9% over 30 days. Which burn rate, held for 1 hour, uses up 2% of the whole month's error budget and should page someone?
 
 A) 1x
 B) 6x
@@ -433,7 +433,7 @@ C) 14.4x
 D) 100x
 
 **Correct Answer:** C
-**Explanation:** A burn rate of 14.4x means you're consuming error budget 14.4 times faster than acceptable, exhausting a 30-day budget in ~50 hours (< 6 hours at sustained rate).
+**Explanation:** 30 days is 720 hours. At 14.4x, one hour burns 14.4 ÷ 720 = 2% of the budget, and the whole budget is gone in 720 ÷ 14.4 = 50 hours. That is fast enough to wake someone up. At 1x the budget lasts exactly 30 days.
 
 ---
 
@@ -455,7 +455,7 @@ What is the recommended structure for a production runbook?
 
 A) Just list the alert name and contact
 B) Impact, symptoms, triage steps (<5 min), investigation queries, mitigation procedures, escalation path, post-incident tasks
-C) Only include Prometheus queries
+C) The alert's PromQL query, a link to the dashboard, the name of the service owner, and the date on which the alert was first created
 D) Defer all details to verbal communication
 
 **Correct Answer:** B
@@ -508,7 +508,7 @@ In a blameless postmortem, what should be the primary focus?
 A) Identifying the engineer who caused the issue
 B) Documenting timeline, root cause analysis (systemic), and preventive action items
 C) Calculating financial penalties
-D) Reducing monitoring to prevent future alerts
+D) Reducing the number of alerts, so that the same incident does not page anyone again
 
 **Correct Answer:** B
 **Explanation:** Blameless postmortems focus on systemic improvements, not individual blame, to foster learning and prevent recurrence.
@@ -533,7 +533,7 @@ What is the recommended approach for incident simulation and runbook practice?
 
 A) Wait for real incidents to practice
 B) Create automated simulation scripts that inject faults, trigger alerts, and generate incident timelines
-C) Only test in production during business hours
+C) Practise in production during business hours, when most engineers are online and can help if something breaks
 D) Avoid testing to prevent false alarms
 
 **Correct Answer:** B
@@ -572,7 +572,7 @@ What is the benefit of correlation IDs in distributed tracing?
 
 A) They reduce log storage costs
 B) They enable end-to-end request tracking across multiple services and link traces to logs
-C) They automatically fix performance issues
+C) They find the slow service and restart it, so most problems are fixed before anyone looks
 D) They disable unnecessary metrics
 
 **Correct Answer:** B
@@ -596,7 +596,7 @@ D) Disk I/O
 ### Question 45
 What is the correct order of actions when responding to a critical SLO burn rate alert?
 
-A) Rollback → Investigate → Notify stakeholders → Document
+A) Roll back at once → Tell all stakeholders it is fixed → Look for the cause later → Close the incident
 B) Verify alert → Assess scope → Investigate root cause → Mitigate → Document → Post-incident review
 C) Disable alerts → Fix issue later → Re-enable alerts
 D) Wait to see if it resolves itself
@@ -648,7 +648,7 @@ D) GPU temperature
 ### Question 49
 Which practice reduces alert fatigue in on-call rotations?
 
-A) Send all alerts to pagers for maximum awareness
+A) Send every alert to the pager so nothing is missed, and ask the team to mute the ones they don't need during their own shift
 B) Implement SLO-based alerting, tune thresholds quarterly, automate common mitigations, and track alerts/week/person
 C) Disable all non-critical alerts permanently
 D) Only alert during business hours

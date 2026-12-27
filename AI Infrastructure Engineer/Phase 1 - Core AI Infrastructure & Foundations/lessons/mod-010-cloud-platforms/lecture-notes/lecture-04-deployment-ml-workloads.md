@@ -849,7 +849,7 @@ eksctl create cluster \
   --nodes-min 2 \
   --nodes-max 5 \
   --managed \
-  --version 1.28
+  --version 1.36
 ```
 
 **Configure kubectl**:

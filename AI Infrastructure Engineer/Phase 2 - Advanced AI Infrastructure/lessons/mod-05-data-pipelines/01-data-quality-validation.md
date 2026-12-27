@@ -274,205 +274,62 @@ Great Expectations is an industry-standard framework for data validation.
 
 ```bash
 # Install Great Expectations
-pip install great-expectations==0.18.0
+pip install "great-expectations>=1.0"
 ```
 
 ### 3.2 Basic Great Expectations Usage
 
 ```python
+import pandas as pd
 import great_expectations as gx
-from great_expectations.dataset import PandasDataset
+import great_expectations.expectations as gxe
 
-# Create expectations suite
 df = pd.read_csv('training_data.csv')
-ge_df = PandasDataset(df)
 
-# Define expectations
-ge_df.expect_column_to_exist('user_id')
-ge_df.expect_column_values_to_not_be_null('user_id')
-ge_df.expect_column_values_to_be_unique('user_id')
+# A suite is a named list of rules
+suite = gx.ExpectationSuite(name="users", expectations=[
+    gxe.ExpectColumnToExist(column="user_id"),
+    gxe.ExpectColumnValuesToNotBeNull(column="user_id"),
+    gxe.ExpectColumnValuesToBeUnique(column="user_id"),
+    gxe.ExpectColumnValuesToBeBetween(column="age", min_value=18, max_value=100),
+    gxe.ExpectColumnValuesToBeInSet(column="country", value_set=["US", "UK", "CA", "AU"]),
+])
 
-ge_df.expect_column_values_to_be_between('age', min_value=18, max_value=100)
-ge_df.expect_column_values_to_be_in_set('country', ['US', 'UK', 'CA', 'AU'])
+# A batch is the data you check the rules against
+context = gx.get_context(mode="ephemeral")   # nothing is written to disk
+batch = context.data_sources.pandas_default.read_dataframe(df)
 
-ge_df.expect_column_mean_to_be_between('age', min_value=30, max_value=40)
-ge_df.expect_column_stdev_to_be_between('age', min_value=5, max_value=15)
-
-# Validate
-results = ge_df.validate()
-print(f"Success: {results['success']}")
-print(f"Evaluated expectations: {results['statistics']['evaluated_expectations']}")
-print(f"Successful expectations: {results['statistics']['successful_expectations']}")
+results = batch.validate(suite)
+print(f"Success: {results.success}")
+print(f"Passed: {results.statistics['successful_expectations']} of {results.statistics['evaluated_expectations']}")
 ```
 
-### 3.3 Advanced Great Expectations
+> [!NOTE]
+> Older tutorials use `ge.from_pandas(df)` or `PandasDataset`. Version 1.0 removed both, so that code fails on a fresh install.
+
+### 3.3 Rules that catch ML problems
+
+The checks above catch broken rows. Training data also breaks in quieter ways: a column moves, the file is half its usual size, or the average age jumps because one country went missing. Add rules for the whole table, and stop the pipeline when one fails.
 
 ```python
-from great_expectations.core.batch import RuntimeBatchRequest
-from great_expectations.data_context import BaseDataContext
-from great_expectations.data_context.types.base import (
-    DataContextConfig,
-    InMemoryStoreBackendDefaults
-)
+training_suite = gx.ExpectationSuite(name="training_data", expectations=[
+    # Schema: the model reads columns by position, so order matters
+    gxe.ExpectTableColumnsToMatchOrderedList(column_list=[
+        "user_id", "age", "country", "spend", "feature_1", "feature_2", "label",
+    ]),
+    # A half-empty export should never reach training
+    gxe.ExpectTableRowCountToBeBetween(min_value=1_000, max_value=10_000_000),
+    # Labels must be present and valid
+    gxe.ExpectColumnValuesToNotBeNull(column="label"),
+    gxe.ExpectColumnValuesToBeInSet(column="label", value_set=[0, 1]),
+    # Distribution: a sudden shift means the source changed
+    gxe.ExpectColumnMeanToBeBetween(column="age", min_value=30, max_value=40),
+])
 
-class MLDataQualityChecker:
-    """ML-focused data quality checker with Great Expectations"""
-
-    def __init__(self):
-        # Create in-memory context
-        data_context_config = DataContextConfig(
-            store_backend_defaults=InMemoryStoreBackendDefaults()
-        )
-        self.context = BaseDataContext(project_config=data_context_config)
-
-    def create_training_data_expectations(self, suite_name: str):
-        """Create expectations for training data"""
-        self.context.add_or_update_expectation_suite(suite_name)
-        suite = self.context.get_expectation_suite(suite_name)
-
-        # Schema expectations
-        expectations = [
-            # Required columns
-            {
-                "expectation_type": "expect_table_columns_to_match_ordered_list",
-                "kwargs": {
-                    "column_list": [
-                        "user_id", "age", "country", "spend",
-                        "feature_1", "feature_2", "label"
-                    ]
-                }
-            },
-            # No nulls in critical columns
-            {
-                "expectation_type": "expect_column_values_to_not_be_null",
-                "kwargs": {"column": "user_id"}
-            },
-            {
-                "expectation_type": "expect_column_values_to_not_be_null",
-                "kwargs": {"column": "label"}
-            },
-            # Data types
-            {
-                "expectation_type": "expect_column_values_to_be_of_type",
-                "kwargs": {"column": "user_id", "type_": "str"}
-            },
-            {
-                "expectation_type": "expect_column_values_to_be_of_type",
-                "kwargs": {"column": "age", "type_": "int"}
-            },
-            # Value constraints
-            {
-                "expectation_type": "expect_column_values_to_be_between",
-                "kwargs": {
-                    "column": "age",
-                    "min_value": 18,
-                    "max_value": 100
-                }
-            },
-            {
-                "expectation_type": "expect_column_values_to_be_in_set",
-                "kwargs": {
-                    "column": "country",
-                    "value_set": ["US", "UK", "CA", "AU"]
-                }
-            },
-            # Distribution checks
-            {
-                "expectation_type": "expect_column_mean_to_be_between",
-                "kwargs": {
-                    "column": "age",
-                    "min_value": 30,
-                    "max_value": 40
-                }
-            },
-            # Uniqueness
-            {
-                "expectation_type": "expect_column_values_to_be_unique",
-                "kwargs": {"column": "user_id"}
-            },
-            # Row count
-            {
-                "expectation_type": "expect_table_row_count_to_be_between",
-                "kwargs": {
-                    "min_value": 1000,
-                    "max_value": 10000000
-                }
-            }
-        ]
-
-        for exp in expectations:
-            suite.add_expectation(exp)
-
-        self.context.save_expectation_suite(suite)
-        return suite
-
-    def validate_dataframe(
-        self,
-        df: pd.DataFrame,
-        suite_name: str,
-        checkpoint_name: str = "ml_checkpoint"
-    ) -> Dict[str, Any]:
-        """Validate dataframe against expectations"""
-
-        # Create checkpoint
-        checkpoint_config = {
-            "name": checkpoint_name,
-            "config_version": 1,
-            "class_name": "SimpleCheckpoint",
-            "validations": [
-                {
-                    "batch_request": {
-                        "datasource_name": "pandas_datasource",
-                        "data_connector_name": "runtime_data_connector",
-                        "data_asset_name": "training_data"
-                    },
-                    "expectation_suite_name": suite_name
-                }
-            ]
-        }
-
-        # Add datasource
-        datasource_config = {
-            "name": "pandas_datasource",
-            "class_name": "Datasource",
-            "execution_engine": {
-                "class_name": "PandasExecutionEngine"
-            },
-            "data_connectors": {
-                "runtime_data_connector": {
-                    "class_name": "RuntimeDataConnector",
-                    "batch_identifiers": ["batch_id"]
-                }
-            }
-        }
-
-        self.context.add_or_update_datasource(**datasource_config)
-        self.context.add_or_update_checkpoint(**checkpoint_config)
-
-        # Run validation
-        batch_request = RuntimeBatchRequest(
-            datasource_name="pandas_datasource",
-            data_connector_name="runtime_data_connector",
-            data_asset_name="training_data",
-            runtime_parameters={"batch_data": df},
-            batch_identifiers={"batch_id": "training_batch"}
-        )
-
-        results = self.context.run_checkpoint(
-            checkpoint_name=checkpoint_name,
-            batch_request=batch_request
-        )
-
-        return results
-
-# Usage
-checker = MLDataQualityChecker()
-checker.create_training_data_expectations("training_data_suite")
-
-df = pd.read_csv('training_data.csv')
-results = checker.validate_dataframe(df, "training_data_suite")
-
-print(f"Validation success: {results.success}")
+results = batch.validate(training_suite)
+failed = [r.expectation_config.type for r in results.results if not r.success]
+if failed:
+    raise ValueError(f"Training data rejected: {failed}")   # the pipeline stops here
 ```
 
 ---

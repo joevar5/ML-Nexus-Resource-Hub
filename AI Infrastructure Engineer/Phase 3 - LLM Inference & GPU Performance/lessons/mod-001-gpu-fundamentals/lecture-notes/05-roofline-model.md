@@ -434,22 +434,22 @@ roofline draws additional lines for each level:
 - L1 / shared: ~128 B/cycle per SM (tens of TB/s chip-wide).
 
 ```
-                    ^
-                    |  +-- compute ceiling
-                    |  |
-        peak FLOPS  +--+-------- (flat)
-                    |   \  L1/shared ceiling (very steep)
-                    |    \
-                    |     \
-                    |      \  L2 ceiling
-                    |       \
-                    |        \
-                    |         \
-                    |          \  HBM ceiling
-                    |           \
-                    +----------+----------> AI
-                            ridge
+ FLOP/s (log)
+   ^
+   |              ________________________________  compute ceiling
+   |          /       /            /
+   |         /       /            /
+   |        /       /            /
+   |    L1 /    L2 /        HBM /
+   |      /       /            /
+   |     /       /            /
+   |    /       /            /
+   +---------------------------------------------> AI (log)
 ```
+
+Every memory line climbs at the same slope, because attainable FLOP/s =
+bandwidth × AI. A faster memory only moves the line up and to the left, so it
+meets the compute ceiling at a lower AI.
 
 Kernels that hit L2 or L1 ceilings (with high cache hit rates) can
 run *above* the HBM ceiling on the plot. That's the visual

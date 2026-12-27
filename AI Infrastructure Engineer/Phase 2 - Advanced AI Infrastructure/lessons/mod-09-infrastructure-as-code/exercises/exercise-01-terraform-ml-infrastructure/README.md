@@ -407,7 +407,7 @@ variable "enable_gpu_autoscaling" {
 variable "eks_cluster_version" {
   description = "Kubernetes version for EKS"
   type        = string
-  default     = "1.28"
+  default     = "1.36"
 }
 
 variable "eks_node_groups" {
@@ -1460,7 +1460,7 @@ jobs:
             -out=${{ matrix.environment }}.tfplan
 
       - name: Upload Plan
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.environment }}-tfplan
           path: ${{ matrix.environment }}.tfplan
@@ -1509,7 +1509,7 @@ jobs:
         run: terraform init
 
       - name: Download Plan
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v4
         with:
           name: ${{ matrix.environment }}-tfplan
 

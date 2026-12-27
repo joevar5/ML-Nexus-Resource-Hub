@@ -10,7 +10,7 @@
 Tensor parallelism is the right tool when:
 
 A) The model doesn't fit on one GPU AND fast interconnect (NVLink) is available
-B) The model fits comfortably on one GPU but you want redundancy
+B) The model fits comfortably on one GPU, but you want a second copy in case the first one fails
 C) Single-GPU latency is the only concern
 D) Storage I/O is the bottleneck
 
@@ -25,7 +25,7 @@ Pipeline parallelism vs tensor parallelism:
 A) Always faster than TP
 B) Lower communication cost than TP, but pipeline bubbles add latency
 C) Functionally identical
-D) Never used in production
+D) Higher communication cost than TP, because every layer exchanges its gradients
 
 **Answer**: B
 **Explanation**: PP saves activation-transfer bandwidth but creates "bubbles" at pipeline boundaries where some stages idle.
@@ -48,7 +48,7 @@ D) Random per-layer sharding
 ### Question 4
 Configuring HPA on CPU utilization for GPU inference is:
 
-A) The default best practice
+A) The best default, because the CPU has to prepare every token that the GPU produces
 B) Required by the Kubernetes spec
 C) Mandatory for any GPU workload
 D) Poor — CPU is rarely the bottleneck on GPU-saturated serving
@@ -63,7 +63,7 @@ The right autoscaling metric for a vLLM deployment is:
 
 A) `vllm:num_requests_waiting` (queue depth) or generated tokens/s
 B) CPU utilization
-C) Container memory utilization
+C) Memory use of the container, because the KV cache grows with each new request
 D) Disk I/O latency
 
 **Answer**: A
@@ -76,7 +76,7 @@ Cold start time for a 70B LLM deployment is typically:
 
 A) Sub-second
 B) Minutes: node provisioning, image pull, weight download, 30–90 s weight load, then warmup
-C) Several hours
+C) Several hours: the weights must be quantized again on each new node before the engine can load them
 D) Not measurable in practice
 
 **Answer**: B
@@ -116,7 +116,7 @@ How should you size spare GPU capacity (headroom) above current load?
 A) From scale-up time: enough to absorb the traffic growth that can arrive while a new replica starts
 B) Always 200% above peak (run at one-third utilization)
 C) Zero — run at peak to minimize cost
-D) A fixed 10% regardless of workload
+D) A fixed 10% of the current fleet, whatever the workload, because cloud providers can always add GPUs within a few seconds
 
 **Answer**: A
 **Explanation**: Headroom only has to cover the growth during one cold start. Faster starts (Lecture 02) mean less idle capacity to pay for.

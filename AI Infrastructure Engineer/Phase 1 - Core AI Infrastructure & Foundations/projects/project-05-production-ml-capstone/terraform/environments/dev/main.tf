@@ -36,7 +36,7 @@ module "vpc" {
 module "eks" {
   source             = "../../modules/eks"
   cluster_name       = "ml-capstone-dev"
-  kubernetes_version = "1.30"
+  kubernetes_version = "1.36"
   vpc_id             = module.vpc.vpc_id
   subnet_ids         = module.vpc.private_subnet_ids
 

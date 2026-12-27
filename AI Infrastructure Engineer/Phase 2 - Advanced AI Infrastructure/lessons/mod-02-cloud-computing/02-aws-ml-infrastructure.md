@@ -397,7 +397,7 @@ kind: ClusterConfig
 metadata:
   name: ml-serving-cluster
   region: us-east-1
-  version: "1.28"
+  version: "1.36"
 
 nodeGroups:
   - name: cpu-nodes

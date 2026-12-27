@@ -16,7 +16,7 @@ What is the purpose of Terraform state?
 
 A) To store API credentials securely
 B) To track the current state of managed infrastructure
-C) To define what resources should be created
+C) To define which resources should be created, and in which cloud region
 D) To execute shell commands during deployment
 
 <details>
@@ -36,7 +36,7 @@ Why should you use a remote state backend (like S3) instead of local state?
 A) It's faster to run terraform commands
 B) It enables team collaboration and prevents concurrent modifications
 C) It's required for all Terraform projects
-D) It automatically backs up your infrastructure
+D) It makes `terraform apply` faster, because the provider answers from the state file
 
 <details>
 <summary>Answer</summary>
@@ -53,7 +53,7 @@ Explanation: Remote state backends enable multiple team members to work on the s
 How does Terraform determine the order in which to create resources?
 
 A) Alphabetically by resource name
-B) In the order they appear in the .tf files
+B) In the order in which they appear in the .tf files, from top to bottom
 C) By analyzing implicit and explicit dependencies
 D) Randomly, then retries if there are errors
 
@@ -92,7 +92,7 @@ When should you use `for_each` instead of `count` in Terraform?
 
 A) When you need exactly one resource
 B) When you want to create resources from a map or set and need stable identifiers
-C) When you want resources created in alphabetical order
+C) When the resources have to be created in alphabetical order, one after the other, to avoid conflicts
 D) Only when using modules
 
 <details>
@@ -128,7 +128,7 @@ Explanation: Using a conditional expression with `count` allows you to create re
 
 What does `terraform plan` do?
 
-A) Creates infrastructure resources
+A) Creates the resources and shows what it did afterwards
 B) Shows a preview of changes without making them
 C) Formats Terraform files
 D) Initializes the working directory
@@ -150,7 +150,7 @@ What is the purpose of state locking with DynamoDB in an S3 backend?
 A) To encrypt the state file
 B) To prevent concurrent terraform operations that could corrupt state
 C) To backup state automatically
-D) To version the state file
+D) To keep every older version of the state file, so you can go back after a bad apply
 
 <details>
 <summary>Answer</summary>
@@ -187,7 +187,7 @@ Why are spot instances beneficial for ML training workloads in Terraform?
 
 A) They have better GPU performance
 B) They're up to 90% cheaper than on-demand instances
-C) They're guaranteed to never be interrupted
+C) AWS guarantees that they won't be interrupted during a job
 D) They have faster network speeds
 
 <details>
@@ -225,7 +225,7 @@ What is the purpose of Terraform workspaces?
 
 A) To run Terraform in different cloud providers
 B) To manage multiple environments (dev, staging, prod) with the same configuration
-C) To parallelize terraform operations
+C) To run several `terraform apply` commands at the same time, so that large changes finish sooner
 D) To version control Terraform code
 
 <details>
@@ -242,7 +242,7 @@ Explanation: Workspaces allow you to use the same Terraform configuration for mu
 
 What is a key principle of GitOps for infrastructure?
 
-A) Infrastructure changes are made directly in the cloud console
+A) Infrastructure changes are made in the cloud console first, then copied into Git for the record
 B) Infrastructure changes go through Git pull requests and automated pipelines
 C) Git is not used for infrastructure code
 D) Only developers can modify infrastructure
@@ -301,7 +301,7 @@ Why should ML training EC2 instances use IAM roles instead of hardcoded credenti
 
 A) IAM roles are faster
 B) IAM roles provide temporary, automatically rotated credentials
-C) IAM roles are required by AWS
+C) AWS refuses API calls from an EC2 instance that uses an access key
 D) IAM roles are cheaper
 
 <details>
@@ -339,7 +339,7 @@ What do tfsec and Checkov do in an IaC workflow?
 
 A) Format Terraform code
 B) Scan infrastructure code for security issues and misconfigurations
-C) Generate documentation
+C) Generate documentation and architecture diagrams from the Terraform code
 D) Deploy infrastructure
 
 <details>
@@ -378,7 +378,7 @@ What does `terraform import` do?
 A) Imports provider plugins
 B) Brings existing infrastructure under Terraform management
 C) Imports modules from the registry
-D) Loads variable files
+D) Loads the variable files of another project into the current one
 
 <details>
 <summary>Answer</summary>

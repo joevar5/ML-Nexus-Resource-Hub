@@ -138,6 +138,25 @@ try {
     process.exit(1);
 }
 
+// search-index.json: the ## and ### headings of every lesson, so the site's search finds topics that aren't in a title.
+const headings = {};
+(function collect(nodes) {
+    for (const n of nodes) {
+        if (n.type === 'directory') { if (!n.name.startsWith('.')) collect(n.children); continue; }
+        if (!n.path.endsWith('.md')) continue;
+        const text = fs.readFileSync(path.join(rootDir, n.path), 'utf8').replace(/^```[\s\S]*?^```/gm, '');
+        const found = [...text.matchAll(/^#{2,3} +(.+)$/gm)].map(m => m[1].replace(/[*`]|\]\([^)]*\)|\[/g, '').trim())
+            .filter(h => !/^(question \d|answer|overview|contents|table of contents)/i.test(h));
+        if (found.length) headings[n.path] = found;
+    }
+})(structure);
+try {
+    fs.writeFileSync(path.join(rootDir, 'search-index.json'), JSON.stringify(headings), 'utf8');
+} catch (err) {
+    console.error('Error writing search-index.json:', err);
+    process.exit(1);
+}
+
 // llms.txt: a plain-text map of every lesson so learners can point ChatGPT (or any AI) at the whole curriculum.
 const RAW_BASE = 'https://raw.githubusercontent.com/joevar5/ML-Nexus-Resource-Hub/main/';
 function llmsSection(nodes, depth) {

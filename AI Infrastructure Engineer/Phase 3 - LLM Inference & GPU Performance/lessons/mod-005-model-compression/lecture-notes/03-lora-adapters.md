@@ -48,8 +48,7 @@ model = get_peft_model(model, LoraConfig(r=64, lora_alpha=16))
 vLLM serves base model + N LoRA adapters; clients pick by name:
 
 ```bash
-python -m vllm.entrypoints.openai.api_server \
-  --model meta-llama/Llama-2-7b-chat-hf \
+vllm serve meta-llama/Llama-2-7b-chat-hf \
   --enable-lora \
   --lora-modules sql=adapters/sql legal=adapters/legal medical=adapters/medical \
   --max-loras 4 --max-lora-rank 64

@@ -534,7 +534,7 @@ A **Load Balancer** distributes incoming network traffic across a pool of backen
 
 *   **Application Load Balancer (ALB)**: Works at the application layer (Layer 7), routing traffic based on HTTP/HTTPS headers, cookies, or URL paths (e.g., routing `/v1/models/predict` to inference containers and `/v1/admin` to management instances).
 *   **Network Load Balancer (NLB)**: Works at the transport layer (Layer 4 TCP/UDP) for high-performance routing with ultra-low latency.
-*   **AI/ML Use Case**: Distributing incoming user inference requests across an auto-scaled replica set of Triton, TorchServe, or FastAPI inference servers.
+*   **AI/ML Use Case**: Distributing incoming user inference requests across an auto-scaled replica set of Triton or FastAPI inference servers.
 
 ---
 

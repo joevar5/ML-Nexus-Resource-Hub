@@ -11,7 +11,7 @@ The best serving framework for an autoregressive LLM:
 
 A) An LLM engine such as vLLM, SGLang or TensorRT-LLM — continuous batching + paged KV cache
 B) TorchServe — model-based serving for PyTorch
-C) FastAPI alone (with a generation loop)
+C) FastAPI with your own generation loop — full control over each request, and async code handles the batching for you
 D) TensorFlow Serving
 
 **Answer**: A
@@ -20,22 +20,22 @@ D) TensorFlow Serving
 ---
 
 ### Question 2
-The best serving framework for an embedding model (high-QPS request/response):
+You need to serve a ResNet image classifier at high traffic. Best fit:
 
-A) vLLM
-B) Triton Inference Server or TorchServe
-C) A bash curl wrapper
-D) Argo Workflows
+A) vLLM, because it is the fastest engine for every model
+B) Triton Inference Server, with dynamic batching
+C) FastAPI, handling one image per GPU call
+D) TorchServe, the official PyTorch server
 
 **Answer**: B
-**Explanation**: Triton + TorchServe are tuned for stateless request/response with dynamic batching. vLLM's KV-cache machinery is wasted on embedding workloads.
+**Explanation**: Each image is one short request with no KV cache, so an LLM engine has nothing to add. Triton groups waiting images into batches. TorchServe was archived in 2025 and gets no security fixes. Embedding models are different: vLLM can serve many of them in pooling mode.
 
 ---
 
 ### Question 3
 Canary deployment fits best for:
 
-A) Trivial bugfixes with no metric impact
+A) Small fixes that can't change any metric, because they are the safest way to practise
 B) Schema-breaking changes (blue-green is better)
 C) Cron jobs
 D) Risky model changes with measurable success metrics that gate the rollout
@@ -49,7 +49,7 @@ D) Risky model changes with measurable success metrics that gate the rollout
 Shadow deployment serves:
 
 A) 100% real traffic to the new version
-B) 50/50 split between old + new
+B) Half of the real traffic to each version, so that you can compare their answers
 C) Internal users only
 D) 0% real traffic; mirror traffic to the candidate; ignore its responses
 
@@ -74,7 +74,7 @@ D) Batch training that can checkpoint + resume
 ### Question 6
 The auto-revert metric on a canary should be:
 
-A) Image size delta
+A) Image size compared with the old version, because larger images start more slowly
 B) Replica count
 C) Time of day
 D) Success rate or 5xx rate or a custom signal (model accuracy delta)
@@ -100,7 +100,7 @@ D) Routing randomly across tiers
 ### Question 8
 A ten-second traffic spike ends, but the service still answers nobody ten minutes later. The most likely reason:
 
-A) The GPUs are still hot from the spike
+A) The GPUs are still hot from the spike, so they run at a lower clock until the whole data center has cooled down again
 B) Clients keep timing out and retrying, so the engines work on requests whose users have already left
 C) The model weights have to be reloaded after a spike
 D) The queue is processed in random order
@@ -116,7 +116,7 @@ One of four engines starts to answer every request with an instant error, and th
 A) About a quarter of users see an error
 B) Nothing, because the router avoids it automatically
 C) Most users see an error, until a circuit breaker stops traffic to that engine
-D) Retrying at once fixes it, because the next try goes to another engine
+D) Retrying at once fixes it, because the router remembers the failure and sends the next try to another engine
 
 **Answer**: C
 **Explanation**: An engine that fails instantly always looks the least busy, so it attracts most of the traffic, retries included. A circuit breaker skips it after a few failures in a row, then sends one test request at a time to see if it has recovered.

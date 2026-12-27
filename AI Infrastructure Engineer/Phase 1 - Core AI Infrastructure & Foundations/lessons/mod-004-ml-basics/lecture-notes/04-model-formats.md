@@ -565,7 +565,7 @@ graph TD
     Root --> Mob(["Mobile/Edge"]):::green
     Root --> Web(["Browser"]):::green
 
-    Srv --> PT(["PyTorch<br/>TorchServe"]):::amber
+    Srv --> PT(["PyTorch<br/>Triton"]):::amber
     Srv --> TF(["TensorFlow<br/>Serving"]):::amber
     Srv --> ORT(["ONNX<br/>Runtime"]):::amber
 
@@ -582,7 +582,7 @@ graph TD
 
 | Scenario | Recommended Format | Reason |
 |----------|-------------------|---------|
-| **PyTorch native serving** | PyTorch + TorchServe | Native support, no conversion |
+| **PyTorch models on a server** | TorchScript or ONNX + Triton | Batching, versions and metrics built in |
 | **TensorFlow native serving** | SavedModel + TF Serving | Mature production tools |
 | **Framework-agnostic** | ONNX + ONNX Runtime | Best interoperability |
 | **Mobile (iOS/Android)** | TFLite or ONNX | Optimized for mobile |
@@ -1043,5 +1043,5 @@ You've completed all lectures in Module 004! Now it's time to:
 2. **Take the quiz**: Test your understanding
 3. **Build a project**: Create an end-to-end model serving system
 
-Continue to `exercises/exercise-01-pytorch-inference.md`
+Continue to the [ML Basics Build Lab](../build-lab/ml-basics-build-lab.md)
 

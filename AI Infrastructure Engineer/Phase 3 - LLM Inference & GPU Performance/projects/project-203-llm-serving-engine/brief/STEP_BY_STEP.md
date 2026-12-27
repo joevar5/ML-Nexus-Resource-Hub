@@ -800,14 +800,8 @@ python -m bench.poisson_client \
 ### 8.2 TensorRT-LLM baseline
 
 ```bash
-# Build engine ahead of time (one-time)
-trtllm-build --checkpoint_dir /tmp/llama3_8b_ckpt \
-    --output_dir /tmp/llama3_8b_engine \
-    --gemm_plugin auto \
-    --max_batch_size 256 --max_seq_len 8192
-
-# Serve via Triton or trtllm-serve
-trtllm-serve serve /tmp/llama3_8b_engine --port 8002 &
+# Loads the Hugging Face checkpoint directly (no engine build since version 1.3)
+trtllm-serve meta-llama/Meta-Llama-3-8B-Instruct --port 8002 &
 python -m bench.poisson_client --url http://localhost:8002/... \
     --rate 30 --duration 300 \
     --out reports/trtllm_load.jsonl

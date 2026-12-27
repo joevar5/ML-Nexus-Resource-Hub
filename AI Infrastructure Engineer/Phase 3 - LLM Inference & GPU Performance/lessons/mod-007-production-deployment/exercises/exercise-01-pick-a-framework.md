@@ -14,7 +14,7 @@ dynamic batching, KV-cache paging, ONNX/TensorRT backends).
 ## Tasks
 
 1. For each workload, shortlist two candidate frameworks from: vLLM, TGI,
-   SGLang, TensorRT-LLM, Triton Inference Server, TorchServe, or Ray Serve.
+   SGLang, TensorRT-LLM, Triton Inference Server, or Ray Serve.
 2. Stand up at least one candidate per workload and run a load test
    (`locust`, `k6`, or `vllm bench serve`) at a realistic
    concurrency. Capture p50/p99 latency, throughput (tokens/s or images/s),

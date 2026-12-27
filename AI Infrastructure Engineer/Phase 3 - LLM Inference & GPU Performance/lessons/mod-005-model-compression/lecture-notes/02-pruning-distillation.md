@@ -5,7 +5,7 @@
 By the end of this lesson, you will be able to:
 
 - Tell unstructured, 2:4 and block sparsity apart and which ones GPUs speed up
-- Combine 2:4 sparsity with INT8 for ~3.5× smaller weights
+- Combine 2:4 sparsity with INT8 for ~3.2× smaller weights
 - Write the distillation loss and pick a good teacher
 - Choose between quantization, pruning and distillation for a goal
 
@@ -29,7 +29,9 @@ linear.weight = torch.nn.Parameter(to_sparse_semi_structured(linear.weight.half(
 ```
 
 Sparsity stacks with quantization: vs FP16, INT8 halves the weights and 2:4
-roughly halves them again (minus ~12% index metadata), so ≈ 3.5× smaller.
+keeps half of what is left, plus a small index that says which values it kept.
+For every 4 INT8 weights (4 bytes) you store 2 values (2 bytes) and half a byte
+of index: 2.5 bytes, or 62.5%. So 2 ÷ 0.625 = **3.2× smaller**.
 
 ## Distillation
 

@@ -653,7 +653,7 @@ CMD ["tensorflow_model_server", \
 
 | Aspect | TensorFlow | PyTorch |
 |--------|------------|---------|
-| **Production Serving** | TensorFlow Serving (mature) | TorchServe (newer) |
+| **Production Serving** | TensorFlow Serving (mature) | Triton, Ray Serve or KServe |
 | **Model Format** | SavedModel (directory) | State Dict / Full Model (file) |
 | **Mobile Deployment** | TFLite (very mature) | PyTorch Mobile (growing) |
 | **Multi-language** | C++, Java, Go, JavaScript | Primarily Python, C++ |

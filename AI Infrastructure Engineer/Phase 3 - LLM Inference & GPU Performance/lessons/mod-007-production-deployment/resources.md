@@ -2,7 +2,6 @@
 
 - [vLLM](https://docs.vllm.ai/), [TGI](https://huggingface.co/docs/text-generation-inference/index)
 - [NVIDIA Triton Inference Server](https://github.com/triton-inference-server/server)
-- [TorchServe](https://pytorch.org/serve/)
 - [BentoML](https://docs.bentoml.org/)
 - [Ray Serve](https://docs.ray.io/en/latest/serve/index.html)
 - [Argo Rollouts](https://argo-rollouts.readthedocs.io/)

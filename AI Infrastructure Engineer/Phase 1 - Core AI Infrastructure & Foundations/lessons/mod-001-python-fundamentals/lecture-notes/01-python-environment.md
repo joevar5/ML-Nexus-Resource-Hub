@@ -121,8 +121,8 @@ my-venv/
 ```
 
 When you activate a virtual environment, it modifies:
-- `PATH`: Prepends `my-venv/bin/` so its python runs first
-- `PYTHONPATH`: Points to `my-venv/lib/python3.11/site-packages`
+- `PATH`: puts `my-venv/bin/` first, so typing `python` or `pip` runs the ones inside the environment. That python already knows to look in its own `site-packages`.
+- `VIRTUAL_ENV`: holds the path of the active environment, so tools can tell which one you are in.
 
 ---
 
@@ -340,11 +340,11 @@ pip list --outdated
 # Exact version
 pip install numpy==1.24.0
 
-# Minimum version
-pip install numpy>=1.24.0
+# Minimum version. Keep the quotes: without them the shell reads > as "write to a file"
+pip install "numpy>=1.24.0"
 
 # Compatible version (allows patch updates)
-pip install numpy~=1.24.0     # Allows 1.24.x, not 1.25.0
+pip install "numpy~=1.24.0"   # Allows 1.24.x, not 1.25.0
 
 # Exclude versions
 pip install "numpy>=1.24.0,<2.0.0,!=1.24.1"  # Avoid buggy 1.24.1
@@ -529,11 +529,11 @@ pip install -r requirements-dev.txt
 numpy==1.24.3
 pandas==2.0.3
 
-# Linux-specific (GPU support)
-tensorflow-gpu==2.13.0; sys_platform == 'linux'
+# Linux only: TensorFlow plus the CUDA libraries it needs
+tensorflow[and-cuda]==2.15.1; sys_platform == 'linux'
 
-# macOS-specific (CPU only)
-tensorflow==2.13.0; sys_platform == 'darwin'
+# macOS only (CPU)
+tensorflow==2.15.1; sys_platform == 'darwin'
 
 # Windows-specific
 pywin32==306; sys_platform == 'win32'
@@ -1105,7 +1105,7 @@ pyenv local 3.11.5
 
 You now understand Python environment management—the foundation for all AI infrastructure work. Next:
 
-1. Complete **Exercise 01**: Create a full project with proper environment setup
+1. Create one small project with its own environment and `requirements.txt`
 2. Practice creating and managing multiple environments
 3. Experiment with pip-tools or Poetry
 4. Move to **Lecture 02**: Advanced Python patterns for infrastructure

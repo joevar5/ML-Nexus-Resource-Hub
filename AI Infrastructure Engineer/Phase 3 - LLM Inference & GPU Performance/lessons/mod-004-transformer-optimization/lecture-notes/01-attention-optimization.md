@@ -35,7 +35,8 @@ Use this everywhere; don't hand-roll attention.
 ## KV cache
 
 During autoregressive generation, K and V from prior tokens are reused. Cache
-them; only compute new tokens' Q.
+them. For each new token, compute its own Q, K and V, add its K and V to the
+cache, and compare its Q with every K stored there.
 
 <div data-scene3d="kv-cache"></div>
 

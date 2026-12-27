@@ -333,7 +333,8 @@ Create `mypy.ini` or add to `pyproject.toml`:
 python_version = 3.11
 warn_return_any = True
 warn_unused_configs = True
-disallow_untyped_defs = True  # All functions must have types
+# every function must have types
+disallow_untyped_defs = True
 disallow_incomplete_defs = True
 check_untyped_defs = True
 no_implicit_optional = True
@@ -344,7 +345,7 @@ strict_equality = True
 
 # Per-module settings
 [mypy-numpy.*]
-ignore_missing_imports = True  # Numpy doesn't have complete type stubs
+ignore_missing_imports = True
 
 [mypy-pandas.*]
 ignore_missing_imports = True
@@ -969,7 +970,8 @@ class Config:
         # ML_MODEL_PATH -> config['model']['path']
         for key, value in os.environ.items():
             if key.startswith("ML_"):
-                self._set_nested(config, key[3:].lower().split('_'), value)
+                # split once, so BATCH_SIZE stays one name: batch_size
+                self._set_nested(config, key[3:].lower().split('_', 1), value)
 
     def _set_nested(self, d: Dict, keys: list, value: str) -> None:
         """Set nested dict value from key path"""
@@ -1081,7 +1083,10 @@ with open("config.toml", "rb") as f:
 
 ```python
 import logging
-from typing import Optional
+import pickle
+from typing import Any, Optional
+
+import torch
 
 logger = logging.getLogger(__name__)
 
@@ -1093,7 +1098,7 @@ def load_model(path: str) -> Optional[Any]:
     except FileNotFoundError:
         logger.error(f"Model file not found: {path}")
         return None
-    except torch.serialization.SerializationError:
+    except (pickle.UnpicklingError, EOFError, RuntimeError):  # what torch.load raises on a damaged file
         logger.error(f"Corrupted model file: {path}")
         return None
     except Exception as e:

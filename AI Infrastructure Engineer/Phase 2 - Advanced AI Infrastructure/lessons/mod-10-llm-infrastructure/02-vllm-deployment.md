@@ -2,7 +2,7 @@
 
 vLLM is a high-throughput, memory-efficient inference engine built at UC Berkeley that has become the de facto standard for production LLM serving. This lesson covers why it's fast, how to deploy it — from a Python script to Docker to Kubernetes — and how to keep it healthy in production.
 
-**Prerequisites:** [Lesson 01](./01-introduction-llm-infrastructure.md), a Linux box with an NVIDIA GPU (compute capability 7.0+) and CUDA 11.8+, Python 3.8+.
+**Prerequisites:** [Lesson 01](./01-introduction-llm-infrastructure.md), a Linux box with a recent NVIDIA GPU (T4, A10G, L4, A100 or newer) and Python 3.11 to 3.14. Check the [install page](https://docs.vllm.ai/en/latest/getting_started/installation/gpu.html) first: these limits move with each release (last checked December 2026).
 
 ## Learning Objectives
 
@@ -35,7 +35,7 @@ By the end of this lesson you can:
 
 ## Why vLLM
 
-The short version is that vLLM makes a GPU actually earn its cost. Plain Hugging Face Transformers leaves a lot of throughput on the table, and vLLM closes that gap — in practice you're looking at 10–20x higher throughput on the same hardware, mostly thanks to two ideas working together. PagedAttention manages the KV cache the way an operating system manages memory pages, so you stop wasting VRAM on cache space that's reserved but unused. And continuous batching means the GPU keeps working on other requests as soon as one finishes, instead of sitting idle waiting for a whole batch to wrap up together.
+The short version is that vLLM makes a GPU actually earn its cost. Plain Hugging Face Transformers leaves a lot of throughput on the table, and vLLM closes that gap. The [vLLM paper](https://arxiv.org/abs/2309.06180) measured 2–4x the throughput of the best serving systems of its time at the same latency. Against plain Transformers the gap is wider, and it depends on your model, GPU and traffic, so measure your own. Most of it comes from two ideas working together. PagedAttention manages the KV cache the way an operating system manages memory pages, so you stop wasting VRAM on cache space that's reserved but unused. And continuous batching means the GPU keeps working on other requests as soon as one finishes, instead of sitting idle waiting for a whole batch to wrap up together.
 
 It's also easy to adopt without rewriting your application: vLLM ships an OpenAI-compatible server, so `/v1/chat/completions` works as a near drop-in replacement if you're already building against that API shape. Model support is broad — the LLaMA family, Mistral/Mixtral, Falcon, GPT-2/J/NeoX, CodeLlama, Qwen, Yi — and it supports quantization methods like AWQ, GPTQ, and SqueezeLLM when you need to trade a little quality for a smaller memory footprint.
 
@@ -92,15 +92,15 @@ flowchart LR
     class I1,I2,I3 iter
 ```
 
-Put together, these two ideas are the whole reason vLLM outperforms naive serving: GPU utilization goes from the 20–40% typical of static batching up to 60–90%, which translates into 2–10x higher throughput on the same hardware.
+Put together, these two ideas are the whole reason vLLM outperforms naive serving: memory that used to sit reserved now holds more requests, and a finished request is replaced at once. More requests share every step, so the same GPU produces more tokens per second.
 
 ---
 
 ## Installation
 
 ```bash
-# Requirements: Linux, Python 3.8+, NVIDIA GPU (compute 7.0+), CUDA 11.8+, 16GB+ RAM
-nvidia-smi                     # confirm CUDA/driver
+# Needs Linux, Python 3.11 to 3.14 and an NVIDIA GPU. The vLLM wheel brings its own CUDA libraries.
+nvidia-smi                     # confirm the driver sees the GPU
 python -m venv vllm-env && source vllm-env/bin/activate
 pip install vllm
 python -c "import vllm; print(vllm.__version__)"
@@ -150,8 +150,7 @@ Multi-turn conversation state is just message history formatted into the model's
 ## OpenAI-Compatible API Server
 
 ```bash
-python -m vllm.entrypoints.openai.api_server \
-    --model meta-llama/Llama-2-7b-chat-hf \
+vllm serve meta-llama/Llama-2-7b-chat-hf \
     --host 0.0.0.0 --port 8000 \
     --gpu-memory-utilization 0.90 \
     --max-model-len 4096 \
@@ -178,7 +177,7 @@ for chunk in stream:
         print(chunk.choices[0].delta.content, end="", flush=True)
 ```
 
-For custom endpoints (batch, health checks, model info) beyond the OpenAI spec, wrap vLLM in FastAPI — a `/generate`, `/batch_generate`, and `/health` endpoint around `llm.generate()` covers most needs.
+The server already has `/health`, `/metrics` and `/v1/models`. If you need your own logic, such as auth or prompt rules, put a small FastAPI service in front and forward the request.
 
 ---
 
@@ -212,7 +211,7 @@ Don't trust intuition here — measure it. Three numbers tell you almost everyth
 - **Tokens per second** — `total_output_tokens / total_duration` over the same run.
 - **p95 / p99 latency** — run M single-request trials, sort the results, and read off the percentile you care about.
 
-One thing that trips people up: always send a warm-up request before you start timing. The first call pays for model compilation, and including that in your measurement will make every number look worse than what production traffic will actually see.
+One thing that trips people up: always send a warm-up request before you start timing. The first calls pay for one-time setup, and including that in your measurement will make every number look worse than what production traffic will actually see.
 
 ---
 
@@ -224,7 +223,7 @@ A single GPU eventually runs out of room — a 70B model at FP16 simply doesn't 
 
 ## Beyond the Basics: Newer vLLM Features
 
-PagedAttention and continuous batching are the foundational ideas, but vLLM hasn't stood still. Two techniques worth knowing the names of: **speculative decoding**, where a small draft model guesses several tokens ahead for the main model to verify in one pass instead of generating them one at a time, and **prefix caching**, which reuses the KV cache across requests that share a common prefix (a repeated system prompt, for example) instead of recomputing it every time. Both are one-flag opt-ins in vLLM, and both get a full treatment — including *why* they work and how to benchmark the gain — in [Lesson 06: LLM Serving Optimization](./06-llm-serving-optimization.md).
+PagedAttention and continuous batching are the foundational ideas, but vLLM hasn't stood still. Two techniques worth knowing the names of: **speculative decoding**, where a small draft model guesses several tokens ahead for the main model to verify in one pass instead of generating them one at a time, and **prefix caching**, which reuses the KV cache across requests that share a common prefix (a repeated system prompt, for example) instead of recomputing it every time. Prefix caching is on by default in recent releases, and speculative decoding is a setting you turn on. Both get a full treatment — including *why* they work and how to benchmark the gain — in [Lesson 06: LLM Serving Optimization](./06-llm-serving-optimization.md).
 
 ---
 
@@ -239,13 +238,15 @@ flowchart LR
 
 | Metric | Type | Why it matters |
 |---|---|---|
-| `vllm_requests_total` | Counter | Volume + error rate (`status` label) |
-| `vllm_request_duration_seconds` | Histogram | Latency distribution (p50/p95/p99) |
-| `vllm_tokens_generated_total` | Counter | Throughput, cost attribution |
-| `vllm_active_requests` | Gauge | Current load — feeds autoscaling |
-| GPU memory / utilization | Gauge (DCGM/nvidia-smi) | Headroom before OOM |
+| `vllm:num_requests_waiting` | Gauge | The queue. Growing means you need more replicas, so autoscale on it |
+| `vllm:num_requests_running` | Gauge | How many requests share the GPU right now |
+| `vllm:kv_cache_usage_perc` | Gauge | How full the KV cache is (1 = full) |
+| `vllm:time_to_first_token_seconds` | Histogram | How long users wait for the first word |
+| `vllm:inter_token_latency_seconds` | Histogram | How smoothly the answer streams |
+| `vllm:generation_tokens_total` | Counter | Throughput and cost |
+| `vllm:num_preemptions_total` | Counter | Requests pushed out because memory ran short |
 
-vLLM exposes Prometheus metrics natively via `--disable-log-stats=false`; wrap `llm.generate()` with your own `Counter`/`Histogram` calls if you need custom labels.
+The server publishes these at `/metrics`, with nothing to switch on: `curl localhost:8000/metrics`. Names change between releases, so check the [metrics page](https://docs.vllm.ai/en/latest/usage/metrics.html) for your version.
 
 ---
 
@@ -257,7 +258,7 @@ Kubernetes is where the real design decisions live, since a single pod isn't a p
 
 ```mermaid
 flowchart TB
-    HPA["HPA<br/>(scale on GPU util + queue depth)"] --> Dep["Deployment<br/>(2-10 replicas)"]
+    HPA["HPA<br/>(scale on waiting requests)"] --> Dep["Deployment<br/>(2-10 replicas)"]
     Dep --> Pod1["Pod: vLLM + 1 GPU"]
     Dep --> Pod2["Pod: vLLM + 1 GPU"]
     Pod1 --> PVC["PVC: model cache<br/>(100Gi, fast-ssd)"]
@@ -277,7 +278,7 @@ A few things in this picture matter more than they might look:
 - **Each pod requests a whole GPU**, not a fraction of one — GPUs aren't slicable the way CPU cores are, so the resource request is `nvidia.com/gpu: 1`, full stop.
 - **A shared persistent volume backs the model cache** across pods, so scaling from 2 replicas to 10 doesn't mean 10 separate multi-GB downloads.
 - **Liveness and readiness probes hit `/health`**, and need a generous initial delay — a pod that's still loading a 13GB model into VRAM isn't ready for traffic yet, and Kubernetes shouldn't route to it just because the process has started.
-- **The HPA scales on GPU utilization and request queue depth, not CPU.** CPU usage on an LLM-serving pod barely moves regardless of load, so a CPU-based autoscaler will simply never trigger — scale on the signals that actually reflect GPU pressure.
+- **Scale on waiting requests, not on CPU or GPU utilization.** CPU barely moves on an LLM pod. GPU utilization misleads the other way: it reads close to 100% with one request running or a hundred. The queue (`vllm:num_requests_waiting`) tells you when users are waiting. [Lesson 11](./11-autoscaling-on-queue-depth-keda.md) builds this.
 
 ---
 
@@ -304,8 +305,7 @@ Sketch your `LLM(...)` config and server flags before expanding the solution.
 <summary><strong>Sample Solution</strong></summary>
 
 ```bash
-python -m vllm.entrypoints.openai.api_server \
-    --model meta-llama/Llama-2-7b-chat-hf \
+vllm serve meta-llama/Llama-2-7b-chat-hf \
     --gpu-memory-utilization 0.85 \
     --max-model-len 4096 \
     --max-num-seqs 64 \
@@ -320,11 +320,11 @@ python -m vllm.entrypoints.openai.api_server \
 
 ## Key Takeaways
 
-1. PagedAttention + continuous batching are why vLLM beats naive Transformers serving by 10–20x
+1. PagedAttention + continuous batching are why vLLM serves far more requests per GPU than plain Transformers
 2. The OpenAI-compatible API server means integration is usually a `base_url` change, not new code
 3. Tune `gpu_memory_utilization` and `max_num_seqs` as one throughput/latency/headroom trade-off, not independent knobs
 4. Production deployments need health probes, graceful shutdown, and a persistent model cache — not just a running container
-5. Autoscale on GPU utilization and queue depth, never plain CPU
+5. Autoscale on waiting requests, not on CPU or GPU utilization
 
 ---
 
@@ -333,7 +333,7 @@ python -m vllm.entrypoints.openai.api_server \
 - [vLLM Documentation](https://docs.vllm.ai/)
 - [vLLM GitHub](https://github.com/vllm-project/vllm)
 - [PagedAttention Paper](https://arxiv.org/abs/2309.06180)
-- [vLLM Performance Tuning Guide](https://docs.vllm.ai/en/latest/serving/performance.html)
+- [vLLM optimization guide](https://docs.vllm.ai/en/latest/configuration/optimization.html)
 
 ---
 

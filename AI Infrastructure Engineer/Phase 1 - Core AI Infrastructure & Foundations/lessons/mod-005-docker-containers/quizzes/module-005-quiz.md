@@ -46,7 +46,7 @@ These are summarised from candidate write-ups and interview-prep sources (linked
 ### Question 1
 **Interviewer:** "In one or two sentences, what's the difference between an image and a container?"
 
-A) An image is a running instance; a container is the template
+A) An image is a running program with its own memory; a container is the read-only file on disk that the program was started from
 B) An image is a read-only, layered template; a container is a running instance of it with a thin writable layer on top
 C) They're the same thing with different names
 D) Images are for development, containers are for production
@@ -65,7 +65,7 @@ D) Images are for development, containers are for production
 A) Docker backs them up automatically
 B) They're still on the host in the image
 C) They're gone, unless they were written to a volume or bind mount
-D) They move to the next container started from the same image
+D) They move to the next container that you start from the same image
 
 **Answer**: C
 
@@ -80,7 +80,7 @@ D) They move to the next container started from the same image
 
 A) Each container runs its own kernel, like a VM
 B) Containers share the host kernel; isolation comes from Linux namespaces (PID, network, mount and so on) and resource limits from cgroups
-C) Containers are isolated by the hypervisor
+C) A hypervisor gives each container its own small virtual machine, and cgroups decide how the hypervisor shares the CPU and memory between them
 D) Containers have no isolation; they're just folders
 
 **Answer**: B
@@ -111,7 +111,7 @@ D) `docker run --detach --port 8080:80 nginx`
 **Interviewer:** "A container is running but misbehaving. How do you get a shell inside it without restarting it?"
 
 A) `docker exec -it <container> sh`
-B) `docker start -i <container>`
+B) `docker start -i <container> --command sh`
 C) `docker run -it <image> sh`
 D) `docker attach <container>`
 
@@ -128,7 +128,7 @@ D) `docker attach <container>`
 
 A) Yes, Docker's DNS resolves names on every network
 B) No: the default bridge has no embedded DNS; you need a user-defined network
-C) Only if both containers expose the same port
+C) Only if both containers publish the same port on the host with `-p`, so they can find each other
 D) Only in host network mode
 
 **Answer**: B
@@ -154,7 +154,7 @@ CMD ["python", "serve.py"]
 
 A) `python:3.11-slim` doesn't support layer caching
 B) `COPY . .` comes before `pip install`, so any source change invalidates the cache for the install layer
-C) `WORKDIR` resets the cache
+C) `WORKDIR` creates a new empty folder on every build, which throws away the cache of every layer below it
 D) `CMD` should come before `RUN`
 
 **Answer**: B
@@ -179,7 +179,7 @@ Then code edits only rebuild the last layer. Add a `.dockerignore` too, so `.git
 A) Switch to `latest` tags
 B) Use a multi-stage build: compile and install in a builder stage, then copy only the runtime artifacts into a slim final stage
 C) Run `docker image prune` before pushing
-D) Squash all layers into one `RUN`
+D) Join every command into one `RUN` with `&&`, so the compilers and build tools are removed from the image history by Docker automatically
 
 **Answer**: B
 
@@ -231,7 +231,7 @@ D) ENTRYPOINT is deprecated
 
 A) They're identical
 B) COPY by default; ADD only when you specifically want its extras (auto-extracting a local tar, or fetching a URL)
-C) ADD, because it's faster
+C) ADD by default, because it does everything COPY does and also keeps the file permissions; COPY is only meant for single files
 D) COPY only works with URLs
 
 **Answer**: B
@@ -263,7 +263,7 @@ D) Yes, build args are encrypted
 
 A) `python:3.11`, because it has everything
 B) `python:3.11-slim`: Debian/glibc, so manylinux wheels (numpy, torch) install as prebuilt binaries
-C) `python:3.11-alpine`, because smallest is always best
+C) `python:3.11-alpine`: the smallest base image, so builds are faster and all wheels install the same way
 D) `ubuntu:latest` with Python installed
 
 **Answer**: B
@@ -281,7 +281,7 @@ D) `ubuntu:latest` with Python installed
 
 A) Yes, the image is corrupt
 B) No: a container lives only as long as its PID 1; ubuntu's default `bash` sees no TTY and exits immediately
-C) Docker kills idle containers
+C) No: Docker stops containers that have been idle for a while, to save memory, unless you pass `--restart always`
 D) It needs `--restart always`
 
 **Answer**: B
@@ -329,7 +329,7 @@ D) The volume is still flushing
 
 A) Docker's port mapping is broken
 B) The server is bound to `127.0.0.1` inside the container; it must listen on `0.0.0.0`
-C) The host firewall blocks all Docker ports
+C) The host firewall blocks Docker's published ports until you add a rule for port 8000 yourself
 D) You need `--network host`
 
 **Answer**: B
@@ -384,7 +384,7 @@ D) `db: true`
 ### Question 20
 **Interviewer:** "In Compose, how does the `api` service find the `redis` service?"
 
-A) By hard-coded IP address
+A) By IP address: read it from `docker inspect` and write it into the api service's settings
 B) By service name: `redis:6379` resolves on the project's default network
 C) By container ID
 D) By MAC address
@@ -418,7 +418,7 @@ D) Don't publish it; use `--network host`
 
 A) Named = Postgres data in prod; bind mount = source code for hot reload in dev; tmpfs = scratch or secret files that should never hit disk
 B) All three persist forever
-C) Bind mounts for prod DBs, named volumes for dev code
+C) Bind mounts = databases in production; named volumes = source code while developing; tmpfs = model checkpoints that must survive a restart
 D) tmpfs for model checkpoints
 
 **Answer**: A
@@ -464,7 +464,7 @@ B) False
 ### Question 25
 **Interviewer:** "A security reviewer flags your image. Name the first change you'd make."
 
-A) Run as root so permissions are simpler
+A) Run as root inside the container, because the container already keeps root away from the host
 B) Pin to `latest` so you always have patches
 C) Run as a non-root user (`USER app`), so a container escape or RCE doesn't start with root
 D) Disable health checks to shrink the attack surface
@@ -499,7 +499,7 @@ D) `docker scan` (deprecated)
 A) They're the same thing
 B) `HEALTHCHECK` marks a container healthy or unhealthy for Docker and Compose; Kubernetes ignores it and uses its own liveness and readiness probes
 C) `HEALTHCHECK` validates the Dockerfile
-D) `HEALTHCHECK` checks disk space
+D) `HEALTHCHECK` tells Docker how much disk space and memory the container may use; Kubernetes reads the same setting and turns it into resource limits
 
 **Answer**: B
 
@@ -531,7 +531,7 @@ D) `docker run -m 512m myapp`
 A) Use the `none` logging driver
 B) Log rotation: `json-file` with `max-size` and `max-file` (or ship logs to a central system)
 C) Use the `console` driver
-D) Unlimited `json-file`
+D) Keep the default `json-file` driver, and add a cron job inside the container that deletes old logs
 
 **Answer**: B
 
@@ -562,15 +562,15 @@ D) Blue-green with no monitoring
 - **27-30 correct (90-100%)**: Interview-ready. Practise saying the strong answers out loud.
 - **24-26 correct (80-87%)**: Passed. Rework the follow-ups you couldn't answer.
 - **20-23 correct (67-77%)**: Close. Redo the build lab, then retake.
-- **Below 20 (<67%)**: Review the lectures and exercises before retaking.
+- **Below 20 (<67%)**: Review the lectures and Build Lab before retaking.
 
 ## Topics to Review by Round
 
 - **Round 1 (Fundamentals)**: Lecture 01 (Docker Fundamentals)
 - **Round 2 (Dockerfiles)**: Lecture 02 (Dockerfiles), Build Lab 02
 - **Round 3 (Debugging)**: Lecture 05 (Best Practices); practise with `docker logs`, `inspect` and `exec`
-- **Round 4 (Networking/Compose/Storage)**: Lectures 03-04, Exercises 03-05
-- **Round 5 (Production)**: Lecture 05 (Best Practices), Exercise 06
+- **Round 4 (Networking/Compose/Storage)**: Lectures 03-04
+- **Round 5 (Production)**: Lecture 05 (Best Practices)
 
 ---
 

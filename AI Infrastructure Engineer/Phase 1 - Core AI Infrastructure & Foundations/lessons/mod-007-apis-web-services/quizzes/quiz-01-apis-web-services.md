@@ -55,7 +55,7 @@ D) PATCH
 Which of the following is NOT one of the six REST constraints?
 
 A) Stateless
-B) Client-Server
+B) Client-Server separation
 C) Database-Driven
 D) Cacheable
 
@@ -85,7 +85,7 @@ In REST, what does it mean for a request to be "idempotent"?
 A) The request must be encrypted
 B) The request can be cached
 C) Making the same request multiple times has the same effect as making it once
-D) The request requires authentication
+D) The request carries a token, so the server can tell who sent it and refuse a second copy
 
 **Correct Answer:** C
 
@@ -110,7 +110,7 @@ D) 404 Not Found
 ### Question 7
 What is the difference between PUT and PATCH?
 
-A) PUT is for creation, PATCH is for deletion
+A) PUT creates a new resource, and PATCH replaces an existing one with a full new copy
 B) PUT replaces the entire resource, PATCH applies partial modifications
 C) PUT requires authentication, PATCH doesn't
 D) There is no difference
@@ -168,7 +168,7 @@ D) `/api/user-posts/123-456`
 ### Question 11
 What is the primary advantage of using type hints in FastAPI?
 
-A) Faster code execution
+A) Faster endpoints, because Python skips its own type checks
 B) Automatic request validation and documentation
 C) Smaller code size
 D) Better error messages only
@@ -212,7 +212,7 @@ What is dependency injection in FastAPI used for?
 
 A) Only for database connections
 B) Sharing logic, managing state, handling authentication, and reducing code duplication
-C) Only for authentication
+C) Checking tokens before each request, which is the only thing FastAPI runs before your endpoint
 D) Injecting bugs into code
 
 **Correct Answer:** B
@@ -268,7 +268,7 @@ What is the purpose of `response_model` in FastAPI?
 
 A) To validate the request body
 B) To filter and validate response data
-C) To set the HTTP status code
+C) To set the status code and headers of the reply
 D) To enable CORS
 
 **Correct Answer:** B
@@ -296,7 +296,7 @@ What does the `async def` keyword enable in FastAPI endpoints?
 
 A) Faster code execution
 B) Concurrent handling of I/O-bound operations
-C) Parallel processing
+C) Running CPU-heavy code on several cores at once
 D) Automatic caching
 
 **Correct Answer:** B
@@ -366,7 +366,7 @@ D) To generate more revenue
 ### Question 25
 What is CORS and why is it important?
 
-A) A way to encrypt data
+A) A way to encrypt requests between two domains, so other sites can't read them
 B) A security mechanism that controls which origins can access your API
 C) A type of authentication
 D) A database technology
@@ -394,7 +394,7 @@ D) `X-Auth-Token`
 ### Question 27
 What is the purpose of rate limiting?
 
-A) To make APIs faster
+A) To make each request faster by sharing the connection between users
 B) To prevent abuse and ensure fair resource allocation
 C) To encrypt data
 D) To authenticate users
@@ -439,7 +439,7 @@ Why should APIs always use HTTPS instead of HTTP?
 A) HTTPS is faster
 B) HTTPS encrypts data in transit, protecting credentials and sensitive data
 C) HTTPS is required by law
-D) HTTPS uses less bandwidth
+D) HTTPS compresses every request and response, so it uses less bandwidth than HTTP
 
 **Correct Answer:** B
 

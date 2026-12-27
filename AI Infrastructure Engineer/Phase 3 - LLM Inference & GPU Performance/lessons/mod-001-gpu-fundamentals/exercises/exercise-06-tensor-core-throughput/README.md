@@ -65,18 +65,11 @@ AI = (2 * K^3) / (2 * 3 * K^2)
    = K / 3
 ```
 
-So a 4096^3 FP16 GEMM has AI = 4096/3 ≈ 1365 FLOP/byte. (Same as
-FP32 4096^3, because the per-element size is half but the FLOPS
-are also unchanged.)
-
-Wait — that's not right. Let me redo:
+So a 4096^3 GEMM has:
 
 ```
-FP32 4096^3: total_flops = 2 * 4096^3, total_bytes = 4 * 3 * 4096^2
-           AI = 2 * 4096 / (4 * 3) = 8192 / 12 ≈ 683
-
-FP16 4096^3: total_flops = 2 * 4096^3, total_bytes = 2 * 3 * 4096^2
-           AI = 2 * 4096 / (2 * 3) = 8192 / 6 ≈ 1365
+FP16: AI = 2 * 4096 / (2 * 3) = 8192 / 6  ≈ 1365 FLOP/byte
+FP32: AI = 2 * 4096 / (4 * 3) = 8192 / 12 ≈ 683 FLOP/byte
 ```
 
 FP16 GEMM has *higher* AI than FP32 GEMM at the same matrix
@@ -328,10 +321,12 @@ H100 attainable = 3350 * 10.67 = 35,745 GFLOPS = 35.75 TFLOPS
 H100 realistic = 35.75 * 0.85 ≈ 30.4 TFLOPS
 ```
 
-In practice cuBLAS doesn't even achieve 85% on very small GEMMs
-(kernel launch overhead, tile-edge effects), but the model
-ignores those — they're sub-Module-1 concerns. The autograder
-tolerates 10% deviation.
+**Don't expect to measure this.** The roofline is a ceiling, and a GEMM this
+small never gets near it. It is only 2 × 32³ = 65,536 FLOPs, while starting a
+GPU kernel takes about 5 µs. So a real run gives 65,536 ÷ 5 µs ≈ 0.01 TFLOPS,
+thousands of times below the 30 TFLOPS above. The launch is the limit here, not
+memory. That is why real code groups many small matrices into one batched call.
+The autograder checks the roofline number only.
 
 ## Common pitfalls
 
@@ -386,7 +381,7 @@ The autograder runs 5 cases:
 | Non-square (4096, 4096, 512) FP16 on H100 | 4096 | 4096 | 512 | 2 | H100 | compute-bound | ~841 |
 
 Plus:
-- `gemm_arithmetic_intensity(4096, 4096, 4096, 2)` ≈ 682.7
+- `gemm_arithmetic_intensity(4096, 4096, 4096, 2)` ≈ 1365.3
   (within 1%).
 - Invalid GPU name raises `ValueError`.
 

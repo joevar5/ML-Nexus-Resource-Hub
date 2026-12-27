@@ -325,7 +325,7 @@ Why?
 - Microservice-to-microservice communication
 - High-throughput ML inference (>1000 req/s)
 - Streaming predictions (video, audio)
-- Model serving backends (TensorFlow Serving, TorchServe)
+- Model serving backends (TensorFlow Serving, NVIDIA Triton)
 
 ❌ **Don't use gRPC for:**
 - Public-facing APIs (browser support limited)

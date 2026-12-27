@@ -163,7 +163,7 @@
                 <h2 id="dd-s${i}"><span class="dd-num" aria-label="Step ${i + 1} of ${n}">${i + 1}</span>${esc(s.title)}</h2>
                 <p class="dd-lead">${fmt(s.cap)}</p>
                 <p>${fmt(s.why)}</p>
-                <figure class="dd-codebox"><figcaption><span>${esc(s.repo ? s.repo + ' · ' : '')}${esc(s.file)}</span>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Real file ${ico('arrow_outward')}</a>` : ''}</figcaption>
+                <figure class="dd-codebox"><figcaption><span>${url ? 'Simplified from ' : ''}${esc(s.repo ? s.repo + ' · ' : '')}${esc(s.file)}</span>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Real file ${ico('arrow_outward')}</a>` : ''}</figcaption>
                     <pre class="dd-pre">${s.code.split('\n').map((l, j) => `<span class="ln${(s.hl || []).includes(j + 1) ? ' hl' : ''}"><i>${j + 1}</i>${hl(l)}</span>`).join('')}</pre></figure>
                 <div class="dd-check" data-i="${i}"><p><b>Quick check.</b> ${fmt(s.check.q)}</p>
                     <div class="dd-opts">${s.check.options.map((o, j) => `<button type="button" class="dd-opt${picked == null ? '' : j === s.check.answer ? ' right' : j === picked ? ' wrong' : ''}" data-o="${j}"${picked != null ? ' disabled' : ''}>${fmt(o)}</button>`).join('')}</div>

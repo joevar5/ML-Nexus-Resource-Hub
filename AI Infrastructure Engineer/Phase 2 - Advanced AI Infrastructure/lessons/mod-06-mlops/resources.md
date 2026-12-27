@@ -93,10 +93,10 @@ This document provides a curated list of resources to deepen your understanding 
 
 ### Model Serving
 
-1. **TorchServe**
-   - [Documentation](https://pytorch.org/serve/)
-   - [GitHub](https://github.com/pytorch/serve)
-   - PyTorch model serving
+1. **NVIDIA Triton**
+   - [Documentation](https://docs.nvidia.com/triton-inference-server/)
+   - [GitHub](https://github.com/triton-inference-server/server)
+   - Serves ONNX, PyTorch and TensorFlow models
 
 2. **TensorFlow Serving**
    - [Documentation](https://www.tensorflow.org/tfx/guide/serving)

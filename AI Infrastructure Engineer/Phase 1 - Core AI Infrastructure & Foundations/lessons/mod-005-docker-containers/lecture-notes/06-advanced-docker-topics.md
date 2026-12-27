@@ -907,7 +907,7 @@ In this lecture, you learned:
 1. **Practice:** Refactor an existing ML Dockerfile using multi-stage builds
 2. **Security:** Scan your Docker images with Trivy and fix vulnerabilities
 3. **CI/CD:** Set up GitHub Actions to build and test your Docker images
-4. **Exercise:** Complete Exercise 08 - Production-Ready ML Docker Deployment
+4. **Build Lab:** Play the [Docker Build Lab](../build-lab/docker-build-lab.md)
 5. **Explore:** Try Kubernetes for orchestrating containerized ML workloads
 
 ## Additional Resources

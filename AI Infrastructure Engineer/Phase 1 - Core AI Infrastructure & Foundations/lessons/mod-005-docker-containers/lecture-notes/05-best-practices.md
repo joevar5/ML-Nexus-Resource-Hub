@@ -993,7 +993,7 @@ networks:
 ### Next Steps
 
 1. **Practice**: Build real applications
-2. **Exercises**: Complete module hands-on exercises
+2. **Build Lab**: Play the [Docker Build Lab](../build-lab/docker-build-lab.md)
 3. **Projects**: Containerize your own applications
 4. **Advanced**: Learn Kubernetes for orchestration
 

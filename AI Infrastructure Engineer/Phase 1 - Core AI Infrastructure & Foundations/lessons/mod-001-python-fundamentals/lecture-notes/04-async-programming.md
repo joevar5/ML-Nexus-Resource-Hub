@@ -41,7 +41,7 @@ By the end of this lecture, you will:
 - Implement async context managers and generators
 - Apply async patterns to AI infrastructure scenarios
 
-This lecture prepares you for **Exercise 06: Async Programming**, where you'll build a concurrent model monitoring system.
+You'll use this in level 5 of the [Python Build Lab](../build-lab/python-build-lab.md), where you fetch many model configs at once.
 
 ---
 
@@ -389,7 +389,6 @@ async def data_pipeline():
 
 ### Next Steps
 
-- **Complete Exercise 06: Async Programming** - Build a concurrent model monitoring system
 - **Continue to Lecture 05: Testing and Code Quality** - Learn to test async code and maintain quality standards
 - Practice async patterns with real HTTP APIs
 - Experiment with `asyncio` debugging tools

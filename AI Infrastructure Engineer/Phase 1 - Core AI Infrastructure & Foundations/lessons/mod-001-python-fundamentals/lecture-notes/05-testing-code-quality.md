@@ -613,8 +613,7 @@ Congratulations! You've completed all five lectures in Module 001: Python Fundam
 - Testing and code quality (Lecture 05)
 
 **Next Steps**:
-- Complete **Exercise 06: Async Programming** - Build concurrent model monitoring
-- Complete **Exercise 07: Testing** - Write comprehensive test suites
+- Play the [Python Build Lab](../build-lab/python-build-lab.md)
 - Practice using code quality tools in your projects
 - Set up pre-commit hooks in all your repositories
 

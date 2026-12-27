@@ -22,7 +22,7 @@ D) 8 blocks, 100%
 ### Question 2
 Coalesced global memory access means:
 
-A) All threads read the same address
+A) All threads of the warp read the same address, so the hardware sends one request
 B) Consecutive threads in a warp access consecutive, aligned addresses
 C) Every access goes through atomics
 D) Reads go through texture memory
@@ -38,7 +38,7 @@ Compared with global memory (HBM), shared memory has roughly:
 A) The same latency, but larger capacity
 B) 2× lower latency
 C) 20× lower latency (~20–30 vs ~400–800 cycles) and much higher aggregate bandwidth
-D) 1,000× lower latency
+D) 1,000× lower latency (under one cycle), because it is part of the register file of each SM
 
 **Answer**: C
 **Explanation**: ~20–30 vs ~400–800 cycles. "1000× faster" is a myth; see Mod 1 Lecture 1.3.
@@ -51,7 +51,7 @@ A shared-memory bank conflict happens when:
 A) Several threads of one warp access different addresses in the same bank at the same time
 B) The block uses more than 48 KB of shared memory
 C) Two blocks on different SMs read the same global address
-D) All 32 threads read the same shared-memory word
+D) All 32 threads of a warp read the same shared-memory word, so 31 of them have to wait their turn
 
 **Answer**: A
 **Explanation**: Same bank, *different* address, same warp → serialized. Same address is a broadcast, not a conflict (so d is wrong).
@@ -61,7 +61,7 @@ D) All 32 threads read the same shared-memory word
 ### Question 5
 `__launch_bounds__(256, 2)` on a kernel, on an SM with 65,536 registers, tells ptxas to:
 
-A) Launch exactly 2 blocks of 256 threads
+A) Launch exactly 2 blocks of 256 threads on every SM and keep the other blocks in a queue until both of those have finished
 B) Limit the kernel to about 128 registers per thread so that 2 blocks of 256 threads can be resident, spilling if it must
 C) Reserve 2 KB of shared memory per block
 D) Force the grid to be a multiple of 256
@@ -103,7 +103,7 @@ What raises a hand-written SGEMM from ~13% to ~70% of cuBLAS?
 A) Increasing the block size to 1,024
 B) Register tiling: each thread computes a small TM×TN patch of C from values held in registers
 C) Removing `__syncthreads()`
-D) Switching from row-major to column-major output
+D) Switching from row-major to column-major output, so each thread writes to one cache line only
 
 **Answer**: B
 **Explanation**: 2D blocktiling (8×8 per thread) reached 68.7%. More outputs per thread → more FLOPs per byte loaded.
@@ -114,7 +114,7 @@ D) Switching from row-major to column-major output
 PyTorch C++/CUDA extensions are usually built with:
 
 A) `gcc` directly
-B) `make` and a hand-written Makefile only
+B) `make` and a hand-written Makefile that calls `nvcc` first and then links against the PyTorch libraries
 C) `torch.utils.cpp_extension` (`CUDAExtension` + setuptools, or `load`/`load_inline` for JIT)
 D) `pip install cuda`
 
@@ -127,7 +127,7 @@ D) `pip install cuda`
 Why must a GPU benchmark call `torch.cuda.synchronize()` (or use CUDA events)?
 
 A) Kernel launches are asynchronous; without it you time the launch (~µs), not the kernel
-B) It speeds the kernel up
+B) It empties the caches between runs, so each measurement starts from the same cold state and is comparable
 C) It triggers JIT compilation
 D) setuptools requires it
 
@@ -165,7 +165,7 @@ D) synccheck
 ### Question 13
 `cudaOccupancyMaxPotentialBlockSize` gives you:
 
-A) The guaranteed fastest block size
+A) The guaranteed fastest block size for this kernel, measured by running it with several sizes
 B) A block size that maximizes theoretical occupancy — a starting point to benchmark from
 C) The number of SMs
 D) The warp size
@@ -181,7 +181,7 @@ Declaring `__shared__ float tile[32][33]` instead of `[32][32]`:
 A) Prevents register spills
 B) Doubles shared-memory bandwidth for row reads
 C) Shifts each row by one bank, so column reads by a warp hit 32 different banks
-D) Is required for `__syncthreads()` to work
+D) Leaves room for a copy of the first row, which `__syncthreads()` needs to work across blocks
 
 **Answer**: C
 **Explanation**: Row stride 33 words → lane *i* reading column 0 hits bank *i*.
@@ -194,7 +194,7 @@ Why is the first call to a CUDA op slower than later calls?
 A) GPUs always run slower when cold, permanently
 B) One-time costs: CUDA context creation, lazy module loading/JIT of PTX, library handle init (cuBLAS/cuDNN), caching-allocator growth
 C) Network latency to the driver
-D) The first call runs on the CPU
+D) The first call runs on the CPU while the driver copies the weights to the GPU, and the next calls find them there and skip that copy
 
 **Answer**: B
 **Explanation**: Warm up (several iterations) before timing. CUDA graphs are not involved unless you use them.
@@ -220,7 +220,7 @@ What is the main difference between `cp.async` and Hopper's TMA?
 A) TMA is slower but uses less power
 B) With TMA, one thread issues a whole multi-dimensional tile copy from a tensor map, with hardware address generation, swizzle and out-of-bounds fill, and completion tracked on an `mbarrier`
 C) TMA copies shared memory to registers
-D) `cp.async` supports multicast and TMA does not
+D) `cp.async` can send one tile to many SMs with multicast, while TMA copies one tile to one SM at a time, needs the CPU to calculate each address, and blocks the thread that started it until the copy is complete
 
 **Answer**: B
 **Explanation**: `cp.async` is per-thread (up to 16 bytes each), so every thread does address math and bookkeeping. TMA moves the whole tile from one instruction and frees registers and issue slots. TMA also supports multicast to a cluster. *Lesson 3.*
@@ -243,7 +243,7 @@ D) Hopper allocates registers by block priority
 ### Question 19
 Which statement about Hopper `wgmma` is correct?
 
-A) It is a warp-level instruction issued by 32 threads and is synchronous
+A) It is a warp-level instruction issued by 32 threads, is synchronous, reads both operands from registers, and writes the result to shared memory at the end
 B) It is issued by a warpgroup (128 threads), is asynchronous, reads operand B from shared memory via a descriptor, and accumulates in registers
 C) It keeps accumulators in a separate tensor memory
 D) It only supports FP32 inputs

@@ -15,7 +15,7 @@ module "eks" {
   version = "~> 20.0"
 
   cluster_name    = "lab-eks"
-  cluster_version = "1.30"
+  cluster_version = "1.36"
 
   vpc_id     = module.vpc.vpc_id           # from your VPC module (or output of lab-01)
   subnet_ids = module.vpc.private_subnet_ids

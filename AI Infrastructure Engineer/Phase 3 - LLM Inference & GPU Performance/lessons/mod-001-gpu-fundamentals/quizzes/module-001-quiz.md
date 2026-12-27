@@ -24,7 +24,7 @@ D) The compiler statically rewrites the branch into an `else`-free form; there i
 ### Question 2
 Why is the warp size of 32 a particularly important number?
 
-A) It equals the number of CUDA cores per SM on every NVIDIA GPU.
+A) It equals the number of CUDA cores per SM on every NVIDIA GPU since Fermi, so one warp always fills the whole SM and no other warp can run in that cycle.
 B) It is the unit of scheduling on the GPU; one instruction is issued per warp per cycle, and warp-level primitives operate on exactly 32 lanes.
 C) It is the L1 cache line size in 32-bit words.
 D) It is the maximum number of threads per block.
@@ -55,7 +55,7 @@ A kernel achieves an arithmetic intensity of 0.5 FLOP/byte on an A100. Is it mem
 A) Compute-bound — the FLOPS ceiling will be hit before the bandwidth ceiling.
 B) Memory-bound — the bandwidth ceiling will be hit first, so adding more FLOP throughput cannot help.
 C) Neither — at 0.5 FLOP/byte the kernel is in the "balanced" region.
-D) Cannot be determined without knowing the kernel's launch configuration.
+D) Cannot be determined without knowing the kernel's launch configuration, its block size and its measured occupancy.
 
 **Answer**: B
 **Explanation**: 0.5 FLOP/byte is far below the ~9.6 FLOP/byte ridge point. The kernel is memory-bound; FLOP-side optimization cannot help until the bytes-moved-per-FLOP is reduced or the data is moved faster. *Lesson 1.5.*
@@ -104,15 +104,15 @@ D) Registers → L1/shared memory → global HBM → L2 cache → PCIe host memo
 ---
 
 ### Question 8
-A warp issues a load where the 32 threads access 32 contiguous 4-byte words starting at an aligned 128-byte boundary. Approximately how many global-memory transactions does the hardware issue?
+A warp issues a load where the 32 threads access 32 contiguous 4-byte words starting at an aligned 128-byte boundary. What does the hardware send to memory?
 
-A) 1 (fully coalesced).
-B) 4 (one per 32-byte segment).
-C) 8 (one per 16-byte segment).
-D) 32 (one per thread).
+A) One coalesced 128-byte request, served as four 32-byte sectors.
+B) Four requests, each one to a different 128-byte cache line.
+C) Eight requests of 16 bytes, one for every four threads.
+D) Thirty-two requests of 4 bytes, one for every thread.
 
 **Answer**: A
-**Explanation**: 32 contiguous, aligned 4-byte words is exactly one 128-byte memory request (served as four 32-byte sectors) — the canonical coalesced case. *Lesson 1.3.*
+**Explanation**: 32 contiguous, aligned 4-byte words fill exactly one 128-byte line. NVIDIA's guides also describe this as "four coalesced 32-byte transactions": same bytes, counted per sector. *Lesson 1.3.*
 
 ---
 
@@ -121,7 +121,7 @@ Which of these scenarios most likely benefits from using *shared memory* instead
 
 A) A vector-add kernel where each thread reads two inputs and writes one output, with no reuse.
 B) A matrix multiply where threads in a block repeatedly read the same row of A and column of B.
-C) A pointer-chasing kernel where each thread follows a data-dependent linked-list traversal.
+C) A pointer-chasing kernel where each thread follows its own data-dependent path through a large linked list.
 D) A reduction kernel that processes 1 GB of input once and writes out a single scalar.
 
 **Answer**: B
@@ -162,7 +162,7 @@ D) Occupancy is irrelevant once tensor cores are used.
 ### Question 12
 You are handed a kernel that, after profiling, shows 92% of peak HBM bandwidth and 8% of peak FP32 throughput. Which of these is the *next* optimization to try?
 
-A) Increase block size to raise occupancy.
+A) Increase the block size and the number of blocks to raise occupancy, because more resident warps can hide the memory latency that keeps the FP32 units idle.
 B) Reduce per-thread register usage to fit more warps per SM.
 C) Find a way to reduce bytes moved per FLOP (e.g., fuse with a neighboring kernel, use shared memory tiling, switch to a lower precision).
 D) Inline more arithmetic to bring FP32 utilization closer to peak.

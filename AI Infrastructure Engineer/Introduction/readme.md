@@ -54,14 +54,14 @@ Three phases. Each phase is a set of **modules**, and each module is a set of sh
     <strong>Advanced AI Infrastructure</strong>
     <span class="cp-desc">Run AI at company scale: multi-cloud, MLOps pipelines, GPUs, infrastructure as code and LLM platforms.</span>
     <span class="cp-tags">Cloud · Containers · Kubernetes · Data pipelines · MLOps · GPUs · Observability · Terraform · LLM infra</span>
-    <span class="cp-foot">9 modules · 6 projects <em>Open →</em></span>
+    <span class="cp-foot">9 modules · 4 projects <em>Open →</em></span>
   </a>
   <a class="course-phase" href="../Phase%203%20-%20LLM%20Inference%20%26%20GPU%20Performance/phase-3-learning-plan.md">
     <span class="cp-num">Phase 3</span>
     <strong>LLM Inference &amp; GPU Performance</strong>
     <span class="cp-desc">Make large models fast and cheap: CUDA, profiling, transformer optimization, compression and distributed inference.</span>
     <span class="cp-tags">GPU fundamentals · CUDA · Profiling · Transformers · Compression · Distributed inference · Deployment</span>
-    <span class="cp-foot">8 modules · 3 projects <em>Open →</em></span>
+    <span class="cp-foot">8 modules · 4 projects <em>Open →</em></span>
   </a>
 </div>
 
@@ -75,8 +75,8 @@ Each lesson is split into short sections. You see **one section at a time**, wit
 |---|---|
 | **Watch** | Some lessons open with a short animation of the idea before any text. |
 | **Read** | One idea per section, with a diagram beside the text on wide screens. |
-| **Do** | Exercises after the lessons: real commands, real configs. |
-| **Check** | A quiz per module, then a project that ties the module together. |
+| **Do** | A Build Lab after the lessons: you make the decisions and see what breaks. |
+| **Check** | A quiz in most modules, then a project that ties them together. |
 
 Tick the checkbox next to a lesson in the sidebar when you finish it. Each module shows a count like `3/15`, so you always know where you stand.
 
@@ -84,7 +84,7 @@ Tick the checkbox next to a lesson in the sidebar when you finish it. Each modul
 
 ## 4. Where to start
 
-- **New to all of this?** Start at [Phase 1](../Phase%201%20-%20Core%20AI%20Infrastructure%20%26%20Foundations/phase-1-learning-plan.md) and go in order. Skip a module only if you can pass its quiz.
+- **New to all of this?** You need a little Python first: a variable, a loop and a function. Then start at [Phase 1](../Phase%201%20-%20Core%20AI%20Infrastructure%20%26%20Foundations/phase-1-learning-plan.md) and go in order. Skip a module only if you can pass its quiz.
 - **Already ship Docker and Kubernetes at work?** Skim the Phase 1 quizzes, then jump to [Phase 2](../Phase%202%20-%20Advanced%20AI%20Infrastructure/phase-2-learning-plan.md).
 - **Here for LLM serving and GPUs?** Make sure Phase 2's GPU and LLM modules feel easy, then go to [Phase 3](../Phase%203%20-%20LLM%20Inference%20%26%20GPU%20Performance/phase-3-learning-plan.md).
 

@@ -379,7 +379,7 @@ module "eks" {
 
       labels = {
         workload    = "gpu"
-        nvidia.com/gpu = "true"
+        "nvidia.com/gpu" = "true"
       }
 
       taints = [{
@@ -499,7 +499,7 @@ variable "public_subnet_cidrs" {
 variable "kubernetes_version" {
   description = "Kubernetes version"
   type        = string
-  default     = "1.28"
+  default     = "1.36"
 }
 
 variable "instance_type" {

@@ -9,7 +9,7 @@
 ### Question 1
 CUDA Graphs primarily eliminate:
 
-A) GPU memory pressure
+A) GPU memory pressure, by freeing the inputs of each kernel as soon as it has started
 B) GPU thermal throttling
 C) Per-kernel-launch overhead by capturing an op sequence + replaying it
 D) Inter-kernel synchronization
@@ -23,7 +23,7 @@ D) Inter-kernel synchronization
 CUDA streams enable:
 
 A) Overlapping independent operations (e.g., compute on one stream while copying on another)
-B) Reduced GPU memory consumption
+B) Lower memory use, because two kernels on different streams share the same buffers automatically
 C) A requirement for any GPU code (they aren't)
 D) Higher numeric precision
 
@@ -36,7 +36,7 @@ D) Higher numeric precision
 NVLink vs PCIe (for GPU-to-GPU communication):
 
 A) Roughly the same speed
-B) PCIe is the faster option
+B) PCIe is the faster option since Gen5, and NVLink is only needed to connect GPUs in different servers
 C) NVLink is a software-only abstraction
 D) NVLink is ~10× faster than PCIe; effectively required for in-node tensor parallelism
 
@@ -61,7 +61,7 @@ D) Required even for single-GPU training
 ### Question 5
 GPUDirect RDMA is:
 
-A) A replacement for NCCL
+A) A replacement for NCCL that runs all-reduce on the network card
 B) Requires local SSDs
 C) Remote GPU memory access without involving the CPU on either side
 D) Identical to PCIe peer access
@@ -76,7 +76,7 @@ MIG (Multi-Instance GPU) partitioning:
 
 A) Splits one A100/H100 into hardware-isolated independent GPU instances
 B) A multi-GPU NCCL configuration
-C) A software-only sharing scheme
+C) Shares one GPU between processes in software, by giving each a time slice
 D) Always degrades performance vs full GPU
 
 **Answer**: A
@@ -101,7 +101,7 @@ D) Is required for any inference workload
 The dynamic range issue with FP8:
 
 A) Same range as fp16
-B) Not a real concern
+B) Not a real concern, because FP8 covers the same range as FP16 and only loses a little precision in the last digits
 C) Wider range than bf16
 D) Narrow range and few mantissa bits — scaling factors (per tensor, per row or per block) are required
 
@@ -127,7 +127,7 @@ D) Container runtime version
 The right first diagnostic for "slow distributed training":
 
 A) Replace the model architecture
-B) Add more GPUs
+B) Add more GPUs and check whether throughput grows, which shows that the network is fine
 C) Switch frameworks
 D) Run nccl-tests (all-reduce benchmark) — rules out interconnect-fabric issues
 

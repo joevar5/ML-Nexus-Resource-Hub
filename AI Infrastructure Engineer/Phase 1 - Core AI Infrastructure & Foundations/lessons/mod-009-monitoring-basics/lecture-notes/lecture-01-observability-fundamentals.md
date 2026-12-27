@@ -299,7 +299,7 @@ Benefits:
 - Grafana Labs learning portal: dashboards and alerting tutorials.
 - WhyLabs Academy: data drift monitoring.
 
-**Hands-on practice:** Complete Exercise 01 to instrument a sample service using the checklists introduced here.
+**Hands-on practice:** play the [Monitoring Build Lab](../build-lab/monitoring-build-lab.md).
 
 ---
 

@@ -28,7 +28,7 @@ What is the purpose of the staging area in Git?
 A) To store committed changes
 B) To temporarily hold changes before committing
 C) To store remote repository information
-D) To cache file contents for faster access
+D) To cache file contents, so that Git commands run faster on big files
 
 **Answer:** B
 
@@ -55,7 +55,7 @@ In the three-state Git workflow, what are the three areas?
 
 A) Remote, Local, Cache
 B) Working Directory, Staging Area, Repository
-C) Edit, Add, Commit
+C) Editing Area, Commit Area, Push Area on the server
 D) Create, Modify, Delete
 
 **Answer:** B
@@ -67,7 +67,7 @@ D) Create, Modify, Delete
 ### Question 4: .gitignore
 You accidentally committed a 5GB model file to Git. What should you have done to prevent this?
 
-A) Use a smaller model
+A) Commit it now, then delete it in the next commit so it is gone
 B) Compress the file first
 C) Add the file pattern to .gitignore before committing
 D) Commit it to a separate branch
@@ -83,7 +83,7 @@ What's the difference between `git diff` and `git diff --staged`?
 
 A) No difference, they're the same
 B) `git diff` shows unstaged changes, `git diff --staged` shows staged changes
-C) `git diff` shows local changes, `git diff --staged` shows remote changes
+C) `git diff` compares with your last commit, and `git diff --staged` compares with the remote branch
 D) `git diff --staged` is faster
 
 **Answer:** B
@@ -98,7 +98,7 @@ Which commit message follows conventional commit best practices?
 A) "fixed bug"
 B) "Updated files"
 C) "fix(preprocessing): handle grayscale images correctly"
-D) "Changes to preprocessing module"
+D) "Changes to the preprocessing module, as discussed on Tuesday"
 
 **Answer:** C
 
@@ -169,7 +169,7 @@ When does a fast-forward merge occur?
 
 A) When branches have conflicting changes
 B) When the target branch hasn't diverged from the feature branch
-C) When you use the `--ff` flag
+C) When you pass the `--ff` flag, which forces Git to skip any merge commit
 D) When merging more than two branches
 
 **Answer:** B
@@ -191,7 +191,7 @@ code B
 
 A) HEAD is correct, feature-branch is wrong
 B) Code A is from current branch, code B is from feature-branch
-C) Git automatically chose the better option
+C) Git has compared both versions and put the one it recommends on top
 D) Both versions will be kept automatically
 
 **Answer:** B
@@ -206,7 +206,7 @@ When would you use `git merge --squash`?
 A) To speed up the merge process
 B) To combine all commits from a feature branch into one commit
 C) To compress file sizes
-D) To merge multiple branches at once
+D) To merge several feature branches into the main branch in one single step
 
 **Answer:** B
 
@@ -261,7 +261,7 @@ D) Git automatically merges it first
 ### Question 17: Remote Repositories
 What does `git remote add upstream <url>` do?
 
-A) Creates a new remote repository
+A) Creates a new empty repository called "upstream" on the GitHub server
 B) Adds a reference to another remote repository named "upstream"
 C) Uploads local changes to remote
 D) Downloads remote changes
@@ -277,7 +277,7 @@ What's the difference between `git fetch` and `git pull`?
 
 A) No difference, they're aliases
 B) `fetch` downloads changes but doesn't merge; `pull` downloads and merges
-C) `fetch` is faster than `pull`
+C) `fetch` downloads only the newest commit, while `pull` downloads the full history
 D) `pull` only works with the main branch
 
 **Answer:** B
@@ -290,7 +290,7 @@ D) `pull` only works with the main branch
 What's the purpose of a pull request (PR)?
 
 A) To pull changes from remote to local
-B) To request write access to a repository
+B) To request write access to a repository that belongs to someone else
 C) To propose changes and enable code review before merging
 D) To request help with Git problems
 
@@ -349,7 +349,7 @@ In interactive rebase, what does the "squash" command do?
 
 A) Deletes the commit
 B) Combines commit with previous one, keeping both messages
-C) Edits the commit message
+C) Opens the commit so you can edit its message and leave the commit in place
 D) Reorders commits
 
 **Answer:** B
@@ -378,7 +378,7 @@ What problem does `git bisect` solve?
 A) Merging branches with many conflicts
 B) Finding which commit introduced a bug using binary search
 C) Splitting large commits into smaller ones
-D) Resolving merge conflicts automatically
+D) Resolving merge conflicts by testing each half of the conflicting file on its own
 
 **Answer:** B
 
@@ -407,7 +407,7 @@ Why use DVC (Data Version Control) instead of Git for ML datasets?
 
 A) DVC is faster than Git
 B) Git isn't designed for large binary files; DVC handles them efficiently
-C) DVC has better merge conflict resolution
+C) DVC resolves merge conflicts inside model files, which Git has no way to do
 D) DVC is required by ML frameworks
 
 **Answer:** B
@@ -436,7 +436,7 @@ You're running multiple ML experiments. What's the best Git practice?
 A) Commit all experiments to main branch
 B) Create experiment branches and track configurations as YAML files
 C) Don't use Git for experiments
-D) Create a new repository for each experiment
+D) Create a new repository for each experiment and link them all from one README
 
 **Answer:** B
 
@@ -455,41 +455,6 @@ D) Email the model file
 **Answer:** C
 
 **Explanation:** Best practice: Tag the training commit (git tag model-v1.0.0), track weights with Git LFS, include metadata JSON with training config/metrics/data version, and document in model registry. This ensures full traceability from data to deployed model.
-
----
-
-## Answer Key Summary
-
-1. B - Staging area holds changes before committing
-2. C - SHA-1 hash uniquely identifies commits
-3. B - Working Directory, Staging Area, Repository
-4. C - Add patterns to .gitignore before committing
-5. B - diff shows unstaged, diff --staged shows staged
-6. C - Conventional commit format with type, scope, subject
-7. B - git log --oneline -5
-8. C - git restore --staged unstages without losing changes
-9. B - git switch -c creates and switches
-10. C - fix/ prefix with descriptive name
-11. B - When target branch hasn't diverged
-12. B - HEAD is current, feature-branch is incoming
-13. B - Combines all commits into one
-14. A - git merge -X ours prefers current branch
-15. C - git branch -a shows all branches
-16. C - Git refuses and suggests -D
-17. B - Adds named reference to remote repository
-18. B - fetch downloads, pull downloads and merges
-19. C - Proposes changes for code review
-20. D - BLOCKER indicates must-fix issue
-21. B - Fetch upstream and merge
-22. B - Rebase on main and force push
-23. B - Combines with previous, keeps both messages
-24. B - Apply specific commit from another branch
-25. B - Find bug-introducing commit with binary search
-26. B - Use reflog to find and recover
-27. B - Git isn't efficient for large binary files
-28. C - Model weights and large binary files
-29. B - Experiment branches with config versioning
-30. C - Tag + LFS + metadata JSON for traceability
 
 ---
 

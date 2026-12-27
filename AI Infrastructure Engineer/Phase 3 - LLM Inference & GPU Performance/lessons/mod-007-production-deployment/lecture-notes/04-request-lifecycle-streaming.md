@@ -88,7 +88,7 @@ A proxy that does this correctly (FastAPI + httpx):
 ```python
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 
 app = FastAPI()
 client = httpx.AsyncClient(base_url="http://vllm:8000", timeout=None)
@@ -98,20 +98,34 @@ async def chat(req: Request):
     body = await req.json()
     body["stream"] = True
 
+    call = client.build_request("POST", "/v1/chat/completions", json=body)
+    up = await client.send(call, stream=True)
+    if up.status_code != 200:                  # pass 429 and 503 on, so the caller can back off
+        error = await up.aread()
+        await up.aclose()
+        keep = {k: v for k, v in up.headers.items() if k in ("content-type", "retry-after")}
+        return Response(error, status_code=up.status_code, headers=keep)
+
     async def relay():
-        async with client.stream("POST", "/v1/chat/completions", json=body) as up:
+        try:
             async for line in up.aiter_lines():
                 if await req.is_disconnected():
-                    break                      # leaving the `async with` closes the upstream
+                    break
                 if line:                       # aiter_lines strips the blank separators
                     yield (line + "\n\n").encode()
+        finally:
+            await up.aclose()                  # closes the upstream, so vLLM aborts the request
 
     return StreamingResponse(relay(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 ```
 
-Starlette also cancels the generator when the client goes away, which unwinds the
-`async with` and closes the upstream stream; the explicit check covers servers and
+Read the upstream status before you start streaming. Once you send the first byte,
+your own status is fixed at 200, and a "busy, try later" answer turns into a broken
+stream. [Lecture 07](07-overload-and-recovery.md) depends on those 429s getting through.
+
+Starlette also cancels the generator when the client goes away, which runs the
+`finally` block and closes the upstream stream; the explicit check covers servers and
 middleware that don't. Exercise 07 makes you build and test this logic without a GPU.
 
 ### Other ways a stream ends early

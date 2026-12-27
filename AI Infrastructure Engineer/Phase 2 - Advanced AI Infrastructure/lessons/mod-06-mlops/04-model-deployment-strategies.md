@@ -339,82 +339,21 @@ if __name__ == '__main__':
     serve()
 ```
 
-### 2.3 TorchServe for PyTorch Models
+### 2.3 Use a model server instead of your own
 
-```python
-# handler.py - Custom TorchServe handler
-import torch
-import json
-from ts.torch_handler.base_handler import BaseHandler
+The two services above are fine for one model. With several models you would soon be writing batching, version switching and metrics yourself. A model server such as [NVIDIA Triton](https://docs.nvidia.com/triton-inference-server/) already has them:
 
-class RecommendationHandler(BaseHandler):
-    """
-    Custom handler for recommendation model
-    """
-
-    def initialize(self, context):
-        """Load model and initialize"""
-        super().initialize(context)
-        self.manifest = context.manifest
-        properties = context.system_properties
-        model_dir = properties.get("model_dir")
-
-        # Load model
-        self.model = torch.jit.load(f"{model_dir}/model.pt")
-        self.model.eval()
-
-        # Load feature names
-        with open(f"{model_dir}/feature_names.json") as f:
-            self.feature_names = json.load(f)
-
-        self.initialized = True
-
-    def preprocess(self, requests):
-        """
-        Transform raw input into model input data
-        """
-        inputs = []
-        for request in requests:
-            data = request.get("body")
-            if isinstance(data, dict):
-                # Extract features in correct order
-                features = [data['features'][name] for name in self.feature_names]
-                inputs.append(features)
-
-        return torch.tensor(inputs, dtype=torch.float32)
-
-    def inference(self, model_input):
-        """
-        Run inference
-        """
-        with torch.no_grad():
-            predictions = self.model(model_input)
-        return predictions
-
-    def postprocess(self, inference_output):
-        """
-        Format output
-        """
-        predictions = inference_output.cpu().numpy()
-        return [
-            {
-                "prediction": float(pred),
-                "probability": float(torch.sigmoid(torch.tensor(pred)))
-            }
-            for pred in predictions
-        ]
-
-# Package model for TorchServe
-# torch-model-archiver --model-name recommendation \
-#   --version 1.0 \
-#   --model-file model.py \
-#   --serialized-file model.pt \
-#   --handler handler.py \
-#   --export-path model-store
-
-# Start TorchServe
-# torchserve --start --model-store model-store --models recommendation=recommendation.mar
+```bash
+# models/recommendation/1/model.onnx   <- <model name>/<version>/<file>
+docker run --rm -p 8000:8000 -v "$PWD/models:/models" \
+    nvcr.io/nvidia/tritonserver:<tag> \
+    tritonserver --model-repository=/models
 ```
+
+Your FastAPI service keeps the business logic, such as auth and feature lookup, and calls Triton for the prediction.
+
+> [!NOTE]
+> Older guides use TorchServe here. It was [archived in August 2025](https://github.com/pytorch/serve) and gets no more security fixes, so don't start a new service on it.
 
 ---
 
@@ -1096,7 +1035,7 @@ In this lesson, you learned:
 ✅ **Model Serving Architectures:**
 - Batch, real-time, streaming patterns
 - REST API and gRPC implementations
-- TorchServe and model-specific servers
+- Model servers such as Triton
 
 ✅ **Production Deployment:**
 - Multi-model serving
@@ -1117,7 +1056,7 @@ In this lesson, you learned:
 
 ## Additional Resources
 
-- [TorchServe Documentation](https://pytorch.org/serve/)
+- [NVIDIA Triton Documentation](https://docs.nvidia.com/triton-inference-server/)
 - [TensorFlow Serving](https://www.tensorflow.org/tfx/guide/serving)
 - [NVIDIA Triton Inference Server](https://developer.nvidia.com/nvidia-triton-inference-server)
 - [KServe (KubeFlow Serving)](https://kserve.github.io/website/)

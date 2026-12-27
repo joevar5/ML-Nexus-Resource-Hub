@@ -160,7 +160,7 @@ jobs:
       - name: Install dependencies
         run: |
           pip install -r requirements.txt
-          pip install great-expectations pandas-profiling
+          pip install "great-expectations>=1.0" ydata-profiling
 
       - name: Validate data schema
         run: |
@@ -175,7 +175,7 @@ jobs:
           python scripts/generate_data_profile.py
 
       - name: Upload data quality report
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: data-quality-report
           path: reports/data_profile.html
@@ -216,7 +216,7 @@ jobs:
           python scripts/export_model_metrics.py
 
       - name: Upload model artifacts
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: model-artifacts
           path: models/
@@ -234,7 +234,7 @@ jobs:
       - uses: actions/checkout@v3
 
       - name: Download model artifacts
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v4
         with:
           name: model-artifacts
           path: models/
@@ -264,7 +264,7 @@ jobs:
       - uses: actions/checkout@v3
 
       - name: Download model artifacts
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v4
         with:
           name: model-artifacts
           path: models/
@@ -455,47 +455,41 @@ deploy-production:
 ```python
 # scripts/validate_data_schema.py
 import pandas as pd
-import great_expectations as ge
-from pathlib import Path
+import great_expectations as gx
+import great_expectations.expectations as gxe
 
 def validate_data_schema(data_path: str) -> bool:
     """
-    Validate data schema and constraints
+    Validate data schema and constraints (Great Expectations 1.x)
     """
     df = pd.read_parquet(data_path)
-    ge_df = ge.from_pandas(df)
 
-    # Schema validation
-    expectations = [
+    suite = gx.ExpectationSuite(name="training_data", expectations=[
         # Column existence
-        ge_df.expect_column_to_exist("user_id"),
-        ge_df.expect_column_to_exist("features"),
-        ge_df.expect_column_to_exist("label"),
-
-        # Data types
-        ge_df.expect_column_values_to_be_of_type("user_id", "string"),
-        ge_df.expect_column_values_to_be_of_type("label", "int"),
+        gxe.ExpectColumnToExist(column="user_id"),
+        gxe.ExpectColumnToExist(column="features"),
 
         # Value constraints
-        ge_df.expect_column_values_to_be_between("label", min_value=0, max_value=1),
-        ge_df.expect_column_values_to_not_be_null("user_id"),
+        gxe.ExpectColumnValuesToNotBeNull(column="user_id"),
+        gxe.ExpectColumnValuesToBeInSet(column="label", value_set=[0, 1]),
 
         # Uniqueness
-        ge_df.expect_column_values_to_be_unique("user_id"),
+        gxe.ExpectColumnValuesToBeUnique(column="user_id"),
 
         # Statistical checks
-        ge_df.expect_column_mean_to_be_between("age", min_value=18, max_value=100),
-        ge_df.expect_column_stdev_to_be_between("purchase_amount", min_value=0, max_value=1000),
-    ]
+        gxe.ExpectColumnMeanToBeBetween(column="age", min_value=18, max_value=100),
+        gxe.ExpectColumnStdevToBeBetween(column="purchase_amount", min_value=0, max_value=1000),
+    ])
 
-    # Check all expectations
-    all_passed = all([exp.success for exp in expectations])
+    context = gx.get_context(mode="ephemeral")
+    batch = context.data_sources.pandas_default.read_dataframe(df)
+    result = batch.validate(suite)
 
-    if not all_passed:
-        failed = [exp for exp in expectations if not exp.success]
+    if not result.success:
         print("❌ Data validation failed:")
-        for exp in failed:
-            print(f"  - {exp.expectation_config.expectation_type}")
+        for check in result.results:
+            if not check.success:
+                print(f"  - {check.expectation_config.type}: {check.expectation_config.kwargs.get('column')}")
         return False
 
     print("✅ All data validation checks passed")

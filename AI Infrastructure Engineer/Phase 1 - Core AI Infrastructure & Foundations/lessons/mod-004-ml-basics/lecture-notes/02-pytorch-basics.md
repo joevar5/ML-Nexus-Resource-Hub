@@ -29,7 +29,7 @@ PyTorch is an open-source machine learning framework developed by Meta (Facebook
 - **Dynamic computation graphs**: Models are Python code, easier to debug
 - **Python-native**: Integrates naturally with Python infrastructure
 - **GPU acceleration**: Optimized for NVIDIA CUDA
-- **Production-ready**: TorchServe for model serving
+- **Production-ready**: runs behind model servers such as NVIDIA Triton and Ray Serve
 - **Large ecosystem**: HuggingFace Transformers, PyTorch Lightning, etc.
 
 ### PyTorch vs Other Frameworks
@@ -38,7 +38,7 @@ PyTorch is an open-source machine learning framework developed by Meta (Facebook
 |---------|---------|------------|------|
 | **Graph Type** | Dynamic (eager) | Static (graph mode) | Static |
 | **Debugging** | Python debugger works | More difficult | Not applicable |
-| **Production Tools** | TorchServe | TF Serving | ONNX Runtime |
+| **Production Tools** | Triton, Ray Serve | TF Serving | ONNX Runtime |
 | **Mobile Support** | PyTorch Mobile | TFLite | ONNX Runtime Mobile |
 | **Ecosystem** | Research-focused | Production-focused | Interoperability |
 | **Learning Curve** | Pythonic, easier | Steeper | Model format only |
@@ -585,93 +585,63 @@ print(f"Loaded model with metadata: {metadata}")
 
 ---
 
-## 8. TorchServe: Production Model Serving
+## 8. Model Servers: Running PyTorch in Production
 
-### What is TorchServe?
+### Why not just a Flask script?
 
-TorchServe is PyTorch's official model serving framework for production deployments.
+A small script can load a model and answer requests. Under real traffic it runs into three problems:
 
-**Features**:
-- RESTful and gRPC APIs
-- Multi-model serving
-- Model versioning
-- Auto-scaling
-- Metrics and logging
-- A/B testing support
+- **One image at a time.** A GPU is fastest when it handles many inputs together. A model server waits a few milliseconds, groups the requests that arrived, and runs them as one batch.
+- **Updates.** You need the old and the new model side by side, so you can switch back.
+- **Blind spots.** You need numbers: how many requests, how slow, how many failed.
 
-### Installing TorchServe
+A **model server** is a ready-made program that does all three.
 
-```bash
-pip install torchserve torch-model-archiver torch-workflow-archiver
-```
+| Server | Pick it when |
+|---|---|
+| [NVIDIA Triton](https://docs.nvidia.com/triton-inference-server/) | You serve several models, or models from different frameworks |
+| [Ray Serve](https://docs.ray.io/en/latest/serve/index.html) | One request needs several models or Python steps in a row |
+| [KServe](https://kserve.github.io/website/) | You already run Kubernetes and want one standard way to deploy models |
+| [vLLM](https://docs.vllm.ai/) | The model is an LLM |
 
-### Creating a Model Archive
+> [!NOTE]
+> Many tutorials use **TorchServe**, once PyTorch's official server. The project was [archived in August 2025](https://github.com/pytorch/serve) and gets no more security fixes. You may meet it in older systems, but don't start a new one on it.
+
+### Serve ResNet-50 with Triton
+
+Triton reads models from a folder with a fixed layout: model name, then a version number, then the file. First export the model to ONNX, a format most servers understand (`pip install onnx onnxscript`):
 
 ```python
-# handler.py - Custom inference logic
 import torch
-from torchvision import transforms
-from ts.torch_handler.base_handler import BaseHandler
-from PIL import Image
-import io
+from pathlib import Path
+from torchvision.models import resnet50, ResNet50_Weights
 
-class ImageClassifierHandler(BaseHandler):
-    def __init__(self):
-        super(ImageClassifierHandler, self).__init__()
-        self.transform = transforms.Compose([
-            transforms.Resize(256),
-            transforms.CenterCrop(224),
-            transforms.ToTensor(),
-            transforms.Normalize(mean=[0.485, 0.456, 0.406],
-                              std=[0.229, 0.224, 0.225]),
-        ])
+model = resnet50(weights=ResNet50_Weights.DEFAULT).eval()
+out = Path("models/resnet50/1")          # <model name>/<version>
+out.mkdir(parents=True, exist_ok=True)
 
-    def preprocess(self, data):
-        images = []
-        for row in data:
-            image = Image.open(io.BytesIO(row.get("data") or row.get("body")))
-            image = self.transform(image)
-            images.append(image)
-        return torch.stack(images)
-
-    def postprocess(self, data):
-        return data.argmax(dim=1).tolist()
+torch.onnx.export(
+    model,
+    torch.randn(1, 3, 224, 224),         # an example input, to record the shapes
+    str(out / "model.onnx"),
+    input_names=["image"],
+    output_names=["scores"],
+    dynamic_axes={"image": {0: "batch"}, "scores": {0: "batch"}},  # any batch size
+)
 ```
+
+Then start the server and point it at the folder. Pick a current tag from the [Triton releases page](https://github.com/triton-inference-server/server/releases):
 
 ```bash
-# Create model archive
-torch-model-archiver \
-    --model-name resnet50 \
-    --version 1.0 \
-    --model-file model.py \
-    --serialized-file resnet50_weights.pth \
-    --handler handler.py \
-    --export-path model-store
+docker run --rm -p 8000:8000 -v "$PWD/models:/models" \
+    nvcr.io/nvidia/tritonserver:<tag> \
+    tritonserver --model-repository=/models
 
-# Start TorchServe
-torchserve --start --model-store model-store --models resnet50=resnet50.mar
-
-# Test inference
-curl -X POST http://localhost:8080/predictions/resnet50 -T image.jpg
+curl -i localhost:8000/v2/health/ready      # 200 when the model is loaded
+curl localhost:8000/v2/models/resnet50      # its inputs and outputs
 ```
 
-### TorchServe in Docker
-
-```dockerfile
-FROM pytorch/torchserve:latest
-
-# Copy model archive
-COPY resnet50.mar /home/model-server/model-store/
-
-# Expose ports
-EXPOSE 8080 8081 8082
-
-# Start TorchServe with model
-CMD ["torchserve", \
-     "--start", \
-     "--model-store", "/home/model-server/model-store", \
-     "--models", "resnet50=resnet50.mar"]
-```
+To release a new version, add a folder `models/resnet50/2` with the new file.
 
 ---
 
@@ -895,7 +865,7 @@ quantized_model = torch.quantization.quantize_dynamic(
 2. **Device management is critical**: Always match model and input devices
 3. **Batch inference improves throughput**: Balance latency and throughput
 4. **Use torch.no_grad() for inference**: Saves memory and computation
-5. **TorchServe for production**: Don't build your own serving framework
+5. **Use a model server in production**: Don't build your own serving framework
 6. **Model serialization matters**: Use state_dict for flexibility
 7. **Monitor GPU memory**: OOM errors are common, use empty_cache()
 8. **Version compatibility**: PyTorch versions must match for loading models
@@ -913,7 +883,7 @@ Before deploying PyTorch models:
 - [ ] Model versioning and metadata saved
 - [ ] Performance benchmarked (latency/throughput)
 - [ ] Memory requirements estimated
-- [ ] TorchServe or custom serving tested
+- [ ] Model server tested under load
 
 ---
 

@@ -476,7 +476,7 @@ jobs:
         continue-on-error: true
 
       - name: Upload Plan
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: terraform-plan
           path: infrastructure/tfplan
@@ -1003,7 +1003,7 @@ jobs:
       - run: terraform init
       - run: terraform plan -out=tfplan
       
-      - uses: actions/upload-artifact@v3
+      - uses: actions/upload-artifact@v4
         with:
           name: staging-plan
           path: infrastructure/environments/staging/tfplan
@@ -1056,7 +1056,7 @@ jobs:
         uses: infracost/actions/setup@v2
       - run: infracost breakdown --path=. --format=json --out-file=/tmp/infracost.json
       
-      - uses: actions/upload-artifact@v3
+      - uses: actions/upload-artifact@v4
         with:
           name: production-plan
           path: infrastructure/environments/production/tfplan

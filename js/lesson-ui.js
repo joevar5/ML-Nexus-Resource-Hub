@@ -93,6 +93,8 @@
         const list = flattenedFiles.filter(f => f.path.startsWith(root + '/') && f.path.toLowerCase().endsWith('.md'));
         const i = list.findIndex(f => f.path === filePath);
         if (i < 0) return '';
+        // The course Introduction leads to the Phase 1 plan, not to the first file of Phase 1
+        if (/\/Introduction\//.test(filePath)) list.splice(i + 1, 0, ...list.filter(f => /\/Phase 1\b.*learning-plan\.md$/.test(f.path)));
         const link = (f, dir) => f ? `<a class="lesson-nav-${dir}" href="#${toHash(f.path)}"><span>${dir === 'prev' ? 'Previous' : 'Next'} lesson</span>${esc(f.name.replace(/^Exercise\b/i, 'Build Lab'))}</a>` : '<span></span>';
         return `<nav class="lesson-nav">${link(list[i - 1], 'prev')}${link(list[i + 1], 'next')}</nav>`;
     }

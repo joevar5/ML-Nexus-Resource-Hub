@@ -58,7 +58,7 @@ A ten-second spike costs about a minute. The engines ran at full speed the whole
 
 Users don't wait forever. In our service, they give up after 3 seconds without a first token. Then the app sends the request again, up to 5 more times.
 
-The engine doesn't know that the user has left. Here is the loop:
+vLLM stops a request when its connection closes, but that signal is easy to lose: one proxy that keeps its side open is enough ([Lecture 04](04-request-lifecycle-streaming.md) shows how to pass it on). In our service it gets lost, so the engine doesn't know that the user has left. Here is the loop:
 
 1. The spike makes the wait longer than 3 seconds.
 2. Users time out, and the app sends their requests again.

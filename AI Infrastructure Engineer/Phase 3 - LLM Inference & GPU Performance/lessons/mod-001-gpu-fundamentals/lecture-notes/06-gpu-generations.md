@@ -6,7 +6,7 @@ By the end of this lesson, you will be able to:
 
 - Read an NVIDIA datasheet and spot sparsity-inflated numbers
 - Compare A100, H100, L40S and RTX 4090 on memory, bandwidth and formats
-- Know what Blackwell adds (FP4, bigger NVLink domains)
+- Know what H200, Blackwell and Rubin change (more memory, FP4, faster NVLink)
 - Pick a GPU for a workload with a simple procurement checklist
 
 > Lesson 6 of 6. Plan for ~60 minutes. This is the lecture you'll
@@ -23,7 +23,7 @@ By the end of this lesson, you will be able to:
 5. [H100 — the transformer engine](#h100--the-transformer-engine)
 6. [L40S — the inference card](#l40s--the-inference-card)
 7. [RTX 4090 — consumer GPUs at the data-center boundary](#rtx-4090--consumer-gpus-at-the-data-center-boundary)
-8. [What changed in Blackwell (preview)](#what-changed-in-blackwell-preview)
+8. [H200, Blackwell and Rubin](#h200-blackwell-and-rubin)
 9. [Procurement decision framework](#procurement-decision-framework)
 10. [Practice problems](#practice-problems)
 
@@ -348,38 +348,45 @@ derivation of its peak numbers.
 
 ---
 
-## What changed in Blackwell (preview)
+## H200, Blackwell and Rubin
 
-Blackwell (CC 10.0, B100/B200) launched in 2024. Per-die throughput
-figures from early decks were revised more than once before NVIDIA
-published its final datasheets; this lecture deliberately stays
-qualitative rather than quoting a single TFLOPS number that could
-go stale. For procurement-grade numbers, always cross-check the
-current [NVIDIA Blackwell datasheet](https://www.nvidia.com/en-us/data-center/technologies/blackwell-architecture/)
-and your vendor's quote.
+Three newer GPUs matter when you plan hardware. The H200 is an H100 with more
+and faster memory. The B200 (Blackwell) is a new chip. Rubin is the generation
+after it.
 
-What's structurally new:
+| Per GPU | H100 SXM5 | H200 SXM5 | B200 | Rubin |
+|---|---|---|---|---|
+| Memory | 80 GB HBM3 | 141 GB HBM3e | 180 GB HBM3e | up to 288 GB HBM4 |
+| Bandwidth | 3.35 TB/s | 4.8 TB/s | 8 TB/s | up to 22 TB/s |
+| FP8 tensor, dense | 1,979 TFLOPS | 1,979 TFLOPS | ~4,500 TFLOPS | see NVIDIA's page |
+| FP4 tensor | none | none | ~9,000 TFLOPS dense | up to 50,000 TFLOPS* |
+| NVLink | 0.9 TB/s | 0.9 TB/s | 1.8 TB/s | 3.6 TB/s |
 
-- **FP4 tensor cores.** New low-precision data type, primarily for
-  inference. Doubles tensor-core throughput vs FP8 (so 4× FP16).
-- **Two-die package.** The B200 is two GB100 dies on one package,
-  connected by a chip-to-chip interconnect at TB/s scale. NVIDIA
-  presents this as one "GPU" to the programmer.
-- **HBM3e, more stacks.** Faster per pin than HBM3, and two dies'
-  worth of stacks: B200 has ~180–192 GB at ~8 TB/s, about 2.4× H100.
-- **More L2 per die.** Larger on-chip cache.
-- **NVLink 5.** 1.8 TB/s aggregate per GPU, vs 900 GB/s on H100.
+B200 values are the [DGX B200](https://www.nvidia.com/en-us/data-center/dgx-b200/)
+totals divided by its 8 GPUs. Others: [H200](https://www.nvidia.com/en-us/data-center/h200/),
+[Rubin](https://developer.nvidia.com/blog/inside-the-nvidia-rubin-platform-six-new-chips-one-ai-supercomputer/).
+Checked December 2026.
 
-What stays the same:
+\* NVFP4 inference, with NVIDIA's adaptive compression. It is not a dense
+number, so don't divide it by the B200 figure to get a speedup.
 
-- Warp size is still 32.
-- SM is still the scheduling unit.
-- Memory hierarchy is still register / shared / L1 / L2 / global.
-- CUDA programming model is backward-compatible.
+**What this does to a workload:**
 
-For this curriculum we won't lean on Blackwell numbers — too
-fluid still. Mentally tag B200 as "H100 but ~2× across the board
-for AI workloads," and revisit when NVIDIA's datasheets stabilize.
+- **Decode follows bandwidth.** Reading 140 GB of 70B FP16 weights once takes
+  42 ms at 3.35 TB/s, 29 ms at 4.8 TB/s and 17.5 ms at 8 TB/s. The H200 has the
+  same compute as the H100, yet it decodes about 1.4× faster.
+- **Prefill follows compute.** The H200 gives you nothing extra there. The B200
+  has about 2.3× the FP8 compute of the H100.
+- **More memory means more users.** After weights, the rest holds KV cache.
+
+**What is new inside Blackwell:**
+
+- **FP4 tensor cores**, with twice the throughput of FP8.
+- **Two dies in one package.** Software sees one GPU.
+- **NVLink 5**, twice as fast as on the H100.
+
+**What stays the same:** warps are still 32 threads, the SM is still the
+scheduling unit, and your CUDA code still runs.
 
 ---
 
@@ -398,12 +405,12 @@ to the ridge points of candidate GPUs.
 If it doesn't fit in HBM, you'll spend wall-clock time on
 host↔device transfer regardless of the GPU. If it fits in 24
 GB, a 4090 / L40S is plausible. If it needs 80 GB, you're in
-A100/H100 territory. If you need 141 GB, H200.
+A100/H100 territory. If you need 141 GB, H200. If you need 180 GB, B200.
 
 **Step 3: Does the workload need FP8, FP4 or Transformer Engine?**
 
 FP8 inference: Ada (L4/L40S) or Hopper and newer. FP8 training with
-Transformer Engine: Hopper or newer. FP4: Blackwell. (2:4 sparsity
+Transformer Engine: Hopper or newer. FP4: Blackwell or newer. (2:4 sparsity
 works from Ampere on.)
 
 **Step 4: Is this training (sustained, multi-GPU) or inference
@@ -420,8 +427,8 @@ again (Module 6).
 **Step 5: TCO / availability / driver-stack maturity.**
 
 H100 supply has historically been constrained. A100 supply is
-mature. L40S is the inference compromise. Blackwell is rolling
-out in waves.
+mature. L40S is the inference compromise. Blackwell needs newer
+software (CUDA 12.8 or later for PyTorch), so check your stack first.
 
 This framework doesn't give you a definitive answer — every real
 procurement is more nuanced — but it gives you the shape of the

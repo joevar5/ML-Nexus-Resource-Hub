@@ -17,7 +17,7 @@
 A) GPUs have higher clock speeds
 B) GPUs have thousands of simpler cores optimized for parallel operations
 C) GPUs have larger cache memory
-D) GPUs have better branch prediction
+D) GPUs have far better branch prediction, so they rarely wait for the next instruction
 
 <details>
 <summary>Answer</summary>
@@ -30,7 +30,7 @@ B) GPUs have thousands of simpler cores optimized for parallel operations
 **What is the main advantage of Tensor Cores over CUDA Cores for deep learning?**
 
 A) Higher clock speeds
-B) Larger memory bandwidth
+B) More memory bandwidth, because Tensor Cores have their own path to the GPU's HBM
 C) Accelerated matrix multiply-accumulate operations with mixed precision
 D) Better support for integer operations
 
@@ -106,7 +106,7 @@ D) DDP is faster and uses multiple processes (no GIL contention, no GPU 0 bottle
 
 A) Sends data from rank 0 to all other ranks
 B) Combines values from all ranks and distributes the result to all ranks
-C) Gathers data from all ranks to rank 0
+C) Gathers the values from every rank on rank 0, which then applies the optimizer step
 D) Scatters data from rank 0 to all ranks
 
 <details>
@@ -134,7 +134,7 @@ B) The model is replicated; data is split across GPUs
 ### Question 9: Model Parallelism
 **When is model parallelism necessary instead of data parallelism?**
 
-A) When you want faster training
+A) When the data loader can't keep up with a single GPU
 B) When the model is too large to fit on a single GPU
 C) When you have a large dataset
 D) When you want better accuracy
@@ -195,7 +195,7 @@ C) Pipeline "bubble" where some GPUs are idle at the start and end of each batch
 **What do FSDP and DeepSpeed ZeRO Stage 3 partition across GPUs?**
 
 A) Only optimizer states
-B) Optimizer states and gradients
+B) Optimizer states and gradients, while each GPU keeps all parameters
 C) Optimizer states, gradients, and model parameters
 D) Only model parameters
 
@@ -272,7 +272,7 @@ C) Faster CPU-to-GPU memory transfers (2-3x faster via DMA)
 A) To ensure each GPU processes different data samples
 B) To increase batch size
 C) To improve data loading speed
-D) To reduce memory usage
+D) To make sure each GPU holds only a part of the model weights
 
 <details>
 <summary>Answer</summary>

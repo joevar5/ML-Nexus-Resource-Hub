@@ -91,7 +91,7 @@ Always **re-run your task eval** after quantizing. AutoAWQ is deprecated; use LL
 | PagedAttention | KV in blocks, little waste | Default |
 | FlashAttention | Fused attention, no N×N matrix | Default |
 | Chunked prefill | Long prompts don't stall decode | Default in recent versions |
-| Prefix caching | Reuse KV for shared prefixes | `--enable-prefix-caching` |
+| Prefix caching | Reuse KV for shared prefixes (on by default in recent vLLM) | `--enable-prefix-caching` |
 | Speculative decoding | Draft tokens, verify in one pass | `--speculative-config` |
 
 ```bash

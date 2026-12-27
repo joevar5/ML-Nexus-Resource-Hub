@@ -286,7 +286,9 @@ services:
 
   train:
     build: ./train
-    depends_on: [preprocess]
+    depends_on:
+      preprocess:
+        condition: service_completed_successfully   # wait until it has finished, not just started
     deploy:
       resources:
         reservations:
@@ -304,7 +306,9 @@ services:
 
   export:
     build: ./export
-    depends_on: [train]
+    depends_on:
+      train:
+        condition: service_completed_successfully
     volumes:
       - models:/models
       - artifacts:/artifacts
@@ -366,7 +370,7 @@ torch.save(model.state_dict(), "/models/model.pt")
 
 ```bash
 docker compose build
-docker compose up --abort-on-container-exit
+docker compose up
 docker compose run train nvidia-smi   # confirm GPU visibility
 ```
 

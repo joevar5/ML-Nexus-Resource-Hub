@@ -254,7 +254,7 @@
     ]
    ],
    "zoom": 1,
-   "code": "# input = context's last token + k draft tokens, laid out in one flattened batch\nspec_metadata = self._calc_spec_decode_metadata(num_draft_tokens, cu_num_scheduled_tokens)\nhidden_states = self.model(input_ids, positions)\n# logits at every draft position + 1 bonus position\nlogits = self.model.compute_logits(hidden_states[spec_metadata.logits_indices])\noutput = self.rejection_sampler(spec_metadata, draft_probs, logits, sampling_metadata)",
+   "code": "# input = context's last token + k draft tokens, laid out in one flattened batch\nspec_metadata = self._calc_spec_decode_metadata(num_draft_tokens, cu_num_scheduled_tokens)\nhidden_states = self.model(input_ids, positions)\n# logits at every draft position + 1 bonus position\nlogits = self.model.compute_logits(hidden_states[spec_metadata.logits_indices])\noutput = self.rejection_sampler(spec_metadata, None, logits, bonus_ids, sampling_metadata)  # None: no draft probs",
    "hl": [
     3,
     5,
@@ -298,7 +298,7 @@
     9
    ],
    "cap": "Accepted drafts plus one corrected or **bonus** token come out of each pass.",
-   "why": "**Exactly the same distribution.** The accept rule guarantees the output is distributed as if the big model had sampled token by token. Parts of vLLM's sampler are written in Triton.",
+   "why": "**Exactly the same distribution.** The accept rule guarantees the output is distributed as if the big model had sampled token by token. This is the general rule. At this commit vLLM passes no draft probabilities, so q counts as 1 and a sampled draft token is accepted with probability p.",
    "check": {
     "q": "A draft token has p_target = 0.3 and p_draft = 0.6. What happens?",
     "options": [

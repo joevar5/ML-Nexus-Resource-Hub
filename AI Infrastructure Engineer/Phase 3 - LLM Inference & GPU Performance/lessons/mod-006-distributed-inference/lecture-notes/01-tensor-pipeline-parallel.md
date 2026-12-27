@@ -17,7 +17,8 @@ all-reduce combines results.
 - **Pros**: low latency (no pipeline bubbles)
 - **Cons**: requires fast interconnect (NVLink); communication scales with batch × seq
 
-Use for: 7B-70B models on a single node (8 GPUs).
+Use for: models too big for one GPU that still fit in one node, such as a 70B
+model on 2 to 8 GPUs.
 
 ## Pipeline parallel (PP)
 

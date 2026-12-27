@@ -48,9 +48,10 @@ mean output 256 tokens, poisson arrivals.
 
 **Sanity-check the physics first** (Mod 7 Lecture 06). Per request, prefill is
 `2 × 8e9 × 512` ≈ 8.2 TFLOPs → at 50% of the H100's 989 TFLOP/s that caps
-prefill alone near **120 requests/s**. Decode reads 16 GB of weights per step;
-at batch ~256 a step takes ~15–20 ms → ~15K output tokens/s → **~60 requests/s**
-at 256 output tokens. So the ceiling for this workload is **tens of requests/s
+prefill alone near **60 requests/s** (494 ÷ 8.2). Decode reads 16 GB of weights
+per step; at batch ~256 a step takes ~15–20 ms → ~15K output tokens/s →
+**~60 requests/s** at 256 output tokens. Both share one GPU, so each request costs
+1/60 + 1/60 of a second: about **30 requests/s** together. So the ceiling for this workload is **tens of requests/s
 per GPU, not thousands**; targets are set relative to vLLM measured on your hardware.
 
 **Goodput capacity** = the highest Poisson arrival rate at which ≥ 95% of
@@ -195,7 +196,7 @@ fraction of vLLM's); iteration-level batching beats it.
 no OOM on a 200-request burst at mean prompt 512 + output 256.
 
 - Allocate a single contiguous KV cache buffer at startup
-  (`num_blocks * block_size * num_heads * head_dim * 2`).
+  (bytes = `num_layers * num_blocks * block_size * num_kv_heads * head_dim * 2 (K and V) * bytes_per_value`).
 - Implement a `BlockManager` that hands out 16-token blocks via a
   free-list.
 - Build a per-request `block_table: List[int]` mapping logical position

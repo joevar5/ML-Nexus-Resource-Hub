@@ -44,7 +44,7 @@ docker run --gpus all --ipc=host -p 8000:8000 \
 | `--max-num-batched-tokens 8192` | Tokens per scheduler step | Balance prefill speed vs decode smoothness |
 | `--tensor-parallel-size N` | Split each layer over N GPUs (one node) | Model doesn't fit one GPU |
 | `--pipeline-parallel-size N` | Split layers over N stages (across nodes) | Model doesn't fit one node |
-| `--enable-prefix-caching` | Reuse KV for shared prompt prefixes | Same system prompt / RAG template |
+| `--enable-prefix-caching` | Reuse KV for shared prompt prefixes (on by default in recent releases) | Same system prompt / RAG template |
 | `--quantization fp8` | Quantize weights on the fly | Ada/Hopper GPU, need memory |
 | `--kv-cache-dtype fp8` | 8-bit KV cache | Need more concurrent requests |
 | `--enable-lora --lora-modules name=path` | Serve LoRA adapters | Fine-tuned adapters on one base |

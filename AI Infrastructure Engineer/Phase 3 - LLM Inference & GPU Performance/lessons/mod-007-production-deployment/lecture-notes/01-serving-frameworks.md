@@ -6,7 +6,7 @@ By the end of this lesson, you will be able to:
 
 - Pick a serving framework for LLMs, vision models and custom logic
 - Compare vLLM, SGLang and TensorRT-LLM
-- Avoid the anti-patterns: FastAPI alone for LLMs, vLLM for classifiers
+- Avoid the anti-patterns: FastAPI alone for LLMs, an LLM engine for image models
 - Decide by benchmarking your own traffic
 
 ## The landscape
@@ -15,11 +15,11 @@ By the end of this lesson, you will be able to:
 |---|---|
 | FastAPI + custom | small models, control over every request |
 | Triton Inference Server | multi-model, multi-framework, NVIDIA-shop (also fronts TensorRT-LLM) |
-| TorchServe | PyTorch models, modest scale (in limited maintenance since 2025 — check status before adopting) |
+| TorchServe | nothing new: the project was archived in August 2025 and gets no security fixes. You may meet it in older systems |
 | TensorFlow Serving | TF models |
 | **vLLM** | LLMs: broadest model/hardware support, the default choice |
 | **SGLang** | LLMs: prefix-heavy, agentic and structured-output workloads (RadixAttention) |
-| **TensorRT-LLM** | LLMs: peak NVIDIA performance, at the cost of an engine build step |
+| **TensorRT-LLM** | LLMs: high performance on NVIDIA GPUs; loads Hugging Face checkpoints directly |
 | TGI (Hugging Face) | LLMs; check project status (HF now points users to vLLM/SGLang backends) |
 | BentoML | model-ops mature; pythonic |
 | Ray Serve | streaming + composition heavy (can host vLLM) |
@@ -27,7 +27,8 @@ By the end of this lesson, you will be able to:
 ## Decision tree
 
 - LLM inference (autoregressive) → vLLM, SGLang or TensorRT-LLM; pick by benchmarking your traffic (question 18 of the [mock interview](../../../resources/interview-prep/mock-interview-25-questions.md))
-- Classification / vision / embeddings → Triton or TorchServe
+- Classification / vision → Triton
+- Embeddings → a pooling server: vLLM in pooling mode, or Triton with an ONNX model
 - Custom logic per request → FastAPI
 - Need composition (chain of model calls) → Ray Serve / BentoML
 - Already in TF ecosystem → TF Serving
@@ -35,9 +36,9 @@ By the end of this lesson, you will be able to:
 ## Anti-patterns
 
 - One serving framework per model → fragmented ops
-- vLLM for classification (the wrong tool)
+- An LLM engine for image classification (the wrong tool)
 - FastAPI alone for high-QPS LLM (no continuous batching)
-- TorchServe for the highest-traffic LLM (vLLM is much faster)
+- Starting a new project on an archived server such as TorchServe
 
 ---
 
@@ -91,7 +92,7 @@ So the check costs almost nothing.
 
 ### The engines
 
-[vLLM](https://github.com/vllm-project/vllm), [SGLang](https://github.com/sgl-project/sglang) and [TensorRT-LLM](https://github.com/NVIDIA/TensorRT-LLM) all use these ideas, with different strengths. vLLM supports the most models and hardware. SGLang is strong when requests share a lot of text. TensorRT-LLM aims for top speed on NVIDIA GPUs, but needs a build step. Choose by testing with your own traffic: [Lecture 03](03-cost-optimization.md) shows what to test with, and [Project 203](../../../projects/project-203-llm-serving-engine/arena.md) lets you build an engine yourself.
+[vLLM](https://github.com/vllm-project/vllm), [SGLang](https://github.com/sgl-project/sglang) and [TensorRT-LLM](https://github.com/NVIDIA/TensorRT-LLM) all use these ideas, with different strengths. vLLM supports the most models and hardware. SGLang is strong when requests share a lot of text. TensorRT-LLM aims for top speed on NVIDIA GPUs. Older guides tell you to build an engine with `trtllm-build` first; [version 1.3 removed that step](https://nvidia.github.io/TensorRT-LLM/1.3.0/legacy/tensorrt-backend-removal.html), and it now runs on PyTorch only. Choose by testing with your own traffic: [Lecture 03](03-cost-optimization.md) shows what to test with, and [Project 203](../../../projects/project-203-llm-serving-engine/arena.md) lets you build an engine yourself.
 
 ### Read the originals
 

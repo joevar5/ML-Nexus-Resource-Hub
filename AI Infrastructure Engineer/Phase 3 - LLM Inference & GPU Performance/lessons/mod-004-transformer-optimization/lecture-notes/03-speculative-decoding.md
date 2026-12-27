@@ -12,8 +12,9 @@ By the end of this lesson, you will be able to:
 ## Speculative decoding
 
 A small draft model proposes N tokens. The large target model verifies them
-in one forward pass. If all N are correct, you got N tokens for the cost of
-~1. If only K are correct, you got K tokens; throw out the rest.
+in one forward pass. The pass also gives you one token of its own. If all N guesses
+are right, you get N + 1 tokens for the cost of ~1. If only the first K are
+right, you get those K plus the target's own next token; throw out the rest.
 
 Typical speedup: 2-3× on long completions for a well-matched draft model.
 

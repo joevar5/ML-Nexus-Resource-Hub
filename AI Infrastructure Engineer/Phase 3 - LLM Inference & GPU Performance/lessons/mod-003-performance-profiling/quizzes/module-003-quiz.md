@@ -10,7 +10,7 @@
 nsys vs ncu — what's the right split of work?
 
 A) They are synonyms; pick one
-B) nsys for memory; ncu for compute
+B) nsys for memory problems on one GPU; ncu for compute problems on many GPUs
 C) nsys is the older deprecated tool
 D) nsys for system-level timeline + workflow; ncu for per-kernel deep dive
 
@@ -23,7 +23,7 @@ D) nsys for system-level timeline + workflow; ncu for per-kernel deep dive
 NVTX ranges in your training code:
 
 A) Annotate code regions so nsys shows them as named bands on the timeline
-B) Replace nsys; they emit their own trace
+B) Replace nsys: they write their own trace file, which any browser can open
 C) Only track memory allocations
 D) Are required for the CUDA compiler
 
@@ -37,7 +37,7 @@ The roofline model classifies kernels into:
 
 A) Fast vs slow
 B) PyTorch ops vs raw CUDA
-C) Single-threaded vs parallel
+C) Latency-bound (many small launches) vs launch-bound (few large launches)
 D) Memory-bound (under the slope) vs compute-bound (under the ceiling)
 
 **Answer**: D
@@ -50,7 +50,7 @@ If GPU Speed-of-Light shows both compute % and memory % below 30%, the diagnosis
 
 A) The kernel is latency-bound — too few blocks/warps to fill the GPU, dependency stalls, or launch overhead
 B) Add more memory to the GPU
-C) Use a bigger batch size automatically
+C) The kernel is memory-bound — use a bigger batch, because larger batches always raise both percentages at once
 D) Switch the workload to CPU
 
 **Answer**: A
@@ -74,7 +74,7 @@ D) pytorch.org/memory_viz for interactive exploration
 ### Question 6
 Gradient checkpointing trades:
 
-A) Speed for accuracy
+A) Some accuracy in the final model for a faster training step
 B) Accuracy for speed
 C) Nothing — it's a free optimization
 D) ~30% more recompute time for ~50% less activation memory
@@ -115,7 +115,7 @@ A kernel that's small but called thousands of times per second is bottlenecked b
 
 A) Per-launch overhead — batch the work or capture as a CUDA graph
 B) Nothing; small kernels are always good
-C) Cannot be optimized
+C) Memory bandwidth — small kernels always read from HBM and never the cache
 D) Required by autograd machinery
 
 **Answer**: A
@@ -127,7 +127,7 @@ D) Required by autograd machinery
 To benchmark GPU code accurately:
 
 A) A single call is sufficient
-B) Time wall-clock from process start to end
+B) Measure the wall-clock time from process start to end, then divide it by the number of calls
 C) Trust the IDE / debugger timer
 D) Warm up the kernel, use `torch.cuda.synchronize()` between runs, report the median
 

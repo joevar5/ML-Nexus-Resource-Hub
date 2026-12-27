@@ -32,7 +32,7 @@ This quiz covers all four lectures in Module 004:
 A) Traditional programming is faster than machine learning
 B) Machine learning learns patterns from data, while traditional programming uses explicit rules
 C) Traditional programming requires more memory than machine learning
-D) Machine learning doesn't need any code, only data
+D) Machine learning writes the rules as ordinary code once it has been trained, so you can read and edit them later
 
 **Correct Answer**: B
 
@@ -86,7 +86,7 @@ D) Training: Very high compute, Inference: Slow, Model size: TB-scale
 A) Hardware failure - replace the GPU
 B) Data drift or concept drift - trigger model retraining
 C) Memory leak - restart the serving container
-D) Network latency - add more load balancers
+D) Network latency between services - add more load balancers
 
 **Correct Answer**: B
 
@@ -113,7 +113,7 @@ D) Self-supervised learning
 ### Question 7 (Easy)
 **What does the `.eval()` method do when called on a PyTorch model before inference?**
 
-A) Evaluates the model's accuracy on a test dataset
+A) Runs the model once on a held-out test set and prints its accuracy, so you can check it before serving
 B) Sets the model to evaluation mode, disabling dropout and batch normalization training behavior
 C) Deletes the model from memory
 D) Exports the model to ONNX format
@@ -130,7 +130,7 @@ D) Exports the model to ONNX format
 A) PyTorch is not installed correctly
 B) The model and input tensors are on different devices (one on GPU, one on CPU)
 C) The GPU is out of memory
-D) The model architecture is incompatible with the input
+D) The model was trained with a different image size, so its first layer rejects the input
 
 **Correct Answer**: B
 
@@ -169,7 +169,7 @@ for image in image_list:  # 1000 images
 
 A) The model is not set to eval mode
 B) Processing one image at a time instead of batching
-C) Using CUDA instead of CPU
+C) Running on CUDA, although a single small image is faster on the CPU
 D) The input tensor doesn't have a batch dimension
 
 **Correct Answer**: B (though D is also technically an issue)
@@ -183,7 +183,7 @@ D) The input tensor doesn't have a batch dimension
 
 A) state_dict saves only weights, full model saves weights + architecture
 B) state_dict is larger, full model is smaller
-C) state_dict requires CUDA, full model works on CPU
+C) state_dict can only be loaded on the GPU that saved it, full model loads anywhere
 D) There is no difference
 
 **Correct Answer**: A
@@ -207,16 +207,16 @@ D) Increase the learning rate
 ---
 
 ### Question 13 (Easy)
-**What is TorchServe?**
+**What does a model server such as NVIDIA Triton give you over a simple Flask script?**
 
-A) A PyTorch training optimization library
-B) PyTorch's official model serving framework for production deployments
-C) A tool for converting PyTorch models to TensorFlow
-D) A cloud storage service for PyTorch models
+A) Faster training, because it spreads the work over many GPUs
+B) Batching, model versions and metrics that you don't have to write
+C) Automatic conversion of PyTorch code into TensorFlow code
+D) Cloud storage for the training data and the model weights
 
 **Correct Answer**: B
 
-**Explanation**: TorchServe is PyTorch's official serving framework designed for production ML model deployment. It provides REST/gRPC APIs, model versioning, auto-scaling, metrics, and other production features. You should use TorchServe rather than building your own serving infrastructure from scratch.
+**Explanation**: A model server groups requests into batches, keeps several model versions side by side and reports metrics. Pick one that is still maintained: TorchServe, once PyTorch's official server, was archived in August 2025.
 
 ---
 
@@ -310,7 +310,7 @@ model_config_list {
 }
 ```
 
-A) Load balancing across multiple servers
+A) Spreading the requests for one version over two servers, by weight
 B) Serving two specific versions simultaneously (A/B testing)
 C) Automatic model retraining
 D) Model compression
@@ -394,7 +394,7 @@ D) `flexible_input=True`
 ### Question 25 (Hard)
 **Your team wants to deploy models trained in both PyTorch and TensorFlow. What is the BEST infrastructure approach?**
 
-A) Build separate serving systems for PyTorch (TorchServe) and TensorFlow (TF Serving)
+A) Build and run a separate serving system for each of the two frameworks
 B) Convert all models to ONNX and use ONNX Runtime for unified serving
 C) Force data scientists to only use PyTorch
 D) Manually rewrite all models in a single framework
@@ -436,14 +436,14 @@ D) tensorflow-converter
 ### Question 28 (Hard)
 **In a production model serving system, you want to gradually roll out a new model version. Which infrastructure pattern should you implement?**
 
-A) Blue/green deployment - switch all traffic instantly
-B) A/B testing with traffic splitting (e.g., 90% old version, 10% new version)
-C) Canary deployment - deploy to one server first
-D) Rolling restart - update servers one by one
+A) Blue/green deployment: prepare a second environment, then switch all traffic at once
+B) Canary deployment: send 5% of traffic to the new version, watch it, then raise the share
+C) Shadow deployment: copy traffic to the new version and throw its answers away
+D) Rolling restart: replace the servers one by one without comparing the versions
 
 **Correct Answer**: B
 
-**Explanation**: A/B testing with gradual traffic splitting is the safest approach for ML model deployment. Start by routing 5-10% of traffic to the new model version while monitoring metrics (latency, accuracy, error rate). Gradually increase traffic to the new version if metrics are good. This allows you to catch issues before they affect all users and compare model versions with real production data. This is more sophisticated than simple blue/green or canary deployments.
+**Explanation**: "Gradually" is the clue. A canary gives a small share of users the new model, compares latency, errors and quality, then raises the share or rolls back. Blue/green switches everyone at once. Shadow never shows users the new answers. An A/B test splits traffic too, but to learn which version users prefer, not to release safely.
 
 ---
 
@@ -477,7 +477,7 @@ Your quiz contained:
 Based on your score:
 
 ### If you scored 70% or higher:
-1. Move on to hands-on exercises: `exercises/exercise-01-pytorch-inference.md`
+1. Play the [ML Basics Build Lab](../build-lab/ml-basics-build-lab.md)
 2. Start building the module project
 3. Consider helping others who are struggling with concepts
 
@@ -504,5 +504,5 @@ Before moving forward, ensure you understand:
 - PyTorch Documentation: https://pytorch.org/docs/
 - TensorFlow Guide: https://www.tensorflow.org/guide
 - ONNX Format Spec: https://onnx.ai/
-- TorchServe: https://pytorch.org/serve/
+- NVIDIA Triton: https://docs.nvidia.com/triton-inference-server/
 - TensorFlow Serving: https://www.tensorflow.org/tfx/guide/serving

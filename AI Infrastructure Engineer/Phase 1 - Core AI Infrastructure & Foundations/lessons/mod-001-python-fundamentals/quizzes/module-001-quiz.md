@@ -2,7 +2,7 @@
 
 ## Overview
 
-This quiz assesses your understanding of Python fundamentals for AI infrastructure, covering all three lectures and seven exercises from Module 001. The quiz includes multiple choice, true/false, code analysis, and scenario-based questions.
+This quiz assesses your understanding of Python fundamentals for AI infrastructure, covering the five lectures of Module 001. The quiz includes multiple choice, true/false, code analysis, and scenario-based questions.
 
 **Time Limit**: 60 minutes
 **Total Questions**: 30
@@ -31,14 +31,14 @@ D) `pip install virtualenv ml_env`
 
 **What is the purpose of freezing requirements with `pip freeze > requirements.txt`?**
 
-A) To reduce the size of installed packages
+A) To shrink the installed packages so the project takes up less disk space
 B) To create an editable requirements file
 C) To capture exact versions of all installed packages for reproducibility
 D) To update all packages to their latest versions
 
 **Answer**: C
 
-**Explanation**: `pip freeze` creates a snapshot of all installed packages with their exact versions, ensuring reproducible environments. This captures both direct dependencies and transitive dependencies. It doesn't reduce size (A), create an editable file format (B), or update packages (D).
+**Explanation**: `pip freeze` creates a snapshot of all installed packages with their exact versions, ensuring reproducible environments. This captures both direct dependencies and transitive dependencies. It doesn't reduce size, create an editable file format, or update packages.
 
 ---
 
@@ -48,12 +48,12 @@ D) To update all packages to their latest versions
 
 A) The function requires a dictionary and always returns a Model
 B) The function requires a dictionary and may return a Model or None
-C) The function accepts any type and returns a dictionary
+C) The function accepts any type at all and always returns a plain dictionary
 D) The function requires optional parameters and returns a Model
 
 **Answer**: B
 
-**Explanation**: `Dict[str, Any]` indicates the parameter must be a dictionary with string keys and values of any type. `Optional[Model]` (equivalent to `Union[Model, None]`) means the function may return a Model object or None. The function doesn't always return a Model (A), doesn't return a dictionary (C), and Optional applies to the return type, not parameters (D).
+**Explanation**: `Dict[str, Any]` indicates the parameter must be a dictionary with string keys and values of any type. `Optional[Model]` (equivalent to `Union[Model, None]`) means the function may return a Model object or None. The function doesn't always return a Model, doesn't return a dictionary, and Optional applies to the return type, not parameters.
 
 ---
 
@@ -64,11 +64,11 @@ D) The function requires optional parameters and returns a Model
 A) Hard-code credentials directly in the script
 B) Store credentials in a `.env` file and add it to `.gitignore`
 C) Put credentials in `config.yaml` and commit to git
-D) Store credentials in a Python module and import it
+D) Store credentials in a separate Python module, `secrets.py`, and import it
 
 **Answer**: B
 
-**Explanation**: Storing credentials in a `.env` file (excluded from git via `.gitignore`) is the most secure option listed. This keeps secrets out of version control while allowing different environments to have different credentials. Hard-coding (A) exposes secrets in code, committing to git (C) exposes secrets in version control, and importing from a Python module (D) still requires the credentials to be stored somewhere secure.
+**Explanation**: Storing credentials in a `.env` file (excluded from git via `.gitignore`) is the most secure option listed. This keeps secrets out of version control while allowing different environments to have different credentials. Hard-coding exposes secrets in code, committing to git exposes secrets in version control, and importing from a Python module still requires the credentials to be stored somewhere secure.
 
 ---
 
@@ -77,13 +77,13 @@ D) Store credentials in a Python module and import it
 **What's the difference between `pip install pandas` and `pip install pandas==1.5.0`?**
 
 A) The first installs the latest version, the second installs version 1.5.0
-B) The first installs from PyPI, the second from a local file
+B) The first installs from PyPI, the second installs from a file on your own machine
 C) There is no difference; both install the latest version
 D) The first is for development, the second is for production
 
 **Answer**: A
 
-**Explanation**: Without version specification, pip installs the latest available version. With `==1.5.0`, it installs exactly that version. This version pinning is crucial for reproducibility in production environments. Both install from PyPI by default (B is incorrect), they behave differently (C is incorrect), and version pinning is important for both dev and prod (D is misleading).
+**Explanation**: Without version specification, pip installs the latest available version. With `==1.5.0`, it installs exactly that version. This version pinning is crucial for reproducibility in production environments. Both install from PyPI by default, they behave differently, and version pinning is important for both dev and prod.
 
 ---
 
@@ -115,7 +115,7 @@ D) Adds "batch_size": 32 to the dictionary
 
 **Answer**: C
 
-**Explanation**: The `.get()` method returns the default value (32) when the key doesn't exist. This prevents KeyError exceptions. It doesn't raise an error (A), returns None only if no default is provided (B), and doesn't modify the dictionary (D) - use `.setdefault()` for that.
+**Explanation**: The `.get()` method returns the default value (32) when the key doesn't exist. This prevents KeyError exceptions. It doesn't raise an error, returns None only if no default is provided, and doesn't modify the dictionary - use `.setdefault()` for that.
 
 ---
 
@@ -138,14 +138,14 @@ D) Removes test_ids from train_ids
 
 **Why would you use a tuple instead of a list for model configuration?**
 
-A) Tuples are faster than lists
+A) Tuples are faster to loop over, which matters for hyperparameters
 B) Tuples can store more data than lists
 C) Tuples are immutable, preventing accidental modification
 D) Tuples have more built-in methods than lists
 
 **Answer**: C
 
-**Explanation**: Tuples are immutable, making them ideal for configuration data that shouldn't change during execution. While tuples can be slightly faster for iteration (A), the main reason to choose them is immutability. They have the same storage capacity as lists (B), and actually have fewer methods than lists (D).
+**Explanation**: Tuples are immutable, making them ideal for configuration data that shouldn't change during execution. While tuples can be slightly faster for iteration, the main reason to choose them is immutability. They have the same storage capacity as lists, and actually have fewer methods than lists.
 
 ---
 
@@ -181,7 +181,7 @@ D) KeyError
 
 A) Nothing is wrong
 B) Default arguments must come after non-default arguments
-C) Too many parameters
+C) There are too many parameters for a function that trains a model
 D) Parameter names are too short
 
 **Answer**: B
@@ -201,7 +201,7 @@ D) The value is always None
 
 **Answer**: B
 
-**Explanation**: `Union[int, float, None]` indicates the value can be any one of these types. This is equivalent to `Optional[Union[int, float]]`. A value can't be multiple types simultaneously (A), Optional specifically means Union with None (C is partially correct but not the full explanation), and D is completely wrong.
+**Explanation**: `Union[int, float, None]` indicates the value can be any one of these types. This is equivalent to `Optional[Union[int, float]]`. A value can't be multiple types simultaneously, Optional specifically means Union with None (C is partially correct but not the full explanation), and D is completely wrong.
 
 ---
 
@@ -218,12 +218,12 @@ def train_model():
 
 A) Makes the function run in parallel
 B) Measures and logs the function execution time
-C) Caches the function results
+C) Remembers earlier results, so the second call is instant
 D) Validates function inputs
 
 **Answer**: B
 
-**Explanation**: A timing decorator typically measures how long a function takes to execute and logs or returns that information. The decorator name suggests timing functionality. Parallel execution (A), caching (C), and validation (D) would require different decorators with different names.
+**Explanation**: A timing decorator typically measures how long a function takes to execute and logs or returns that information. The decorator name suggests timing functionality. Parallel execution, caching, and validation would require different decorators with different names.
 
 ---
 
@@ -233,7 +233,7 @@ D) Validates function inputs
 
 A) No difference, they're equivalent
 B) First imports the metrics module, second imports the accuracy function
-C) First is for production, second is for development
+C) The first form is meant for production code, the second for notebooks and quick tests
 D) Second is faster
 
 **Answer**: B
@@ -265,12 +265,12 @@ D) Exactly one argument of any type
 
 A) It's faster
 B) It automatically closes the file, even if an error occurs
-C) It allows reading binary files
+C) Without it, Python can only open text files and not binary ones
 D) It's required for large files
 
 **Answer**: B
 
-**Explanation**: Context managers (the `with` statement) ensure resources are properly cleaned up, even if exceptions occur. The file is automatically closed when the block exits. While this might have minor performance benefits (A), the main reason is proper resource management. File mode determines binary vs text (C), and neither approach is required for large files specifically (D).
+**Explanation**: Context managers (the `with` statement) ensure resources are properly cleaned up, even if exceptions occur. The file is automatically closed when the block exits. While this might have minor performance benefits, the main reason is proper resource management. File mode determines binary vs text, and neither approach is required for large files specifically.
 
 ---
 
@@ -280,12 +280,12 @@ D) It's required for large files
 
 A) JSON - it's more readable
 B) CSV - it's more compatible
-C) Pickle - it's native Python
+C) Pickle, because it is part of Python and saves any object without extra libraries
 D) A framework-specific format (like PyTorch's .pth or TensorFlow's SavedModel)
 
 **Answer**: D
 
-**Explanation**: Framework-specific formats are designed for model persistence and are the best practice. They handle model architecture, weights, and metadata properly. JSON (A) can't serialize complex Python objects, CSV (B) is for tabular data, and pickle (C) has compatibility and security issues across Python versions.
+**Explanation**: Framework-specific formats are designed for model persistence and are the best practice. They handle model architecture, weights, and metadata properly. JSON can't serialize complex Python objects, CSV is for tabular data, and pickle has compatibility and security issues across Python versions.
 
 ---
 
@@ -294,13 +294,13 @@ D) A framework-specific format (like PyTorch's .pth or TensorFlow's SavedModel)
 **What's the advantage of `csv.DictReader` over `csv.reader`?**
 
 A) It's faster
-B) It can read larger files
+B) It can read files that are larger than memory, which `csv.reader` can't do on its own
 C) It returns rows as dictionaries with column names as keys, improving readability
 D) It can read files with missing values
 
 **Answer**: C
 
-**Explanation**: `DictReader` maps columns to their names from the header row, returning dictionaries instead of lists. This makes code more readable and maintainable (`row['accuracy']` vs `row[3]`). It's not necessarily faster (A), file size handling is similar (B), and both can handle missing values (D).
+**Explanation**: `DictReader` maps columns to their names from the header row, returning dictionaries instead of lists. This makes code more readable and maintainable (`row['accuracy']` vs `row[3]`). It's not necessarily faster, file size handling is similar, and both can handle missing values.
 
 ---
 
@@ -310,12 +310,12 @@ D) It can read files with missing values
 
 A) It's faster
 B) It handles OS-specific path separators automatically
-C) It uses less memory
+C) It keeps paths in a cache, so opening the same file uses less memory
 D) It's required by Python 3.10+
 
 **Answer**: B
 
-**Explanation**: `pathlib.Path` automatically handles differences between operating systems (forward slashes vs backslashes), provides useful methods (`.exists()`, `.glob()`), and makes path operations clearer. Minor speed differences (A) exist but aren't the main reason, memory usage (C) is similar, and it's not required but recommended (D).
+**Explanation**: `pathlib.Path` automatically handles differences between operating systems (forward slashes vs backslashes), provides useful methods (`.exists()`, `.glob()`), and makes path operations clearer. Minor speed differences exist but aren't the main reason, memory usage is similar, and it's not required but recommended.
 
 ---
 
@@ -325,12 +325,12 @@ D) It's required by Python 3.10+
 
 A) YAML is faster to parse
 B) YAML supports comments and is more human-readable
-C) YAML is more secure
+C) YAML is more secure, because it can't contain executable code
 D) YAML files are smaller
 
 **Answer**: B
 
-**Explanation**: YAML allows comments, has cleaner syntax (no quotes required for strings, no commas), and is generally more human-friendly for configuration files. JSON is actually often faster to parse (A), neither is inherently more secure (C), and file size is comparable (D). The human-readability and comments are the key advantages.
+**Explanation**: YAML allows comments, has cleaner syntax (no quotes required for strings, no commas), and is generally more human-friendly for configuration files. JSON is actually often faster to parse, neither is inherently more secure, and file size is comparable. The human-readability and comments are the key advantages.
 
 ---
 
@@ -360,7 +360,7 @@ D) Only D
 
 **Answer**: A
 
-**Explanation**: The ZeroDivisionError is caught, printing "A". The `else` block (C) only runs if no exception occurs. The `finally` block (D) always runs, so output is "A" then "D". Option B would occur with a different exception, C would occur with no exception, and D alone would only happen if exceptions weren't caught.
+**Explanation**: The ZeroDivisionError is caught, printing "A". The `else` block only runs if no exception occurs. The `finally` block always runs, so output is "A" then "D". Option B would occur with a different exception, C would occur with no exception, and D alone would only happen if exceptions weren't caught.
 
 ---
 
@@ -369,7 +369,7 @@ D) Only D
 **When should you create a custom exception class?**
 
 A) Never, built-in exceptions are sufficient
-B) For every function you write
+B) For every function you write, so that no built-in exception ever reaches the caller
 C) When you need domain-specific error handling with additional context
 D) Only for fatal errors
 
@@ -398,7 +398,7 @@ D) GPU memory is increased
 
 **Answer**: A
 
-**Explanation**: Context managers guarantee cleanup code (in `__exit__`) runs even if exceptions occur in the `with` block. This ensures GPU resources are properly released, preventing memory leaks. It doesn't affect speed (B), enable multi-GPU (C requires different implementation), or increase memory (D).
+**Explanation**: Context managers guarantee cleanup code (in `__exit__`) runs even if exceptions occur in the `with` block. This ensures GPU resources are properly released, preventing memory leaks. It doesn't affect speed, enable multi-GPU (C requires different implementation), or increase memory.
 
 ---
 
@@ -413,7 +413,7 @@ D) Never retry, always fail immediately
 
 **Answer**: B
 
-**Explanation**: Exponential backoff (increasing delay between retries: 1s, 2s, 4s, etc.) prevents overwhelming servers and is respectful to rate limits. Immediate retries (A) can make problems worse, infinite retries (C) can hang applications, and never retrying (D) reduces resilience.
+**Explanation**: Exponential backoff (increasing delay between retries: 1s, 2s, 4s, etc.) prevents overwhelming servers and is respectful to rate limits. Immediate retries can make problems worse, infinite retries can hang applications, and never retrying reduces resilience.
 
 ---
 
@@ -439,13 +439,13 @@ D) Only the function name where it failed
 **When is async programming MOST beneficial for ML workflows?**
 
 A) Training a single model on GPU
-B) Performing CPU-intensive matrix calculations
+B) Multiplying very large matrices on the CPU, using all of the available cores
 C) Downloading multiple datasets from remote storage concurrently
 D) Running a for loop over training samples
 
 **Answer**: C
 
-**Explanation**: Async shines for I/O-bound operations like network requests or file I/O where you're waiting for external resources. Downloading multiple datasets concurrently can dramatically reduce total time. GPU training (A) and CPU calculations (B) are CPU-bound (better suited to multiprocessing), and simple loops (D) don't benefit from async unless they contain I/O operations.
+**Explanation**: Async shines for I/O-bound operations like network requests or file I/O where you're waiting for external resources. Downloading multiple datasets concurrently can dramatically reduce total time. GPU training and CPU calculations are CPU-bound (better suited to multiprocessing), and simple loops don't benefit from async unless they contain I/O operations.
 
 ---
 
@@ -481,7 +481,7 @@ D) Runs tasks and returns the first result
 
 **Answer**: B
 
-**Explanation**: `asyncio.gather()` runs multiple coroutines concurrently and waits for all to complete, returning results in the same order as the input tasks. It doesn't run sequentially (A), doesn't pick the fastest (C), and waits for all, not just the first (D - that's `asyncio.wait()` with FIRST_COMPLETED).
+**Explanation**: `asyncio.gather()` runs multiple coroutines concurrently and waits for all to complete, returning results in the same order as the input tasks. It doesn't run sequentially, doesn't pick the fastest, and waits for all, not just the first (that's `asyncio.wait()` with FIRST_COMPLETED).
 
 ---
 
@@ -498,7 +498,7 @@ D) To mock all external dependencies
 
 **Answer**: B
 
-**Explanation**: Fixtures provide reusable setup code and test data that can be shared across multiple tests. They handle setup and teardown, reducing code duplication. They don't fix broken tests (A), don't necessarily speed up tests though they can help (C), and don't automatically mock dependencies (D) - that's a separate feature.
+**Explanation**: Fixtures provide reusable setup code and test data that can be shared across multiple tests. They handle setup and teardown, reducing code duplication. They don't fix broken tests, don't necessarily speed up tests though they can help, and don't automatically mock dependencies - that's a separate feature.
 
 ---
 
@@ -509,11 +509,11 @@ D) To mock all external dependencies
 A) 85% of your tests pass
 B) 85% of your code is executed by tests
 C) Your code is 85% correct
-D) You need to write 15% more tests
+D) 15% more tests are needed before you can release
 
 **Answer**: B
 
-**Explanation**: Test coverage measures what percentage of your code (lines, branches, functions) is executed when tests run. 85% coverage means 15% of code isn't tested. It doesn't measure pass rate (A), doesn't guarantee correctness (C - even 100% coverage can have bugs), and D is oversimplified - you need tests for the untested code, but quantity matters less than quality.
+**Explanation**: Test coverage measures what percentage of your code (lines, branches, functions) is executed when tests run. 85% coverage means 15% of code isn't tested. It doesn't measure pass rate, doesn't guarantee correctness (even 100% coverage can have bugs), and D is oversimplified - you need tests for the untested code, but quantity matters less than quality.
 
 ---
 
@@ -553,49 +553,12 @@ D) Switch to loading from local disk
 
 ---
 
-## Answer Key Summary
-
-1. B - Virtual environment creation
-2. C - Freezing requirements
-3. B - Optional return type
-4. B - Secure credential storage
-5. A - Version pinning
-6. B - List comprehension with filter
-7. C - Dictionary .get() method
-8. B - Set intersection
-9. C - Tuple immutability
-10. B - Nested dictionary access
-11. B - Default argument order
-12. B - Union type hints
-13. B - Timing decorator
-14. B - Import specificity
-15. C - Variable arguments
-16. B - Context manager cleanup
-17. D - Model storage format
-18. C - DictReader advantages
-19. B - Path handling
-20. B - YAML vs JSON
-21. A - Exception flow control
-22. C - Custom exceptions
-23. A - Resource management
-24. B - Retry strategies
-25. B - Error logging
-26. C - Async use cases
-27. B - Await keyword
-28. B - Asyncio.gather
-29. B - Pytest fixtures
-30. B - Test coverage meaning
-31. B - Production concepts (Bonus)
-32. B - Network resilience (Bonus)
-
----
-
 ## Scoring Guide
 
 - **27-30+ correct (90-100%)**: Excellent! You have strong Python fundamentals for AI infrastructure
 - **23-26 correct (75-89%)**: Good! Review the topics you missed
 - **18-22 correct (60-74%)**: Passing, but review key concepts before moving to Module 002
-- **Below 18 (< 60%)**: Review Module 001 lectures and exercises before proceeding
+- **Below 18 (< 60%)**: Review Module 001 lectures and Build Lab before proceeding
 
 ---
 
@@ -603,15 +566,15 @@ D) Switch to loading from local disk
 
 **If you scored below 75%**, focus on:
 
-1. **Environment Management**: Re-do Exercise 01
-2. **Data Structures**: Practice Exercise 02 problems
-3. **Error Handling**: Review Lecture 03 and Exercise 05
-4. **Async Programming**: Complete Exercise 06 examples
-5. **Testing**: Work through Exercise 07 systematically
+1. **Environment Management**: Re-read Lecture 01
+2. **Data Structures**: Replay level 2 of the Build Lab
+3. **Error Handling**: Review Lecture 02
+4. **Async Programming**: Re-read Lecture 04
+5. **Testing**: Re-read Lecture 05
 
 **Next Steps:**
 - Review incorrect answers and explanations
-- Complete any exercises you skipped
+- Finish the [Build Lab](../build-lab/python-build-lab.md)
 - Build a small project combining these concepts
 - Proceed to Module 002: Linux Essentials
 

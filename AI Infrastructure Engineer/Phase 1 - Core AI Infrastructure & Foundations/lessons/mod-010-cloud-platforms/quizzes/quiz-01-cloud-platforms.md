@@ -64,7 +64,7 @@ E) Complete elimination of all security responsibilities
 
 **Correct Answers:** B, D
 
-**Explanation:** Cloud computing offers elasticity (B) and pay-as-you-go pricing (D). However, you still need some capacity planning (C is false), cloud uses OpEx not CapEx (A is backwards), and you share security responsibility with the provider (E is false - shared responsibility model).
+**Explanation:** Cloud computing offers elasticity and pay-as-you-go pricing. However, you still need some capacity planning, cloud uses OpEx not CapEx, and you share security responsibility with the provider (shared responsibility model).
 
 ---
 
@@ -106,7 +106,7 @@ D) Creating resources using AWS CloudFormation GUI
 
 **Correct Answer:** B
 
-**Explanation:** IaC uses code (Terraform, CloudFormation templates) to define infrastructure. GUI-based approaches (A, D) and manual SSH configuration (C) are not IaC.
+**Explanation:** IaC uses code (Terraform, CloudFormation templates) to define infrastructure. GUI-based approaches and manual SSH configuration are not IaC.
 
 ---
 
@@ -207,7 +207,7 @@ E) Hosting Docker container images
 
 **Correct Answers:** A, B, D
 
-**Explanation:** S3 is object storage suitable for static content (A), large datasets (B), and logs (D). It cannot run databases (C - use RDS). Container images should use ECR (E), though you could technically store them in S3.
+**Explanation:** S3 is object storage suitable for static content, large datasets, and logs. It cannot run databases (use RDS). Container images should use ECR, though you could technically store them in S3.
 
 ---
 
@@ -379,7 +379,7 @@ E) Security Groups operate at the subnet level
 
 **Correct Answers:** A, D
 
-**Explanation:** Security Groups are stateful (A) - return traffic is automatically allowed. They only support ALLOW rules, not DENY (B is false). They allow traffic if any rule matches (C is false). They can reference other SGs (D). They operate at instance level, not subnet level (E is false - NACLs are subnet level).
+**Explanation:** Security Groups are stateful - return traffic is automatically allowed. They only support ALLOW rules, not DENY. They allow traffic if any rule matches. They can reference other SGs. They operate at instance level, not subnet level (NACLs are subnet level).
 
 ---
 
@@ -450,7 +450,7 @@ E) Number of bytes transferred
 
 **Correct Answers:** A, B, D, E
 
-**Explanation:** VPC Flow Logs capture metadata about IP traffic (A, B, D, E) but do NOT capture packet contents or application payloads (C is false).
+**Explanation:** VPC Flow Logs capture metadata about IP traffic but do NOT capture packet contents or application payloads.
 
 ---
 
@@ -551,7 +551,7 @@ E) ECR Repository
 
 **Correct Answers:** A, B, D
 
-**Explanation:** ECS requires a cluster (A), task definition (B), and typically a service for long-running tasks (D). Kubernetes components (C) are for EKS, not ECS. ECR (E) is recommended but not required - you can use Docker Hub or other registries.
+**Explanation:** ECS requires a cluster, task definition, and typically a service for long-running tasks. Kubernetes components are for EKS, not ECS. ECR is recommended but not required - you can use Docker Hub or other registries.
 
 ---
 
@@ -680,7 +680,7 @@ E) A running endpoint for inference
 
 **Correct Answers:** A, B, C, D
 
-**Explanation:** Training jobs require an algorithm (A), compute resources (B), input data (C), and output location (D). Endpoints (E) are separate - created after training to serve predictions.
+**Explanation:** Training jobs require an algorithm, compute resources, input data, and output location. Endpoints are separate - created after training to serve predictions.
 
 ---
 
@@ -725,7 +725,7 @@ E) Use S3 lifecycle policies to transition old data to cheaper storage classes
 
 **Correct Answers:** A, B, C, E
 
-**Explanation:** Spot instances (A), auto-scaling (B), deleting unused resources (C), and S3 lifecycle policies (E) all reduce costs. Using the largest instances (D) is usually wasteful unless fully utilized.
+**Explanation:** Spot instances, auto-scaling, deleting unused resources, and S3 lifecycle policies all reduce costs. Using the largest instances is usually wasteful unless fully utilized.
 
 ---
 
@@ -739,7 +739,7 @@ D) Enable AWS Budgets
 
 **Correct Answer:** B
 
-**Explanation:** Cost allocation tags (like Project, Environment, CostCenter) allow you to categorize and track spending in AWS Cost Explorer. Budgets (D) are for alerts, not categorization. Separate accounts (A) is more complex than necessary.
+**Explanation:** Cost allocation tags (like Project, Environment, CostCenter) allow you to categorize and track spending in AWS Cost Explorer. Budgets are for alerts, not categorization. Separate accounts is more complex than necessary.
 
 ---
 

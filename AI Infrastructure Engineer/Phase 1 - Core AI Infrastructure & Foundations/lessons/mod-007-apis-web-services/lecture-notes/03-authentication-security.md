@@ -1396,7 +1396,7 @@ async def predict(
 
 ### Next Steps
 
-- Complete Exercise 02: Implement authentication system
+- Play the [APIs Build Lab](../build-lab/apis-build-lab.md)
 - Review OWASP Top 10 API Security Risks
 - Practice implementing security features
 - Learn about security testing and penetration testing

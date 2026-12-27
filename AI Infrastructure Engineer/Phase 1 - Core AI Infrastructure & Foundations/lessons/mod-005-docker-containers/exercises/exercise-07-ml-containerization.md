@@ -1071,7 +1071,7 @@ jobs:
           docker compose -f docker-compose-train.yml up --abort-on-container-exit
 
       - name: Upload model artifact
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: trained-model
           path: models/
@@ -1081,7 +1081,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download model
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v4
         with:
           name: trained-model
 

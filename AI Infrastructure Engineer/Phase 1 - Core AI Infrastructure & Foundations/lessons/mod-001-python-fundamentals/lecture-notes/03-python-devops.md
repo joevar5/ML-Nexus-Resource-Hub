@@ -1114,7 +1114,6 @@ You've now completed the foundational Python programming lectures! You're ready 
 - Learn to write concurrent code with async/await
 - Handle multiple API requests simultaneously
 - Build efficient I/O-bound operations
-- Prepare for Exercise 06: Async Model Monitoring
 
 **Lecture 05: Testing and Code Quality** (`05-testing-code-quality.md`)
 - Master pytest for comprehensive testing

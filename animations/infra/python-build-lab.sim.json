@@ -655,7 +655,7 @@
       "setup"
      ],
      "files": {
-      "setup.sh": "#!/bin/bash\nset -e  # stop at the first failing command\n\n[ -d .venv ] || python3 -m venv .venv\nsource .venv/bin/activate\npip install --upgrade pip\npip install -r requirements-dev.txt\n[ -f .env ] || cp .env.example .env\n\necho \"Setup complete. Run: source .venv/bin/activate\""
+      "setup.sh": "#!/bin/bash\nset -e  # stop at the first failing command\n\nPY=python3.11  # these pins have no builds for Python 3.12 or newer\ncommand -v $PY >/dev/null || { echo \"Install Python 3.11 first\"; exit 1; }\n[ -d .venv ] || $PY -m venv .venv\nsource .venv/bin/activate\npip install --upgrade pip\npip install -r requirements-dev.txt\n[ -f .env ] || cp .env.example .env\n\necho \"Setup complete. Run: source .venv/bin/activate\""
      },
      "decision": "`./setup.sh` (with `set -e`) sets up any laptop in one command and is safe to re-run.",
      "choices": [
@@ -4408,7 +4408,7 @@
      {
       "from": "dev",
       "to": "pt",
-      "label": "pytest --cov=src -v"
+      "label": "python -m pytest -v"
      },
      {
       "from": "pt",

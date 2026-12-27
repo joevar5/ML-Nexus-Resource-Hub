@@ -204,7 +204,7 @@ An optimization without a before-and-after number is a guess. Write down the tar
 |---|---|---|
 | TTFT limit | p95 < 1 s | Chat feels broken above this |
 | TPOT limit | p95 < 50 ms (about 20 tokens/sec) | Streaming faster than reading speed is fine, slower stutters |
-| Workload shape | 600-token prompts, 200-token replies, 20 concurrent users | Prompt length and reply length stress different phases |
+| Workload shape | 1,500-token prompts, 500-token replies, 20 concurrent users | Prompt length and reply length stress different phases |
 | Quality bar | Within 1–2 points of the unoptimized model on your eval set | Makes the lossy techniques accountable |
 
 Then measure the unoptimized deployment under load that looks like production. vLLM ships a benchmark client for exactly this:
@@ -216,7 +216,7 @@ vllm serve meta-llama/Llama-3.1-8B-Instruct --max-model-len 4096 --gpu-memory-ut
 # Terminal 2: fire load at it and report TTFT / TPOT / ITL percentiles and goodput
 vllm bench serve \
     --model meta-llama/Llama-3.1-8B-Instruct \
-    --dataset-name random --random-input-len 600 --random-output-len 200 \
+    --dataset-name random --random-input-len 1500 --random-output-len 500 \
     --num-prompts 200 --max-concurrency 20 \
     --goodput ttft:1000 tpot:50
 ```
@@ -553,7 +553,7 @@ Finish with a short readiness check. Each row has a way to *verify* it, because 
 
 ## Practical Exercise
 
-Optimize a Llama-3.1-8B-Instruct deployment on a single 24 GB GPU (an A10G or similar) for **20 concurrent chat users**, with 600-token prompts, 200-token replies, and targets of **p95 TTFT under 1 second and p95 TPOT under 50 ms**. Report goodput and cost per million tokens before and after.
+Optimize a Llama-3.1-8B-Instruct deployment on a single 24 GB GPU (an A10G or similar) for **20 concurrent chat users**, with 1,500-token prompts, 500-token replies, and targets of **p95 TTFT under 1 second and p95 TPOT under 50 ms**. Report goodput and cost per million tokens before and after.
 
 Sketch your plan before expanding the solution: which levers will you pull, in what order, and what would make you undo each one?
 
@@ -566,7 +566,7 @@ Sketch your plan before expanding the solution: which levers will you pull, in w
 # 1. Baseline: 16-bit weights, default scheduler
 vllm serve meta-llama/Llama-3.1-8B-Instruct --max-model-len 2048 --gpu-memory-utilization 0.90
 vllm bench serve --model meta-llama/Llama-3.1-8B-Instruct \
-    --dataset-name random --random-input-len 600 --random-output-len 200 \
+    --dataset-name random --random-input-len 1500 --random-output-len 500 \
     --num-prompts 200 --max-concurrency 20 --goodput ttft:1000 tpot:50
 
 # 2. INT4 W4A16 (AWQ or GPTQ checkpoint; FP8 isn't available on an Ampere A10G)

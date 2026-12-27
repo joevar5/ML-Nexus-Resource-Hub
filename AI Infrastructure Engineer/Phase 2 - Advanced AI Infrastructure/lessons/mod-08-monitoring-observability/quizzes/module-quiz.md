@@ -16,7 +16,7 @@ What does this PromQL query calculate?
 rate(http_requests_total[5m])
 ```
 
-A) Total requests in last 5 minutes
+A) Total number of requests received in the last 5 minutes
 B) Average requests per second over last 5 minutes
 C) Current request rate
 D) Number of requests per minute
@@ -29,7 +29,7 @@ What is the purpose of a recording rule in Prometheus?
 
 A) Record all metrics to a file
 B) Precompute expensive queries and store results as new time series
-C) Record alert history
+C) Record every alert that fired, so you can review the history of an incident later
 D) Create backup copies of metrics
 
 **Answer: B**
@@ -39,7 +39,7 @@ D) Create backup copies of metrics
 What does `for: 5m` mean in a Prometheus alert rule?
 
 A) Alert fires every 5 minutes
-B) Alert is evaluated every 5 minutes
+B) Prometheus checks the condition once every 5 minutes, to save CPU on large setups
 C) Alert only fires if condition is true for 5 consecutive minutes
 D) Alert expires after 5 minutes
 
@@ -62,7 +62,7 @@ What is the main advantage of Prometheus's pull-based architecture?
 
 A) Lower network overhead
 B) Easier to detect when targets are down
-C) Faster data collection
+C) Faster collection, because targets keep a connection open
 D) Simpler client configuration
 
 **Answer: B**
@@ -77,7 +77,7 @@ What is a "span" in distributed tracing?
 
 A) The total duration of a trace
 B) A single operation within a trace
-C) The time between two log messages
+C) The time that passes between two log messages
 D) A network connection
 
 **Answer: B**
@@ -98,7 +98,7 @@ D) Prometheus
 What is the main advantage of Grafana Tempo over Jaeger?
 
 A) Better UI
-B) Faster queries
+B) Faster search on any field, thanks to a full index of every span
 C) Lower storage costs (object storage, minimal indexing)
 D) More features
 
