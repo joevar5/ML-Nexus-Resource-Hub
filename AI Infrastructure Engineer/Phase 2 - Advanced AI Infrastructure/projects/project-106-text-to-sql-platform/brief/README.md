@@ -4,7 +4,7 @@ Wire the fine-tuned model, schema retrieval, gateway, and monitoring into one de
 
 **What's new vs Phase 1:** Fine-tuned model + RAG schema retrieval + gateway + monitoring
 **Prep:** Projects 101, 102 and 105 (Missions 1 to 3), then Stages 1 and 2 (103, 104)
-**Next:** [Project 107](../project-107-llm-routing-platform/arena.md) plugs this in as its `sql` expert
+**Next:** [Project 107](../../project-107-llm-routing-platform/brief/README.md) plugs this in as its `sql` expert
 
 ## What you bring in
 
@@ -18,15 +18,15 @@ Wire the fine-tuned model, schema retrieval, gateway, and monitoring into one de
 | Stage 1 · Project 103 | Schema retrieval |
 | Stage 2 · Project 104 | The gateway with tenants, quotas and guardrails |
 
-**Next:** [Stage 4 · Project 107 Routing Platform](../project-107-llm-routing-platform/arena.md)
+**Next:** [Stage 4 · Project 107 Routing Platform](../../project-107-llm-routing-platform/brief/README.md)
 
 ## Lessons that prepare you
 
-- [Lessons for Projects 101 to 105 (above)](../project-101-llm-serving-platform/arena.md)
-- [Lesson 08: LLM Infrastructure for Agents](../../lessons/mod-10-llm-infrastructure/08-llm-infrastructure-for-agents.md)
-- [Exercise 12: LLM Evaluation Harness](../../lessons/mod-10-llm-infrastructure/exercises/exercise-12-llm-evaluation-harness/README.md)
-- [Exercise 11: LLM Guardrails](../../lessons/mod-10-llm-infrastructure/exercises/exercise-11-llm-guardrails/README.md)
-- [Lesson 10: Text-to-SQL and Evaluation by Execution](../../lessons/mod-10-llm-infrastructure/10-text-to-sql-and-execution-eval.md)
+- [Lessons for Projects 101 to 105 (above)](../../project-101-llm-serving-platform/arena.md)
+- [Lesson 08: LLM Infrastructure for Agents](../../../lessons/mod-10-llm-infrastructure/08-llm-infrastructure-for-agents.md)
+- [Exercise 12: LLM Evaluation Harness](../../../lessons/mod-10-llm-infrastructure/exercises/exercise-12-llm-evaluation-harness/README.md)
+- [Exercise 11: LLM Guardrails](../../../lessons/mod-10-llm-infrastructure/exercises/exercise-11-llm-guardrails/README.md)
+- [Lesson 10: Text-to-SQL and Evaluation by Execution](../../../lessons/mod-10-llm-infrastructure/10-text-to-sql-and-execution-eval.md)
 
 ## Steps
 

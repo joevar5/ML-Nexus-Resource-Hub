@@ -32,14 +32,14 @@ If the router is not confident, it sends the request to `agent`. A wrong cheap a
 
 ## Lessons that prepare you
 
-- [Project 104: LLM Gateway and Multi-Tenant Platform](../project-104-llm-gateway-multitenant/arena.md)
-- [Project 106: Text-to-SQL Platform](../project-106-text-to-sql-platform/README.md)
-- [Exercise 08: LLM Cost Routing](../../lessons/mod-10-llm-infrastructure/exercises/exercise-08-llm-cost-routing/README.md)
-- [Exercise 13: Semantic Caching](../../lessons/mod-10-llm-infrastructure/exercises/exercise-13-semantic-caching/README.md)
-- [Exercise 11: LLM Guardrails](../../lessons/mod-10-llm-infrastructure/exercises/exercise-11-llm-guardrails/README.md)
-- [Exercise 12: LLM Evaluation Harness](../../lessons/mod-10-llm-infrastructure/exercises/exercise-12-llm-evaluation-harness/README.md)
-- [Lesson 08: LLM Infrastructure for Agents](../../lessons/mod-10-llm-infrastructure/08-llm-infrastructure-for-agents.md)
-- [Lesson 11: Autoscaling on Queue Depth with KEDA](../../lessons/mod-10-llm-infrastructure/11-autoscaling-on-queue-depth-keda.md)
+- [Project 104: LLM Gateway and Multi-Tenant Platform](../../project-104-llm-gateway-multitenant/brief/README.md)
+- [Project 106: Text-to-SQL Platform](../../project-106-text-to-sql-platform/brief/README.md)
+- [Exercise 08: LLM Cost Routing](../../../lessons/mod-10-llm-infrastructure/exercises/exercise-08-llm-cost-routing/README.md)
+- [Exercise 13: Semantic Caching](../../../lessons/mod-10-llm-infrastructure/exercises/exercise-13-semantic-caching/README.md)
+- [Exercise 11: LLM Guardrails](../../../lessons/mod-10-llm-infrastructure/exercises/exercise-11-llm-guardrails/README.md)
+- [Exercise 12: LLM Evaluation Harness](../../../lessons/mod-10-llm-infrastructure/exercises/exercise-12-llm-evaluation-harness/README.md)
+- [Lesson 08: LLM Infrastructure for Agents](../../../lessons/mod-10-llm-infrastructure/08-llm-infrastructure-for-agents.md)
+- [Lesson 11: Autoscaling on Queue Depth with KEDA](../../../lessons/mod-10-llm-infrastructure/11-autoscaling-on-queue-depth-keda.md)
 
 ## Steps
 

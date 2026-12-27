@@ -1,6 +1,6 @@
 # Module 02: Cloud Computing for ML — Answer Key
 
-> Detailed answer key with rationale, common mistakes, and lesson references for the [module quiz](../../../lessons/mod-02-cloud-computing/quizzes/module-quiz.md).
+> Detailed answer key with rationale, common mistakes, and lesson references for the old Module 02 quiz. That quiz has been removed; the [final quiz](../../../lessons/mod-02-cloud-computing/quizzes/final-quiz.md) has different questions.
 >
 > **Academic integrity:** For self-study after attempting the quiz. Do not use as a primary reference during the quiz.
 

@@ -7,15 +7,15 @@ Build retrieval that finds the right documents or tables, and measure how good i
 
 ## What you bring in
 
-**Final Project · Stage 1 of 4.** Index the **schemas of the database from [Project 102](../project-102-text-to-sql-finetuning/arena.md)**, not random documents: Stage 3 uses this retriever to pick the right tables for each question. Embeddings can run on the cluster from [Project 105](../project-105-gpu-cluster-autoscaling/arena.md).
+**Final Project · Stage 1 of 4.** Index the **schemas of the database from [Project 102](../../project-102-text-to-sql-finetuning/arena.md)**, not random documents: Stage 3 uses this retriever to pick the right tables for each question. Embeddings can run on the cluster from [Project 105](../../project-105-gpu-cluster-autoscaling/arena.md).
 
-**Next:** [Stage 2 · Project 104 Gateway](../project-104-llm-gateway-multitenant/arena.md)
+**Next:** [Stage 2 · Project 104 Gateway](../../project-104-llm-gateway-multitenant/brief/README.md)
 
 ## Lessons that prepare you
 
-- [Lesson 03: RAG Systems](../../lessons/mod-10-llm-infrastructure/03-rag-systems.md)
-- [Lesson 04: Vector Databases](../../lessons/mod-10-llm-infrastructure/04-vector-databases.md)
-- [Exercise 14: Hybrid Retrieval and Reranking](../../lessons/mod-10-llm-infrastructure/exercises/exercise-14-hybrid-retrieval-reranking/README.md)
+- [Lesson 03: RAG Systems](../../../lessons/mod-10-llm-infrastructure/03-rag-systems.md)
+- [Lesson 04: Vector Databases](../../../lessons/mod-10-llm-infrastructure/04-vector-databases.md)
+- [Exercise 14: Hybrid Retrieval and Reranking](../../../lessons/mod-10-llm-infrastructure/exercises/exercise-14-hybrid-retrieval-reranking/README.md)
 
 ## Steps
 

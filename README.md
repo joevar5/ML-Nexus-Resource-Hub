@@ -57,10 +57,10 @@ System Design is the difference between "It works on my local machine" and "It s
 * Search & Retrieval (RAG architectures, vector databases).
 * Ranking, Predictions, Trust & Safety, and computer‑vision pipelines.
 
-### 3. [ML and GenAI Projects](./ML%20and%20GenAI%20Projects)
+### 3. [ML and GenAI Projects](http://infradojo.joel-varghese.top/#projects)
 Real‑world, end‑to‑end projects. No toy datasets, no hello‑world models. Check out projects like **RecommedX** to see production‑ready implementations.
 
-### 4. [Research Paper Analysis](./Research%20Paper%20Analysis)
+### 4. [Research Paper Analysis](http://infradojo.joel-varghese.top/#papers)
 Summaries and breakdowns of cutting‑edge research. I read the math‑heavy papers so you don't have to fall asleep on page 12 of a LaTeX PDF.
 
 ---

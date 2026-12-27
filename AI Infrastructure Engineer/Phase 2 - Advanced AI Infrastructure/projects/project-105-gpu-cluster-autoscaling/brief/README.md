@@ -9,7 +9,7 @@ Needs a cloud GPU or a local cluster. Plan on a few dollars of rented GPU time.
 
 ## You'll carry this forward
 
-Mission 3's project. It runs the engine from [Project 101](../../project-101-llm-serving-platform/arena.md) serving the adapter from [Project 102](../../project-102-text-to-sql-finetuning/README.md). Every stage of the Final Project runs on this cluster: the gateway (Stage 2) sits in front of it, and the platform (Stage 3) and the router (Stage 4) deploy onto it.
+Mission 3's project. It runs the engine from [Project 101](../../project-101-llm-serving-platform/arena.md) serving the adapter from [Project 102](../../project-102-text-to-sql-finetuning/brief/README.md). Every stage of the Final Project runs on this cluster: the gateway (Stage 2) sits in front of it, and the platform (Stage 3) and the router (Stage 4) deploy onto it.
 
 ## Lessons that prepare you
 

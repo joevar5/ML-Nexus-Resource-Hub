@@ -9,7 +9,7 @@ Fine-tune a small code model with LoRA/QLoRA to turn business questions into saf
 ## You'll carry this forward
 
 Mission 2's project. Keep two things for the Final Project:
-- **The LoRA adapter.** Mission 3 serves it on the cluster, and Stage 3 ([Project 106](../project-106-text-to-sql-platform/README.md)) uses it to write SQL.
+- **The LoRA adapter.** Mission 3 serves it on the cluster, and Stage 3 ([Project 106](../../project-106-text-to-sql-platform/brief/README.md)) uses it to write SQL.
 - **The execution eval.** In Stage 3 it becomes the CI gate that fails the build if accuracy drops.
 
 ## Lessons that prepare you

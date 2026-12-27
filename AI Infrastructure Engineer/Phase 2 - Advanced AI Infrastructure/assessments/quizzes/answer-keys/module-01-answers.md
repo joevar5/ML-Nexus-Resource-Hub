@@ -1,6 +1,6 @@
 # Module 101: Foundations — Answer Key
 
-> Detailed answer key with rationale, common mistakes, and lesson references for the [module quiz](../../../lessons/mod-101-foundations/quizzes/module-quiz.md).
+> Detailed answer key with rationale, common mistakes, and lesson references for the Module 01 quiz.
 >
 > **Academic integrity:** This file is for self-study after attempting the quiz. Do not use it as a primary reference while taking the quiz.
 

@@ -1476,7 +1476,8 @@ function setupEventListeners() {
 
         // Handle local page anchor links (prevent changing SPA route hash)
         if (href.startsWith('#')) {
-            const targetElement = document.getElementById(decodeURIComponent(href.substring(1)));
+            const anchor = decodeURIComponent(href.substring(1));
+            const targetElement = document.getElementById(anchor) || document.getElementById(anchor.replace(/-+/g, '-')); // GitHub writes "A & B" as a--b, our heading ids as a-b
             if (!targetElement) return; // not an in-page anchor: an SPA route (lesson nav, Next button), let the hash change
             e.preventDefault();
             targetElement.scrollIntoView({ behavior: 'smooth' });

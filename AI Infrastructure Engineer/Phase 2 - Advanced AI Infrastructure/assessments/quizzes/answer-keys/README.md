@@ -9,8 +9,8 @@ is planned but not yet authored.
 
 | Module | Module quiz | Answer key |
 |---|---|---|
-| 101 Foundations | [module-quiz.md](../../../lessons/mod-101-foundations/quizzes/module-quiz.md) | _Planned_ |
-| 102 Cloud Computing | [module-quiz.md](../../../lessons/mod-02-cloud-computing/quizzes/module-quiz.md) | _Planned_ |
+| 101 Foundations | _No quiz file yet_ | _Planned_ |
+| 102 Cloud Computing | [final-quiz.md](../../../lessons/mod-02-cloud-computing/quizzes/final-quiz.md) | _Planned_ |
 | 106 MLOps | [module-quiz.md](../../../lessons/mod-06-mlops/quizzes/module-quiz.md) | _Planned_ |
 | 107 GPU Computing | [module-quiz.md](../../../lessons/mod-07-gpu-computing/quizzes/module-quiz.md) | _Planned_ |
 | 108 Monitoring & Observability | [module-quiz.md](../../../lessons/mod-08-monitoring-observability/quizzes/module-quiz.md) | _Planned_ |
