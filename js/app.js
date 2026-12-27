@@ -2220,7 +2220,8 @@ function getPhaseProgress(dir) {
 }
 
 function phasePrereqFor(decodedPath) {
-    const p = PHASE_PREREQS.find(x => decodedPath.startsWith(x.dir + '/'));
+    // Projects open straight away: they are shared as direct links (e.g. with recruiters). Lessons keep the reminder.
+    const p = PHASE_PREREQS.find(x => decodedPath.startsWith(x.dir + '/') && !decodedPath.startsWith(x.dir + '/projects/'));
     if (!p) return null;
     try { if (localStorage.getItem(p.key) === 'true') return null; } catch (e) { }
     return getPhaseProgress(p.prev).pct < 100 ? p : null;
