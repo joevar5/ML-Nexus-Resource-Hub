@@ -3632,23 +3632,19 @@ async function loadFile(filePath) {
             // so we extract math blocks first, replace with unique placeholders, parse the
             // markdown, then restore the original LaTeX for KaTeX to render correctly.
             const mathPlaceholders = [];
-            // Match display math ($$...$$) first, then inline math ($...$)
-            markdown = markdown.replace(/\$\$([\s\S]*?)\$\$/g, (match) => {
-                const id = `%%MATH_BLOCK_${mathPlaceholders.length}%%`;
-                mathPlaceholders.push(match);
-                return id;
-            });
-            markdown = markdown.replace(/(?<!\$)\$(?!\$)(.+?)\$(?!\$)/g, (match) => {
-                const id = `%%MATH_BLOCK_${mathPlaceholders.length}%%`;
-                mathPlaceholders.push(match);
-                return id;
+            // Code is matched first and left alone. Inline math follows pandoc's rule, so prices like
+            // "$5 to $10" stay text: no space just inside the $ signs, no digit right after the closing one.
+            markdown = markdown.replace(/(^ *(`{3,}|~{3,})[\s\S]*?^ *\2[ \t]*$|`[^`\n]+`)|\$\$([\s\S]+?)\$\$|(?<![\\$])\$(?![\s$])((?:\\.|[^$\\\n])*?)(?<![\s\\])\$(?![\d$])/gm, (match, code, fence, display, inline) => {
+                if (code) return match;
+                mathPlaceholders.push((display ? `$$${display}$$` : `\\(${inline}\\)`).replace(/</g, '&lt;'));
+                return `%%MATH_BLOCK_${mathPlaceholders.length - 1}%%`;
             });
 
             let parsedHtml = marked.parse(markdown);
 
             // Restore the original LaTeX blocks from placeholders
             mathPlaceholders.forEach((original, index) => {
-                parsedHtml = parsedHtml.replace(`%%MATH_BLOCK_${index}%%`, original);
+                parsedHtml = parsedHtml.replace(`%%MATH_BLOCK_${index}%%`, () => original); // a function, because "$$" in a replacement string means "$"
             });
 
             // If the mouse is hovering a diagram/image when navigation happens, the
@@ -3692,7 +3688,6 @@ async function loadFile(filePath) {
             renderMathInElement(markdownContentDiv, {
                 delimiters: [
                     { left: '$$', right: '$$', display: true },
-                    { left: '$', right: '$', display: false },
                     { left: '\\(', right: '\\)', display: false },
                     { left: '\\[', right: '\\]', display: true }
                 ],

@@ -3,6 +3,7 @@ level: Intermediate
 knows:
   - tool errors as data (Day 8)
   - chains and gates (Day 11a)
+scenes: agents/11b-check-and-revise.scenes.json
 ---
 
 # Day 11b: Check and Revise

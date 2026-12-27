@@ -27,7 +27,7 @@ Write `check_action_guardrail(tool_call, allowed_tools, limits)` matching the pa
 
 ### Question 1: Where Guardrails Apply
 
-**A refund agent is asked to approve a $500 refund, but its policy caps auto-approval at $50. Which guardrail layer should catch this?**
+**A refund agent is asked to approve a 500-dollar refund, but its policy caps auto-approval at 50 dollars. Which guardrail layer should catch this?**
 
 A) Input guardrail, before the request reaches the model
 B) Action guardrail, checking the proposed tool call before executing it

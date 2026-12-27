@@ -3,6 +3,7 @@ level: Intermediate
 knows:
   - workflow shapes and the check loop (Days 11a and 11b)
   - tracing and cost (Days 23 and 25)
+scenes: agents/26-agent-architecture.scenes.json
 ---
 
 # Day 26: Agent Architecture

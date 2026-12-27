@@ -1,0 +1,463 @@
+{
+ "title": "Check and revise",
+ "kind": "Loop",
+ "width": 1000,
+ "height": 680,
+ "parts": [
+  {
+   "id": "writer",
+   "label": "Writer",
+   "sub": "the model",
+   "icon": "edit_note",
+   "color": "violet",
+   "x": 190,
+   "y": 280,
+   "hidden": true
+  },
+  {
+   "id": "check",
+   "label": "Checker",
+   "sub": "tests or rules",
+   "icon": "fact_check",
+   "color": "sky",
+   "x": 540,
+   "y": 280,
+   "hidden": true
+  },
+  {
+   "id": "best",
+   "label": "Best draft",
+   "sub": "fewest issues",
+   "icon": "bookmark",
+   "color": "teal",
+   "x": 860,
+   "y": 490,
+   "hidden": true
+  },
+  {
+   "id": "ship",
+   "label": "Shipped",
+   "sub": "all tests pass",
+   "icon": "rocket_launch",
+   "color": "lime",
+   "x": 860,
+   "y": 280,
+   "hidden": true
+  },
+  {
+   "id": "human",
+   "label": "Person",
+   "sub": "reviews it",
+   "icon": "person",
+   "color": "slate",
+   "x": 540,
+   "y": 490,
+   "hidden": true
+  },
+  {
+   "id": "note",
+   "label": "Lesson note",
+   "sub": "kept between runs",
+   "icon": "sticky_note_2",
+   "color": "peach",
+   "x": 700,
+   "y": 280,
+   "hidden": true
+  },
+  {
+   "id": "find",
+   "label": "Search",
+   "sub": "your articles",
+   "icon": "search",
+   "color": "peach",
+   "x": 860,
+   "y": 280,
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "writer",
+   "check"
+  ],
+  [
+   "check",
+   "best"
+  ],
+  [
+   "check",
+   "ship"
+  ],
+  [
+   "best",
+   "human"
+  ],
+  [
+   "writer",
+   "note"
+  ],
+  [
+   "check",
+   "find"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "tries",
+   "label": "Try"
+  },
+  {
+   "id": "issues",
+   "label": "Open issues"
+  },
+  {
+   "id": "status",
+   "label": "Status"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Blind",
+   "icon": "visibility_off",
+   "title": "1 · \"Are you sure?\" adds nothing new",
+   "show": [
+    "writer"
+   ],
+   "active": [],
+   "warn": [
+    "writer"
+   ],
+   "flows": [],
+   "caption": "Same knowledge, same blind spots.",
+   "explain": [
+    "Ask a model to check its own answer with no outside facts and it has nothing new to work with.",
+    "It may even talk itself out of a right answer. **First ask: what does my checker know that the writer didn't?**"
+   ],
+   "counters": {
+    "tries": "1",
+    "issues": "unknown",
+    "status": "just a claim"
+   },
+   "tags": [
+    {
+     "on": "writer",
+     "text": "\"Yes, looks right!\"",
+     "kind": "err"
+    }
+   ]
+  },
+  {
+   "name": "Try 1",
+   "icon": "looks_one",
+   "title": "2 · Try 1: the tests find a real problem",
+   "show": [
+    "writer",
+    "check",
+    "best"
+   ],
+   "active": [
+    "writer",
+    "check",
+    "best"
+   ],
+   "warn": [],
+   "flows": [
+    {
+     "from": "writer",
+     "to": "check",
+     "label": "refund() v1",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "check",
+     "to": "writer",
+     "label": "got None, not 0",
+     "delay": 1.6,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "check",
+     "to": "best",
+     "label": "save v1: 2 issues",
+     "delay": 3,
+     "dur": 3
+    }
+   ],
+   "caption": "The feedback says exactly what broke.",
+   "explain": [
+    "The checker runs the code. It knows something the writer didn't: what the code **really** does.",
+    "\"Failed\" would teach nothing. \"refund(0) returned None, expected 0\" tells the writer what to change."
+   ],
+   "counters": {
+    "tries": "1 of 3",
+    "issues": "2",
+    "status": "revise"
+   },
+   "tags": []
+  },
+  {
+   "name": "Try 2",
+   "icon": "looks_two",
+   "title": "3 · Try 2: one issue left",
+   "show": [
+    "writer",
+    "check",
+    "best"
+   ],
+   "active": [
+    "writer",
+    "check",
+    "best"
+   ],
+   "warn": [],
+   "flows": [
+    {
+     "from": "writer",
+     "to": "check",
+     "label": "refund() v2",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "check",
+     "to": "writer",
+     "label": "-5 was accepted",
+     "delay": 1.6,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "check",
+     "to": "best",
+     "label": "save v2: 1 issue",
+     "delay": 3,
+     "dur": 3
+    }
+   ],
+   "caption": "Each try starts with one new fact.",
+   "explain": [
+    "Zero is fixed. Now the tests show that a negative amount is accepted.",
+    "v2 has fewer issues than v1, so it becomes the best draft so far."
+   ],
+   "counters": {
+    "tries": "2 of 3",
+    "issues": "1",
+    "status": "revise"
+   },
+   "tags": []
+  },
+  {
+   "name": "Try 3",
+   "icon": "looks_3",
+   "title": "4 · Try 3: passed, so it ships",
+   "show": [
+    "writer",
+    "check",
+    "ship"
+   ],
+   "active": [
+    "writer",
+    "check",
+    "ship"
+   ],
+   "warn": [],
+   "flows": [
+    {
+     "from": "writer",
+     "to": "check",
+     "label": "refund() v3",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "check",
+     "to": "ship",
+     "label": "all tests pass",
+     "delay": 1.6,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "The checker decides it's done, not the writer.",
+   "explain": [
+    "v3 passes every test and ships.",
+    "Every draft was checked, **including the last one**. Loops that write a draft after the final check throw that work away."
+   ],
+   "counters": {
+    "tries": "3 of 3",
+    "issues": "0",
+    "status": "passed"
+   },
+   "tags": [
+    {
+     "on": "check",
+     "text": "0 issues",
+     "kind": "ok"
+    }
+   ]
+  },
+  {
+   "name": "No luck",
+   "icon": "front_hand",
+   "title": "5 · If try 3 is worse, keep the best one",
+   "show": [
+    "writer",
+    "check",
+    "best",
+    "human"
+   ],
+   "active": [
+    "writer",
+    "best",
+    "human"
+   ],
+   "warn": [
+    "check"
+   ],
+   "flows": [
+    {
+     "from": "writer",
+     "to": "check",
+     "label": "refund() v3",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "check",
+     "to": "writer",
+     "label": "3 issues now",
+     "delay": 1.4,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "best",
+     "to": "human",
+     "label": "v2 + its open issue",
+     "delay": 2.8,
+     "dur": 3
+    }
+   ],
+   "caption": "Stop, hand over v2, and say it did not pass.",
+   "explain": [
+    "Another run goes badly: v3 broke something that used to work. The newest draft isn't always the best.",
+    "The tries are used up, so a person gets **v2 with its open issue**, marked `needs_review`."
+   ],
+   "counters": {
+    "tries": "3 of 3",
+    "issues": "1 in best draft",
+    "status": "needs_review"
+   },
+   "tags": [
+    {
+     "on": "best",
+     "text": "keeps v2"
+    }
+   ]
+  },
+  {
+   "name": "Remember",
+   "icon": "sticky_note_2",
+   "title": "6 · Leave a note for the next run",
+   "show": [
+    "writer",
+    "note"
+   ],
+   "active": [
+    "writer",
+    "note"
+   ],
+   "warn": [],
+   "flows": [
+    {
+     "from": "writer",
+     "to": "note",
+     "label": "\"check the order date first\"",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "note",
+     "to": "writer",
+     "label": "read at the next start",
+     "delay": 1.8,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "The model hasn't changed. It starts with better information.",
+   "explain": [
+    "After a failed run, the agent writes one line about what went wrong. The next run reads it first. This is called **Reflexion**.",
+    "It needs a pass or fail signal you can trust. A wrong signal saves a wrong lesson."
+   ],
+   "counters": {
+    "tries": "next run",
+    "issues": "—",
+    "status": "lesson saved"
+   },
+   "tags": []
+  },
+  {
+   "name": "Search",
+   "icon": "search",
+   "title": "7 · The same check works for search",
+   "show": [
+    "writer",
+    "check",
+    "find"
+   ],
+   "active": [
+    "writer",
+    "check",
+    "find"
+   ],
+   "warn": [],
+   "flows": [
+    {
+     "from": "check",
+     "to": "find",
+     "label": "wrong topic, reword it",
+     "delay": 0,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "find",
+     "to": "check",
+     "label": "refund policy",
+     "delay": 1.4,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "check",
+     "to": "writer",
+     "label": "good, now answer",
+     "delay": 2.8,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Check what you found before you answer from it.",
+   "explain": [
+    "Plain RAG answers with whatever came back first. **Agentic RAG** checks it and searches again, twice at most.",
+    "Still weak? Say \"I couldn't find that.\" That beats a confident wrong answer."
+   ],
+   "counters": {
+    "tries": "search 2 of 2",
+    "issues": "0",
+    "status": "safe to answer"
+   },
+   "tags": [
+    {
+     "on": "find",
+     "text": "first hit: gift cards",
+     "kind": "err"
+    }
+   ],
+   "callouts": []
+  }
+ ]
+}

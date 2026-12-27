@@ -34,7 +34,7 @@ Suppose your agent books the right flight 90% of the time. Run a test once and i
 
 Same agent, very different story. Use pass@k when a retry is free, such as code with tests to check it. Use pass^k when each customer gets one try, which is most products. The sums assume the tries are independent. In practice, run each case several times and count.
 
-Track **cost per success** too: total spend divided by tasks that worked. An agent at $0.02 a run that succeeds 40% of the time costs $0.05 per success. One at $0.04 that succeeds 95% of the time costs about $0.042. The "cheap" one is more expensive.
+Track **cost per success** too: total spend divided by tasks that worked. An agent that costs 2 cents a run and succeeds 40% of the time costs 5 cents per success. One that costs 4 cents and succeeds 95% of the time costs about 4.2 cents. The "cheap" one is more expensive.
 
 ## Coding Problem
 

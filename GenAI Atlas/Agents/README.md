@@ -70,7 +70,7 @@ From Day 5 on, each lesson has four parts. Days 1–4 are shorter: an animation 
 
 | Part | What you do |
 |---|---|
-| **Concept** | A short read. Days 1–6 open with a **Watch it** animation. |
+| **Concept** | A short read. Days 1–6, 11a, 11b and 26 open with a **Watch it** animation. |
 | **Coding problem** | Build the idea in Python. No real APIs needed. |
 | **Quiz** | A few questions to check you got it. |
 | **Interview practice** | Answer it out loud the way you would in an interview. |
@@ -104,8 +104,8 @@ Give the loop tools, handle every way a tool call goes wrong, and learn when pla
   <li><a href="Phase%202%20-%20Tools%20and%20Execution/09-retries-and-fallbacks.md"><b>Day 9: Retries and Fallbacks</b><span>Backoff with jitter, retry limits and a fallback path.</span><em>Read + code</em></a></li>
   <li><a href="Phase%202%20-%20Tools%20and%20Execution/10-structured-output.md"><b>Day 10: Structured Output</b><span>Make the model's reply parse every time.</span><em>Read + code</em></a></li>
   <li><a href="Phase%202%20-%20Tools%20and%20Execution/11-multi-step-tool-use.md"><b>Day 11: Multi-Step Tool Use</b><span>Chain search → read → edit → test without losing the thread.</span><em>Read + code</em></a></li>
-  <li><a href="Phase%202%20-%20Tools%20and%20Execution/11a-chain-route-split.md"><b>Day 11a: Chain, Route, Split</b><span>When the steps are known, let code run them and keep the model for the work.</span><em>Read + code</em></a></li>
-  <li><a href="Phase%202%20-%20Tools%20and%20Execution/11b-check-and-revise.md"><b>Day 11b: Check and Revise</b><span>A second try helps only if the checker knows something the writer didn't.</span><em>Read + code</em></a></li>
+  <li><a href="Phase%202%20-%20Tools%20and%20Execution/11a-chain-route-split.md"><b>Day 11a: Chain, Route, Split</b><span>When the steps are known, let code run them and keep the model for the work.</span><em>Watch it</em></a></li>
+  <li><a href="Phase%202%20-%20Tools%20and%20Execution/11b-check-and-revise.md"><b>Day 11b: Check and Revise</b><span>A second try helps only if the checker knows something the writer didn't.</span><em>Watch it</em></a></li>
   <li><a href="Phase%202%20-%20Tools%20and%20Execution/12-mini-project-research-assistant.md"><b>Day 12: Mini Project — Research Assistant</b><span>Search, read and synthesize: Days 6–11 in one agent.</span><em>Project</em></a></li>
 </ol>
 
@@ -138,7 +138,7 @@ Make it safe, observable and cheap.
   <li><a href="Phase%204%20-%20Production/23-observability.md"><b>Day 23: Observability</b><span>Trace every LLM and tool call so a failed run can be rebuilt.</span><em>Read + code</em></a></li>
   <li><a href="Phase%204%20-%20Production/24-debugging-agents.md"><b>Day 24: Debugging Agents</b><span>Find the first wrong step from the trace alone.</span><em>Read + code</em></a></li>
   <li><a href="Phase%204%20-%20Production/25-cost-and-latency.md"><b>Day 25: Cost and Latency</b><span>Where the tokens and seconds go, and the lever for each.</span><em>Read + code</em></a></li>
-  <li><a href="Phase%204%20-%20Production/26-agent-architecture.md"><b>Day 26: Agent Architecture</b><span>One agent or several, four ways they work together, and how to pick.</span><em>Read + code</em></a></li>
+  <li><a href="Phase%204%20-%20Production/26-agent-architecture.md"><b>Day 26: Agent Architecture</b><span>One agent or several, four ways they work together, and how to pick.</span><em>Watch it</em></a></li>
 </ol>
 
 ---

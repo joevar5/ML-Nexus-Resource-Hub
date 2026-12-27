@@ -1,0 +1,486 @@
+{
+ "title": "Agent architecture",
+ "kind": "Design",
+ "width": 1000,
+ "height": 680,
+ "parts": [
+  {
+   "id": "one",
+   "label": "One agent",
+   "sub": "one loop, one trace",
+   "icon": "smart_toy",
+   "color": "violet",
+   "x": 300,
+   "y": 340,
+   "hidden": true
+  },
+  {
+   "id": "tools",
+   "label": "20 tools",
+   "sub": "many look alike",
+   "icon": "build",
+   "color": "peach",
+   "x": 700,
+   "y": 340,
+   "hidden": true
+  },
+  {
+   "id": "sup",
+   "label": "Supervisor",
+   "sub": "gives out the work",
+   "icon": "account_tree",
+   "color": "violet",
+   "x": 230,
+   "y": 365,
+   "hidden": true
+  },
+  {
+   "id": "res",
+   "label": "Research",
+   "sub": "3 tools",
+   "icon": "search",
+   "color": "sky",
+   "x": 720,
+   "y": 190,
+   "hidden": true
+  },
+  {
+   "id": "wri",
+   "label": "Writer",
+   "sub": "2 tools",
+   "icon": "edit_note",
+   "color": "peach",
+   "x": 720,
+   "y": 365,
+   "hidden": true
+  },
+  {
+   "id": "rev",
+   "label": "Reviewer",
+   "sub": "2 tools",
+   "icon": "fact_check",
+   "color": "lime",
+   "x": 720,
+   "y": 540,
+   "hidden": true
+  },
+  {
+   "id": "cust",
+   "label": "Customer",
+   "sub": "in one chat",
+   "icon": "person",
+   "color": "slate",
+   "x": 140,
+   "y": 440,
+   "hidden": true
+  },
+  {
+   "id": "tri",
+   "label": "Triage agent",
+   "sub": "finds the topic",
+   "icon": "alt_route",
+   "color": "violet",
+   "x": 480,
+   "y": 240,
+   "hidden": true
+  },
+  {
+   "id": "bill",
+   "label": "Billing agent",
+   "sub": "takes over",
+   "icon": "payments",
+   "color": "peach",
+   "x": 820,
+   "y": 440,
+   "hidden": true
+  },
+  {
+   "id": "chat",
+   "label": "Normal chat",
+   "sub": "the baseline",
+   "icon": "chat",
+   "color": "slate",
+   "x": 180,
+   "y": 340,
+   "hidden": true
+  },
+  {
+   "id": "solo",
+   "label": "One agent",
+   "sub": "about 4 times",
+   "icon": "smart_toy",
+   "color": "violet",
+   "x": 500,
+   "y": 340,
+   "hidden": true
+  },
+  {
+   "id": "multi",
+   "label": "Agent team",
+   "sub": "about 15 times",
+   "icon": "groups",
+   "color": "peach",
+   "x": 820,
+   "y": 340,
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "one",
+   "tools"
+  ],
+  [
+   "sup",
+   "res"
+  ],
+  [
+   "sup",
+   "wri"
+  ],
+  [
+   "sup",
+   "rev"
+  ],
+  [
+   "cust",
+   "tri"
+  ],
+  [
+   "tri",
+   "bill"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "agents",
+   "label": "Agents"
+  },
+  {
+   "id": "tools",
+   "label": "Tools each"
+  },
+  {
+   "id": "cost",
+   "label": "Tokens vs a chat"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "One agent",
+   "icon": "smart_toy",
+   "title": "1 · One agent, 20 tools",
+   "show": [
+    "one",
+    "tools"
+   ],
+   "active": [
+    "one"
+   ],
+   "warn": [
+    "tools"
+   ],
+   "flows": [
+    {
+     "from": "one",
+     "to": "tools",
+     "label": "search_orders?",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "tools",
+     "to": "one",
+     "label": "wrong tool",
+     "delay": 1.6,
+     "dur": 3,
+     "kind": "err"
+    }
+   ],
+   "caption": "Easy to debug, but look-alike tools cause wrong picks.",
+   "explain": [
+    "One loop and one trace: this is where to start.",
+    "The trouble comes when tools look alike and the prompt grows to three pages. Try clearer tool descriptions first."
+   ],
+   "counters": {
+    "agents": "1",
+    "tools": "20",
+    "cost": "about 4×"
+   },
+   "tags": [
+    {
+     "on": "tools",
+     "text": "20 to choose from",
+     "kind": "err"
+    }
+   ]
+  },
+  {
+   "name": "Split",
+   "icon": "account_tree",
+   "title": "2 · Split by role, not by tool count",
+   "show": [
+    "sup",
+    "res",
+    "wri",
+    "rev"
+   ],
+   "active": [
+    "sup",
+    "res",
+    "wri",
+    "rev"
+   ],
+   "warn": [],
+   "flows": [
+    {
+     "from": "sup",
+     "to": "res",
+     "label": "find the causes",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "sup",
+     "to": "wri",
+     "label": "write the report",
+     "delay": 1.2,
+     "dur": 3
+    },
+    {
+     "from": "sup",
+     "to": "rev",
+     "label": "check the numbers",
+     "delay": 2.4,
+     "dur": 3
+    }
+   ],
+   "caption": "Three jobs you'd give to three different people.",
+   "explain": [
+    "Research, writing and review are different jobs. Each worker gets a short prompt and picks from 2 or 3 tools.",
+    "Fifteen tools that all look up data are **one** job. Splitting those only adds hand-offs."
+   ],
+   "counters": {
+    "agents": "4",
+    "tools": "2 or 3",
+    "cost": "about 15×"
+   },
+   "tags": []
+  },
+  {
+   "name": "Vague brief",
+   "icon": "report",
+   "title": "3 · A worker sees only its brief",
+   "show": [
+    "sup",
+    "res",
+    "wri",
+    "rev"
+   ],
+   "active": [
+    "sup",
+    "wri",
+    "rev"
+   ],
+   "warn": [
+    "res"
+   ],
+   "flows": [
+    {
+     "from": "sup",
+     "to": "res",
+     "label": "\"look into refunds\"",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "res",
+     "to": "sup",
+     "label": "\"refunds are normal\"",
+     "delay": 1.8,
+     "dur": 3,
+     "kind": "err"
+    }
+   ],
+   "caption": "Whatever the supervisor doesn't pass on is lost.",
+   "explain": [
+    "The worker can't see the conversation. It doesn't know which month, or compared with what.",
+    "So it guesses, and the supervisor repeats that guess as a fact."
+   ],
+   "counters": {
+    "agents": "4",
+    "tools": "2 or 3",
+    "cost": "about 15×"
+   },
+   "tags": [
+    {
+     "on": "sup",
+     "text": "never said which month",
+     "kind": "err"
+    }
+   ]
+  },
+  {
+   "name": "Full brief",
+   "icon": "assignment",
+   "title": "4 · Say what you need, and ask for proof",
+   "show": [
+    "sup",
+    "res",
+    "wri",
+    "rev"
+   ],
+   "active": [
+    "sup",
+    "res",
+    "wri",
+    "rev"
+   ],
+   "warn": [],
+   "flows": [
+    {
+     "from": "sup",
+     "to": "res",
+     "label": "the full brief",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "res",
+     "to": "sup",
+     "label": "62% late + 40 ids",
+     "delay": 1.8,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Goal, context, limits, and what to send back.",
+   "explain": [
+    "\"Why did refunds rise in November, compared with August to October? At most 10 searches. Give ticket ids.\"",
+    "The worker's 10 searches stay with the worker. Only the answer and its **evidence** come back, so it can be checked."
+   ],
+   "counters": {
+    "agents": "4",
+    "tools": "2 or 3",
+    "cost": "about 15×"
+   },
+   "tags": [
+    {
+     "on": "sup",
+     "text": "evidence attached",
+     "kind": "ok"
+    }
+   ]
+  },
+  {
+   "name": "Handoff",
+   "icon": "swap_horiz",
+   "title": "5 · Handoff: pass the whole conversation",
+   "show": [
+    "cust",
+    "tri",
+    "bill"
+   ],
+   "active": [
+    "cust",
+    "tri",
+    "bill"
+   ],
+   "warn": [],
+   "flows": [
+    {
+     "from": "cust",
+     "to": "tri",
+     "label": "\"I was charged twice\"",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "tri",
+     "to": "bill",
+     "label": "the full chat",
+     "delay": 1.5,
+     "dur": 3
+    },
+    {
+     "from": "bill",
+     "to": "cust",
+     "label": "\"I see both charges\"",
+     "delay": 3,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "No supervisor. The next agent takes over the chat.",
+   "explain": [
+    "This suits support chats. The customer doesn't have to repeat anything.",
+    "Limit the number of handoffs, or two agents can keep passing the customer back and forth."
+   ],
+   "counters": {
+    "agents": "2",
+    "tools": "a few",
+    "cost": "depends"
+   },
+   "tags": []
+  },
+  {
+   "name": "Cost",
+   "icon": "payments",
+   "title": "6 · What a team costs",
+   "show": [
+    "chat",
+    "solo",
+    "multi"
+   ],
+   "active": [
+    "chat",
+    "solo",
+    "multi"
+   ],
+   "warn": [],
+   "flows": [],
+   "caption": "Split only when the result is worth the extra tokens.",
+   "explain": [
+    "Anthropic measured its own systems: an agent used about **4 times** the tokens of a chat, and a multi-agent system about **15 times**.",
+    "The rule for the whole lesson: **the simplest design that passes your evals wins.**"
+   ],
+   "counters": {
+    "agents": "1 vs a team",
+    "tools": "—",
+    "cost": "4× vs 15×"
+   },
+   "tags": [],
+   "meters": {
+    "m1": 1,
+    "m2": 4,
+    "m3": 15
+   }
+  }
+ ],
+ "meters": [
+  {
+   "id": "m1",
+   "label": "tokens",
+   "on": "chat",
+   "max": 15,
+   "unit": "×",
+   "warnAt": 15
+  },
+  {
+   "id": "m2",
+   "label": "tokens",
+   "on": "solo",
+   "max": 15,
+   "unit": "×",
+   "warnAt": 15
+  },
+  {
+   "id": "m3",
+   "label": "tokens",
+   "on": "multi",
+   "max": 15,
+   "unit": "×",
+   "warnAt": 15
+  }
+ ]
+}

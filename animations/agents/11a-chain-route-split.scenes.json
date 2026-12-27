@@ -1,0 +1,685 @@
+{
+ "title": "Chain, route, split",
+ "kind": "Workflow",
+ "width": 1000,
+ "height": 680,
+ "parts": [
+  {
+   "id": "msg",
+   "label": "Customer",
+   "sub": "order #4821",
+   "icon": "person",
+   "color": "slate",
+   "x": 110,
+   "y": 365,
+   "hidden": true
+  },
+  {
+   "id": "ext",
+   "label": "Extract facts",
+   "sub": "step 1",
+   "icon": "find_in_page",
+   "color": "violet",
+   "x": 300,
+   "y": 365,
+   "hidden": true
+  },
+  {
+   "id": "g1",
+   "label": "Gate",
+   "sub": "plain code",
+   "icon": "rule",
+   "color": "sky",
+   "x": 490,
+   "y": 365,
+   "hidden": true
+  },
+  {
+   "id": "draft",
+   "label": "Draft reply",
+   "sub": "step 2",
+   "icon": "edit_note",
+   "color": "peach",
+   "x": 680,
+   "y": 365,
+   "hidden": true
+  },
+  {
+   "id": "out",
+   "label": "Fix the tone",
+   "sub": "step 3",
+   "icon": "done_all",
+   "color": "lime",
+   "x": 870,
+   "y": 365,
+   "hidden": true
+  },
+  {
+   "id": "router",
+   "label": "Router",
+   "sub": "small, cheap model",
+   "icon": "alt_route",
+   "color": "violet",
+   "x": 400,
+   "y": 365,
+   "hidden": true
+  },
+  {
+   "id": "refund",
+   "label": "Refund prompt",
+   "sub": "2 tools",
+   "icon": "payments",
+   "color": "peach",
+   "x": 780,
+   "y": 190,
+   "hidden": true
+  },
+  {
+   "id": "bug",
+   "label": "Bug prompt",
+   "sub": "3 tools",
+   "icon": "bug_report",
+   "color": "sky",
+   "x": 780,
+   "y": 365,
+   "hidden": true
+  },
+  {
+   "id": "ask",
+   "label": "Ask customer",
+   "sub": "when unclear",
+   "icon": "help",
+   "color": "teal",
+   "x": 560,
+   "y": 540,
+   "hidden": true
+  },
+  {
+   "id": "reply",
+   "label": "Reply draft",
+   "sub": "to be checked",
+   "icon": "edit_note",
+   "color": "slate",
+   "x": 140,
+   "y": 365,
+   "hidden": true
+  },
+  {
+   "id": "a",
+   "label": "Facts right?",
+   "sub": "call 1",
+   "icon": "fact_check",
+   "color": "violet",
+   "x": 470,
+   "y": 190,
+   "hidden": true
+  },
+  {
+   "id": "b",
+   "label": "Polite?",
+   "sub": "call 2",
+   "icon": "sentiment_satisfied",
+   "color": "sky",
+   "x": 470,
+   "y": 365,
+   "hidden": true
+  },
+  {
+   "id": "c",
+   "label": "Private data?",
+   "sub": "call 3",
+   "icon": "lock",
+   "color": "peach",
+   "x": 470,
+   "y": 540,
+   "hidden": true
+  },
+  {
+   "id": "join",
+   "label": "Combine",
+   "sub": "plain code",
+   "icon": "merge",
+   "color": "lime",
+   "x": 820,
+   "y": 365,
+   "hidden": true
+  },
+  {
+   "id": "v1",
+   "label": "Vote 1",
+   "sub": "is this fraud?",
+   "icon": "how_to_vote",
+   "color": "violet",
+   "x": 470,
+   "y": 190,
+   "hidden": true
+  },
+  {
+   "id": "v2",
+   "label": "Vote 2",
+   "sub": "is this fraud?",
+   "icon": "how_to_vote",
+   "color": "sky",
+   "x": 470,
+   "y": 365,
+   "hidden": true
+  },
+  {
+   "id": "v3",
+   "label": "Vote 3",
+   "sub": "is this fraud?",
+   "icon": "how_to_vote",
+   "color": "peach",
+   "x": 470,
+   "y": 540,
+   "hidden": true
+  },
+  {
+   "id": "order",
+   "label": "Order #4821",
+   "sub": "is this fraud?",
+   "icon": "edit_note",
+   "color": "slate",
+   "x": 140,
+   "y": 365,
+   "hidden": true
+  }
+ ],
+ "links": [
+  [
+   "msg",
+   "ext"
+  ],
+  [
+   "ext",
+   "g1"
+  ],
+  [
+   "g1",
+   "draft"
+  ],
+  [
+   "draft",
+   "out"
+  ],
+  [
+   "msg",
+   "router"
+  ],
+  [
+   "router",
+   "refund"
+  ],
+  [
+   "router",
+   "bug"
+  ],
+  [
+   "router",
+   "ask"
+  ],
+  [
+   "reply",
+   "a"
+  ],
+  [
+   "reply",
+   "b"
+  ],
+  [
+   "reply",
+   "c"
+  ],
+  [
+   "a",
+   "join"
+  ],
+  [
+   "b",
+   "join"
+  ],
+  [
+   "c",
+   "join"
+  ],
+  [
+   "order",
+   "v1"
+  ],
+  [
+   "v1",
+   "join"
+  ],
+  [
+   "order",
+   "v2"
+  ],
+  [
+   "v2",
+   "join"
+  ],
+  [
+   "order",
+   "v3"
+  ],
+  [
+   "v3",
+   "join"
+  ]
+ ],
+ "counters": [
+  {
+   "id": "who",
+   "label": "Next step chosen by"
+  },
+  {
+   "id": "calls",
+   "label": "Model calls"
+  },
+  {
+   "id": "right",
+   "label": "Right answers"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Chain",
+   "icon": "linear_scale",
+   "title": "1 · Chain: one step feeds the next",
+   "show": [
+    "msg",
+    "ext",
+    "g1",
+    "draft",
+    "out"
+   ],
+   "active": [
+    "msg",
+    "ext",
+    "g1",
+    "draft",
+    "out"
+   ],
+   "warn": [],
+   "flows": [
+    {
+     "from": "msg",
+     "to": "ext",
+     "label": "\"refund?\"",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "ext",
+     "to": "g1",
+     "label": "order: 4821",
+     "delay": 1,
+     "dur": 3
+    },
+    {
+     "from": "g1",
+     "to": "draft",
+     "label": "ok",
+     "delay": 2,
+     "dur": 3
+    },
+    {
+     "from": "draft",
+     "to": "out",
+     "label": "reply draft",
+     "delay": 3,
+     "dur": 3
+    }
+   ],
+   "caption": "The steps never change, so code runs them in order.",
+   "explain": [
+    "Every question about order #4821 takes the same three steps. **The model does the work inside each step. Your code decides what comes next.**",
+    "If each step is right 95% of the time, all three are right only about **86%** of the time."
+   ],
+   "counters": {
+    "who": "your code",
+    "calls": "3",
+    "right": "86%"
+   },
+   "tags": []
+  },
+  {
+   "name": "Gate",
+   "icon": "rule",
+   "title": "2 · A gate catches a bad step early",
+   "show": [
+    "msg",
+    "ext",
+    "g1",
+    "draft",
+    "out"
+   ],
+   "active": [
+    "msg",
+    "ext",
+    "g1",
+    "draft",
+    "out"
+   ],
+   "warn": [],
+   "flows": [
+    {
+     "from": "ext",
+     "to": "g1",
+     "label": "order: none",
+     "delay": 0,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "g1",
+     "to": "ext",
+     "label": "try again",
+     "delay": 1.3,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "ext",
+     "to": "g1",
+     "label": "order: 4821",
+     "delay": 2.6,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Catch the mistake here, before it spreads to the reply.",
+   "explain": [
+    "The first try missed the order number. The gate is one line of code: is there a number? If not, run that step again.",
+    "With every bad step caught and retried once, the chain reaches about **99%**. Real gates miss some, so measure yours."
+   ],
+   "counters": {
+    "who": "your code",
+    "calls": "4",
+    "right": "about 99%"
+   },
+   "tags": [
+    {
+     "on": "g1",
+     "text": "caught it",
+     "kind": "ok"
+    }
+   ]
+  },
+  {
+   "name": "Route",
+   "icon": "alt_route",
+   "title": "3 · Route: sort first, then handle",
+   "show": [
+    "msg",
+    "router",
+    "refund",
+    "bug",
+    "ask"
+   ],
+   "active": [
+    "msg",
+    "router",
+    "refund",
+    "bug",
+    "ask"
+   ],
+   "warn": [],
+   "flows": [
+    {
+     "from": "msg",
+     "to": "router",
+     "label": "\"The app crashed\"",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "router",
+     "to": "bug",
+     "label": "label: bug",
+     "delay": 1.4,
+     "dur": 3
+    }
+   ],
+   "caption": "Each prompt stays short and gets only its own tools.",
+   "explain": [
+    "A small, cheap model picks a label. Code sends the message to the prompt built for it.",
+    "Now a fix to the refund prompt can't break the bug replies."
+   ],
+   "counters": {
+    "who": "your code",
+    "calls": "2",
+    "right": "—"
+   },
+   "tags": []
+  },
+  {
+   "name": "Unclear",
+   "icon": "help",
+   "title": "4 · When it fits two labels, ask",
+   "show": [
+    "msg",
+    "router",
+    "refund",
+    "bug",
+    "ask"
+   ],
+   "active": [
+    "msg",
+    "router",
+    "refund",
+    "bug",
+    "ask"
+   ],
+   "warn": [],
+   "flows": [
+    {
+     "from": "msg",
+     "to": "router",
+     "label": "\"crash + refund\"",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "router",
+     "to": "ask",
+     "label": "unclear",
+     "delay": 1.4,
+     "dur": 3
+    },
+    {
+     "from": "ask",
+     "to": "msg",
+     "label": "\"Refund, or the app?\"",
+     "delay": 2.8,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Always give the router a way to say \"I'm not sure\".",
+   "explain": [
+    "This message is about a crash **and** a refund. Without an \"unclear\" label, the router has to guess.",
+    "Asking costs one message. A wrong guess sends the customer to the wrong place."
+   ],
+   "counters": {
+    "who": "your code",
+    "calls": "1",
+    "right": "asks first"
+   },
+   "tags": [
+    {
+     "on": "router",
+     "text": "refund + bug"
+    }
+   ]
+  },
+  {
+   "name": "Sections",
+   "icon": "call_split",
+   "title": "5 · Split: three different checks at once",
+   "show": [
+    "reply",
+    "a",
+    "b",
+    "c",
+    "join"
+   ],
+   "active": [
+    "reply",
+    "a",
+    "b",
+    "c",
+    "join"
+   ],
+   "warn": [],
+   "flows": [
+    {
+     "from": "reply",
+     "to": "a",
+     "label": "reply",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "reply",
+     "to": "b",
+     "label": "reply",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "reply",
+     "to": "c",
+     "label": "reply",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "a",
+     "to": "join",
+     "label": "ok",
+     "delay": 1.8,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "b",
+     "to": "join",
+     "label": "ok",
+     "delay": 1.8,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "c",
+     "to": "join",
+     "label": "shows an email address",
+     "delay": 1.8,
+     "dur": 3,
+     "kind": "err"
+    }
+   ],
+   "caption": "They don't depend on each other, so run them side by side.",
+   "explain": [
+    "Each call looks for **one** problem. You wait only for the slowest call, not for all three in a row.",
+    "Here the third check finds a customer's email address, so the reply goes to a person."
+   ],
+   "counters": {
+    "who": "your code",
+    "calls": "3 at once",
+    "right": "1 problem found"
+   },
+   "tags": [
+    {
+     "on": "join",
+     "text": "send to a person",
+     "kind": "err"
+    }
+   ]
+  },
+  {
+   "name": "Votes",
+   "icon": "how_to_vote",
+   "title": "6 · Split: the same question, three votes",
+   "show": [
+    "order",
+    "v1",
+    "v2",
+    "v3",
+    "join"
+   ],
+   "active": [
+    "order",
+    "v1",
+    "v2",
+    "v3",
+    "join"
+   ],
+   "warn": [],
+   "flows": [
+    {
+     "from": "order",
+     "to": "v1",
+     "label": "fraud?",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "order",
+     "to": "v2",
+     "label": "fraud?",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "order",
+     "to": "v3",
+     "label": "fraud?",
+     "delay": 0,
+     "dur": 3
+    },
+    {
+     "from": "v1",
+     "to": "join",
+     "label": "yes",
+     "delay": 1.8,
+     "dur": 3,
+     "kind": "obs"
+    },
+    {
+     "from": "v2",
+     "to": "join",
+     "label": "no",
+     "delay": 1.8,
+     "dur": 3,
+     "kind": "err"
+    },
+    {
+     "from": "v3",
+     "to": "join",
+     "label": "yes",
+     "delay": 1.8,
+     "dur": 3,
+     "kind": "obs"
+    }
+   ],
+   "caption": "Two of three say yes, so the answer is yes.",
+   "explain": [
+    "If one call is right 80% of the time, the majority of three is right about **90%** of the time.",
+    "That only holds if they make **different** mistakes. The same prompt run three times often fails the same way."
+   ],
+   "counters": {
+    "who": "your code",
+    "calls": "3 at once",
+    "right": "80% → 90%"
+   },
+   "tags": [
+    {
+     "on": "join",
+     "text": "2 of 3: fraud",
+     "kind": "ok"
+    }
+   ]
+  }
+ ]
+}

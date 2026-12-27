@@ -3,6 +3,7 @@ level: Intermediate
 knows:
   - structured output (Day 10)
   - chains and parallel tool calls (Day 11)
+scenes: agents/11a-chain-route-split.scenes.json
 ---
 
 # Day 11a: Chain, Route, Split
