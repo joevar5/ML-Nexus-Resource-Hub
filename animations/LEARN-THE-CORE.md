@@ -125,6 +125,7 @@ Reading paths: on `#papers`, `PAPER_PATHS` in `js/app.js` lists chains of arXiv 
 - Plain words and short sentences. Explain each term the first time it appears.
 - The hook is a question a practitioner would ask, not a summary.
 - "In production" is about the reader's job, not the source company: concrete, doable steps.
+- The first `quiz` question (or `predict` for papers) is also the "Guess first" slide of the 60-second story, shown right after the problem. Don't lead with one that the hook or the problem already answers.
 - Quiz: 3 questions about **why** a decision was made. 4 options, one right, and the wrong ones are plausible mistakes. `why` teaches; it doesn't just restate the answer.
 
 **The animation (`*.scenes.json`)**

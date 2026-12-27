@@ -13,7 +13,6 @@ By the end of this lesson you can:
 ## Overview
 Continuous Integration and Continuous Deployment (CI/CD) for machine learning extends traditional software engineering practices to handle the unique challenges of ML systems. This lesson covers building automated pipelines for testing, validating, and deploying ML models.
 
-**Duration:** 3-4 hours
 **Prerequisites:** Understanding of CI/CD concepts, Git, Docker, ML model training
 **Learning Objectives:**
 - Understand CI/CD principles for ML systems

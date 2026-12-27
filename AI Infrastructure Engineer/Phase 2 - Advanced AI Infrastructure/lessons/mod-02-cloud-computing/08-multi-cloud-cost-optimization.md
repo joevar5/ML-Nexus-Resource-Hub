@@ -458,7 +458,6 @@ This closes **Module 02: Cloud Computing for ML**. Module 03 moves one layer dow
 
 ---
 
-**Estimated Time to Complete**: 6 hours (including hands-on exercise)
 **Difficulty**: Advanced
 **Module Complete**: Ready for Module 03: Kubernetes Deep Dive
 

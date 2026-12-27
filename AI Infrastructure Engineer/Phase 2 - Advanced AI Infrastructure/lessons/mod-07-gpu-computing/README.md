@@ -42,7 +42,7 @@ Read these in order: 1 and 2 explain the GPU, 3 to 5 use one GPU well, 6 and 7 u
 One lab, 7 levels, played on a map. Levels 1 to 6 follow the lessons: **Program the GPU → Train on one GPU → Fit it in memory → Make it fast → Data parallel → Split the model**. Level 7, **Share and save**, is a bonus about running a GPU cluster. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="build-lab/p2-gpu-build-lab.md"><b>GPU Build Lab: From One Kernel to a Shared Cluster</b><span>CUDA kernels, mixed precision, out-of-memory fixes, profiling, DDP on several computers, FSDP, tensor and pipeline splits, MIG and cost.</span><em>7 levels · ~75 min</em></a></li>
+  <li><a href="build-lab/p2-gpu-build-lab.md"><b>GPU Build Lab: From One Kernel to a Shared Cluster</b><span>CUDA kernels, mixed precision, out-of-memory fixes, profiling, DDP on several computers, FSDP, tensor and pipeline splits, MIG and cost.</span><em>7 levels · ~40 min</em></a></li>
 </ol>
 
 ---

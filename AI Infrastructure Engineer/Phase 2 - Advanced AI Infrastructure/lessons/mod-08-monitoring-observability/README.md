@@ -38,7 +38,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 One lab, 4 levels, played on a map: **Ask with PromQL → Trace a request → Watch the model → SLOs that page right**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="build-lab/p2-observability-build-lab.md"><b>Observability Build Lab: From Green Dashboards to the Real Story</b><span>PromQL rates and quantiles, OpenTelemetry tracing and sampling, drift and delayed-label quality, burn-rate alerts.</span><em>4 levels · ~40 min</em></a></li>
+  <li><a href="build-lab/p2-observability-build-lab.md"><b>Observability Build Lab: From Green Dashboards to the Real Story</b><span>PromQL rates and quantiles, OpenTelemetry tracing and sampling, drift and delayed-label quality, burn-rate alerts.</span><em>4 levels · ~20 min</em></a></li>
 </ol>
 
 ---

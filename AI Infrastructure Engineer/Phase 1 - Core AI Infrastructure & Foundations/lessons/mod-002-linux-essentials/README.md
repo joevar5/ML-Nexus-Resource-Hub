@@ -45,7 +45,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 One lab, six levels, played on a map: **Find your way → Lock it down → Keep it running → Install the stack → Automate it → Troubleshoot it**. You look after one GPU server, `gpu-node-01`, and each level shows what breaks when you pick the wrong command.
 
 <ol class="step-list">
-  <li><a href="build-lab/linux-build-lab.md"><b>Linux Build Lab: run a GPU box like an engineer</b><span>Paths, disk space, permissions, processes, packages, scripts and on-call troubleshooting, one level at a time.</span><em>6 levels · ~45 min</em></a></li>
+  <li><a href="build-lab/linux-build-lab.md"><b>Linux Build Lab: run a GPU box like an engineer</b><span>Paths, disk space, permissions, processes, packages, scripts and on-call troubleshooting, one level at a time.</span><em>6 levels · ~40 min</em></a></li>
 </ol>
 
 ---

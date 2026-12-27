@@ -44,7 +44,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 One lab, 3 levels, played on a map: **First kernel → Matmul ladder → Ship it to PyTorch**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="build-lab/p3-cuda-build-lab.md"><b>CUDA Build Lab: From First Kernel to PyTorch Op</b><span>Index math, error checks, timing, coalescing, tiling, bank conflicts, register tiling, reductions and extensions.</span><em>3 levels · ~36 min</em></a></li>
+  <li><a href="build-lab/p3-cuda-build-lab.md"><b>CUDA Build Lab: From First Kernel to PyTorch Op</b><span>Index math, error checks, timing, coalescing, tiling, bank conflicts, register tiling, reductions and extensions.</span><em>3 levels · ~15 min</em></a></li>
 </ol>
 
 ---

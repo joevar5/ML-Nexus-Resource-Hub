@@ -3,7 +3,6 @@
 ## Overview
 A Model Registry is a centralized repository for storing, versioning, and managing ML models throughout their lifecycle. This lesson covers model versioning strategies, MLflow Model Registry, and governance workflows for production ML systems.
 
-**Duration:** 5-6 hours
 **Difficulty:** Intermediate
 **Prerequisites:** MLflow Tracking basics, understanding of software versioning
 

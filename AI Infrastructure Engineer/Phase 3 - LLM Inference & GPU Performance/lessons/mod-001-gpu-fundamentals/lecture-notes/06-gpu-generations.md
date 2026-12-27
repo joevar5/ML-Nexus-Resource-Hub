@@ -9,7 +9,7 @@ By the end of this lesson, you will be able to:
 - Know what H200, Blackwell and Rubin change (more memory, FP4, faster NVLink)
 - Pick a GPU for a workload with a simple procurement checklist
 
-> Lesson 6 of 6. Plan for ~60 minutes. This is the lecture you'll
+> Lesson 6 of 6. This is the lecture you'll
 > reference when someone asks "should we buy A100 or H100 for
 > training? L40S or 4090 for inference?" The skill is reading a
 > datasheet without losing the plot.

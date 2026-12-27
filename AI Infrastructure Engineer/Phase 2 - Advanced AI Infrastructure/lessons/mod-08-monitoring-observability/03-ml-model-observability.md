@@ -721,6 +721,5 @@ In this lesson, you learned:
 
 ---
 
-**Estimated Time:** 5-6 hours
 **Difficulty:** Advanced
 **Prerequisites:** Lessons 01-06, ML fundamentals, Statistics

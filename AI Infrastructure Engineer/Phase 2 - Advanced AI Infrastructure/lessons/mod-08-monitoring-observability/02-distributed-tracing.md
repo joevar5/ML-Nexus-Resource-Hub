@@ -793,6 +793,5 @@ In this lesson, you learned:
 
 ---
 
-**Estimated Time:** 4-5 hours
 **Difficulty:** Intermediate-Advanced
 **Prerequisites:** Lessons 01-04, Python, Microservices basics

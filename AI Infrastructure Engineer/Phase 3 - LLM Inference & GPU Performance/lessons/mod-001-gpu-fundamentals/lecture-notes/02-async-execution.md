@@ -10,7 +10,7 @@ By the end of this lesson, you will be able to:
 - Find the implicit synchronizations that quietly serialize an inference loop
 - Choose between kernel boundaries, cooperative groups and Hopper thread block clusters for cross-block work
 
-> Lesson 2 of 6. About 60 minutes. The code is meant to be *read*: this module is
+> Lesson 2 of 6. The code is meant to be *read*: this module is
 > CPU-only. Your goal is to look at a launch or a stream program and predict the
 > timeline it produces on the hardware.
 

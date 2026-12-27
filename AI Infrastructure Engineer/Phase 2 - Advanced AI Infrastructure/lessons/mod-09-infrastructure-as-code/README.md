@@ -39,7 +39,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 One lab, 5 levels, played on a map: **First apply → Share the state → Build the ML platform → Git drives it → Secrets and guardrails**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="build-lab/p2-iac-build-lab.md"><b>IaC Build Lab: From Console Clicks to Guarded GitOps</b><span>Terraform plans, remote state and locking, VPC, EKS GPU pools, IRSA, CI plans, Argo CD, drift, secrets and OPA policies.</span><em>5 levels · ~50 min</em></a></li>
+  <li><a href="build-lab/p2-iac-build-lab.md"><b>IaC Build Lab: From Console Clicks to Guarded GitOps</b><span>Terraform plans, remote state and locking, VPC, EKS GPU pools, IRSA, CI plans, Argo CD, drift, secrets and OPA policies.</span><em>5 levels · ~25 min</em></a></li>
 </ol>
 
 ---

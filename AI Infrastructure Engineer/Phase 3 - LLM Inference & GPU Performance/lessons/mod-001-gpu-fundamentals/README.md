@@ -41,7 +41,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 One lab, 3 levels, played on a map: **Count it → Fill it → Roofline it**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="build-lab/p3-gpu-fundamentals-build-lab.md"><b>GPU Fundamentals Build Lab: Read the Machine</b><span>Peak TFLOPS, tensor-core numbers, launch geometry, occupancy, divergence and the roofline.</span><em>3 levels · ~36 min</em></a></li>
+  <li><a href="build-lab/p3-gpu-fundamentals-build-lab.md"><b>GPU Fundamentals Build Lab: Read the Machine</b><span>Peak TFLOPS, tensor-core numbers, launch geometry, occupancy, divergence and the roofline.</span><em>3 levels · ~15 min</em></a></li>
 </ol>
 
 ---

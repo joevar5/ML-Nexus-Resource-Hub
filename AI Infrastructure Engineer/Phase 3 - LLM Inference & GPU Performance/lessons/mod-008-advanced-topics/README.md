@@ -36,7 +36,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 One lab, 3 levels, played on a map: **Cut launch overhead → Check the fabric → Share and shrink**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="build-lab/p3-advanced-build-lab.md"><b>Advanced Build Lab: Graphs, Fabric, MIG and FP8</b><span>CUDA graphs per batch size, copy streams, topology, nccl-tests, TP placement, MIG and FP8 layer choices.</span><em>3 levels · ~36 min</em></a></li>
+  <li><a href="build-lab/p3-advanced-build-lab.md"><b>Advanced Build Lab: Graphs, Fabric, MIG and FP8</b><span>CUDA graphs per batch size, copy streams, topology, nccl-tests, TP placement, MIG and FP8 layer choices.</span><em>3 levels · ~15 min</em></a></li>
 </ol>
 
 ---

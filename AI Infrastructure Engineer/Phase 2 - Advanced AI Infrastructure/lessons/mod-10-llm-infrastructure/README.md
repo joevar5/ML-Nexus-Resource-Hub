@@ -46,7 +46,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 One lab, 6 levels, played on a map: **Serve it → Make it fast and cheap → Ground it with RAG → Adapt it → Run the platform → Operate it safely**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="build-lab/p2-llm-build-lab.md"><b>LLM Build Lab: From One Server to a Safe Platform</b><span>vLLM sizing and streaming, prefix caching, quantization, semantic caching, RAG and evals, LoRA/QLoRA, gateways, KEDA, guardrails.</span><em>6 levels · ~65 min</em></a></li>
+  <li><a href="build-lab/p2-llm-build-lab.md"><b>LLM Build Lab: From One Server to a Safe Platform</b><span>vLLM sizing and streaming, prefix caching, quantization, semantic caching, RAG and evals, LoRA/QLoRA, gateways, KEDA, guardrails.</span><em>6 levels · ~30 min</em></a></li>
 </ol>
 
 ---

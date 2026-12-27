@@ -37,7 +37,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 One lab, 3 levels, played on a map: **Attention and KV → Fuse it → Decode faster**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="build-lab/p3-transformer-build-lab.md"><b>Transformer Build Lab: Attention, Fusion, Decode</b><span>FlashAttention, KV sizing, paged KV, torch.compile, a Triton RMSNorm, continuous batching, prefix caching and speculation.</span><em>3 levels · ~36 min</em></a></li>
+  <li><a href="build-lab/p3-transformer-build-lab.md"><b>Transformer Build Lab: Attention, Fusion, Decode</b><span>FlashAttention, KV sizing, paged KV, torch.compile, a Triton RMSNorm, continuous batching, prefix caching and speculation.</span><em>3 levels · ~15 min</em></a></li>
 </ol>
 
 ---

@@ -43,7 +43,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 One lab, 4 levels, played on a map: **Pick the engine → Stream it → Roll it out → Plan capacity**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="build-lab/p3-production-build-lab.md"><b>Production Build Lab: Pick, Stream, Ship, Plan</b><span>Engines and goodput, SSE buffering and heartbeats, cancellation, canaries, p99 diagnosis and the capacity plan.</span><em>4 levels · ~48 min</em></a></li>
+  <li><a href="build-lab/p3-production-build-lab.md"><b>Production Build Lab: Pick, Stream, Ship, Plan</b><span>Engines and goodput, SSE buffering and heartbeats, cancellation, canaries, p99 diagnosis and the capacity plan.</span><em>4 levels · ~20 min</em></a></li>
 </ol>
 
 ---

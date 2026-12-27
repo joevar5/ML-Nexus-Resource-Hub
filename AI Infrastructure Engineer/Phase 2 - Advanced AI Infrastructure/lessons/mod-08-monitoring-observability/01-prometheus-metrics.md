@@ -1291,6 +1291,5 @@ In this lesson, you learned:
 
 ---
 
-**Estimated Time:** 4-6 hours
 **Difficulty:** Intermediate
 **Prerequisites:** Phase 1 monitoring basics, Python, Basic DevOps knowledge

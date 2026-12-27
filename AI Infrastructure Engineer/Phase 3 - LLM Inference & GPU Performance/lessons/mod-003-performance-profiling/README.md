@@ -37,7 +37,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 One lab, 3 levels, played on a map: **Find the hotspot → Why is it slow? → Out of memory**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="build-lab/p3-profiling-build-lab.md"><b>Profiling Build Lab: Measure, Classify, Fix</b><span>nsys, NVTX, host stalls, Speed of Light, fusion vs batching vs graphs, memory snapshots and the KV cache.</span><em>3 levels · ~36 min</em></a></li>
+  <li><a href="build-lab/p3-profiling-build-lab.md"><b>Profiling Build Lab: Measure, Classify, Fix</b><span>nsys, NVTX, host stalls, Speed of Light, fusion vs batching vs graphs, memory snapshots and the KV cache.</span><em>3 levels · ~15 min</em></a></li>
 </ol>
 
 ---

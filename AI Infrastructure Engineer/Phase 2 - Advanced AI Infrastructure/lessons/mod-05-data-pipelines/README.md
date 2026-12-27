@@ -35,7 +35,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 One lab, 3 levels, played on a map: **Catch bad data → Gate the pipeline → Watch it over time**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="build-lab/p2-data-quality-build-lab.md"><b>Data Quality Build Lab: Stop Bad Data at the Door</b><span>Great Expectations suites, tolerances, quarantine gates, severity levels, schema contracts, drift and freshness.</span><em>3 levels · ~30 min</em></a></li>
+  <li><a href="build-lab/p2-data-quality-build-lab.md"><b>Data Quality Build Lab: Stop Bad Data at the Door</b><span>Great Expectations suites, tolerances, quarantine gates, severity levels, schema contracts, drift and freshness.</span><em>3 levels · ~15 min</em></a></li>
 </ol>
 
 ---

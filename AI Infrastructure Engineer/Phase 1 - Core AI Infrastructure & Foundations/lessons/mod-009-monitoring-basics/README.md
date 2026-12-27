@@ -39,7 +39,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 One lab, five levels, played on a map: **Instrument it → Collect it → See it → Log it → Alert on it**. You make the Mission 1 inference gateway observable, and each level shows what goes dark when you pick the wrong option.
 
 <ol class="step-list">
-  <li><a href="build-lab/monitoring-build-lab.md"><b>Monitoring Build Lab: from blind to on-call ready</b><span>Metrics, Prometheus, Grafana, Loki, Alertmanager, drift and Airflow monitoring, one level at a time.</span><em>5 levels · ~40 min</em></a></li>
+  <li><a href="build-lab/monitoring-build-lab.md"><b>Monitoring Build Lab: from blind to on-call ready</b><span>Metrics, Prometheus, Grafana, Loki, Alertmanager, drift and Airflow monitoring, one level at a time.</span><em>5 levels · ~35 min</em></a></li>
 </ol>
 
 ---

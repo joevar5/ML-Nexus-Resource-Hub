@@ -9,7 +9,7 @@ By the end of this lesson, you will be able to:
 - Predict whether vector add, GEMM, softmax and ReLU are memory- or compute-bound
 - Derive why LLM decode is memory-bound
 
-> Lesson 5 of 6. Plan for ~75 minutes. The roofline is the single
+> Lesson 5 of 6. The roofline is the single
 > diagnostic you'll reach for first on any new kernel for the rest
 > of your career as a performance engineer. Internalize it once;
 > use it forever.

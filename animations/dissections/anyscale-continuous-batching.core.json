@@ -86,17 +86,6 @@
   },
   "quiz": [
     {
-      "q": "Why does static batching waste GPU time?",
-      "options": [
-        "It uses too much compute per token",
-        "Finished sequences sit idle until the longest one in the batch finishes",
-        "It can't use KV cache",
-        "It needs a CPU"
-      ],
-      "answer": 1,
-      "why": "The batch is fixed until all sequences end, so slots go unused as short answers finish."
-    },
-    {
       "q": "When does continuous batching help most?",
       "options": [
         "When all outputs are the same length",
@@ -106,6 +95,17 @@
       ],
       "answer": 1,
       "why": "Higher variance means more idle slots under static batching, so iteration-level scheduling recovers more."
+    },
+    {
+      "q": "Why does static batching waste GPU time?",
+      "options": [
+        "It uses too much compute per token",
+        "Finished sequences sit idle until the longest one in the batch finishes",
+        "It can't use KV cache",
+        "It needs a CPU"
+      ],
+      "answer": 1,
+      "why": "The batch is fixed until all sequences end, so slots go unused as short answers finish."
     },
     {
       "q": "What limits batch size in LLM inference?",

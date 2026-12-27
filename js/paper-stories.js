@@ -29,7 +29,8 @@
         document.dispatchEvent(new CustomEvent('story-seen', { detail: id }));
     };
 
-    // The six slides of one paper, from its core file
+    // The six slides of one paper, from its core file. The guess comes before the trick, so the first quiz/predict
+    // question must not be answered by the hook or the problem slide.
     function slides(p, d) {
         const pn = d.problem?.numbers?.[0], q = st.cfg.guess(d), nums = (d.numbers || []).slice(0, 3);
         return [
@@ -40,12 +41,12 @@
             `<p class="ps-label">${ico('report')}The problem</p>
              ${pn ? `<p class="ps-big">${esc(pn[0])}</p><p class="ps-sub">${md(pn[1])}</p>` : ''}
              <ul class="ps-list">${(d.problem?.text || []).slice(0, 2).map(t => `<li>${md(t)}</li>`).join('')}</ul>`,
-            `<p class="ps-label">${ico('lightbulb')}The trick</p>
-             <ol class="ps-steps">${(d.how?.steps || []).slice(0, 3).map((t, i) => `<li style="--i:${i}"><b>${i + 1}</b><span>${md(t)}</span></li>`).join('')}</ol>`,
             q ? `<p class="ps-label">${ico('psychology_alt')}Guess first</p>
              <p class="ps-q">${md(q.q)}</p>
              <div class="ps-opts">${q.options.map((o, i) => `<button type="button" class="ps-opt" data-opt="${i}" data-answer="${q.answer}">${md(o)}</button>`).join('')}</div>
              <p class="ps-why" hidden>${md(q.why)}</p>` : null,
+            `<p class="ps-label">${ico('lightbulb')}The trick</p>
+             <ol class="ps-steps">${(d.how?.steps || []).slice(0, 3).map((t, i) => `<li style="--i:${i}"><b>${i + 1}</b><span>${md(t)}</span></li>`).join('')}</ol>`,
             `<p class="ps-label">${ico('monitoring')}The result</p>
              <div class="ps-nums">${nums.map((n, i) => `<div style="--i:${i}"><b>${esc(n[0])}</b><span>${md(n[1])}</span></div>`).join('')}</div>`,
             `<p class="ps-label">${ico('factory')}In production today</p>

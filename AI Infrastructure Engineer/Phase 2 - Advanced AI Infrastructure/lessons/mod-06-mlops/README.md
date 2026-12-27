@@ -38,7 +38,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 One lab, 4 levels, played on a map: **Track experiments → Register and promote → Automate with CI/CD → Roll it out**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="build-lab/p2-mlops-build-lab.md"><b>MLOps Build Lab: From Lost Notebook to Safe Rollout</b><span>MLflow tracking, the model registry, aliases and approval, CI gates against the champion, canary and shadow rollouts.</span><em>4 levels · ~40 min</em></a></li>
+  <li><a href="build-lab/p2-mlops-build-lab.md"><b>MLOps Build Lab: From Lost Notebook to Safe Rollout</b><span>MLflow tracking, the model registry, aliases and approval, CI gates against the champion, canary and shadow rollouts.</span><em>4 levels · ~20 min</em></a></li>
 </ol>
 
 ---

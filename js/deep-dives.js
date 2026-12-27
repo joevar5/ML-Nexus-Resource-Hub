@@ -236,7 +236,10 @@
                 g += `<g class="dd-node${lit ? ' on' : still && !st.peek ? '' : ' dim'}"><rect x="${nd.x}" y="${nd.y}" width="${W}" height="${H}" rx="10"/><text x="${nd.x + 12}" y="${nd.y + 24}">${esc(nd.label)}</text><text class="s" x="${nd.x + 12}" y="${nd.y + 42}">${esc(nd.sub || '')}</text></g>`;
             }
             // Crop to what this detail level shows, so the diagram fills the pinned panel.
-            const bx = [...vis].map(i => [T.nodes[i].x, T.nodes[i].y, W, H]).concat((T.boxes || []).filter(b => (b.z || 0) <= st.zoom).map(b => [b.x, b.y, b.w, b.h]));
+            // On a phone the whole diagram is too small to read, so a step crops to the boxes it lights.
+            const near = on.length && matchMedia('(max-width: 640px)').matches;
+            const bx = (near ? on : [...vis]).map(i => [T.nodes[i].x, T.nodes[i].y, W, H]).concat(near ? [] : (T.boxes || []).filter(b => (b.z || 0) <= st.zoom).map(b => [b.x, b.y, b.w, b.h]));
+            if (near) bx.push([bx[0][0] - 60, bx[0][1], W + 120, H]); // a lone box keeps some of its surroundings
             const x0 = Math.min(...bx.map(b => b[0])) - 20, y0 = Math.min(...bx.map(b => b[1])) - 20;
             const x1 = Math.max(...bx.map(b => b[0] + b[2])) + 20, y1 = Math.max(...bx.map(b => b[1] + b[3])) + 20;
             $('svg').setAttribute('viewBox', `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);

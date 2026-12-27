@@ -3,7 +3,6 @@
 ## Overview
 MLflow is an open-source platform for managing the end-to-end machine learning lifecycle. This lesson focuses on MLflow Tracking, which enables you to log parameters, metrics, and artifacts from your ML experiments, making them reproducible and comparable.
 
-**Duration:** 6-7 hours
 **Difficulty:** Intermediate
 **Prerequisites:** Python, basic ML knowledge, understanding of ML lifecycle
 

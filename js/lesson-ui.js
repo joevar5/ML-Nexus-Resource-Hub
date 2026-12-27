@@ -76,10 +76,11 @@
         </figure>`;
     }
 
-    function metaRow(meta, words) {
-        const mins = meta.read || Math.max(3, Math.round(words / 220));
+    // One reading time per page: the header's `read:` or the word count. Games and labs aren't read, so they show none.
+    function metaRow(meta) {
+        const played = meta.sim || meta.lab || meta.arena || meta.deck || meta.interview;
         const level = meta.level ? `<span class="pill pill-level pill-${esc(meta.level.toLowerCase())}">${esc(meta.level)}</span>` : '';
-        return `<div class="lesson-meta"><span class="material-symbols-outlined">schedule</span>${esc(mins)} min read${level ? '<span class="dot">·</span>' + level : ''}</div>`;
+        return `<div class="lesson-meta">${played ? '' : `<span class="material-symbols-outlined">schedule</span>${esc(meta.read)} min read${level ? '<span class="dot">·</span>' : ''}`}${level}</div>`;
     }
 
     function knowsBlock(meta) {
@@ -160,10 +161,10 @@
         const content = document.getElementById('markdown-content');
         const h1 = content.querySelector('h1');
         if (h1 && /\/exercises\//.test(filePath)) h1.textContent = h1.textContent.replace(/^Exercise\b/i, 'Build Lab');
-        const words = body.split(/\s+/).length;
+        meta.read ||= Math.max(3, Math.round(body.split(/\s+/).length / 220));
         const head = document.createElement('div');
         head.className = 'lesson-head';
-        head.innerHTML = metaRow(meta, words) + heroCard(meta) + knowsBlock(meta);
+        head.innerHTML = metaRow(meta) + heroCard(meta) + knowsBlock(meta);
         if (h1) h1.after(head); else content.prepend(head);
 
         document.querySelector('.lesson-nav')?.remove();
@@ -335,7 +336,6 @@
             box.className = 'ms-sec';
             s.nodes[0].before(box);
             const text = document.createElement('div'); text.className = 'ms-text';
-            s.mins = Math.max(1, Math.round(s.nodes.reduce((w, node) => w + node.textContent.split(/\s+/).length, 0) / 220));
             s.nodes.forEach(node => text.append(node));
             box.append(text);
             // wide (left-to-right) Mermaid diagrams are unreadable squeezed into the side panel, so they stay inline at full width
@@ -348,15 +348,14 @@
         secs[n - 1].box.after(foot);
 
         // Lesson card: hook, goals you can tick, size of the lesson, and where to start
-        const mins = secs.reduce((t, s) => t + s.mins, 0);
         let hook = '';
         if (meta.hook) { hook = esc(meta.hook); if (meta.highlight) hook = hook.replace(esc(meta.highlight), `<em>${esc(meta.highlight)}</em>`); }
-        head?.querySelector('.lesson-hero')?.remove(); // the card replaces the big hero on lesson pages
+        head?.querySelectorAll('.lesson-hero, .lesson-meta').forEach(e => e.remove()); // the card replaces the big hero and the time/level row on lesson pages
         const card = document.createElement('section');
         card.className = 'lc';
         card.setAttribute('aria-label', 'About this lesson');
         card.innerHTML = `<div class="lc-main">
-            <p class="lc-eyebrow">${/\/exercises\//.test(filePath) ? 'Build Lab' : 'Lesson'}<span>${n} parts</span><span>~${mins} min</span>${meta.level ? `<span>${esc(meta.level)}</span>` : ''}</p>
+            <p class="lc-eyebrow">${/\/exercises\//.test(filePath) ? 'Build Lab' : 'Lesson'}<span>${n} parts</span><span>${esc(meta.read)} min read</span>${meta.level ? `<span>${esc(meta.level)}</span>` : ''}</p>
             ${hook ? `<p class="lc-hook">${hook}</p>` : ''}
             ${goals.length ? `<p class="lc-sub">In this lesson you'll learn to:</p>
             <ul class="lc-goals lc-goals-plain">${goals.map((g, i) => `<li style="--i:${i}">${esc(g)}</li>`).join('')}</ul>`
@@ -862,6 +861,15 @@
         el.dataset.v = target;
     }
 
+    // Phones: the diagram is wider than the screen (.sp-pan scrolls), so bring the parts in action into view
+    function panTo(svg, xs) {
+        const pan = svg.parentNode;
+        if (!xs.length || pan.scrollWidth <= pan.clientWidth) return;
+        const k = svg.clientWidth / svg.viewBox.baseVal.width, lo = Math.min(...xs), hi = Math.max(...xs);
+        const x = (hi - lo) * k < pan.clientWidth * .8 ? (lo + hi) / 2 : xs[0]; // too far apart to show both: start at the first
+        pan.scrollTo({ left: x * k - pan.clientWidth / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+
     async function mountScenes(slot, url) {
         activePlayer?.destroy();
         let d;
@@ -883,7 +891,7 @@
                 <div class="sim-pane" aria-live="polite"></div>
                 <div class="sp-stage">
                   <div class="sp-counters"></div>
-                  <svg class="sp-svg" viewBox="0 0 1000 680" role="img"></svg>
+                  <div class="sp-pan"><svg class="sp-svg" viewBox="0 0 1000 680" role="img"></svg></div>
                   <p class="sp-caption" aria-live="polite"></p>
                 </div>
                 <div class="sp-legend"><span><i class="call"></i>action</span><span><i class="obs"></i>result</span><span><i class="err"></i>what breaks</span><span class="sp-note"></span></div>
@@ -897,7 +905,7 @@
               <h3 class="sp-title"></h3>
               <div class="sp-stage">
                 <div class="sp-counters">${d.counters.map(c => `<div class="sp-counter"><span>${esc(c.label)}</span><b data-id="${c.id}">—</b></div>`).join('')}</div>
-                <svg class="sp-svg" viewBox="0 0 ${d.width || 1000} ${d.height || 520}" role="img"></svg>
+                <div class="sp-pan"><svg class="sp-svg" viewBox="0 0 ${d.width || 1000} ${d.height || 520}" role="img"></svg></div>
                 <p class="sp-caption" aria-live="polite"></p>
               </div>
               <div class="sp-legend"><span><i class="call"></i>request / tool call</span><span><i class="obs"></i>result</span><span><i class="err"></i>failure</span><span class="sp-note">${esc(d.note || '')}</span></div>
@@ -979,6 +987,13 @@
             const svg = $('.sp-svg');
             // soft shadows from a gradient, not a blur filter: a filter is re-rasterised every frame a token moves
             svg.innerHTML = `<defs><radialGradient id="sp-shade"><stop offset="0" stop-color="currentColor"/><stop offset=".55" stop-color="currentColor" stop-opacity=".55"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs><g class="sp-links">${links}${temp}</g>${grids}${nodes}${meters}${flows}${extras.join('')}`;
+            // Phones: a Build Lab stage is as tall as its last mission needs; crop it to the parts built so far
+            if (sim && svg.parentNode.scrollWidth > svg.parentNode.clientWidth && !d.grids.length && !sc.callouts) {
+                const ys = d.parts.filter(p => shownIds.has(p.id)).map(p => p.y), top = Math.min(...ys) - 130, vb = svg.viewBox.baseVal;
+                if (ys.length) svg.setAttribute('viewBox', `0 ${top} ${vb.width} ${Math.max(...ys) + 165 - top}`);
+            }
+            const f0 = sc.flows?.[0];
+            panTo(svg, [f0?.from, f0?.to, ...(sc.active || []), ...(sc.warn || [])].filter(id => parts[id]).map(id => parts[id].x));
             // leaving parts must really go, even when reduced motion switches their shrink animation off
             clearTimeout(st.outTimer);
             st.outTimer = setTimeout(() => svg.querySelectorAll('.sp-part.p-out').forEach(n => n.remove()), 550);
@@ -1057,7 +1072,8 @@
                         <text x="${p.x}" y="${p.y + 92}" class="map-num">LEVEL ${i + 1}</text>
                         <text x="${p.x}" y="${p.y + 112}" class="sp-label">${esc(l.name)}</text></g>`;
                 }).join('');
-                $('.sim-map').innerHTML = `<svg class="map-svg" viewBox="0 0 ${W} ${H}" role="group" aria-label="Level map">${road}${nodes}</svg><div class="map-card"></div>`;
+                $('.sim-map').innerHTML = `<div class="sp-pan"><svg class="map-svg" viewBox="0 0 ${W} ${H}" role="group" aria-label="Level map">${road}${nodes}</svg></div><div class="map-card"></div>`;
+                panTo($('.map-svg'), [pts[sel].x]);
                 card(sel);
             }
 

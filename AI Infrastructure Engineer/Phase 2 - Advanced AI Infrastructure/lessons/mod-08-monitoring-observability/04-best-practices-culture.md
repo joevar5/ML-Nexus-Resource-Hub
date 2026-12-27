@@ -602,6 +602,5 @@ Congratulations! You've completed the Monitoring & Observability module. You now
 
 ---
 
-**Estimated Time:** 3-4 hours
 **Difficulty:** Intermediate
 **Prerequisites:** Lessons 01-07, Production experience

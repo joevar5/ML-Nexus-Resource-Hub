@@ -42,7 +42,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 One lab, 5 levels, played on a map: **Pick the compute → Store the data → Network it → Build or buy → Secure, recover, govern**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="build-lab/p2-cloud-build-lab.md"><b>Cloud Build Lab: Compute, Data, Network and the Bill</b><span>Pricing across clouds, spot training, Lustre and lifecycle storage, private networking, managed vs own, accounts, DR and FinOps.</span><em>5 levels · ~50 min</em></a></li>
+  <li><a href="build-lab/p2-cloud-build-lab.md"><b>Cloud Build Lab: Compute, Data, Network and the Bill</b><span>Pricing across clouds, spot training, Lustre and lifecycle storage, private networking, managed vs own, accounts, DR and FinOps.</span><em>5 levels · ~25 min</em></a></li>
 </ol>
 
 ---

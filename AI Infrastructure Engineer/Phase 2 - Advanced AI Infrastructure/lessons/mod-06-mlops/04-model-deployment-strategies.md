@@ -13,7 +13,6 @@ By the end of this lesson you can:
 ## Overview
 Deploying machine learning models to production requires careful consideration of performance, scalability, reliability, and cost. This lesson explores various deployment patterns and strategies for serving ML models at scale.
 
-**Duration:** 3-4 hours
 **Prerequisites:** Understanding of ML serving, Docker, Kubernetes basics
 **Learning Objectives:**
 - Understand different model serving architectures

@@ -3,7 +3,6 @@
 ## Overview
 Data quality is critical for ML systems - poor data quality leads to unreliable models and incorrect predictions. This lesson covers comprehensive data validation, quality monitoring, and remediation strategies for ML pipelines.
 
-**Duration:** 6-8 hours
 **Difficulty:** Intermediate
 **Prerequisites:** Python, pandas/PySpark, understanding of data pipelines
 

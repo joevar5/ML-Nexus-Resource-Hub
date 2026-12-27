@@ -37,7 +37,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 One lab, 3 levels, played on a map: **Quantize it → Prune and distill → Adapters**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="build-lab/p3-compression-build-lab.md"><b>Compression Build Lab: Smaller, Same Answers</b><span>FP8 vs INT4 by GPU, task evals, 2:4 sparsity, distillation, LoRA rank and multi-LoRA serving.</span><em>3 levels · ~36 min</em></a></li>
+  <li><a href="build-lab/p3-compression-build-lab.md"><b>Compression Build Lab: Smaller, Same Answers</b><span>FP8 vs INT4 by GPU, task evals, 2:4 sparsity, distillation, LoRA rank and multi-LoRA serving.</span><em>3 levels · ~15 min</em></a></li>
 </ol>
 
 ---

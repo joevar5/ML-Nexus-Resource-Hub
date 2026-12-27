@@ -839,7 +839,6 @@ Application Gateway for public HTTPS ingress into the AKS backend pool is set up
 
 ---
 
-**Estimated Time to Complete**: 5 hours
 **Difficulty**: Intermediate
 **Next Lesson**: [05-cloud-storage.md](./05-cloud-storage.md)
 

@@ -37,7 +37,7 @@ Read these in order. Each one is split into short sections, so you see one idea 
 One lab, 3 levels, played on a map: **Split the model → Scale replicas → Route it**. Each mission is a real decision: a wrong answer plays out what breaks, the right one builds the system.
 
 <ol class="step-list">
-  <li><a href="build-lab/p3-distributed-build-lab.md"><b>Distributed Inference Build Lab: Split, Scale, Route</b><span>TP vs PP vs replicas, queue-depth scaling, cold starts, headroom, load-aware and prefix-aware routing.</span><em>3 levels · ~36 min</em></a></li>
+  <li><a href="build-lab/p3-distributed-build-lab.md"><b>Distributed Inference Build Lab: Split, Scale, Route</b><span>TP vs PP vs replicas, queue-depth scaling, cold starts, headroom, load-aware and prefix-aware routing.</span><em>3 levels · ~15 min</em></a></li>
 </ol>
 
 ---
