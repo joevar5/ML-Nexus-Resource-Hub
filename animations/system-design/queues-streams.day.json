@@ -23,6 +23,7 @@
   "requirements": [
    "Keep slow and fragile work out of the request path",
    "Absorb traffic spikes without dropping work",
+   "Slow the producers down before the backlog gets too long",
    "Let many consumers react to the same event",
    "Keep each order's events in order",
    "Retry failed work and set aside messages that keep failing"
@@ -35,6 +36,10 @@
    [
     "Flash sale",
     "10,000 / s for 10 min"
+   ],
+   [
+    "Warehouse workers",
+    "2,000 / s"
    ],
    [
     "Consumers per event",
@@ -167,13 +172,20 @@
    {
     "title": "Back-pressure and lag",
     "body": [
-     "A queue absorbs a spike, but only for a while. Watch **consumer lag**: how many messages are waiting, or how far behind the newest offset the consumers are. Growing lag means consumers are slower than producers."
+     "**Back-pressure** means the slow part of a system tells the fast part to slow down. Here the workers are slow and checkout is fast.",
+     "You notice the problem through **consumer lag**: the number of messages waiting to be processed. If lag keeps growing, messages arrive faster than the workers finish them. Take the flash sale, without back-pressure first."
     ],
     "steps": [
-     "Add consumers (up to the partition count) or make each one faster, for example by batching writes.",
-     "Set limits: a queue that grows forever eventually runs out of disk or retention, and old messages are lost.",
-     "Shed or delay low-priority work (recommendations) before high-priority work (payments).",
-     "When consumers can't keep up, slow the producers: rate-limit or reject new work (**back-pressure**) instead of failing later."
+     "Checkout sends 10,000 orders a second. The warehouse workers finish 2,000. So the backlog grows by **8,000 every second**.",
+     "After the 10-minute sale, **4.8 million** orders are waiting. At 2,000 a second, the last one waits **40 minutes**.",
+     "Now add back-pressure. Decide the longest wait you accept, say 5 minutes. In 5 minutes the workers finish 2,000 × 300 = **600,000** orders, so that is the lag limit.",
+     "The sale reaches the limit after 75 seconds. From then on, checkout accepts only about 2,000 orders a second, the speed of the workers. It answers the rest with `429 Too Many Requests` and a time to try again.",
+     "The backlog stops growing, and an accepted order waits about 5 minutes instead of 40."
+    ],
+    "after": "The price is that some shoppers are told to wait, so try the gentler fixes first: add consumers (up to the partition count), make each one faster by batching writes, and delay low-priority work such as recommendations. Kafka and SQS won't turn producers away because consumers are behind, so checkout has to watch the lag itself. To see the code behind this, open **Backpressure** in Deep Dives.",
+    "check": [
+     "Why not skip back-pressure and just let the queue hold more messages?",
+     "A bigger queue doesn't make the workers faster. The backlog still grows by 8,000 a second, so people wait longer, and in the end you run out of disk or messages expire before anyone reads them."
     ]
    },
    {
@@ -243,16 +255,16 @@
   },
   {
    "kind": "What breaks",
-   "q": "A topic has 4 partitions keyed by `order_id`. Lag is growing, so you add consumers to the group, from 4 to 8. Does throughput double?",
+   "q": "Orders arrive at 5,000 a second and the workers finish 3,000. Every partition already has a busy consumer, and the wait is already too long. What stops the backlog growing right now?",
    "ctx": "",
    "choices": [
-    "Yes, twice the consumers",
-    "No; only 4 consumers get partitions, the other 4 sit idle",
-    "Yes, but order is lost",
-    "No; Kafka allows one consumer per topic"
+    "Give the queue more disk so it can hold more messages",
+    "Accept about 3,000 orders a second and tell the rest to retry later",
+    "Start more consumers in the same group",
+    "Raise the retention from 7 days to 14"
    ],
    "answer": 1,
-   "why": "Each partition is read by one consumer in the group, so parallelism stops at the partition count. Add partitions (and plan for keys moving) to go further."
+   "why": "This is back-pressure: the producer slows to the speed of the workers. More disk or longer retention only stores a longer backlog, and extra consumers sit idle when every partition already has one."
   },
   {
    "kind": "What breaks",

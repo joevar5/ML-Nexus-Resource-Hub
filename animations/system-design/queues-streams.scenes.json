@@ -245,13 +245,60 @@
      "kind": "err"
     }
    ],
-   "caption": "Workers drain at their own rate; nothing is dropped.",
+   "caption": "Workers drain at their own rate, so the backlog grows by 8,000 a second.",
    "explain": [
-    "Watch consumer lag; add consumers up to the partition count."
+    "This is 15 seconds in. Add consumers up to the partition count."
    ],
    "counters": {
     "wait": "1 write",
     "lag": "120,000"
+   }
+  },
+  {
+   "name": "Push back",
+   "icon": "speed",
+   "title": "Back-pressure: checkout slows to the workers' speed",
+   "show": [
+    "topic"
+   ],
+   "active": [
+    "checkout",
+    "topic",
+    "ware"
+   ],
+   "flows": [
+    {
+     "from": "checkout",
+     "to": "topic",
+     "label": "accepts 2,000 / s",
+     "delay": 0,
+     "kind": "ok"
+    },
+    {
+     "from": "topic",
+     "to": "ware",
+     "label": "drains at 2,000 / s",
+     "delay": 0.7
+    }
+   ],
+   "tags": [
+    {
+     "on": "checkout",
+     "text": "429 · try later",
+     "kind": "err"
+    },
+    {
+     "on": "topic",
+     "text": "at the lag limit"
+    }
+   ],
+   "caption": "At the lag limit, checkout takes only what the workers can finish.",
+   "explain": [
+    "The backlog stops growing, so an accepted order waits about 5 minutes, not 40."
+   ],
+   "counters": {
+    "wait": "1 write",
+    "lag": "600,000, steady"
    }
   },
   {
